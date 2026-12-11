@@ -6,6 +6,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- **Senders and recipients without a display name are no longer blank**
+  ([#124](https://github.com/ContinuMail/continumail-converter/issues/124)). An address written as
+  plain `user@example.com` or `<user@example.com>` — the usual form in automated mail — was stored
+  with an empty display name instead of falling back to the address. The message's To/Cc line came
+  out empty, or with empty slots (`Ann; ; Bob`) that `scanpst` flagged as a minor inconsistency,
+  and the sender name was blank. These now show the email address.
+
 ## [0.3.3] — 2026-07-23
 
 ### Security

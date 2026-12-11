@@ -383,6 +383,10 @@ public class MimeMessageMapper
     private static MailAddress? ToMailAddress(MailboxAddress? mailbox) =>
         mailbox is null ? null : ToMailAddressNonNull(mailbox);
 
+    // MimeKit reports an address with no display name ("user@example.com", "<user@example.com>")
+    // as an empty string, not null. Every consumer falls back to the email address with
+    // `Name ?? Email`, so a blank name is normalized to null here; otherwise the fallback never
+    // fires and the sender or recipient is written with an empty display name.
     private static MailAddress ToMailAddressNonNull(MailboxAddress mailbox) =>
-        new() { Name = mailbox.Name, Email = mailbox.Address };
+        new() { Name = string.IsNullOrWhiteSpace(mailbox.Name) ? null : mailbox.Name, Email = mailbox.Address };
 }
