@@ -645,4 +645,55 @@ public class PstWriterMetadataTests
         }
         finally { pst.CloseFile(); Directory.Delete(tempDir, true); }
     }
+
+    // --- Sent vs received time (PidTagClientSubmitTime / PidTagMessageDeliveryTime) ---
+
+    private static readonly DateTimeOffset SentAt = new(2024, 1, 1, 6, 0, 0, TimeSpan.Zero);
+    private static readonly DateTimeOffset ReceivedAt = new(2024, 1, 1, 6, 3, 20, TimeSpan.Zero);
+
+    [Fact]
+    public void Write_DateAndReceivedDate_SubmitAndDeliveryTimesDiffer()
+    {
+        var message = MinimalMessage();
+        message.Date = SentAt;
+        message.ReceivedDate = ReceivedAt;
+
+        var (note, pst, tempDir) = WriteAndReadNote(message);
+        try
+        {
+            Assert.Equal(SentAt.UtcDateTime, note.PC.GetDateTimeProperty(PropertyID.PidTagClientSubmitTime));
+            Assert.Equal(ReceivedAt.UtcDateTime, note.PC.GetDateTimeProperty(PropertyID.PidTagMessageDeliveryTime));
+        }
+        finally { pst.CloseFile(); Directory.Delete(tempDir, true); }
+    }
+
+    [Fact]
+    public void Write_NoReceivedDate_DeliveryTimeFallsBackToDate()
+    {
+        var message = MinimalMessage();
+        message.Date = SentAt;
+
+        var (note, pst, tempDir) = WriteAndReadNote(message);
+        try
+        {
+            Assert.Equal(SentAt.UtcDateTime, note.PC.GetDateTimeProperty(PropertyID.PidTagClientSubmitTime));
+            Assert.Equal(SentAt.UtcDateTime, note.PC.GetDateTimeProperty(PropertyID.PidTagMessageDeliveryTime));
+        }
+        finally { pst.CloseFile(); Directory.Delete(tempDir, true); }
+    }
+
+    [Fact]
+    public void Write_NoDateHeader_BothTimesComeFromReceivedDate()
+    {
+        var message = MinimalMessage();
+        message.ReceivedDate = ReceivedAt;
+
+        var (note, pst, tempDir) = WriteAndReadNote(message);
+        try
+        {
+            Assert.Equal(ReceivedAt.UtcDateTime, note.PC.GetDateTimeProperty(PropertyID.PidTagClientSubmitTime));
+            Assert.Equal(ReceivedAt.UtcDateTime, note.PC.GetDateTimeProperty(PropertyID.PidTagMessageDeliveryTime));
+        }
+        finally { pst.CloseFile(); Directory.Delete(tempDir, true); }
+    }
 }

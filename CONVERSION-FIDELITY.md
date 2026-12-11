@@ -34,7 +34,7 @@ _Thunderbird messages → PST mail items_
 ├─────────────────────────┼───────────────────────────┼───────────┼─────────────────────────────┼───────────────────────────────────────┤
 │ Reply-To                │ Reply recipients          │ Converted │                             │ PidTagReplyRecipientEntries           │
 ├─────────────────────────┼───────────────────────────┼───────────┼─────────────────────────────┼───────────────────────────────────────┤
-│ Date sent / received    │ Sent & received time      │ Converted │ Clamped to valid range      │ PidTagClientSubmitTime                │
+│ Date sent / received    │ Sent & received time      │ Converted │ Received: top Received hdr  │ PidTagClientSubmitTime, DeliveryTime  │
 ├─────────────────────────┼───────────────────────────┼───────────┼─────────────────────────────┼───────────────────────────────────────┤
 │ HTML body               │ HTML body                 │ Converted │                             │ PidTagHtml                            │
 ├─────────────────────────┼───────────────────────────┼───────────┼─────────────────────────────┼───────────────────────────────────────┤

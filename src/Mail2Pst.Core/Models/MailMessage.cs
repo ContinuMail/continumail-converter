@@ -21,6 +21,11 @@ public class MailMessage
     /// <summary>Addresses from the Reply-To header; empty when the message has none.</summary>
     public List<MailAddress> ReplyTo { get; set; } = new();
     public DateTimeOffset? Date { get; set; }
+    /// <summary>
+    /// When the message was delivered: the timestamp of the topmost <c>Received</c> header that
+    /// carries a readable date. <c>null</c> when there is none (for example a Sent-folder copy).
+    /// </summary>
+    public DateTimeOffset? ReceivedDate { get; set; }
     public string? TextBody { get; set; }
     public string? HtmlBody { get; set; }
     public List<MailAttachment> Attachments { get; set; } = new();

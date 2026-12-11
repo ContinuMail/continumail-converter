@@ -316,4 +316,35 @@ public class MboxParserMetadataTests
         var msg = ParseSingle(MboxMessage());
         Assert.Empty(msg.ReplyTo);
     }
+
+    // --- Received time ---
+
+    [Fact]
+    public void Parse_ReceivedHeaders_ReceivedDateIsTheTopmostHop()
+    {
+        var msg = ParseSingle(MboxMessage(
+            "Received: from mx.example.net by mail.example.com with ESMTP id LAST;\r\n" +
+            "\tMon, 01 Jan 2024 00:03:20 -0600 (CST)\r\n" +
+            "Received: from origin.example.org by mx.example.net; Mon, 01 Jan 2024 06:01:00 +0000"));
+
+        Assert.Equal(new System.DateTimeOffset(2024, 1, 1, 6, 3, 20, System.TimeSpan.Zero), msg.ReceivedDate!.Value.ToUniversalTime());
+    }
+
+    [Fact]
+    public void Parse_TopReceivedHasNoReadableDate_FallsBackToNextHop()
+    {
+        var msg = ParseSingle(MboxMessage(
+            "Received: by internal.example.com id 12345\r\n" +
+            "Received: from a.example.org by b.example.net; not a date\r\n" +
+            "Received: from origin.example.org by a.example.org; Mon, 01 Jan 2024 06:01:00 +0000"));
+
+        Assert.Equal(new System.DateTimeOffset(2024, 1, 1, 6, 1, 0, System.TimeSpan.Zero), msg.ReceivedDate);
+    }
+
+    [Fact]
+    public void Parse_NoReceivedHeader_ReceivedDateIsNull()
+    {
+        var msg = ParseSingle(MboxMessage());
+        Assert.Null(msg.ReceivedDate);
+    }
 }

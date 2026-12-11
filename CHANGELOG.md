@@ -18,6 +18,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `PidTagReplyRecipientEntries` / `PidTagReplyRecipientNames`, so replying in Outlook goes to the
   address the sender asked for rather than falling back to the From address.
 
+### Changed
+- **Received time now comes from the message's delivery trail**
+  ([#122](https://github.com/ContinuMail/continumail-converter/issues/122)). `PidTagMessageDeliveryTime` is
+  taken from the topmost `Received` header with a readable date, instead of repeating the `Date`
+  header, so Outlook's *Received* column shows when the mail arrived rather than when the sender's
+  clock said it was written. Sent time (`PidTagClientSubmitTime`) is still the `Date` header.
+  Messages without a `Received` header — Sent-folder copies, for example — keep using `Date` for
+  both, and a message with no `Date` header but a `Received` trail now gets that time instead of
+  the moment of conversion.
+
 ## [0.3.3] — 2026-07-23
 
 ### Security

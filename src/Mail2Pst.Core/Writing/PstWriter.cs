@@ -738,11 +738,14 @@ public class PstWriter
             note.InternetCodepage = 65001;
         }
 
-        if (message.Date.HasValue)
+        // Sent time is the Date header; received time is the final delivery hop. Each stands in
+        // for the other when only one is known, so a message is never left with "now".
+        DateTimeOffset? sent = message.Date ?? message.ReceivedDate;
+        DateTimeOffset? received = message.ReceivedDate ?? message.Date;
+        if (sent.HasValue && received.HasValue)
         {
-            DateTime utcDate = ClampToFileTimeRange(message.Date.Value.UtcDateTime);
-            note.ClientSubmitTime = utcDate;
-            note.MessageDeliveryTime = utcDate;
+            note.ClientSubmitTime = ClampToFileTimeRange(sent.Value.UtcDateTime);
+            note.MessageDeliveryTime = ClampToFileTimeRange(received.Value.UtcDateTime);
         }
 
         static IEnumerable<MessageRecipient> ToRecipients(IEnumerable<MailAddress> addresses, RecipientType type) =>

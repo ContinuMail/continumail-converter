@@ -10,6 +10,7 @@ using System.Text;
 using Mail2Pst.Core.Models;
 using Mail2Pst.Core.Msf;
 using MimeKit;
+using MimeKit.Utils;
 
 namespace Mail2Pst.Core.Parsing.Mime;
 
@@ -48,6 +49,25 @@ public class MimeMessageMapper
         return date == DateTimeOffset.MinValue ? null : date;
     }
 
+    // Each server that handles a message prepends a Received header ending in "; <date>", so the
+    // topmost one is the final delivery. A hop with a missing or unreadable date is skipped in
+    // favour of the next one down, which is still closer to delivery than the sender's Date.
+    private static DateTimeOffset? ParseReceivedDate(MimeMessage mime)
+    {
+        foreach (Header header in mime.Headers)
+        {
+            if (header.Id != HeaderId.Received) continue;
+
+            string value = header.Value;
+            int separator = value.LastIndexOf(';');
+            if (separator < 0) continue;
+
+            if (DateUtils.TryParse(value[(separator + 1)..], out DateTimeOffset date) && date != DateTimeOffset.MinValue)
+                return date;
+        }
+        return null;
+    }
+
     public MailMessage Map(MimeMessage mime, SourceReference sourceRef, List<string> warnings)
     {
         uint? mozillaStatus = ParseMozillaStatus(mime);
@@ -60,6 +80,7 @@ public class MimeMessageMapper
             Bcc = mime.Bcc.Mailboxes.Select(ToMailAddressNonNull).ToList(),
             ReplyTo = mime.ReplyTo.Mailboxes.Select(ToMailAddressNonNull).ToList(),
             Date = ParseDate(mime),
+            ReceivedDate = ParseReceivedDate(mime),
             TextBody = mime.TextBody,
             HtmlBody = mime.HtmlBody,
             Attachments = ExtractAttachments(mime, warnings),
