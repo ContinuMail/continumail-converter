@@ -33,6 +33,8 @@ namespace PSTFileFormat
             // (scanpst validates sizes against on-disk lengths; the upstream pre-Outlook2007SP2
             // formula undercounts). Guarded by ExceptionInstanceSizeFidelityTests.
             PC.FlushToDataTree();
+            // Same as MessageObject.SaveChanges: measure after the multi-block zero-fill.
+            this.DataTree.ZeroFillPendingBlocks();
             int messageSize = this.DataTree.TotalDataLength;
             PC.SetInt32Property(PropertyID.PidTagMessageSize, messageSize);
 

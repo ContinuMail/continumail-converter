@@ -24,17 +24,42 @@ public class MessageSizeFidelityTests
     [Fact]
     public void WrittenMessages_StoreOnDiskMessageSize()
     {
+        AssertStoredSizesMatchOnDisk(new[]
+        {
+            Msg("Subject only"),
+            Msg("Plaintext", text: "A plain body."),
+            Msg("Html", html: "<p>An HTML body.</p>"),
+            WithAttachment(Msg("Attachment", text: "See attached.")),
+        });
+    }
+
+    /// <summary>
+    /// A message's properties live in a heap inside its data tree. Values under ~3.5 KB are stored
+    /// in that heap rather than in subnodes, so several medium-sized ones push it past one
+    /// 8176-byte block. On save every block but the last is zero-filled to full length, which
+    /// changes the on-disk size — the stored size has to be the size after that fill.
+    /// </summary>
+    [Fact]
+    public void MessageWhosePropertyHeapSpansSeveralBlocks_StoresOnDiskMessageSize()
+    {
+        MailMessage message = Msg("Multi-block property heap",
+            text: new string('b', 1700),
+            html: "<p>" + new string('x', 3400) + "</p>");
+        // ~1700 characters: long, but still short enough to be kept in the heap.
+        var references = new StringBuilder();
+        for (int i = 0; references.Length < 1700; i++)
+            references.Append(i == 0 ? "" : " ").Append("<ref").Append(i.ToString("D4")).Append(".0123456789@example.com>");
+        message.References = references.ToString();
+
+        AssertStoredSizesMatchOnDisk(new[] { message, Msg("Neighbour", text: "A plain body.") });
+    }
+
+    private static void AssertStoredSizesMatchOnDisk(MailMessage[] messages)
+    {
         string outDir = Path.Combine(Path.GetTempPath(), "m2p-size-fidelity-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(outDir);
         try
         {
-            var messages = new[]
-            {
-                Msg("Subject only"),
-                Msg("Plaintext", text: "A plain body."),
-                Msg("Html", html: "<p>An HTML body.</p>"),
-                WithAttachment(Msg("Attachment", text: "See attached.")),
-            };
             IReadOnlyList<string> psts = RoundTripHarness.ConvertMessages(messages, outDir);
             Assert.NotEmpty(psts);
 
