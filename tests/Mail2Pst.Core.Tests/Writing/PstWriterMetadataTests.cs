@@ -574,4 +574,29 @@ public class PstWriterMetadataTests
         }
         finally { pst.CloseFile(); Directory.Delete(tempDir, true); }
     }
+
+    // --- Addresses without a display name fall back to the address ---
+
+    [Fact]
+    public void Write_AddressesWithoutNames_DisplayFieldsShowTheAddresses()
+    {
+        var message = MinimalMessage();
+        message.From = new MailAddress { Email = "sender@example.com" };
+        message.To = new List<MailAddress>
+        {
+            new() { Email = "first@example.com" },
+            new() { Name = "Named Person", Email = "named@example.com" },
+            new() { Email = "third@example.com" },
+        };
+
+        var (note, pst, tempDir) = WriteAndReadNote(message);
+        try
+        {
+            // No empty slots ("first; ; third") and no empty line: scanpst rebuilds PidTagDisplayTo
+            // from the recipient table and reports any difference as an inconsistency.
+            Assert.Equal("first@example.com; Named Person; third@example.com", note.PC.GetStringProperty(PropertyID.PidTagDisplayTo));
+            Assert.Equal("sender@example.com", note.PC.GetStringProperty(PropertyID.PidTagSenderName));
+        }
+        finally { pst.CloseFile(); Directory.Delete(tempDir, true); }
+    }
 }
