@@ -32,6 +32,8 @@ _Thunderbird messages → PST mail items_
 ├─────────────────────────┼───────────────────────────┼───────────┼─────────────────────────────┼───────────────────────────────────────┤
 │ From / To / Cc / Bcc    │ Sender + recipients       │ Converted │                             │ recipients / PidTagSenderEmailAddress │
 ├─────────────────────────┼───────────────────────────┼───────────┼─────────────────────────────┼───────────────────────────────────────┤
+│ Reply-To                │ Reply recipients          │ Converted │                             │ PidTagReplyRecipientEntries           │
+├─────────────────────────┼───────────────────────────┼───────────┼─────────────────────────────┼───────────────────────────────────────┤
 │ Date sent / received    │ Sent & received time      │ Converted │ Clamped to valid range      │ PidTagClientSubmitTime                │
 ├─────────────────────────┼───────────────────────────┼───────────┼─────────────────────────────┼───────────────────────────────────────┤
 │ HTML body               │ HTML body                 │ Converted │                             │ PidTagHtml                            │

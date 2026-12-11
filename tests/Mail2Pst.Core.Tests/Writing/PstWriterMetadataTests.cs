@@ -608,4 +608,41 @@ public class PstWriterMetadataTests
         }
         finally { pst.CloseFile(); Directory.Delete(tempDir, true); }
     }
+
+    // --- Reply-To (PidTagReplyRecipientNames 0x0050, PidTagReplyRecipientEntries 0x004F) ---
+
+    [Fact]
+    public void Write_ReplyToSet_ReplyRecipientPropertiesWritten()
+    {
+        var message = MinimalMessage();
+        message.ReplyTo = new List<MailAddress>
+        {
+            new() { Name = "Support Desk", Email = "support@example.com" },
+            new() { Email = "other@example.org" },
+        };
+
+        var (note, pst, tempDir) = WriteAndReadNote(message);
+        try
+        {
+            Assert.Equal("Support Desk;other@example.org", note.PC.GetStringProperty((PropertyID)0x0050));
+            Assert.Equal(
+                ReplyRecipientEntries.BuildFlatEntryList(message.ReplyTo),
+                note.PC.GetBytesProperty((PropertyID)0x004F));
+        }
+        finally { pst.CloseFile(); Directory.Delete(tempDir, true); }
+    }
+
+    [Fact]
+    public void Write_ReplyToAbsent_ReplyRecipientPropertiesNotWritten()
+    {
+        var message = MinimalMessage();
+
+        var (note, pst, tempDir) = WriteAndReadNote(message);
+        try
+        {
+            Assert.Null(note.PC.GetStringProperty((PropertyID)0x0050));
+            Assert.Null(note.PC.GetBytesProperty((PropertyID)0x004F));
+        }
+        finally { pst.CloseFile(); Directory.Delete(tempDir, true); }
+    }
 }

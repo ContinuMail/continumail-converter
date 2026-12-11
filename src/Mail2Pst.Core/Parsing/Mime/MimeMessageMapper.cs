@@ -58,6 +58,7 @@ public class MimeMessageMapper
             To = mime.To.Mailboxes.Select(ToMailAddressNonNull).ToList(),
             Cc = mime.Cc.Mailboxes.Select(ToMailAddressNonNull).ToList(),
             Bcc = mime.Bcc.Mailboxes.Select(ToMailAddressNonNull).ToList(),
+            ReplyTo = mime.ReplyTo.Mailboxes.Select(ToMailAddressNonNull).ToList(),
             Date = ParseDate(mime),
             TextBody = mime.TextBody,
             HtmlBody = mime.HtmlBody,

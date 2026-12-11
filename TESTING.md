@@ -38,7 +38,7 @@ gitignored; it contains private mail). For each corpus the following is checked:
 - **Attachments:** regular files, inline CID images (no phantom paperclip), embedded
   `.eml` messages.
 - **Folder structure:** both `mirror` and `flatten` mappings.
-- **Metadata:** To/Cc/Bcc recipient types, dates, threading headers, the original Internet headers, and (from a live
+- **Metadata:** To/Cc/Bcc recipient types, Reply-To, dates, threading headers, the original Internet headers, and (from a live
   Thunderbird profile) read/unread, replied/forwarded/starred flags, junk, and tags → categories.
 - **Splitting:** size-capped output produces complete, non-overlapping parts.
 - **End-to-end:** the output PST is opened in Outlook and imported into a test

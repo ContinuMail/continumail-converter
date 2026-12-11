@@ -18,6 +18,8 @@ public class MailMessage
     public List<MailAddress> To { get; set; } = new();
     public List<MailAddress> Cc { get; set; } = new();
     public List<MailAddress> Bcc { get; set; } = new();
+    /// <summary>Addresses from the Reply-To header; empty when the message has none.</summary>
+    public List<MailAddress> ReplyTo { get; set; } = new();
     public DateTimeOffset? Date { get; set; }
     public string? TextBody { get; set; }
     public string? HtmlBody { get; set; }

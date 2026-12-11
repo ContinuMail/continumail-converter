@@ -13,6 +13,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   original folding — is written to `PidTagTransportMessageHeaders`, so Outlook's *Internet headers*
   view (File → Properties) is populated instead of empty. Thunderbird's own `X-Mozilla-*`
   bookkeeping lines are left out, since they were never part of the delivered message.
+- **Reply-To addresses are preserved**
+  ([#122](https://github.com/ContinuMail/continumail-converter/issues/122)). A message's `Reply-To` header is now written as
+  `PidTagReplyRecipientEntries` / `PidTagReplyRecipientNames`, so replying in Outlook goes to the
+  address the sender asked for rather than falling back to the From address.
 
 ## [0.3.3] — 2026-07-23
 

@@ -296,4 +296,24 @@ public class MboxParserMetadataTests
             File.Delete(path);
         }
     }
+
+    // --- Reply-To ---
+
+    [Fact]
+    public void Parse_ReplyToPresent_PopulatesReplyToInOrder()
+    {
+        var msg = ParseSingle(MboxMessage("Reply-To: \"Support Desk\" <support@example.com>, other@example.org"));
+
+        Assert.Equal(2, msg.ReplyTo.Count);
+        Assert.Equal("Support Desk", msg.ReplyTo[0].Name);
+        Assert.Equal("support@example.com", msg.ReplyTo[0].Email);
+        Assert.Equal("other@example.org", msg.ReplyTo[1].Email);
+    }
+
+    [Fact]
+    public void Parse_ReplyToAbsent_ReplyToIsEmpty()
+    {
+        var msg = ParseSingle(MboxMessage());
+        Assert.Empty(msg.ReplyTo);
+    }
 }
