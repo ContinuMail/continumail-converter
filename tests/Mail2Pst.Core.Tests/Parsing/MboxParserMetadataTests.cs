@@ -217,4 +217,83 @@ public class MboxParserMetadataTests
         var msg = ParseSingle(MboxMessage("X-Priority: 1 (Highest)"));
         Assert.Equal(MailImportance.High, msg.Importance);
     }
+
+    // --- Original header block (PidTagTransportMessageHeaders) ---
+
+    [Fact]
+    public void Parse_Headers_TransportHeadersKeepOriginalFieldsAndFolding()
+    {
+        var msg = ParseSingle(MboxMessage(
+            "Received: from mx.example.net (mx.example.net [192.0.2.1])\r\n" +
+            "\tby mail.example.com with ESMTP id ABC123;\r\n" +
+            "\tMon, 01 Jan 2024 00:00:05 +0000\r\n" +
+            "Subject: =?UTF-8?B?SGVsbG8=?=\r\n" +
+            "Content-Type: text/plain; charset=utf-8"));
+
+        Assert.NotNull(msg.TransportHeaders);
+        Assert.Contains(
+            "Received: from mx.example.net (mx.example.net [192.0.2.1])\r\n" +
+            "\tby mail.example.com with ESMTP id ABC123;\r\n" +
+            "\tMon, 01 Jan 2024 00:00:05 +0000\r\n", msg.TransportHeaders);
+        Assert.Contains("From: sender@example.com\r\n", msg.TransportHeaders);
+        // Encoded-words stay as sent, and the top-level Content-* headers are part of the block.
+        Assert.Contains("Subject: =?UTF-8?B?SGVsbG8=?=\r\n", msg.TransportHeaders);
+        Assert.Contains("Content-Type: text/plain; charset=utf-8\r\n", msg.TransportHeaders);
+        Assert.EndsWith("\r\n", msg.TransportHeaders);
+        Assert.DoesNotContain("body text", msg.TransportHeaders);
+    }
+
+    [Fact]
+    public void Parse_LfOnlyMessage_TransportHeadersUseCrLf()
+    {
+        string mbox =
+            "From sender@example.com Mon Jan 01 00:00:00 2024\n" +
+            "From: sender@example.com\n" +
+            "Received: from a.example\n\tby b.example; Mon, 01 Jan 2024 00:00:05 +0000\n" +
+            "\n" +
+            "body\n";
+
+        var msg = ParseSingle(mbox);
+
+        Assert.Equal(
+            "From: sender@example.com\r\n" +
+            "Received: from a.example\r\n\tby b.example; Mon, 01 Jan 2024 00:00:05 +0000\r\n",
+            msg.TransportHeaders);
+    }
+
+    [Fact]
+    public void Parse_MozillaBookkeepingHeaders_LeftOutOfTransportHeaders()
+    {
+        var msg = ParseSingle(MboxMessage(
+            "X-Mozilla-Status: 0001\r\n" +
+            "X-Mozilla-Status2: 00000000\r\n" +
+            "X-Mozilla-Keys: $label1\r\n" +
+            "X-Mailer: Example 1.0"));
+
+        Assert.DoesNotContain("X-Mozilla", msg.TransportHeaders);
+        Assert.Contains("X-Mailer: Example 1.0\r\n", msg.TransportHeaders);
+    }
+
+    [Fact]
+    public void Parse_Raw8BitHeader_TransportHeadersStillBuilt()
+    {
+        string path = Path.GetTempFileName();
+        try
+        {
+            // An unencoded Latin-1 byte (0xE9) in a header is invalid UTF-8; it must not drop the block.
+            byte[] head = System.Text.Encoding.ASCII.GetBytes(
+                "From sender@example.com Mon Jan 01 00:00:00 2024\r\nFrom: sender@example.com\r\nX-Note: caf");
+            byte[] tail = System.Text.Encoding.ASCII.GetBytes("\r\n\r\nbody\r\n");
+            File.WriteAllBytes(path, head.Concat(new byte[] { 0xE9 }).Concat(tail).ToArray());
+
+            var result = new MboxParser().Parse(path).First();
+
+            Assert.True(result.Success, result.Error);
+            Assert.Contains("X-Note: caf\u00E9\r\n", result.Message!.TransportHeaders);
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
 }

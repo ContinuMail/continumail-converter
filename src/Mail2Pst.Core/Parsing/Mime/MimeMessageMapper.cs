@@ -6,6 +6,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Text;
 using Mail2Pst.Core.Models;
 using Mail2Pst.Core.Msf;
 using MimeKit;
@@ -72,7 +73,47 @@ public class MimeMessageMapper
             IsFlagged = mozillaStatus is { } f2 && (f2 & MozillaStatusMarked) != 0,
             IsForwarded = mozillaStatus is { } f3 && (f3 & MozillaStatusForwarded) != 0,
             Importance = ParseImportance(mime),
+            TransportHeaders = _measureOnly ? null : BuildTransportHeaders(mime),
         };
+    }
+
+    private static readonly Encoding StrictUtf8 = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
+
+    // Rebuilds the top-level header block from the raw header bytes MimeKit kept, so the text is the
+    // message's own (original field names, folding and encoded-words), not a re-serialization.
+    // MimeKit files the top-level Content-* headers under the body entity, so those follow the
+    // message headers. Thunderbird's X-Mozilla-* bookkeeping lines were never part of the delivered
+    // message and are left out.
+    private static string? BuildTransportHeaders(MimeMessage mime)
+    {
+        var sb = new StringBuilder();
+        AppendHeaders(sb, mime.Headers);
+        if (mime.Body is not null)
+            AppendHeaders(sb, mime.Body.Headers);
+        return sb.Length > 0 ? sb.ToString() : null;
+    }
+
+    private static void AppendHeaders(StringBuilder sb, HeaderList headers)
+    {
+        foreach (Header header in headers)
+        {
+            if (header.Field.StartsWith("X-Mozilla-", StringComparison.OrdinalIgnoreCase))
+                continue;
+
+            string value = DecodeHeaderBytes(header.RawValue)
+                .Replace("\r\n", "\n").Replace('\r', '\n').TrimEnd('\n')
+                .Replace("\0", string.Empty)
+                .Replace("\n", "\r\n");
+            sb.Append(header.Field).Append(':').Append(value).Append("\r\n");
+        }
+    }
+
+    // Raw header bytes are ASCII in a conforming message; real archives also carry raw UTF-8 or a
+    // legacy 8-bit charset. Latin-1 maps every byte, so the fallback never loses or throws.
+    private static string DecodeHeaderBytes(byte[] raw)
+    {
+        try { return StrictUtf8.GetString(raw); }
+        catch (DecoderFallbackException) { return Encoding.Latin1.GetString(raw); }
     }
 
     private static MailImportance ParseImportance(MimeMessage mime)

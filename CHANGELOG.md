@@ -6,6 +6,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **The original Internet headers now come across**
+  ([#122](https://github.com/ContinuMail/continumail-converter/issues/122)). Each message's top-level header block —
+  `Received` trail, `Return-Path`, authentication results, list headers and the rest, with their
+  original folding — is written to `PidTagTransportMessageHeaders`, so Outlook's *Internet headers*
+  view (File → Properties) is populated instead of empty. Thunderbird's own `X-Mozilla-*`
+  bookkeeping lines are left out, since they were never part of the delivered message.
+
 ## [0.3.3] — 2026-07-23
 
 ### Security

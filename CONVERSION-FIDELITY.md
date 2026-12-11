@@ -44,6 +44,8 @@ _Thunderbird messages → PST mail items_
 ├─────────────────────────┼───────────────────────────┼───────────┼─────────────────────────────┼───────────────────────────────────────┤
 │ Message-ID / References │ Threading + conversation  │ Converted │                             │ PidTagInternetMessageId               │
 ├─────────────────────────┼───────────────────────────┼───────────┼─────────────────────────────┼───────────────────────────────────────┤
+│ Internet headers        │ Internet headers view     │ Converted │ Without X-Mozilla-* lines   │ PidTagTransportMessageHeaders         │
+├─────────────────────────┼───────────────────────────┼───────────┼─────────────────────────────┼───────────────────────────────────────┤
 │ Read / unread           │ Read state                │ Converted │ From .msf or headers        │ PidTagMessageFlags                    │
 ├─────────────────────────┼───────────────────────────┼───────────┼─────────────────────────────┼───────────────────────────────────────┤
 │ Replied / forwarded     │ Reply / forward icons     │ Converted │                             │ PidTagLastVerbExecuted                │

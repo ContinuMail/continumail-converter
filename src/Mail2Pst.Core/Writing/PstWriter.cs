@@ -765,6 +765,9 @@ public class PstWriter
             note.PC.SetStringProperty((PropertyID)0x1042, message.InReplyTo);
         if (message.References is not null)
             note.PC.SetStringProperty((PropertyID)0x1039, message.References);
+        // PidTagTransportMessageHeaders: what Outlook shows as "Internet headers".
+        if (!string.IsNullOrEmpty(message.TransportHeaders))
+            note.PC.SetStringProperty((PropertyID)0x007D, message.TransportHeaders);
 
         note.PC.SetInt32Property(PropertyID.PidTagImportance, (int)message.Importance);
         note.PC.SetInt32Property(PropertyID.PidTagPriority, (int)message.Importance - 1);

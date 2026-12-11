@@ -574,4 +574,38 @@ public class PstWriterMetadataTests
         }
         finally { pst.CloseFile(); Directory.Delete(tempDir, true); }
     }
+
+    // --- Original header block (PidTagTransportMessageHeaders, 0x007D) ---
+
+    [Fact]
+    public void Write_TransportHeadersSet_PidTagTransportMessageHeadersWritten()
+    {
+        var message = MinimalMessage();
+        // Long enough that the value cannot sit inline in the property heap.
+        var sb = new System.Text.StringBuilder();
+        for (int i = 0; i < 200; i++)
+            sb.Append("Received: from hop").Append(i).Append(".example.net by mail.example.com; Mon, 01 Jan 2024 00:00:00 +0000\r\n");
+        sb.Append("Subject: Test\r\n");
+        message.TransportHeaders = sb.ToString();
+
+        var (note, pst, tempDir) = WriteAndReadNote(message);
+        try
+        {
+            Assert.Equal(message.TransportHeaders, note.PC.GetStringProperty((PropertyID)0x007D));
+        }
+        finally { pst.CloseFile(); Directory.Delete(tempDir, true); }
+    }
+
+    [Fact]
+    public void Write_TransportHeadersAbsent_PropertyNotWritten()
+    {
+        var message = MinimalMessage();
+
+        var (note, pst, tempDir) = WriteAndReadNote(message);
+        try
+        {
+            Assert.Null(note.PC.GetStringProperty((PropertyID)0x007D));
+        }
+        finally { pst.CloseFile(); Directory.Delete(tempDir, true); }
+    }
 }

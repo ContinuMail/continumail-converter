@@ -26,6 +26,12 @@ public class MailMessage
     public string? MessageId { get; set; }
     public string? InReplyTo { get; set; }
     public string? References { get; set; }
+    /// <summary>
+    /// The message's original top-level header block, one header per CRLF-terminated line with its
+    /// original folding. Written to <c>PidTagTransportMessageHeaders</c> so Outlook's "Internet
+    /// headers" view shows the delivery trail. <c>null</c> when the source has no headers to keep.
+    /// </summary>
+    public string? TransportHeaders { get; set; }
     public bool IsRead { get; set; } = true;
     public bool IsReplied { get; set; } = false;
     public bool IsForwarded { get; set; } = false;
