@@ -18,7 +18,14 @@ public class MailMessage
     public List<MailAddress> To { get; set; } = new();
     public List<MailAddress> Cc { get; set; } = new();
     public List<MailAddress> Bcc { get; set; } = new();
+    /// <summary>Addresses from the Reply-To header; empty when the message has none.</summary>
+    public List<MailAddress> ReplyTo { get; set; } = new();
     public DateTimeOffset? Date { get; set; }
+    /// <summary>
+    /// When the message was delivered: the timestamp of the topmost <c>Received</c> header that
+    /// carries a readable date. <c>null</c> when there is none (for example a Sent-folder copy).
+    /// </summary>
+    public DateTimeOffset? ReceivedDate { get; set; }
     public string? TextBody { get; set; }
     public string? HtmlBody { get; set; }
     public List<MailAttachment> Attachments { get; set; } = new();
@@ -26,6 +33,12 @@ public class MailMessage
     public string? MessageId { get; set; }
     public string? InReplyTo { get; set; }
     public string? References { get; set; }
+    /// <summary>
+    /// The message's original top-level header block, one header per CRLF-terminated line with its
+    /// original folding. Written to <c>PidTagTransportMessageHeaders</c> so Outlook's "Internet
+    /// headers" view shows the delivery trail. <c>null</c> when the source has no headers to keep.
+    /// </summary>
+    public string? TransportHeaders { get; set; }
     public bool IsRead { get; set; } = true;
     public bool IsReplied { get; set; } = false;
     public bool IsForwarded { get; set; } = false;

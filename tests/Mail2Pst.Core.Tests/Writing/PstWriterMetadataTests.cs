@@ -574,4 +574,126 @@ public class PstWriterMetadataTests
         }
         finally { pst.CloseFile(); Directory.Delete(tempDir, true); }
     }
+
+    // --- Original header block (PidTagTransportMessageHeaders, 0x007D) ---
+
+    [Fact]
+    public void Write_TransportHeadersSet_PidTagTransportMessageHeadersWritten()
+    {
+        var message = MinimalMessage();
+        // Long enough that the value cannot sit inline in the property heap.
+        var sb = new System.Text.StringBuilder();
+        for (int i = 0; i < 200; i++)
+            sb.Append("Received: from hop").Append(i).Append(".example.net by mail.example.com; Mon, 01 Jan 2024 00:00:00 +0000\r\n");
+        sb.Append("Subject: Test\r\n");
+        message.TransportHeaders = sb.ToString();
+
+        var (note, pst, tempDir) = WriteAndReadNote(message);
+        try
+        {
+            Assert.Equal(message.TransportHeaders, note.PC.GetStringProperty((PropertyID)0x007D));
+        }
+        finally { pst.CloseFile(); Directory.Delete(tempDir, true); }
+    }
+
+    [Fact]
+    public void Write_TransportHeadersAbsent_PropertyNotWritten()
+    {
+        var message = MinimalMessage();
+
+        var (note, pst, tempDir) = WriteAndReadNote(message);
+        try
+        {
+            Assert.Null(note.PC.GetStringProperty((PropertyID)0x007D));
+        }
+        finally { pst.CloseFile(); Directory.Delete(tempDir, true); }
+    }
+
+    // --- Reply-To (PidTagReplyRecipientNames 0x0050, PidTagReplyRecipientEntries 0x004F) ---
+
+    [Fact]
+    public void Write_ReplyToSet_ReplyRecipientPropertiesWritten()
+    {
+        var message = MinimalMessage();
+        message.ReplyTo = new List<MailAddress>
+        {
+            new() { Name = "Support Desk", Email = "support@example.com" },
+            new() { Email = "other@example.org" },
+        };
+
+        var (note, pst, tempDir) = WriteAndReadNote(message);
+        try
+        {
+            Assert.Equal("Support Desk;other@example.org", note.PC.GetStringProperty((PropertyID)0x0050));
+            Assert.Equal(
+                ReplyRecipientEntries.BuildFlatEntryList(message.ReplyTo),
+                note.PC.GetBytesProperty((PropertyID)0x004F));
+        }
+        finally { pst.CloseFile(); Directory.Delete(tempDir, true); }
+    }
+
+    [Fact]
+    public void Write_ReplyToAbsent_ReplyRecipientPropertiesNotWritten()
+    {
+        var message = MinimalMessage();
+
+        var (note, pst, tempDir) = WriteAndReadNote(message);
+        try
+        {
+            Assert.Null(note.PC.GetStringProperty((PropertyID)0x0050));
+            Assert.Null(note.PC.GetBytesProperty((PropertyID)0x004F));
+        }
+        finally { pst.CloseFile(); Directory.Delete(tempDir, true); }
+    }
+
+    // --- Sent vs received time (PidTagClientSubmitTime / PidTagMessageDeliveryTime) ---
+
+    private static readonly DateTimeOffset SentAt = new(2024, 1, 1, 6, 0, 0, TimeSpan.Zero);
+    private static readonly DateTimeOffset ReceivedAt = new(2024, 1, 1, 6, 3, 20, TimeSpan.Zero);
+
+    [Fact]
+    public void Write_DateAndReceivedDate_SubmitAndDeliveryTimesDiffer()
+    {
+        var message = MinimalMessage();
+        message.Date = SentAt;
+        message.ReceivedDate = ReceivedAt;
+
+        var (note, pst, tempDir) = WriteAndReadNote(message);
+        try
+        {
+            Assert.Equal(SentAt.UtcDateTime, note.PC.GetDateTimeProperty(PropertyID.PidTagClientSubmitTime));
+            Assert.Equal(ReceivedAt.UtcDateTime, note.PC.GetDateTimeProperty(PropertyID.PidTagMessageDeliveryTime));
+        }
+        finally { pst.CloseFile(); Directory.Delete(tempDir, true); }
+    }
+
+    [Fact]
+    public void Write_NoReceivedDate_DeliveryTimeFallsBackToDate()
+    {
+        var message = MinimalMessage();
+        message.Date = SentAt;
+
+        var (note, pst, tempDir) = WriteAndReadNote(message);
+        try
+        {
+            Assert.Equal(SentAt.UtcDateTime, note.PC.GetDateTimeProperty(PropertyID.PidTagClientSubmitTime));
+            Assert.Equal(SentAt.UtcDateTime, note.PC.GetDateTimeProperty(PropertyID.PidTagMessageDeliveryTime));
+        }
+        finally { pst.CloseFile(); Directory.Delete(tempDir, true); }
+    }
+
+    [Fact]
+    public void Write_NoDateHeader_BothTimesComeFromReceivedDate()
+    {
+        var message = MinimalMessage();
+        message.ReceivedDate = ReceivedAt;
+
+        var (note, pst, tempDir) = WriteAndReadNote(message);
+        try
+        {
+            Assert.Equal(ReceivedAt.UtcDateTime, note.PC.GetDateTimeProperty(PropertyID.PidTagClientSubmitTime));
+            Assert.Equal(ReceivedAt.UtcDateTime, note.PC.GetDateTimeProperty(PropertyID.PidTagMessageDeliveryTime));
+        }
+        finally { pst.CloseFile(); Directory.Delete(tempDir, true); }
+    }
 }
