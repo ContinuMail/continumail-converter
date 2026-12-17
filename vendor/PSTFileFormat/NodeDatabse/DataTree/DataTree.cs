@@ -289,7 +289,8 @@ namespace PSTFileFormat
             {
                 XXBlock rootBlock = (XXBlock)m_rootBlock;
 
-                BlockID lastXBlockID = rootBlock.rgbid[rootBlock.NumberOfXBlocks - 1];
+                int lastXBlockIndex = rootBlock.NumberOfXBlocks - 1;
+                BlockID lastXBlockID = rootBlock.rgbid[lastXBlockIndex];
                 XBlock lastXBlock = (XBlock)GetBlock(lastXBlockID);
 
                 if (lastXBlock.NumberOfDataBlocks < XBlock.MaximumNumberOfDataBlocks)
@@ -297,6 +298,7 @@ namespace PSTFileFormat
                     lastXBlock.rgbid.Add(block.BlockID);
                     lastXBlock.lcbTotal += (uint)blockData.Length;
                     UpdateBlock(lastXBlock);
+                    rootBlock.rgbid[lastXBlockIndex] = lastXBlock.BlockID;
 
                     rootBlock.lcbTotal += (uint)blockData.Length;
                     UpdateBlock(rootBlock);
@@ -400,7 +402,12 @@ namespace PSTFileFormat
             }
         }
 
-        public override void SaveChanges()
+        /// <summary>
+        /// ContinuMail modification: the zero-fill SaveChanges performs, exposed so a caller that
+        /// must record the tree's on-disk length before saving (PidTagMessageSize) can bring the
+        /// tree to that length first. Idempotent; SaveChanges still calls it.
+        /// </summary>
+        public void ZeroFillPendingBlocks()
         {
             // A data block could have been modified (heap item was removed) and a block that was 
             // supposed to be zero-filled may have become non-zero filled.
@@ -413,6 +420,11 @@ namespace PSTFileFormat
                     ZeroFillBlock(blockIndex);
                 }
             }
+        }
+
+        public override void SaveChanges()
+        {
+            ZeroFillPendingBlocks();
             
             base.SaveChanges();
         }
