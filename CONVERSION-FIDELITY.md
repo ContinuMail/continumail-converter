@@ -32,7 +32,9 @@ _Thunderbird messages → PST mail items_
 ├─────────────────────────┼───────────────────────────┼───────────┼─────────────────────────────┼───────────────────────────────────────┤
 │ From / To / Cc / Bcc    │ Sender + recipients       │ Converted │                             │ recipients / PidTagSenderEmailAddress │
 ├─────────────────────────┼───────────────────────────┼───────────┼─────────────────────────────┼───────────────────────────────────────┤
-│ Date sent / received    │ Sent & received time      │ Converted │ Clamped to valid range      │ PidTagClientSubmitTime                │
+│ Reply-To                │ Reply recipients          │ Converted │                             │ PidTagReplyRecipientEntries           │
+├─────────────────────────┼───────────────────────────┼───────────┼─────────────────────────────┼───────────────────────────────────────┤
+│ Date sent / received    │ Sent & received time      │ Converted │ Received: top Received hdr  │ PidTagClientSubmitTime, DeliveryTime  │
 ├─────────────────────────┼───────────────────────────┼───────────┼─────────────────────────────┼───────────────────────────────────────┤
 │ HTML body               │ HTML body                 │ Converted │                             │ PidTagHtml                            │
 ├─────────────────────────┼───────────────────────────┼───────────┼─────────────────────────────┼───────────────────────────────────────┤
@@ -43,6 +45,8 @@ _Thunderbird messages → PST mail items_
 │ Inline (CID) images     │ Hidden inline attachments │ Converted │ No phantom paperclip        │ PidTagAttachmentHidden                │
 ├─────────────────────────┼───────────────────────────┼───────────┼─────────────────────────────┼───────────────────────────────────────┤
 │ Message-ID / References │ Threading + conversation  │ Converted │                             │ PidTagInternetMessageId               │
+├─────────────────────────┼───────────────────────────┼───────────┼─────────────────────────────┼───────────────────────────────────────┤
+│ Internet headers        │ Internet headers view     │ Converted │ Without X-Mozilla-* lines   │ PidTagTransportMessageHeaders         │
 ├─────────────────────────┼───────────────────────────┼───────────┼─────────────────────────────┼───────────────────────────────────────┤
 │ Read / unread           │ Read state                │ Converted │ From .msf or headers        │ PidTagMessageFlags                    │
 ├─────────────────────────┼───────────────────────────┼───────────┼─────────────────────────────┼───────────────────────────────────────┤

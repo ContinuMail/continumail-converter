@@ -738,11 +738,14 @@ public class PstWriter
             note.InternetCodepage = 65001;
         }
 
-        if (message.Date.HasValue)
+        // Sent time is the Date header; received time is the final delivery hop. Each stands in
+        // for the other when only one is known, so a message is never left with "now".
+        DateTimeOffset? sent = message.Date ?? message.ReceivedDate;
+        DateTimeOffset? received = message.ReceivedDate ?? message.Date;
+        if (sent.HasValue && received.HasValue)
         {
-            DateTime utcDate = ClampToFileTimeRange(message.Date.Value.UtcDateTime);
-            note.ClientSubmitTime = utcDate;
-            note.MessageDeliveryTime = utcDate;
+            note.ClientSubmitTime = ClampToFileTimeRange(sent.Value.UtcDateTime);
+            note.MessageDeliveryTime = ClampToFileTimeRange(received.Value.UtcDateTime);
         }
 
         static IEnumerable<MessageRecipient> ToRecipients(IEnumerable<MailAddress> addresses, RecipientType type) =>
@@ -759,12 +762,23 @@ public class PstWriter
             note.AddRecipients(recipients);
         }
 
+        // Reply-To: without these two properties Outlook replies to the From address.
+        List<MailAddress> replyTo = ReplyRecipientEntries.Usable(message.ReplyTo);
+        if (replyTo.Count > 0)
+        {
+            note.PC.SetStringProperty((PropertyID)0x0050, ReplyRecipientEntries.BuildNames(replyTo));
+            note.PC.SetBytesProperty((PropertyID)0x004F, ReplyRecipientEntries.BuildFlatEntryList(replyTo));
+        }
+
         if (message.MessageId is not null)
             note.PC.SetStringProperty(PropertyID.PidTagInternetMessageId, message.MessageId);
         if (message.InReplyTo is not null)
             note.PC.SetStringProperty((PropertyID)0x1042, message.InReplyTo);
         if (message.References is not null)
             note.PC.SetStringProperty((PropertyID)0x1039, message.References);
+        // PidTagTransportMessageHeaders: what Outlook shows as "Internet headers".
+        if (!string.IsNullOrEmpty(message.TransportHeaders))
+            note.PC.SetStringProperty((PropertyID)0x007D, message.TransportHeaders);
 
         note.PC.SetInt32Property(PropertyID.PidTagImportance, (int)message.Importance);
         note.PC.SetInt32Property(PropertyID.PidTagPriority, (int)message.Importance - 1);
