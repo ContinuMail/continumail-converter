@@ -7,6 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Fixed
+- Appending to a persisted XXBlock now refreshes its child XBlock reference after copy-on-write reallocates it, keeping large data trees readable.
 - **A message with unusually bulky properties no longer needs an Inbox Repair Tool pass**
   ([#123](https://github.com/ContinuMail/continumail-converter/issues/123)). When a
   message's property heap grew past one 8 KB data block — several medium-sized values together,
