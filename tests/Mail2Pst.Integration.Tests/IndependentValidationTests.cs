@@ -34,6 +34,32 @@ public class IndependentValidationTests
     private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(60);
 
     [SkippableFact]
+    public void ValidatorRejectsDeclaredCountThatDisagreesWithContentsTable()
+    {
+        Skip.If(PstValidatorRunner.ValidatorPath is null, "Set MAIL2PST_PST_VALIDATOR.");
+        ConversionConfig config = SampleConfig(out string outDir);
+        try
+        {
+            var (outputs, _) = RoundTripHarness.Convert(config, outDir);
+            string path = Assert.Single(outputs);
+            var pst = new PSTFile(path, FileAccess.ReadWrite);
+            try
+            {
+                pst.BeginSavingChanges();
+                var folder = pst.TopOfPersonalFolders.GetChildFolders().First(f => f.MessageCount > 0);
+                folder.PC.SetInt32Property(PropertyID.PidTagContentCount, folder.MessageCount + 1);
+                folder.SaveChanges();
+                pst.EndSavingChanges();
+            }
+            finally { pst.CloseFile(); }
+
+            var result = PstValidatorRunner.Run(path, Timeout);
+            Assert.Contains(result.Errors, e => e.Stage == "contents_table");
+        }
+        finally { Directory.Delete(outDir, true); }
+    }
+
+    [SkippableFact]
     public void ConverterOutput_ValidatesWithIndependentReader()
     {
         Skip.If(PstValidatorRunner.ValidatorPath is null,

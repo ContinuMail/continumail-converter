@@ -13,7 +13,7 @@ export const PST_SAFE_CAP_MB = 51200; // 50 GB Unicode PST limit
 
 export interface OptionsState {
   folderMapping: FolderMapping;
-  maxSizeMB: number;
+  maxSizeMB: number | undefined;
   allowOversize: boolean;
   renames: Record<string, string>; // sourceId -> folder name (Mirror)
   flattenFolderName: string;
@@ -28,7 +28,7 @@ export interface OptionsState {
 export function defaultOptions(): OptionsState {
   return {
     folderMapping: "mirror",
-    maxSizeMB: PST_SAFE_CAP_MB,
+    maxSizeMB: undefined,
     allowOversize: false,
     renames: {},
     flattenFolderName: FLATTEN_DEFAULT_NAME,
@@ -90,14 +90,15 @@ export function findDuplicateFolderIds(folders: PstPreviewFolder[]): Set<string>
   return dups;
 }
 
-export interface SplitPreset { label: string; mb: number; }
+export interface SplitPreset { label: string; mb: number | undefined; }
 
 export const SPLIT_PRESETS: SplitPreset[] = [
-  { label: "Up to 50 GB", mb: PST_SAFE_CAP_MB },
+  { label: "One PST (no splitting)", mb: undefined },
   { label: "2 GB", mb: 2048 },
   { label: "5 GB", mb: 5120 },
   { label: "10 GB", mb: 10240 },
   { label: "20 GB", mb: 20480 },
+  { label: "50 GB", mb: PST_SAFE_CAP_MB },
 ];
 
 export const OVERSIZE_MAX_GB = 1024; // 1 TB ceiling for the experimental opt-in
@@ -155,8 +156,9 @@ export function buildPstPreview(
     });
   }
 
-  const maxBytes = options.maxSizeMB * 1024 * 1024;
-  const estimatedParts = totalBytes === 0 ? 1 : Math.max(1, Math.ceil(totalBytes / maxBytes));
+  const estimatedParts = options.maxSizeMB === undefined
+    ? 1
+    : Math.max(1, Math.ceil(totalBytes / (options.maxSizeMB * 1024 * 1024)));
   return { pstName, folders, totalBytes, estimatedParts };
 }
 

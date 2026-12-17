@@ -85,7 +85,7 @@ The desktop app walks you through the whole conversion; your originals are never
 - **Category colours, baked in:** every converted PST carries its category master list (your Thunderbird tag colours) intrinsically — no Outlook, no COM, no separate step. See [how baked-in category colours work](HOW-CATEGORY-COLOURS-WORK.md) for the mechanism, and [Viewing category colours](VIEWING-CATEGORY-COLOURS.md) for the one rendering caveat (classic Outlook needs the PST as your primary/default store to show colours, not just names).
 - **Junk & expunged handling:** route Thunderbird-scored junk (leave / tag as a "Junk" category / move to a Junk Email folder), and optionally drop messages Thunderbird marked deleted.
 - **Folder mapping:** mirror (one PST folder per source file), flatten, or per-source custom target folder. Empty source folders can be kept as empty PST folders.
-- **Size-based splitting:** one PST per output group, auto-split into `Name-1.pst`, `Name-2.pst`, … when a size cap is exceeded (a single un-split output is just `Name.pst`).
+- **Optional splitting.** Each output group produces one PST by default, regardless of message count. Choose a split size to allow numbered parts such as `Name-1.pst` and `Name-2.pst`.
 - **HTML bodies** (`PidTagHtml` + `PidTagNativeBody`) with an always-present plain-text fallback.
 - **Full attachments:** regular files, inline CID images (correctly hidden, so no phantom paperclip), and embedded `.eml` messages.
 - **Metadata fidelity:** To/Cc/Bcc recipient types, Reply-To, importance/priority, Message-ID / In-Reply-To / References, the original Internet headers (`PidTagTransportMessageHeaders`), conversation topic. Bcc recipients are preserved with their MAPI Bcc type and appear in Outlook's Bcc field (this is a faithful archive of mail you already sent — nothing to hide in a local store).
@@ -94,6 +94,8 @@ The desktop app walks you through the whole conversion; your originals are never
 - **Conversion reports** (human-readable + JSON) listing skipped messages and warnings.
 
 ## ⚠️ Limitations
+
+- **Large archives.** Choose a split size if your output may approach 50 GB. Classic Outlook enumerated every message in single folders of up to 100,000 messages in Windows tests. At 65,536 messages in one folder, ScanPST reported the same index count error in both the converter output and a new PST populated by Outlook. An independent reader verified every row and index lookup in both files. Keep your source archive and verify the output in Outlook.
 
 - **Non-UTF-8 / UTF-16 mbox envelopes.** The mbox envelope and headers are read as UTF-8/ASCII; archives whose *envelope framing* uses other encodings may not parse cleanly. (Message **bodies** honour their own MIME charset — this caveat is about the mbox framing, not body text.)
 - **Plain-text body is a best-effort fallback.** Real HTML is preserved faithfully (`PidTagHtml`) and is what Outlook displays; the generated plain-text alternative is a lightweight stripper, not a full renderer.
@@ -139,7 +141,6 @@ A config describes one or more output groups (each becomes a PST file group):
   "outputs": [
     {
       "name": "Personal",
-      "maxSizeMB": 45000,
       "folderMapping": "mirror",
       "includeEmptyFolders": true,
       "sources": [
@@ -151,7 +152,7 @@ A config describes one or more output groups (each becomes a PST file group):
 ```
 
 - `folderMapping`: `mirror` (one PST folder per source file, named after it) or `flatten` (everything into one folder unless a source sets `targetFolder`).
-- `maxSizeMB`: split into `Name-1.pst`, `Name-2.pst`, … when exceeded; a single un-split output is just `Name.pst`.
+- Omit `maxSizeMB` for one `Name.pst`. Set it explicitly to request size-based splitting. Final sizes can exceed the target because the writer estimates item sizes and checks the file periodically.
 - `includeEmptyFolders`: keep empty source folders as empty PST folders.
 - `targetFolderPath` (per source): an array — e.g. `["Inbox", "Archive", "2024"]` — placing that source's mail into a **nested** PST folder; the engine creates the whole path on demand. `targetFolder` (string) is single-segment shorthand for the same thing. Set one or the other, not both. `discover` fills these in for you from a Thunderbird `.sbd` tree.
 

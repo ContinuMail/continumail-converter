@@ -6,6 +6,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using Mail2Pst.Core.Config;
+using PSTFileFormat;
 using Xunit;
 
 namespace Mail2Pst.Integration.Tests;
@@ -76,6 +77,43 @@ public class FixtureRoundTripTests
             Assert.Contains("hello.txt", allNames);              // a real attachment
             Assert.Contains("attached-message.eml", allNames);  // embedded message surfaces
             Assert.DoesNotContain("pic.png", allNames);         // inline CID image is hidden
+        }
+        finally { Directory.Delete(outDir, true); }
+    }
+
+    [Fact]
+    public void Attachments_PreserveBytesAndInlineContentId()
+    {
+        string outDir = NewOutDir();
+        try
+        {
+            var (outputs, _) = RoundTripHarness.Convert(MirrorConfig("mbox-with-attachments.mbox"), outDir);
+            var pst = new PSTFile(Assert.Single(outputs), FileAccess.Read);
+            try
+            {
+                var folder = pst.TopOfPersonalFolders.GetChildFolders().OfType<MailFolder>().Single(f => f.MessageCount > 0);
+                var expected = new Dictionary<string, string>
+                {
+                    ["hello.txt"] = "QXR0YWNobWVudCBjb250ZW50IGhlcmUuCg==",
+                    ["notes.txt"] = "VGhlc2UgYXJlIG15IG5vdGVzLgo=",
+                    ["pic.png"] = "UE5HREFUQTEyMw==",
+                };
+                for (int i = 0; i < folder.MessageCount; i++)
+                {
+                    var note = folder.GetNote(i);
+                    for (int j = 0; j < note.AttachmentCount; j++)
+                    {
+                        var props = note.GetAttachmentObject(j).PC;
+                        string name = props.GetStringProperty(PropertyID.PidTagAttachLongFilename) ?? "";
+                        if (!expected.Remove(name, out var encoded)) continue;
+                        Assert.Equal(Convert.FromBase64String(encoded), props.GetBytesProperty(PropertyID.PidTagAttachData));
+                        if (name == "pic.png")
+                            Assert.Equal("test-image", props.GetStringProperty(PropertyID.PidTagAttachContentId));
+                    }
+                }
+                Assert.Empty(expected);
+            }
+            finally { pst.CloseFile(); }
         }
         finally { Directory.Delete(outDir, true); }
     }

@@ -5,9 +5,9 @@ import { useState } from "react";
 import { SPLIT_PRESETS, resolveCustomGbToMb } from "@/lib/options";
 
 interface SplitSizeControlProps {
-  maxSizeMB: number;
+  maxSizeMB: number | undefined;
   allowOversize: boolean;
-  onChange: (maxSizeMB: number) => void;
+  onChange: (maxSizeMB: number | undefined) => void;
   onValidityChange: (ok: boolean) => void;
 }
 
@@ -15,20 +15,21 @@ export function SplitSizeControl({ maxSizeMB, allowOversize, onChange, onValidit
   const presetMatch = SPLIT_PRESETS.find((p) => p.mb === maxSizeMB);
   const [splitMode, setSplitMode] = useState<"preset" | "custom">(presetMatch ? "preset" : "custom");
   const [customText, setCustomText] = useState<string>(
-    presetMatch ? "" : String(Math.round(maxSizeMB / 1024)),
+    presetMatch || maxSizeMB === undefined ? "" : String(maxSizeMB / 1024),
   );
   const [customErr, setCustomErr] = useState<string | null>(null);
 
   function onSplitSelect(value: string) {
     if (value === "custom") {
       setSplitMode("custom");
-      setCustomText(String(Math.round(maxSizeMB / 1024)));
+      setCustomText(maxSizeMB === undefined ? "" : String(maxSizeMB / 1024));
+      onValidityChange(maxSizeMB !== undefined);
       setCustomErr(null);
     } else {
       setSplitMode("preset");
       setCustomErr(null);
       onValidityChange(true);
-      onChange(Number(value));
+      onChange(value === "none" ? undefined : Number(value));
     }
   }
 
@@ -49,11 +50,11 @@ export function SplitSizeControl({ maxSizeMB, allowOversize, onChange, onValidit
     <div>
       <select
         className="w-full rounded-lg border border-border bg-card px-2 py-1.5 text-sm text-foreground"
-        value={splitMode === "custom" ? "custom" : String(maxSizeMB)}
+        value={splitMode === "custom" ? "custom" : String(maxSizeMB ?? "none")}
         onChange={(e) => onSplitSelect(e.target.value)}
       >
         {SPLIT_PRESETS.map((p) => (
-          <option key={p.mb} value={String(p.mb)}>{p.label}</option>
+          <option key={p.mb ?? "none"} value={String(p.mb ?? "none")}>{p.label}</option>
         ))}
         <option value="custom">Custom…</option>
       </select>
@@ -71,7 +72,9 @@ export function SplitSizeControl({ maxSizeMB, allowOversize, onChange, onValidit
         </div>
       )}
       <p className="mt-1 text-xs text-light-gray">
-        Uses the PST safety limit of 50&nbsp;GB. Very large archives may still be split.
+        {splitMode === "preset" && maxSizeMB === undefined
+          ? "One file per output. For archives near 50 GB, consider choosing a split size."
+          : "Split sizes are approximate. Files can exceed the target."}
       </p>
     </div>
   );

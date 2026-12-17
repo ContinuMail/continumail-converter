@@ -9,7 +9,7 @@ namespace Mail2Pst.Core.Mapping;
 public class PstOutputPlan
 {
     public string Name { get; set; } = string.Empty;
-    public long MaxSizeBytes { get; set; }
+    public long? MaxSizeBytes { get; set; }
 
     // When true (default), a source with zero messages still produces an empty
     // folder in the PST. When false, empty sources are dropped.

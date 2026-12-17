@@ -29,7 +29,7 @@ internal sealed class PstPartManager
 {
     private readonly string _groupName;
     private readonly string _outputDirectory;
-    private readonly long _maxSizeBytes;
+    private readonly long? _maxSizeBytes;
     private readonly int _checkIntervalMessages;
     private readonly Action<PSTFile, PSTFolder, MailMessage> _writeMessage;
     private readonly Action<PSTFile, PSTFolder, ContactRecord> _writeContact;
@@ -49,7 +49,7 @@ internal sealed class PstPartManager
     private int _messagesSinceCheck;
 
     public PstPartManager(string groupName, string outputDirectory,
-        long maxSizeBytes, int checkIntervalMessages,
+        long? maxSizeBytes, int checkIntervalMessages,
         Action<PSTFile, PSTFolder, MailMessage> writeMessage,
         Action<PSTFile, PSTFolder, ContactRecord> writeContact,
         Action<PSTFile, PSTFolder, TaskRecord>? writeTask = null,
@@ -192,7 +192,7 @@ internal sealed class PstPartManager
     }
 
     public bool ShouldSplitBefore(long messageSize) =>
-        _messagesInCurrentPart > 0 &&
+        _maxSizeBytes.HasValue && _messagesInCurrentPart > 0 &&
         _emptyStoreSize + _estimatedContentBytes + messageSize >= _maxSizeBytes;
 
     /// <summary>Predictive split: flushes the current part, then starts the next.</summary>
@@ -265,7 +265,7 @@ internal sealed class PstPartManager
     public bool TrySplitOrResumeAfterFlush()
     {
         long size = Math.Max(_file!.BaseStream.Length, _emptyStoreSize + _estimatedContentBytes);
-        if (size >= _maxSizeBytes)
+        if (_maxSizeBytes.HasValue && size >= _maxSizeBytes.Value)
         {
             StartNextPartAfterFlush();   // opens the next part with BeginSavingChanges active
             return true;

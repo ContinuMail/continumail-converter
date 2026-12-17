@@ -46,7 +46,7 @@ export interface ContactSourceConfigTS {
 
 export interface OutputGroupConfig {
   name: string;
-  maxSizeMB: number;
+  maxSizeMB?: number;
   folderMapping: "mirror" | "flatten";
   includeEmptyFolders: boolean;
   sources: SourceConfigEntry[];

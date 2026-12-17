@@ -35,7 +35,6 @@ public class FolderMessageLimitTests
                     new()
                     {
                         Name = "Archive",
-                        MaxSizeMB = 50_000,                       // high cap: splits, if any, are count/structure driven
                         FolderMapping = FolderMappingMode.Flatten,
                         IncludeEmptyFolders = false,
                         Sources = new List<SourceConfig>
@@ -46,24 +45,16 @@ public class FolderMessageLimitTests
                 },
             };
 
-            // Writer must COMPLETE (split or not), never throw.
             var (outputs, _) = RoundTripHarness.Convert(config, outDir);
-
-            long aggregate = 0, totalAllParts = 0;
+            string output = Assert.Single(outputs);
+            Assert.Equal("Archive.pst", Path.GetFileName(output));
+            ValidatorResult result = PstValidatorRunner.Run(output, Timeout);
+            Assert.True(result.Opened, "Validator failed to open Archive.pst");
+            Assert.Empty(result.Errors);
+            Assert.Equal(GeneratedCount, result.TotalMessages);
             string expectedKey = FolderPathKey.Join(ExpectedPath);
-            foreach (string part in outputs)
-            {
-                ValidatorResult r = PstValidatorRunner.Run(part, Timeout);
-                Assert.True(r.Opened, $"validator failed to open {Path.GetFileName(part)}");
-                Assert.Empty(r.Errors);
-                totalAllParts += r.TotalMessages;
-                aggregate += r.Folders
-                    .Where(f => FolderPathKey.Join(f.Path) == expectedKey)
-                    .Sum(f => f.MessageCount);
-            }
-
-            Assert.Equal(GeneratedCount, aggregate);       // all messages in the expected folder, across parts
-            Assert.Equal(GeneratedCount, totalAllParts);   // and nowhere else
+            var folder = Assert.Single(result.Folders, f => FolderPathKey.Join(f.Path) == expectedKey);
+            Assert.Equal(GeneratedCount, folder.MessageCount);
         }
         finally
         {
@@ -84,7 +75,7 @@ public class FolderMessageLimitTests
             // Postmark MUST match MboxPostmark.EnvelopePostmark:
             //   ^From \S+ (Mon|...|Sun) (Jan|...|Dec)\s+\d{1,2} \d2:\d2:\d2(\s+\S+)? \d{4}\s*$
             // Exact-case day-of-week/month; mirror fixtures/sample.mbox ("From alice@example.com Mon Jan  1 ...").
-            // A wrong postmark makes the parser treat the whole file as one malformed message — verify
+            // A wrong postmark makes the parser treat the whole file as one malformed message â€” verify
             // against fixtures/sample.mbox before generating 65k+ records.
             w.WriteLine("From sender@example.com Mon Jan  1 00:00:00 2026");
             w.WriteLine("From: sender@example.com");

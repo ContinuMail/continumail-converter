@@ -73,10 +73,10 @@ describe("findDuplicateFolderIds", () => {
 });
 
 describe("defaultOptions", () => {
-  it("returns fresh defaults: mirror, 50 GB cap, no oversize", () => {
+  it("returns fresh defaults: mirror, no split, no oversize", () => {
     const a = defaultOptions();
     expect(a.folderMapping).toBe("mirror");
-    expect(a.maxSizeMB).toBe(51200);
+    expect(a.maxSizeMB).toBeUndefined();
     expect(a.allowOversize).toBe(false);
     expect(a.flattenFolderName).toBe("Imported Mail");
     expect(a.renames).toEqual({});
@@ -109,9 +109,9 @@ describe("resolveCustomGbToMb", () => {
 });
 
 describe("SPLIT_PRESETS", () => {
-  it("starts with the 50 GB cap labelled honestly", () => {
-    expect(SPLIT_PRESETS[0]).toEqual({ label: "Up to 50 GB", mb: 51200 });
-    expect(SPLIT_PRESETS.map((p) => p.mb)).toEqual([51200, 2048, 5120, 10240, 20480]);
+  it("offers one PST by default and explicit size targets", () => {
+    expect(SPLIT_PRESETS[0]).toEqual({ label: "One PST (no splitting)", mb: undefined });
+    expect(SPLIT_PRESETS.map((p) => p.mb)).toEqual([undefined, 2048, 5120, 10240, 20480, 51200]);
   });
 });
 
@@ -153,6 +153,13 @@ describe("buildPstPreview", () => {
     expect(p.folders).toEqual([{ sourceId: "__flatten__", name: "Archive", messages: 150, bytes: 1500 }]);
   });
 
+  it("keeps a large folder in one PST unless a size target is selected", () => {
+    const rows = [{ ...inbox, messages: 70_000, bytes: 6 * 1024 ** 3 }];
+    const opts = defaultOptions();
+    expect(buildPstPreview(rows, allIds, true, opts, "P").estimatedParts).toBe(1);
+    expect(buildPstPreview(rows, allIds, true, { ...opts, maxSizeMB: 2048 }, "P").estimatedParts).toBe(3);
+  });
+
   it("estimatedParts boundaries", () => {
     const mb = (n: number) => ({ ...defaultOptions(), maxSizeMB: n });
     const oneByteOver = srow({ id: "a", messages: 1, bytes: 1024 * 1024 + 1 });
@@ -173,7 +180,7 @@ describe("buildConfigFromOptions", () => {
     const out = config.outputs[0];
     expect(out.name).toBe("Personal");
     expect(out.folderMapping).toBe("mirror");
-    expect(out.maxSizeMB).toBe(51200);
+    expect(JSON.parse(JSON.stringify(out))).not.toHaveProperty("maxSizeMB");
     expect(out.includeEmptyFolders).toBe(false); // skipEmpty true
     expect(out.sources).toEqual([
       { path: "Inbox.mbox", type: "mbox" },

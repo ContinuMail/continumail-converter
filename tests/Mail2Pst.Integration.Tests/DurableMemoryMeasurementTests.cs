@@ -26,7 +26,16 @@ public class DurableMemoryMeasurementTests
 
         var observer = new DurableMemoryObserver();
         var runner = new ConversionRunner();
-        runner.Run(config, outDir, onProgress: null, memoryObserver: observer);
+        try
+        {
+            runner.Run(config, outDir, onProgress: null, memoryObserver: observer);
+        }
+        finally
+        {
+            // Keep the memory reports, discard only this run's test archives.
+            foreach (var archive in Directory.EnumerateFiles(outDir, "*.pst"))
+                File.Delete(archive);
+        }
 
         DurableMemoryReport? peak = observer.Peak;
         Assert.NotNull(peak);

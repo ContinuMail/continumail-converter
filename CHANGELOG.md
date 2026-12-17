@@ -6,6 +6,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.3.4] — 2026-12-17
+
 ### Added
 - **The original Internet headers now come across**
   ([#122](https://github.com/ContinuMail/continumail-converter/issues/122)). Each message's top-level header block —
@@ -19,6 +21,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   address the sender asked for rather than falling back to the From address.
 
 ### Changed
+- Each output group now produces one PST by default. Select a split size in the
+  desktop app or set `maxSizeMB` in the CLI configuration to create numbered parts.
+  Existing configurations with an explicit size keep their split behavior.
 - **Received time now comes from the message's delivery trail**
   ([#122](https://github.com/ContinuMail/continumail-converter/issues/122)). `PidTagMessageDeliveryTime` is
   taken from the topmost `Received` header with a readable date, instead of repeating the `Date`
@@ -29,6 +34,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the moment of conversion.
 
 ### Fixed
+- The mbox reader accepts individual headers up to 64 KiB. This keeps messages
+  with long folded headers that exceed MimeKit 5’s 16 KiB default.
+- The desktop preview now reports the affected folder when a profile scan returns no
+  result or finds zero messages in a file with data. This prevents the default
+  skip-empty option from silently dropping those folders.
+- Leading blank lines before a recognized mbox envelope no longer count as a message.
+  The first message's byte offset now accounts for a UTF-8 byte order mark and leading
+  blank lines when matching Thunderbird index entries.
 - Appending to a persisted XXBlock now refreshes its child XBlock reference after copy-on-write reallocates it, keeping large data trees readable.
 - **A message with unusually bulky properties no longer needs an Inbox Repair Tool pass**
   ([#123](https://github.com/ContinuMail/continumail-converter/issues/123)). When a
@@ -43,6 +56,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   with an empty display name instead of falling back to the address. The message's To/Cc line came
   out empty, or with empty slots (`Ann; ; Bob`) that `scanpst` flagged as a minor inconsistency,
   and the sender name was blank. These now show the email address.
+
+### Contributors
+- Thank you to [@lucabravi](https://github.com/lucabravi) for fixing a stale block reference
+  when appending data to large PSTs ([#107](https://github.com/ContinuMail/continumail-converter/pull/107)).
+- Thank you to [@ckthorp](https://github.com/ckthorp) for fixing message sizes and blank
+  display names, and for preserving Internet headers, Reply-To addresses and delivery times
+  ([#125](https://github.com/ContinuMail/continumail-converter/pull/125),
+  [#126](https://github.com/ContinuMail/continumail-converter/pull/126),
+  [#127](https://github.com/ContinuMail/continumail-converter/pull/127)).
 
 ## [0.3.3] — 2026-07-23
 

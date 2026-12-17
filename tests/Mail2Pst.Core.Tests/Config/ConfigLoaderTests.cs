@@ -64,7 +64,7 @@ public class ConfigLoaderTests
     }
 
     [Fact]
-    public void Load_OutputGroup_DefaultsMaxSizeMBTo20000()
+    public void Load_OutputGroup_OmittedSizeKeepsOnePst()
     {
         string tempPath = Path.GetTempFileName();
         File.WriteAllText(tempPath, SampleJson);
@@ -73,7 +73,7 @@ public class ConfigLoaderTests
         {
             ConversionConfig config = ConfigLoader.Load(tempPath);
 
-            Assert.Equal(20000, config.Outputs[1].MaxSizeMB);
+            Assert.Null(config.Outputs[1].MaxSizeMB);
         }
         finally
         {

@@ -21,6 +21,17 @@ public class MboxParser : IMailSourceParser
     private static readonly byte[] FromMarker = Encoding.ASCII.GetBytes("From ");
     private const int BufferSize = 81920;
 
+    private static readonly ParserOptions MboxOptions = CreateMboxOptions();
+
+    private static ParserOptions CreateMboxOptions()
+    {
+        // Archived mail can have folded headers beyond MimeKit's 16 KiB default.
+        // Keep a finite per-header allocation bound without changing global defaults.
+        var options = ParserOptions.Default.Clone();
+        options.MaxHeaderLength = 64 * 1024;
+        return options;
+    }
+
     private readonly MimeMessageMapper _mapper;
     private readonly long _rawSpillThreshold;
 
@@ -199,7 +210,7 @@ public class MboxParser : IMailSourceParser
     /// </summary>
     protected virtual MimeMessage ParseMimeMessage(Stream s)
     {
-        var entityParser = new MimeParser(s, MimeFormat.Entity);
+        var entityParser = new MimeParser(MboxOptions, s, MimeFormat.Entity);
         return entityParser.ParseMessage();
     }
 
@@ -275,6 +286,14 @@ public class MboxParser : IMailSourceParser
         while ((bytesRead = rawStream.Read(buffer, 0, buffer.Length)) > 0)
         {
             int offset = 0;
+            // Only skip a BOM or blank preamble before a confirmed first postmark.
+            // Count skipped bytes so .msf offsets and scan ranges remain file-relative.
+            if (startAbsolute == 0 && consumed == 0 && buffer[0] != (byte)'F')
+            {
+                int prefixLength = Math.Min(bytesRead, MboxPostmark.SniffPrefixBytes);
+                offset = Math.Max(0, MboxPostmark.FirstEnvelopeOffset(buffer.AsSpan(0, prefixLength)));
+                consumed = offset;
+            }
             while (offset < bytesRead)
             {
                 if (skipToNewline)

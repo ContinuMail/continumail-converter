@@ -23,7 +23,14 @@ walks the folder tree, and prints one JSON object with per-folder message counts
 
 Prints one JSON object to stdout. Exit code 0 only when the file opened cleanly with no errors.
 
+For each reported folder, the reader counts contents table rows, verifies that each ID
+resolves through the index to the same row, and compares the total with the declared
+folder count. These checks do not verify bodies or attachment bytes.
+
 ## Known limitations
+
+- An unavailable contents table is accepted only for a folder declaring zero messages.
+  The library cannot distinguish an absent table from an unreadable one.
 
 - **Corrupt hierarchy table is read as a leaf (bounded by `outlook-pst 1.2.0`).** The crate's public
   `Folder::hierarchy_table()` returns `Option` and collapses both "no hierarchy table" and "hierarchy

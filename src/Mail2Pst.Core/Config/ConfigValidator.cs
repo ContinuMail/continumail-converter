@@ -16,9 +16,7 @@ namespace Mail2Pst.Core.Config;
 /// </summary>
 public static class ConfigValidator
 {
-    // MB -> bytes must never approach Int64 overflow, and no real PST needs > 50 GB. This is a
-    // product cap that is easier to reason about than "anything below long.MaxValue bytes". The
-    // default (OutputGroupConfig.MaxSizeMB = 20000) sits well under it.
+    // Upper bound for a user-selected split size. An omitted target means one PST.
     public const long MaxSizeMBCap = 51200; // 50 GB
 
     public static void Validate(ConversionConfig config)

@@ -17,6 +17,26 @@ public class MboxParserTests
 {
     private static string FixturePath => Path.Combine(AppContext.BaseDirectory, "fixtures", "sample.mbox");
 
+    [Theory]
+    [InlineData(32, true)]
+    [InlineData(80, false)]
+    public void Parse_FoldedHeaderIsBoundedAndNextMessageSurvives(int lines, bool accepted)
+    {
+        string path = Path.GetTempFileName();
+        try
+        {
+            const string envelope = "From user@example.org Mon Jan 01 00:00:00 2024\r\n";
+            string header = string.Concat(Enumerable.Repeat(" " + new string('x', 900) + "\r\n", lines));
+            File.WriteAllText(path, envelope + "Subject: First\r\nX-Trace: start\r\n" + header +
+                "\r\nBody\r\n" + envelope + "Subject: Next\r\n\r\nSecond body\r\n");
+            var results = new MboxParser().Parse(path).ToList();
+            Assert.Equal(2, results.Count);
+            Assert.Equal(accepted ? "First" : null, results[0].Message?.Subject);
+            Assert.Equal("Next", results[1].Message?.Subject);
+        }
+        finally { File.Delete(path); }
+    }
+
     [Fact]
     public void Parse_ReturnsBothMessagesWithExpectedFields()
     {

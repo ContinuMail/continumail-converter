@@ -45,10 +45,25 @@ describe("mergeProfileSources", () => {
     expect(rows[1].msfPath).toBeNull();
   });
 
-  it("uses zero counts for a discovered source with no scan row", () => {
-    const rows = mergeProfileSources([disc("C:/p/Z", ["Z"], null)], scan);
+  it("reports a missing scan result before skip-empty can drop the folder", () => {
+    expect(() => mergeProfileSources([
+      disc("C:/p/A", ["A"], null), disc("C:/p/Z", ["Local Folders", "Z"], null),
+    ], scan)).toThrow(/Local Folders \/ Z.*scan again/i);
+  });
+
+  it("reports a nonempty folder with no detected messages", () => {
+    const source = { ...scan.sources[0], messages: 0 };
+    expect(() => mergeProfileSources([disc(source.path, ["A"], null)], {
+      ...scan, sources: [source],
+    })).toThrow(/no messages.*A.*mbox/i);
+  });
+
+  it("preserves a measured zero for an empty folder", () => {
+    const source = { ...scan.sources[0], messages: 0, bytes: 0, sourceBytes: 0 };
+    const rows = mergeProfileSources([{ ...disc(source.path, ["A"], null), sourceBytes: 0 }],
+      { ...scan, sources: [source] });
     expect(rows[0].messages).toBe(0);
-    expect(rows[0].id).toBe("C:/p/Z");
+    expect(rows[0].id).toBe(source.path);
   });
 
   it("ignores scan rows absent from discovery (discovery is the source of truth)", () => {

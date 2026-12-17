@@ -20,8 +20,6 @@ namespace Mail2Pst.Core.Discovery;
 /// </summary>
 public static class MailTreeDiscovery
 {
-    private const int SniffPrefixBytes = 4096;
-
     private static readonly HashSet<string> MetadataExtensions = new(StringComparer.OrdinalIgnoreCase)
         { ".msf", ".dat", ".sqlite", ".sqlite-wal", ".sqlite-shm" };
 
@@ -219,32 +217,10 @@ public static class MailTreeDiscovery
         if (size == 0) return true; // exactly 0 bytes = empty folder
 
         using FileStream fs = File.OpenRead(path);
-        int cap = (int)Math.Min(SniffPrefixBytes, size);
+        int cap = (int)Math.Min(MboxPostmark.SniffPrefixBytes, size);
         byte[] buffer = new byte[cap];
         int read = fs.ReadAtLeast(buffer, cap, throwOnEndOfStream: false);
-        ReadOnlySpan<byte> span = buffer.AsSpan(0, read);
-
-        if (span.Length >= 3 && span[0] == 0xEF && span[1] == 0xBB && span[2] == 0xBF)
-            span = span[3..]; // skip UTF-8 BOM
-
-        while (true)
-        {
-            int nl = span.IndexOf((byte)'\n');
-            ReadOnlySpan<byte> line = nl >= 0 ? span[..nl] : span;
-            if (!IsBlank(line))
-                return MboxPostmark.IsEnvelopePostmark(line);
-            if (nl < 0) return false;          // only blank lines within the prefix
-            span = span[(nl + 1)..];
-            if (span.IsEmpty) return false;
-        }
-    }
-
-    private static bool IsBlank(ReadOnlySpan<byte> line)
-    {
-        foreach (byte b in line)
-            if (b != (byte)' ' && b != (byte)'\t' && b != (byte)'\r')
-                return false;
-        return true;
+        return MboxPostmark.FirstEnvelopeOffset(buffer.AsSpan(0, read)) >= 0;
     }
 
     private static void AddDuplicateWarnings(Ctx ctx)

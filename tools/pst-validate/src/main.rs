@@ -127,6 +127,36 @@ fn message_count_or_error(folder_label: &str, count: io::Result<i32>) -> (u64, O
     }
 }
 
+// A declared folder count alone says nothing about whether rows are reachable
+// through the index. Check both the physical matrix and each ID-to-row mapping.
+fn check_contents(folder: &dyn Folder, declared: u64) -> Result<(), String> {
+    let Some(table) = folder.contents_table() else {
+        return if declared == 0 {
+            Ok(())
+        } else {
+            Err(format!("missing or unreadable contents table for {declared} items"))
+        };
+    };
+
+    let mut rows = 0_u64;
+    for row in table.rows_matrix() {
+        let id = row.id();
+        // outlook-pst 1.2.0 indexes its row vector directly for a found key.
+        // A corrupt out-of-bounds index must still yield a JSON error report.
+        let indexed = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| table.find_row(id)))
+            .map_err(|_| format!("invalid row index at position {rows}"))?
+            .map_err(|e| format!("row lookup failed at position {rows}: {e}"))?;
+        if !std::ptr::eq(indexed, row) {
+            return Err(format!("index points to a different row at position {rows}"));
+        }
+        rows += 1;
+    }
+    if rows != declared {
+        return Err(format!("folder declares {declared} items but contains {rows} rows"));
+    }
+    Ok(())
+}
+
 /// Recursively walk all child folders of `parent_folder`.
 /// The root/IPM subtree folder itself is NOT emitted — only its descendants.
 /// `prefix` accumulates the path segments relative to the IPM subtree root.
@@ -164,6 +194,11 @@ fn walk_folders(
             message_count_or_error(&display_path, child_folder.properties().content_count());
         if let Some(err) = count_err {
             errors.push(err);
+        } else if let Err(reason) = check_contents(child_folder.as_ref(), count) {
+            errors.push(ErrorEntry {
+                stage: "contents_table".into(),
+                message: format!("{display_path}: {reason}"),
+            });
         }
 
         out.push(FolderEntry {

@@ -52,7 +52,7 @@ jobs:
       # de-risks Tier 2's per-RID sidecar cross-compile. `scan` without --progress pretty-prints
       # a multi-line JSON object, so parse the WHOLE stdout as one document. shell: pwsh
       # (PowerShell Core) is on every GitHub runner.
-      - name: Publish-smoke scan
+      - name: Scan and convert with the packaged CLI
         shell: pwsh
         env:
           RID: ${{ matrix.rid }}
@@ -63,12 +63,34 @@ jobs:
             -p:IncludeNativeLibrariesForSelfExtract=true `
             -p:PublishTrimmed=false `
             -o publish-smoke
+          if ($LASTEXITCODE -ne 0) { throw "publish exited $LASTEXITCODE" }
           $exe = if ($env:RID -like 'win-*') { ".\publish-smoke\Mail2Pst.Cli.exe" } else { "./publish-smoke/Mail2Pst.Cli" }
           $json = & $exe scan --input fixtures/sample.mbox
           if ($LASTEXITCODE -ne 0) { throw "scan exited $LASTEXITCODE" }
           $obj = $json | ConvertFrom-Json
           if ($obj.type -ne "scan") { throw "Expected type=scan, got $($obj.type)" }
-          if ($obj.totals.messages -le 0) { throw "Expected positive totals.messages" }
+          if ($obj.totals.messages -ne 2) { throw "Expected both sample messages" }
+
+          $temp = [IO.Directory]::CreateTempSubdirectory("continumail-ci-")
+          try {
+            $config = Join-Path $temp.FullName "config.json"
+            $source = @{ type = "mbox"; path = (Resolve-Path fixtures/sample.mbox).Path }
+            @{ outputs = @(@{ name = "Sample"; sources = @($source) }) } |
+              ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $config -Encoding utf8
+            $events = & $exe convert --config $config --output $temp.FullName
+            if ($LASTEXITCODE -ne 0) { throw "convert exited $LASTEXITCODE" }
+            $done = $events | Select-Object -Last 1 | ConvertFrom-Json
+            if ($done.type -ne "done" -or $done.converted -ne 2 -or $done.skipped -ne 0 -or $done.warnings -ne 0) {
+              throw "Unexpected conversion result: $($events | Select-Object -Last 1)"
+            }
+            $archives = @(Get-ChildItem -LiteralPath $temp.FullName -File -Filter "*.pst")
+            if ($archives.Count -ne 1 -or $archives[0].Name -cne "Sample.pst" -or $archives[0].Length -eq 0) {
+              throw "Expected one nonempty Sample.pst with default settings"
+            }
+          } finally {
+            Get-ChildItem -LiteralPath $temp.FullName -File | Remove-Item
+            Remove-Item -LiteralPath $temp.FullName
+          }
 
   desktop-test:
     name: Test (desktop frontend)

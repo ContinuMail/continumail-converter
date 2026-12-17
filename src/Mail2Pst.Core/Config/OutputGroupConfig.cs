@@ -9,7 +9,8 @@ namespace Mail2Pst.Core.Config;
 public class OutputGroupConfig
 {
     public string Name { get; set; } = string.Empty;
-    public long MaxSizeMB { get; set; } = 20000;
+    // Omit the size for a single PST. Only an explicit target enables splitting.
+    public long? MaxSizeMB { get; set; }
     public FolderMappingMode FolderMapping { get; set; } = FolderMappingMode.Mirror;
 
     // When true (default), empty source files still produce empty folders in the

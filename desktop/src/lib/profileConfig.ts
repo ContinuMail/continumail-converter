@@ -61,17 +61,25 @@ export function mergeProfileSources(
   const byPath = new Map(scan.sources.map((s) => [s.path, s]));
   return discovered.map((d) => {
     const s = byPath.get(d.path);
+    const displayName = d.targetFolderPath.join(" / ");
+    // Skip-empty is enabled by default. Never silently discard an unverified folder.
+    if (!s) {
+      throw new Error(`Missing scan result for “${displayName}”. Close Thunderbird and scan again.`);
+    }
+    if (s.messages === 0 && (s.sourceBytes > 0 || d.sourceBytes > 0)) {
+      throw new Error(`No messages detected in “${displayName}”, but the file contained data. Check the folder in Thunderbird and try scanning its mbox file directly.`);
+    }
     return {
       id: d.path,
       path: d.path,
-      displayName: d.targetFolderPath.join(" / "),
-      messages: s?.messages ?? 0,
-      bytes: s?.bytes ?? 0,
-      sourceBytes: s?.sourceBytes ?? d.sourceBytes,
-      dateFrom: s?.dateFrom ?? null,
-      dateTo: s?.dateTo ?? null,
-      warnings: s?.warnings ?? 0,
-      skipped: s?.skipped ?? 0,
+      displayName,
+      messages: s.messages,
+      bytes: s.bytes,
+      sourceBytes: s.sourceBytes,
+      dateFrom: s.dateFrom,
+      dateTo: s.dateTo,
+      warnings: s.warnings,
+      skipped: s.skipped,
       targetFolderPath: d.targetFolderPath,
       msfPath: d.msfPath,
       accountId: d.accountId,
