@@ -298,6 +298,16 @@ authoritative description of the local PSTFileFormat modifications.
     legacy branch (`GetTotalLengthOfAllProperties + attachments`) that undercounts — scanpst
     recomputes the on-disk size and validates each folder contents-table row against it.
     Guarded by `tests/Mail2Pst.Integration.Tests/MessageSizeFidelityTests.cs`.
+  - `NodeDatabse/DataTree/DataTree.cs`: extracted the zero-fill loop of `SaveChanges` into a public,
+    idempotent `ZeroFillPendingBlocks()` (`SaveChanges` calls it, behaviour unchanged).
+    `Messaging/Messages/MessageObject.cs` (`SaveChanges`) and
+    `Messaging/Messages/ModifiedAppointmentInstance.cs` (`SaveChanges`) call it before reading
+    `TotalDataLength` for `PidTagMessageSize`. When a message's property heap spans more than one
+    data block, `DataTree.SaveChanges` zero-fills every block but the last to the full 8176 bytes,
+    so a length read before that fill was too small and scanpst reported the contents-table row as
+    not matching the sub-object. Guarded by
+    `MessageWhosePropertyHeapSpansSeveralBlocks_StoresOnDiskMessageSize` in
+    `tests/Mail2Pst.Integration.Tests/MessageSizeFidelityTests.cs`.
   - `Messaging/Attachments/AttachmentObject.cs` (`StoreModifiedInstance`) and
     `Messaging/Messages/ModifiedAppointmentInstance.cs` (`SaveChanges`): same fix for
     recurrence-exception sub-objects — the PtypObject record size, `PidTagAttachSize`, and the

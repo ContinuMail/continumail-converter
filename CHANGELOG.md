@@ -8,6 +8,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 - Appending to a persisted XXBlock now refreshes its child XBlock reference after copy-on-write reallocates it, keeping large data trees readable.
+- **A message with unusually bulky properties no longer needs an Inbox Repair Tool pass**
+  ([#123](https://github.com/ContinuMail/continumail-converter/issues/123)). When a
+  message's property heap grew past one 8 KB data block — several medium-sized values together,
+  such as a long `References` chain alongside short plain-text and HTML bodies — its stored size
+  (`PidTagMessageSize`) was measured before the block padding applied on save, so it was smaller
+  than the on-disk size and `scanpst` reported *"Contents Table … row doesn't match sub-object"*
+  for that message. The size is now measured after the padding.
 
 ## [0.3.3] — 2026-07-23
 
