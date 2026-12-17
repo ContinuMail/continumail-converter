@@ -217,4 +217,31 @@ public class MboxParserMetadataTests
         var msg = ParseSingle(MboxMessage("X-Priority: 1 (Highest)"));
         Assert.Equal(MailImportance.High, msg.Importance);
     }
+
+    // --- Addresses without a display name ---
+
+    [Theory]
+    [InlineData("plain@example.com")]
+    [InlineData("<angle@example.com>")]
+    [InlineData("\"\" <quoted@example.com>")]
+    [InlineData("\"  \" <spaces@example.com>")]
+    public void Parse_AddressWithoutDisplayName_NameIsNull(string address)
+    {
+        string mbox =
+            "From sender@example.com Mon Jan 01 00:00:00 2024\r\n" +
+            "From: " + address + "\r\n" +
+            "To: " + address + ", Named Person <named@example.com>\r\n" +
+            "Cc: " + address + "\r\n" +
+            "Date: Mon, 01 Jan 2024 00:00:00 +0000\r\n" +
+            "\r\n" +
+            "body\r\n";
+
+        var msg = ParseSingle(mbox);
+
+        // null, not "", so `Name ?? Email` falls back to the address everywhere it is used.
+        Assert.Null(msg.From!.Name);
+        Assert.Null(msg.To[0].Name);
+        Assert.Equal("Named Person", msg.To[1].Name);
+        Assert.Null(msg.Cc[0].Name);
+    }
 }
