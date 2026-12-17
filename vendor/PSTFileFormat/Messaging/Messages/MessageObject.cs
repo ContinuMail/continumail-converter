@@ -65,8 +65,14 @@ namespace PSTFileFormat
             // (GetTotalLengthOfAllProperties + attachments) undercounts, making EVERY written
             // message fail scanpst with "Contents Table row doesn't match sub-object"
             // (RepairRequired). Root-caused 2026-07-07; guarded by MessageSizeFidelityTests.
+            //
+            // ContinuMail modification: when the property heap spans more than one data block,
+            // DataTree.SaveChanges zero-fills every block but the last to full length, so the
+            // length read straight after the flush is smaller than what lands on disk. Apply that
+            // fill before measuring. Guarded by MessageSizeFidelityTests.
             int messageSize;
             PC.FlushToDataTree();
+            this.DataTree.ZeroFillPendingBlocks();
             messageSize = this.DataTree.TotalDataLength;
             if (this.SubnodeBTree != null)
             {
