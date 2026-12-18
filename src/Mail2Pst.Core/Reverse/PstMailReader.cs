@@ -214,7 +214,18 @@ public static class PstMailReader
             Attachments: attachments)
         {
             FromName = note.PC.GetStringProperty(PropertyID.PidTagSentRepresentingName),
+            ReplyRecipientEntries = ReadReplyEntries(note, onWarning),
         };
+    }
+
+    private static byte[]? ReadReplyEntries(Note note, Action<string>? warn)
+    {
+        try { return note.PC.GetBytesProperty((PropertyID)0x004F); }
+        catch (InvalidPropertyException)
+        {
+            warn?.Invoke("Unexpected Reply-To property type. Checking transport headers.");
+            return null;
+        }
     }
 
     private static PstRecipientKind MapKind(int? raw, Action<string>? onWarning)

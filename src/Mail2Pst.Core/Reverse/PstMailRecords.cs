@@ -46,6 +46,7 @@ public sealed record PstMailMessage(
 {
     /// <summary>Sender display name (PidTagSentRepresentingName); null when absent. Paired with FromAddress.</summary>
     public string? FromName { get; init; }
+    public byte[]? ReplyRecipientEntries { get; init; }
 }
 
 /// <summary>One streamed item: which folder it came from, and the message.</summary>

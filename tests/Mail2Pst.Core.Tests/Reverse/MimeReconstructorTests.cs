@@ -371,6 +371,65 @@ public class MimeReconstructorTests
 
     // ---- transport-header tests ------------------------------------------------------------------
 
+    [Fact]
+    public void ReplyTo_FoldedTransportList_PreservesBothTargets()
+    {
+        var msg = Msg(transportHeaders:
+            "Reply-To: =?utf-8?Q?Ren=C3=A9?= <help@example.org>,\r\n other@example.org\r\n");
+        using var mime = new MimeReconstructor().Reconstruct(msg);
+        var targets = mime.ReplyTo.Mailboxes.ToList();
+        Assert.Equal(new[] { "help@example.org", "other@example.org" }, targets.Select(t => t.Address));
+        Assert.Equal("Ren\u00e9", targets[0].Name);
+        Assert.Single(mime.Headers, h => h.Id == HeaderId.ReplyTo);
+    }
+
+    [Fact]
+    public void ReplyTo_UnparseableTransportField_WarnsAndKeepsMessage()
+    {
+        var warnings = new List<string>();
+        using var mime = new MimeReconstructor(warnings.Add)
+            .Reconstruct(Msg(transportHeaders: "Reply-To: <\r\n"));
+        Assert.Empty(mime.ReplyTo);
+        Assert.Contains(warnings, w => w.Contains("Reply-To"));
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("Reply-To: stale@example.org\r\n")]
+    public void ReplyTo_UsesDiscreteEntriesEvenWithoutTransport(string? transport)
+    {
+        var entries = Mail2Pst.Core.Writing.ReplyRecipientEntries.BuildFlatEntryList(new[]
+        {
+            new Mail2Pst.Core.Models.MailAddress { Name = "Zo\u00eb", Email = "first@example.org" },
+            new Mail2Pst.Core.Models.MailAddress { Name = "Sales", Email = "second@example.org" }
+        });
+        var message = Msg(transportHeaders: transport) with { ReplyRecipientEntries = entries };
+        using var mime = new MimeReconstructor().Reconstruct(message);
+        Assert.Equal(new[] { "first@example.org", "second@example.org" }, mime.ReplyTo.Mailboxes.Select(m => m.Address));
+        Assert.Equal("Zo\u00eb", mime.ReplyTo.Mailboxes.First().Name);
+        Assert.Single(mime.Headers, h => h.Id == HeaderId.ReplyTo);
+    }
+
+    [Fact]
+    public void ReplyTo_InvalidEntriesWarnAndFallBackWithoutPartialTargets()
+    {
+        var entries = Mail2Pst.Core.Writing.ReplyRecipientEntries.BuildFlatEntryList(new[]
+        {
+            new Mail2Pst.Core.Models.MailAddress { Email = "one@example.org" },
+            new Mail2Pst.Core.Models.MailAddress { Email = "two@example.org" }
+        });
+        foreach (int offset in new[] { 0, 4, 8, 16, entries.Length - 4 })
+        {
+            var bytes = (byte[])entries.Clone();
+            Array.Fill(bytes, (byte)0xff, offset, 4);
+            var warnings = new List<string>();
+            var message = Msg(transportHeaders: "Reply-To: fallback@example.org\r\n") with { ReplyRecipientEntries = bytes };
+            using var mime = new MimeReconstructor(warnings.Add).Reconstruct(message);
+            Assert.Equal("fallback@example.org", Assert.Single(mime.ReplyTo.Mailboxes).Address);
+            Assert.Contains(warnings, w => w.Contains("Reply-To"));
+        }
+    }
+
     private const string TransportBlock =
         "Message-ID: <transport-id@example.com>\r\n" +
         "In-Reply-To: <transport-parent@example.com>\r\n" +

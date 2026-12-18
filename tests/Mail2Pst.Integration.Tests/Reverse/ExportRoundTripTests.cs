@@ -10,6 +10,7 @@ using Mail2Pst.Core.Mapping;
 using Mail2Pst.Core.Models;
 using Mail2Pst.Core.Parsing;
 using Mail2Pst.Core.Reverse;
+using Mail2Pst.Core.Writing;
 using Mail2Pst.TestSupport;
 using Xunit;
 
@@ -17,6 +18,44 @@ namespace Mail2Pst.Integration.Tests.Reverse;
 
 public class ExportRoundTripTests
 {
+    [Fact]
+    public void DiscreteReplyRecipients_RoundTripThroughPstAndMboxWithoutTransportHeaders()
+    {
+        var dir = Directory.CreateTempSubdirectory();
+        try
+        {
+            var message = new PlannedMessage
+            {
+                TargetFolderPath = new[] { "Native" },
+                Message = new MailMessage
+                {
+                    Source = new SourceReference(),
+                    Subject = "Reply targets",
+                    From = new MailAddress { Email = "sender@example.org" },
+                    ReplyTo = new List<MailAddress>
+                    {
+                        new() { Name = "Zo\u00eb", Email = "sales@example.org" },
+                        new() { Email = "support@example.org" },
+                    },
+                    TextBody = "No transport headers",
+                }
+            };
+            var files = new PstWriter().WritePlan(
+                new PstOutputPlan { Name = "Native" }, new[] { message }, dir.FullName,
+                new Mail2Pst.Core.Reporting.ConversionReport());
+            var pst = Assert.Single(files);
+            var stored = Assert.Single(PstMailReader.EnumerateMessages(pst)).Message;
+            Assert.Null(stored.TransportHeaders);
+            Assert.NotNull(stored.ReplyRecipientEntries);
+            var report = new PstExportRunner().Run(pst, Path.Combine(dir.FullName, "out"), includeEmpty: false);
+            var result = Assert.Single(new MboxParser().Parse(Assert.Single(report.MboxFiles)));
+            Assert.True(result.Success);
+            Assert.Equal(new[] { "sales@example.org", "support@example.org" }, result.Message!.ReplyTo.Select(r => r.Email));
+            Assert.Equal("Zo\u00eb", result.Message.ReplyTo[0].Name);
+        }
+        finally { dir.Delete(true); }
+    }
+
     // Headline gate: a NESTED profile -> forward ConversionRunner -> PST -> reverse export -> mbox tree,
     // re-parsed with our own MboxParser. Asserts nested folder structure via RELATIVE output paths (leaf
     // names would lose hierarchy and collide), per-folder message counts, and per-message fidelity.

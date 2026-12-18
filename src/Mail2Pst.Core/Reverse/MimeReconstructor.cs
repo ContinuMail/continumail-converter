@@ -3,7 +3,9 @@
 #nullable enable
 using System;
 using System.Collections.Generic;
+using System.Buffers.Binary;
 using System.IO;
+using System.Linq;
 using System.Text;
 using MimeKit;
 
@@ -37,6 +39,8 @@ public sealed class MimeReconstructor : IMimeReconstructor
         var mime = new MimeMessage();
         ApplyIdentityHeaders(mime, message);   // discrete props WIN
         mime.Body = WrapWithAttachments(BuildBody(message), message);   // regenerated MIME-structural tree
+        if (message.ReplyRecipientEntries is { Length: > 0 } entries && !TryApplyReplyEntries(mime, entries))
+            _onWarning?.Invoke("Invalid or unsupported Outlook Reply-To entries. Checking transport headers.");
         ApplyTransportHeaders(mime, message);  // trace/thread from transport, non-contradicting only
         return mime;
     }
@@ -212,11 +216,69 @@ public sealed class MimeReconstructor : IMimeReconstructor
         catch { content.Dispose(); throw; }
     }
 
+    // FLATENTRYLIST of one-off SMTP EntryIDs. Parse the entire property before
+    // changing the MIME message so a damaged entry cannot silently truncate the list.
+    private static bool TryApplyReplyEntries(MimeMessage mime, ReadOnlySpan<byte> data)
+    {
+        if (data.Length < 8 || BinaryPrimitives.ReadUInt32LittleEndian(data[4..]) != data.Length - 8)
+            return false;
+        uint count = BinaryPrimitives.ReadUInt32LittleEndian(data);
+        data = data[8..];
+        if (count == 0 || count > data.Length / 28) return false;
+        var targets = new List<MailboxAddress>();
+        for (uint i = 0; i < count; i++)
+        {
+            if (data.Length < 4) return false;
+            int length = BinaryPrimitives.ReadInt32LittleEndian(data);
+            data = data[4..];
+            if (length < 24 || length > data.Length) return false;
+            var entry = data[..length];
+            data = data[length..];
+            // Outlook can write nonzero alignment bytes. They are not part of the address.
+            int padding = (4 - length % 4) % 4;
+            if (padding > data.Length) return false;
+            data = data[padding..];
+            if (!entry[4..20].SequenceEqual(OneOffUid) || BinaryPrimitives.ReadUInt16LittleEndian(entry[20..]) != 0)
+                return false;
+            bool unicode = (BinaryPrimitives.ReadUInt16LittleEndian(entry[22..]) & 0x8000) != 0;
+            var fields = entry[24..];
+            if (!ReadField(ref fields, unicode, out var name) ||
+                !ReadField(ref fields, unicode, out var type) ||
+                !type.Equals("SMTP", StringComparison.OrdinalIgnoreCase) ||
+                !ReadField(ref fields, unicode, out var address) ||
+                !address.Contains('@') || !fields.IsEmpty)
+                return false;
+            try { targets.Add(new MailboxAddress(name, address)); }
+            catch (Exception e) when (e is ParseException or ArgumentException) { return false; }
+        }
+        if (!data.IsEmpty) return false;
+        mime.ReplyTo.AddRange(targets);
+        return true;
+    }
+
+    private static readonly byte[] OneOffUid = Convert.FromHexString("812B1FA4BEA310199D6E00DD010F5402");
+    private static readonly Encoding StrictUnicode = new UnicodeEncoding(false, false, true);
+
+    private static bool ReadField(ref ReadOnlySpan<byte> data, bool unicode, out string value)
+    {
+        value = string.Empty;
+        int width = unicode ? 2 : 1;
+        for (int end = 0; end <= data.Length - width; end += width)
+        {
+            if (data[end] != 0 || (unicode && data[end + 1] != 0)) continue;
+            try { value = (unicode ? StrictUnicode : Encoding.Latin1).GetString(data[..end]); }
+            catch (DecoderFallbackException) { return false; }
+            data = data[(end + width)..];
+            return !value.Contains('\r') && !value.Contains('\n');
+        }
+        return false;
+    }
+
     // Carry identity/thread/trace headers from PidTagTransportMessageHeaders — but ONLY those that a discrete
     // prop left unset (conflict rule: discrete props win). Received has no discrete equivalent, so it is always
     // carried. Structural headers (Content-Type, CTE, boundary, MIME-Version, Content-Disposition) and
     // X-Mozilla-* are NEVER carried: structure is regenerated from the body tree, and the mbox writer owns the
-    // X-Mozilla-* lines. Values are added RAW (not re-parsed) so an arbitrary Outlook value is preserved verbatim.
+    // X-Mozilla-* lines. Reply-To is parsed as a mailbox list only if the discrete entries were unavailable.
     private void ApplyTransportHeaders(MimeMessage mime, PstMailMessage m)
     {
         if (string.IsNullOrEmpty(m.TransportHeaders)) return;
@@ -241,6 +303,17 @@ public sealed class MimeReconstructor : IMimeReconstructor
             mime.Headers.Add(HeaderId.InReplyTo, irt);
         if (!mime.Headers.Contains(HeaderId.References) && headers[HeaderId.References] is { } refs)
             mime.Headers.Add(HeaderId.References, refs);
+
+        // ContinuMail 0.3.4 preserves the original Reply-To in the transport block.
+        // Parse the raw field to preserve encoded display names and folded address lists.
+        var reply = headers.FirstOrDefault(h => h.Id == HeaderId.ReplyTo);
+        if (mime.ReplyTo.Count == 0 && reply is not null)
+        {
+            if (InternetAddressList.TryParse(reply.RawValue, out var addresses) && addresses.Count > 0)
+                mime.ReplyTo.AddRange(addresses);
+            else
+                _onWarning?.Invoke("Could not parse Reply-To in the transport headers.");
+        }
 
         // Received: no discrete equivalent — carry every occurrence, preserving order.
         foreach (Header h in headers)
