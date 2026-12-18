@@ -6,6 +6,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- Use the delivery timestamp in scan date ranges when a message has no usable Date header, matching the PST sent time.
+- Detect combined attachments over the per-item size limit before writing mail, tasks or appointments. Stop if the final stored size would overflow a PST size field.
+- Show mail in Thunderbird subfolders separately from the parent folder's own count. Flag index-only folders, likely Maildir storage and custom mail locations during discovery. Related to [#121](https://github.com/ContinuMail/continumail-converter/issues/121).
+- Recognize indexed Thunderbird mailboxes with metadata-like names such as `Backup.dat` when their contents match the mbox format.
+- Protect PSTs that appear after the initial output check, including numbered files created while a split conversion is running.
+- Stop conversion if temporary storage fails while saving an attachment. Calendar and task output errors also stop conversion. Missing local source attachments still produce a skipped item.
+- Count Internet headers in size estimates and avoid creating an empty trailing PST when the last message fills a part at a checkpoint.
+- Keep the correct child reference when removing the last data block from a saved multi-level PST data tree.
+
 ## [0.3.4] — 2026-12-17
 
 ### Added
