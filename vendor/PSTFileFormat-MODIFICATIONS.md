@@ -12,6 +12,9 @@ Commit references are from the source repository history where available. Source
 or public archives may not preserve the same history, so the summaries below are the
 authoritative description of the local PSTFileFormat modifications.
 
+- Added `CreateNewStore` for exclusive file creation during conversion.
+- Update the parent XXBlock after copy-on-write changes a child block ID during deletion.
+- Check data tree, subnode and message size conversions for integer overflow.
 - Added `PidTagNativeBody` property ID, used to tag HTML native bodies (`42ca02f`).
 - Allocation-map free-space helpers + AMap-page caching to improve PST write throughput:
   `AllocationMapPage.GetMaxAlignedContiguousSpace` and an `AllocationHelper` free-space

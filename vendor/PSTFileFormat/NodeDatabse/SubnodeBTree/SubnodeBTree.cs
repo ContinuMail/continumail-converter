@@ -369,7 +369,7 @@ namespace PSTFileFormat
         public int GetDataLengthOfAllSubnodes()
         {
             List<SubnodeLeafBlock> leaves = GetLeafBlocks();
-            int result = 0;
+            long result = 0;
             foreach (SubnodeLeafBlock leaf in leaves)
             {
                 foreach (SubnodeLeafEntry entry in leaf.rgentries)
@@ -382,7 +382,7 @@ namespace PSTFileFormat
                     }
                 }
             }
-            return result;
+            return checked((int)result);
         }
 
         // We simply use a unique node ID

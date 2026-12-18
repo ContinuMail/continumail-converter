@@ -20,6 +20,64 @@ public class MimeMessageMapperTests
     private static MailMessage Map(MimeMessage mime, List<string>? warnings = null) =>
         new MimeMessageMapper().Map(mime, Src, warnings ?? new List<string>());
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void SpillFailure_AbortsAndCleansEarlierAttachments(bool embedded)
+    {
+        var dir = Directory.CreateTempSubdirectory();
+        try
+        {
+            string first = Path.Combine(dir.FullName, "first");
+            string collision = Path.Combine(dir.FullName, "existing");
+            File.WriteAllText(collision, "keep");
+            int attempts = 0;
+            var mapper = new MimeMessageMapper(tempFileThresholdBytes: 1)
+            {
+                NewTempPath = () => ++attempts == 1 ? first : collision
+            };
+            using var mime = new MimeMessage();
+            var body = new BodyBuilder { TextBody = "body" };
+            body.Attachments.Add("first.bin", new byte[] { 1 });
+            if (embedded)
+                body.Attachments.Add(new MessagePart
+                {
+                    Message = new MimeMessage { Body = new TextPart("plain") { Text = "nested" } },
+                    ContentDisposition = new ContentDisposition(ContentDisposition.Attachment)
+                });
+            else
+                body.Attachments.Add("second.bin", new byte[] { 2 });
+            mime.Body = body.ToMessageBody();
+
+            var warnings = new List<string>();
+            var error = Assert.Throws<AttachmentSpillException>(() => mapper.Map(mime, Src, warnings));
+            Assert.IsAssignableFrom<IOException>(error.InnerException);
+            Assert.Equal(2, attempts);
+            Assert.Empty(warnings);
+            Assert.False(File.Exists(first));
+            Assert.Equal("keep", File.ReadAllText(collision));
+        }
+        finally { dir.Delete(true); }
+    }
+
+    [Fact]
+    public void Estimate_IncludesTransportHeadersInBothScanAndWrite()
+    {
+        using var mime = new MimeMessage { Body = new TextPart("plain") { Text = "body" } };
+        var scan = new MimeMessageMapper(measureOnly: true);
+        var warnings = new List<string>();
+        long before = Core.Writing.PstWriter.EstimateMessageSize(Map(mime));
+        mime.Headers.Add("X-Trace", new string('a', 500));
+        mime.Headers.Add("X-Mozilla-Status2", "00000000");
+        var measured = scan.Map(mime, Src, warnings);
+        var mapped = Map(mime);
+
+        Assert.Null(measured.TransportHeaders);
+        long after = Core.Writing.PstWriter.EstimateMessageSize(mapped);
+        Assert.True(after >= before + 1000);
+        Assert.Equal(after, Core.Writing.PstWriter.EstimateMessageSize(measured));
+    }
+
     [Fact]
     public void Map_CoreFieldsAndBodies()
     {

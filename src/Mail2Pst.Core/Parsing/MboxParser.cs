@@ -130,7 +130,7 @@ public class MboxParser : IMailSourceParser
     /// and the shared boundary engine runs over the window (stopping at the first boundary &gt;=
     /// <paramref name="endOffset"/>). Measure-only + spill is used (this instance is the scan parser),
     /// so per-message data is derived IDENTICALLY to <see cref="Parse"/> / ScanRunner:
-    /// <see cref="PstWriter.EstimateMessageSize"/>, <c>message.Date</c>, and the mapper warnings; a
+    /// <see cref="PstWriter.EstimateMessageSize"/>, the PST writer's sent time (Date with Received fallback), and the mapper warnings; a
     /// per-message <see cref="FormatException"/>/<see cref="IOException"/> becomes a skip
     /// (<see cref="RangeMessage.SkipReason"/>) and anything else (incl. spill) propagates.
     /// </summary>
@@ -187,7 +187,7 @@ public class MboxParser : IMailSourceParser
             var warnings = new List<string>();
             MailMessage message = _mapper.Map(mime!, sourceRef, warnings);
             long estimatedBytes = PstWriter.EstimateMessageSize(message);
-            DateTimeOffset? date = message.Date;
+            DateTimeOffset? date = message.Date ?? message.ReceivedDate;
 
             // Mirror ScanRunner: release measured attachment content immediately.
             foreach (MailAttachment attachment in message.Attachments)

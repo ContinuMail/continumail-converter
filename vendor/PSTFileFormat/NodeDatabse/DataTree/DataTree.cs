@@ -369,6 +369,8 @@ namespace PSTFileFormat
                     uint xBlockTotalLength = (uint)(lastXBlock.lcbTotal - currentDataLength);
                     lastXBlock.lcbTotal = xBlockTotalLength;
                     UpdateBlock(lastXBlock);
+                    // Copy-on-write can change the ID of a previously saved child.
+                    rootBlock.rgbid[rootBlock.NumberOfXBlocks - 1] = lastXBlock.BlockID;
 
                     uint totalLength = (uint)(rootBlock.lcbTotal - currentDataLength);
                     rootBlock.lcbTotal = totalLength;
@@ -688,11 +690,11 @@ namespace PSTFileFormat
                 }
                 else if (m_rootBlock is XBlock)
                 {
-                    return (int)((XBlock)m_rootBlock).lcbTotal;
+                    return checked((int)((XBlock)m_rootBlock).lcbTotal);
                 }
                 else // XXBlock
                 {
-                    return (int)((XXBlock)m_rootBlock).lcbTotal;
+                    return checked((int)((XXBlock)m_rootBlock).lcbTotal);
                 }
             }
         }

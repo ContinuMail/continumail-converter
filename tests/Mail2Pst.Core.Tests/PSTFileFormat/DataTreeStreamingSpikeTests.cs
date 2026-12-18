@@ -36,6 +36,40 @@ public class DataTreeStreamingSpikeTests : IDisposable
     public void Dispose() { try { _file?.CloseFile(); } catch { } try { File.Delete(_path); } catch { } }
 
     [Fact]
+    public void TotalDataLength_RejectsOverflowInsteadOfReturningNegativeSize()
+    {
+        var file = NewStore();
+        var block = new XXBlock { lcbTotal = int.MaxValue };
+        var tree = new DataTree(file, block);
+        Assert.Equal(int.MaxValue, tree.TotalDataLength);
+        block.lcbTotal++;
+        Assert.Throws<OverflowException>(() => tree.TotalDataLength);
+    }
+
+    [Fact]
+    public void DeleteAfterSave_RefreshesPersistedXXBlockChildOnReopen()
+    {
+        var file = NewStore();
+        var tree = new DataTree(file);
+        int remaining = XBlock.MaximumNumberOfDataBlocks + 1;
+        byte[] payload = MakeBytes(remaining * DataBlock.MaximumDataLength, 42);
+        tree.AppendData(payload);
+        tree.AddDataBlock(new byte[] { 99 });
+        tree.SaveChanges();
+
+        tree.DeleteLastDataBlock();
+        tree.SaveChanges();
+        var id = tree.RootBlock.BlockID;
+        file.EndSavingChanges();
+        file.CloseFile();
+
+        _file = new global::PSTFileFormat.PSTFile(_path, FileAccess.Read, WriterCompatibilityMode.Outlook2007RTM);
+        var reopened = new DataTree(_file, _file.FindBlockByBlockID(id));
+        Assert.Equal(remaining, reopened.DataBlockCount);
+        Assert.Equal(payload, reopened.GetData());
+    }
+
+    [Fact]
     public void IncrementalPersist_LeafIsBbtIndexedAndReadable_BeforeTransactionCommit()
     {
         var file = NewStore();

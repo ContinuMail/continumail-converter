@@ -77,7 +77,7 @@ namespace PSTFileFormat
             if (this.SubnodeBTree != null)
             {
                 // We should only call this method after all subnode changes has been saves
-                messageSize += this.SubnodeBTree.GetDataLengthOfAllSubnodes();
+                messageSize = checked(messageSize + this.SubnodeBTree.GetDataLengthOfAllSubnodes());
             }
             PC.SetInt32Property(PropertyID.PidTagMessageSize, messageSize);
             
@@ -268,7 +268,7 @@ namespace PSTFileFormat
 
         public int GetTotalSizeOfAllAttachments()
         {
-            int result = 0;
+            long result = 0;
             for (int index = 0; index < this.AttachmentCount; index++)
             {
                 AttachmentObject attachment = GetAttachmentObject(index);
@@ -278,7 +278,7 @@ namespace PSTFileFormat
                     result += attachmentSize.Value;
                 }
             }
-            return result;
+            return checked((int)result);
         }
 
         public int AttachmentCount

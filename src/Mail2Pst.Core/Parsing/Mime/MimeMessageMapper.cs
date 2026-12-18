@@ -14,6 +14,14 @@ using MimeKit.Utils;
 
 namespace Mail2Pst.Core.Parsing.Mime;
 
+// ConversionRunner treats IOExceptions as unreadable sources. A temp storage fault
+// must instead propagate to the writer so it discards the incomplete output.
+internal sealed class AttachmentSpillException : Exception
+{
+    public AttachmentSpillException(Exception inner)
+        : base("Could not save an attachment to temporary storage. Check free space and permissions.", inner) { }
+}
+
 /// <summary>
 /// Maps a parsed MIME message into the converter's neutral <see cref="MailMessage"/> model
 /// (subject, addresses, date, bodies, attachments, threading headers, read-state, importance).
@@ -25,6 +33,8 @@ public class MimeMessageMapper
 {
     private readonly long _tempFileThresholdBytes;
     private readonly bool _measureOnly;
+    internal Func<string> NewTempPath { get; init; } =
+        () => Path.Combine(Path.GetTempPath(), $"mail2pst-{Guid.NewGuid()}");
 
     private const uint MozillaStatusRead = 0x0001;
     private const uint MozillaStatusReplied = 0x0002;
@@ -71,6 +81,10 @@ public class MimeMessageMapper
     public MailMessage Map(MimeMessage mime, SourceReference sourceRef, List<string> warnings)
     {
         uint? mozillaStatus = ParseMozillaStatus(mime);
+        var headers = _measureOnly ? null : new StringBuilder();
+        long headerChars = AppendHeaders(headers, mime.Headers);
+        if (mime.Body is not null)
+            headerChars += AppendHeaders(headers, mime.Body.Headers);
         return new MailMessage
         {
             Subject = mime.Subject,
@@ -95,7 +109,8 @@ public class MimeMessageMapper
             IsFlagged = mozillaStatus is { } f2 && (f2 & MozillaStatusMarked) != 0,
             IsForwarded = mozillaStatus is { } f3 && (f3 & MozillaStatusForwarded) != 0,
             Importance = ParseImportance(mime),
-            TransportHeaders = _measureOnly ? null : BuildTransportHeaders(mime),
+            TransportHeaders = headers is { Length: > 0 } ? headers.ToString() : null,
+            MeasuredHeaderChars = headerChars,
         };
     }
 
@@ -106,17 +121,9 @@ public class MimeMessageMapper
     // MimeKit files the top-level Content-* headers under the body entity, so those follow the
     // message headers. Thunderbird's X-Mozilla-* bookkeeping lines were never part of the delivered
     // message and are left out.
-    private static string? BuildTransportHeaders(MimeMessage mime)
+    private static long AppendHeaders(StringBuilder? sb, HeaderList headers)
     {
-        var sb = new StringBuilder();
-        AppendHeaders(sb, mime.Headers);
-        if (mime.Body is not null)
-            AppendHeaders(sb, mime.Body.Headers);
-        return sb.Length > 0 ? sb.ToString() : null;
-    }
-
-    private static void AppendHeaders(StringBuilder sb, HeaderList headers)
-    {
+        long chars = 0;
         foreach (Header header in headers)
         {
             if (header.Field.StartsWith("X-Mozilla-", StringComparison.OrdinalIgnoreCase))
@@ -126,8 +133,10 @@ public class MimeMessageMapper
                 .Replace("\r\n", "\n").Replace('\r', '\n').TrimEnd('\n')
                 .Replace("\0", string.Empty)
                 .Replace("\n", "\r\n");
-            sb.Append(header.Field).Append(':').Append(value).Append("\r\n");
+            chars += header.Field.Length + 1L + value.Length + 2; // colon and CRLF
+            sb?.Append(header.Field).Append(':').Append(value).Append("\r\n");
         }
+        return chars;
     }
 
     // Raw header bytes are ASCII in a conforming message; real archives also carry raw UTF-8 or a
@@ -194,12 +203,26 @@ public class MimeMessageMapper
     /// body content (skipped) or an attachment/inline resource. Any
     /// unrecognized or non-body leaf MIME part is preserved as an attachment
     /// rather than dropped (a deliberate v1 fidelity choice). Per-attachment
-    /// extraction failures are recorded in <paramref name="warnings"/> and the
-    /// attachment is dropped without failing the whole message.
+    /// decoding failures become warnings. Temporary storage failures abort conversion.
     /// </summary>
     internal List<MailAttachment> ExtractAttachments(MimeMessage mime, List<string> warnings)
     {
         var attachments = new List<MailAttachment>();
+        try
+        {
+            ExtractInto(mime, warnings, attachments);
+            return attachments;
+        }
+        catch
+        {
+            foreach (var attachment in attachments)
+                attachment.Content.Dispose();
+            throw;
+        }
+    }
+
+    private void ExtractInto(MimeMessage mime, List<string> warnings, List<MailAttachment> attachments)
+    {
         int index = 0;
 
         foreach (MimeEntity entity in mime.BodyParts)
@@ -233,7 +256,7 @@ public class MimeMessageMapper
                         Content = WriteEmbeddedMessageContent(messagePart),
                     });
                 }
-                catch (Exception ex)
+                catch (Exception ex) when (ex is not AttachmentSpillException)
                 {
                     warnings.Add(FormatDroppedAttachmentWarning(index, embeddedFileName, embeddedMimeType, ex));
                 }
@@ -313,13 +336,11 @@ public class MimeMessageMapper
                     Content = content,
                 });
             }
-            catch (Exception ex)
+            catch (Exception ex) when (ex is not AttachmentSpillException)
             {
                 warnings.Add(FormatDroppedAttachmentWarning(index, fileName, mimeType, ex));
             }
         }
-
-        return attachments;
     }
 
     // Scan measure-only: decode the part to get its exact length, retaining nothing (no buffer, no temp
@@ -371,19 +392,26 @@ public class MimeMessageMapper
         if (buffer.Length < _tempFileThresholdBytes)
             return AttachmentContent.FromBytes(buffer.ToArray());
 
-        string tempPath = Path.Combine(Path.GetTempPath(), $"mail2pst-{Guid.NewGuid()}");
-        buffer.Position = 0;
+        string? ownedPath = null;
         try
         {
-            using (var tempFile = File.Create(tempPath))
+            string path = NewTempPath();
+            buffer.Position = 0;
+            using (var tempFile = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+            {
+                ownedPath = path;
                 buffer.CopyTo(tempFile);
+            }
+            return AttachmentContent.FromTempFile(path, buffer.Length);
         }
-        catch (Exception)
+        catch (Exception ex)
         {
-            try { File.Delete(tempPath); } catch (Exception) { }
-            throw;
+            if (ownedPath != null)
+            {
+                try { File.Delete(ownedPath); } catch (Exception) { }
+            }
+            throw new AttachmentSpillException(ex);
         }
-        return AttachmentContent.FromTempFile(tempPath, buffer.Length);
     }
 
     /// <summary>

@@ -7,6 +7,13 @@ using System.IO;
 
 namespace Mail2Pst.Core.Models;
 
+// Only a non-owned source file can produce this error. Temporary storage
+// and destination failures must abort the conversion.
+internal sealed class AttachmentSourceException : IOException
+{
+    public AttachmentSourceException(Exception inner) : base(inner.Message, inner) { }
+}
+
 public sealed class AttachmentContent : IDisposable
 {
     private readonly byte[]? _bytes;
@@ -39,7 +46,19 @@ public sealed class AttachmentContent : IDisposable
     /// deleted or mutated on <see cref="Dispose"/>. Use this for user's real calendar attachment
     /// files — as opposed to <see cref="FromTempFile"/> which deletes on dispose.</summary>
     public static AttachmentContent FromExistingFile(string path) =>
-        new(null, path, new FileInfo(path).Length, ownsFile: false);
+        new(null, path, ExistingFileLength(path), ownsFile: false);
+
+    internal static long ExistingFileLength(string path) =>
+        ReadSource(() => new FileInfo(path).Length);
+
+    private static T ReadSource<T>(Func<T> read)
+    {
+        try { return read(); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            throw new AttachmentSourceException(ex);
+        }
+    }
 
     /// <summary>A scan measure-only attachment: carries the exact decoded <see cref="Length"/> but NO
     /// content. <see cref="OpenRead"/>/<see cref="ReadAllBytes"/> throw — it must never reach the writer.</summary>
@@ -59,7 +78,8 @@ public sealed class AttachmentContent : IDisposable
                 "This attachment was produced in scan measure-only mode and has no content (length only).");
         if (_disposed)
             throw new ObjectDisposedException(nameof(AttachmentContent));
-        return _bytes ?? File.ReadAllBytes(_tempPath!);
+        if (_bytes is not null) return _bytes;
+        return _ownsFile ? File.ReadAllBytes(_tempPath!) : ReadSource(() => File.ReadAllBytes(_tempPath!));
     }
 
     /// <summary>
@@ -78,7 +98,8 @@ public sealed class AttachmentContent : IDisposable
         {
             return new MemoryStream(_bytes, writable: false);
         }
-        return new FileStream(_tempPath!, FileMode.Open, FileAccess.Read, FileShare.Read);
+        // Once streaming into the PST has started, any failure is fatal.
+        return _ownsFile ? File.OpenRead(_tempPath!) : ReadSource(() => File.OpenRead(_tempPath!));
     }
 
     public void Dispose()

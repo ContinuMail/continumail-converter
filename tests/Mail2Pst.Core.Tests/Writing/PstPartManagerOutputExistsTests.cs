@@ -18,6 +18,35 @@ public class PstPartManagerOutputExistsTests
         new PstPartManager(groupName, dir, long.MaxValue, 500,
             writeMessage: (f, fo, m) => { }, writeContact: (f, fo, c) => { });
 
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    public void Split_NumberedFileAppearsAfterBegin_PreservesBothFiles(int number)
+    {
+        var dir = Directory.CreateTempSubdirectory();
+        var mgr = NewManager("Archive", dir.FullName);
+        try
+        {
+            mgr.Begin(Array.Empty<FolderToPrecreate>());
+            var collision = Path.Combine(dir.FullName, $"Archive-{number}.pst");
+            File.WriteAllBytes(collision, PriorBytes);
+
+            Assert.ThrowsAny<IOException>(() => mgr.FlushAndSplit());
+            mgr.Close();
+            mgr.DeleteCurrentPart();
+
+            Assert.Equal(PriorBytes, File.ReadAllBytes(collision));
+            var completed = number == 1 ? "Archive.pst" : "Archive-1.pst";
+            Assert.Equal(Path.Combine(dir.FullName, completed), Assert.Single(mgr.OutputFiles));
+            Assert.True(File.Exists(mgr.OutputFiles[0]));
+        }
+        finally
+        {
+            mgr.Close();
+            dir.Delete(true);
+        }
+    }
+
     [Fact]
     public void Begin_OutputPstAlreadyExists_ThrowsAndLeavesItByteForByteIntact()
     {

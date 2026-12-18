@@ -39,6 +39,7 @@ public class MailMessage
     /// headers" view shows the delivery trail. <c>null</c> when the source has no headers to keep.
     /// </summary>
     public string? TransportHeaders { get; set; }
+    internal long MeasuredHeaderChars { get; set; }
     public bool IsRead { get; set; } = true;
     public bool IsReplied { get; set; } = false;
     public bool IsForwarded { get; set; } = false;

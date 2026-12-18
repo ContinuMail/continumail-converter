@@ -23,12 +23,70 @@ public class PstWriterErrorTaxonomyTests
     [InlineData(typeof(NullReferenceException))]
     [InlineData(typeof(ArgumentException))]
     [InlineData(typeof(IOException))]
+    [InlineData(typeof(UnauthorizedAccessException))]
     [InlineData(typeof(FormatException))]
     [InlineData(typeof(System.Text.EncoderFallbackException))]
     public void IsRecoverableWriteError_IsFalse_ForAllRepresentativeExceptions(Type exceptionType)
     {
         var ex = (Exception)Activator.CreateInstance(exceptionType)!;
         Assert.False(PstWriter.IsRecoverableWriteError(ex));
+        Assert.False(PstWriter.IsRecoverableCalendarWriteError(ex));
+    }
+
+    [Fact]
+    public void LocalSourceFailure_IsSkippableOnlyForCalendarItems()
+    {
+        string path = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString());
+        var ex = Assert.Throws<AttachmentSourceException>(() => AttachmentContent.FromExistingFile(path));
+        Assert.False(PstWriter.IsRecoverableWriteError(ex));
+        Assert.True(PstWriter.IsRecoverableCalendarWriteError(ex));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void CalendarDestinationFailure_AfterSplit_PreservesOnlyCompletedPart(bool task)
+    {
+        var dir = Directory.CreateTempSubdirectory();
+        try
+        {
+            var failure = new IOException("destination full");
+            var writer = new PstWriter
+            {
+                WriteTaskCore = (file, folder, item) =>
+                {
+                    new TaskWriter().WriteTask(file, folder, item);
+                    throw failure;
+                },
+                WriteAppointmentCore = (file, folder, item) =>
+                {
+                    new AppointmentWriter().WriteAppointment(file, folder, item);
+                    throw failure;
+                }
+            };
+            var report = new ConversionReport();
+            var plan = new PstOutputPlan { Name = "Archive", MaxSizeBytes = PSTFile.EmptyStoreSizeBytes + 1 };
+            var tasks = new List<PlannedTask>();
+            var appointments = new List<PlannedAppointment>();
+            if (task)
+                tasks.Add(new PlannedTask { TargetFolderPath = new[] { "Tasks" },
+                    Task = new TaskRecord { Subject = "Task", SourceId = "t" } });
+            else
+                appointments.Add(new PlannedAppointment { TargetFolderPath = new[] { "Calendar" },
+                    Appointment = new AppointmentRecord { Subject = "Meeting", SourceId = "a",
+                        StartUtc = DateTime.UnixEpoch, EndUtc = DateTime.UnixEpoch.AddHours(1) } });
+
+            var error = Assert.Throws<IOException>(() => writer.WritePlan(plan, new[] { SmallMessage(0) },
+                [], [], tasks, [], appointments, [], dir.FullName, report));
+            Assert.Same(failure, error);
+            Assert.Equal(0, report.TasksSkipped + report.AppointmentsSkipped);
+            var saved = Assert.Single(dir.GetFiles("*.pst"));
+            Assert.Equal("Archive-1.pst", saved.Name);
+            var pst = new PSTFile(saved.FullName, FileAccess.Read);
+            try { Assert.Equal(1, pst.TopOfPersonalFolders.FindChildFolder("Imported Mail").MessageCount); }
+            finally { pst.CloseFile(); }
+        }
+        finally { dir.Delete(true); }
     }
 
     private static PlannedMessage SmallMessage(int i) => new()

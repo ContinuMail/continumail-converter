@@ -46,6 +46,7 @@ internal sealed class PstPartManager
     private int _partNumber = 1;
     private long _estimatedContentBytes;   // per-part; reset on split
     private int _messagesInCurrentPart;
+    private bool _fullAtCheckpoint;
     private int _messagesSinceCheck;
 
     public PstPartManager(string groupName, string outputDirectory,
@@ -65,7 +66,7 @@ internal sealed class PstPartManager
         _writeTask = writeTask ?? ((_, _, _) => { });
         _writeAppointment = writeAppointment ?? ((_, _, _) => { });
         _categoryListFaiXml = categoryListFaiXml;
-        // From-scratch creation (PSTFile.CreateEmptyStore) seeds every part; the template
+        // From-scratch creation (PSTFile.CreateNewStore) seeds every part; the template
         // copy is retired. The initial on-disk size is the constant empty-store size.
         _emptyStoreSize = PSTFile.EmptyStoreSizeBytes;
     }
@@ -149,12 +150,8 @@ internal sealed class PstPartManager
         }
     }
 
-    /// <summary>Fail-fast guard: refuse to overwrite a pre-existing output PST. <see cref="Begin"/>
-    /// creates the first part with <c>PSTFile.CreateEmptyStore</c> (which truncates via
-    /// <c>FileMode.Create</c>), and a later cancel/fatal deletes the current part — so silently
-    /// overwriting a prior good PST would destroy it on an aborted re-run. We refuse instead, before
-    /// any file is created. Throws before <see cref="StartNewFile"/>, so <c>_currentPath</c> stays
-    /// empty and the fatal-cleanup <see cref="DeleteCurrentPart"/> is a no-op.
+    /// <summary>Give an early diagnostic for existing outputs. Exclusive creation and
+    /// non-replacing renames also protect files that appear after this check.
     /// Checks the single-file name (<c>Name.pst</c>) and — because a prior run may have split into
     /// <c>Name-1.pst</c>, <c>Name-2.pst</c>, … and we cannot know up front how many parts this run
     /// makes — any converter-owned split part by pattern.</summary>
@@ -193,7 +190,7 @@ internal sealed class PstPartManager
 
     public bool ShouldSplitBefore(long messageSize) =>
         _maxSizeBytes.HasValue && _messagesInCurrentPart > 0 &&
-        _emptyStoreSize + _estimatedContentBytes + messageSize >= _maxSizeBytes;
+        (_fullAtCheckpoint || _emptyStoreSize + _estimatedContentBytes + messageSize >= _maxSizeBytes);
 
     /// <summary>Predictive split: flushes the current part, then starts the next.</summary>
     public void FlushAndSplit()
@@ -257,22 +254,13 @@ internal sealed class PstPartManager
         _file!.EndSavingChanges();
     }
 
-    /// <summary>
-    /// PRECONDITION: Flush() was just called. Splits if the part reached the cap (returns
-    /// true), else resumes saving (returns false). POSTCONDITION (both branches): the part
-    /// is in an active BeginSavingChanges state, ready for more writes or Finish().
-    /// </summary>
-    public bool TrySplitOrResumeAfterFlush()
+    // Called after Flush. Defer rotation until ShouldSplitBefore sees another item,
+    // otherwise a full final checkpoint creates an empty trailing PST.
+    public void ResumeAfterFlush()
     {
-        long size = Math.Max(_file!.BaseStream.Length, _emptyStoreSize + _estimatedContentBytes);
-        if (_maxSizeBytes.HasValue && size >= _maxSizeBytes.Value)
-        {
-            StartNextPartAfterFlush();   // opens the next part with BeginSavingChanges active
-            return true;
-        }
+        _fullAtCheckpoint = _maxSizeBytes.HasValue && _file!.BaseStream.Length >= _maxSizeBytes.Value;
         _messagesSinceCheck = 0;
-        _file.BeginSavingChanges();
-        return false;
+        _file!.BeginSavingChanges();
     }
 
     public void Finish()
@@ -321,7 +309,7 @@ internal sealed class PstPartManager
             string part1 = ResolveOutputPath(_groupName, 1, _outputDirectory);
             try
             {
-                TransientFileRetry.Run(() => File.Move(completedPath, part1, overwrite: true));
+                TransientFileRetry.Run(() => File.Move(completedPath, part1));
             }
             catch (IOException ex)
             {
@@ -353,6 +341,7 @@ internal sealed class PstPartManager
             _file = nextFile;
             _folders.Clear();
             _dirtyFolders.Clear();
+            _fullAtCheckpoint = false;
             _estimatedContentBytes = 0;
             _messagesSinceCheck = 0;
             _messagesInCurrentPart = 0;
@@ -376,7 +365,7 @@ internal sealed class PstPartManager
     private string StartNewFile(string groupName, int? partNumber, string outputDirectory)
     {
         string fullPath = ResolveOutputPath(groupName, partNumber, outputDirectory);
-        TransientFileRetry.Run(() => PSTFile.CreateEmptyStore(fullPath));
+        TransientFileRetry.Run(() => PSTFile.CreateNewStore(fullPath));
         return fullPath;
     }
 

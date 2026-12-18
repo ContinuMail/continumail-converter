@@ -31,6 +31,9 @@ namespace Mail2Pst.Core.Writing;
 /// </summary>
 public class PstWriter
 {
+    internal Action<PSTFile, PSTFolder, TaskRecord> WriteTaskCore { get; init; } = new TaskWriter().WriteTask;
+    internal Action<PSTFile, PSTFolder, AppointmentRecord> WriteAppointmentCore { get; init; } = new AppointmentWriter().WriteAppointment;
+
     // [M1] attachments below this never stream — the OOM is a hundreds-of-MB phenomenon (spec §1).
     // internal (not const) so tests can lower it; production default is 16 MB.
     internal long StreamingThresholdBytes = 16L * 1024 * 1024;
@@ -119,14 +122,12 @@ public class PstWriter
         _attachmentWriter = new AttachmentWriter(StreamingThresholdBytes, _attachmentStreamingDisabled);
 
         var contactWriter = new ContactWriter();
-        var taskWriter = new TaskWriter();
-        var appointmentWriter = new AppointmentWriter();
         var partManager = new PstPartManager(
             plan.Name, outputDirectory, plan.MaxSizeBytes, _checkIntervalMessages,
             writeMessage: (file, folder, message) => WriteMessageCore(file, folder, message),
             writeContact: (file, folder, contact) => contactWriter.WriteContact(file, folder, contact),
-            writeTask: (file, folder, task) => taskWriter.WriteTask(file, folder, task),
-            writeAppointment: (file, folder, appt) => appointmentWriter.WriteAppointment(file, folder, appt),
+            writeTask: WriteTaskCore,
+            writeAppointment: WriteAppointmentCore,
             categoryListFaiXml: categoryListFaiXml);
         var throttler = new ProgressThrottler(onProgress, totalMessages);
 
@@ -270,6 +271,7 @@ public class PstWriter
                 // dequeued message's attachments even if cancel fires before the write.
                 cancellationToken.ThrowIfCancellationRequested();
 
+                ValidateAttachmentSizes(planned.Message);
                 messageSize = EstimateMessageSize(planned.Message);
 
                 if (partManager.ShouldSplitBefore(messageSize))
@@ -309,7 +311,7 @@ public class PstWriter
                 partManager.Flush();
                 memoryObserver?.Observe(partManager.SnapshotDurableMemory(report.ConvertedCount));
                 throttler.Emit(report, currentSource, currentFolder, estimatedOutputBytes);
-                partManager.TrySplitOrResumeAfterFlush();   // both branches leave the part write-ready
+                partManager.ResumeAfterFlush();
             }
         }
 
@@ -353,7 +355,7 @@ public class PstWriter
             if (partManager.CheckpointDue)
             {
                 partManager.Flush();
-                partManager.TrySplitOrResumeAfterFlush();
+                partManager.ResumeAfterFlush();
             }
             cancellationToken.ThrowIfCancellationRequested();
         }
@@ -370,26 +372,21 @@ public class PstWriter
         foreach (PlannedTask planned in tasks)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            long size = EstimateTaskSize(planned.Task);
-            if (partManager.ShouldSplitBefore(size)) partManager.FlushAndSplit();
-            bool written = false;
+            long size;
             try
             {
+                size = EstimateTaskSize(planned.Task);
+                if (partManager.ShouldSplitBefore(size)) partManager.FlushAndSplit();
                 partManager.WriteTask(planned.TargetFolderPath, planned.Task);
                 report.RecordTaskConverted();
-                written = true;
             }
             catch (ConfigValidationException) { throw; } // collision = fatal
             catch (OperationCanceledException) { throw; }
-            catch (Exception ex) when (IsRecoverableWriteError(ex) || ex is IOException or UnauthorizedAccessException)
+            catch (Exception ex) when (IsRecoverableCalendarWriteError(ex))
             {
-                // A single bad attachment (oversized, or a file:// source locked/deleted between resolve
-                // and write) must not abort the phase and delete the in-progress part. The item is added
-                // to the folder only AFTER its attachments are written, so a failed write committed
-                // nothing — skipping keeps the store consistent (mirrors the mail phase).
                 report.RecordTaskSkipped(planned.Task.SourceId, ex.Message);
+                continue;
             }
-            if (!written) continue;
             partManager.OnWritten(size);
             // Additive task progress: mail Converted/Total stay as-is (phase="tasks").
             onProgress?.Invoke(new ProgressEvent(
@@ -406,7 +403,7 @@ public class PstWriter
             if (partManager.CheckpointDue)
             {
                 partManager.Flush();
-                partManager.TrySplitOrResumeAfterFlush();
+                partManager.ResumeAfterFlush();
             }
             cancellationToken.ThrowIfCancellationRequested();
         }
@@ -423,26 +420,21 @@ public class PstWriter
         foreach (PlannedAppointment planned in appointments)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            long size = EstimateAppointmentSize(planned.Appointment);
-            if (partManager.ShouldSplitBefore(size)) partManager.FlushAndSplit();
-            bool written = false;
+            long size;
             try
             {
+                size = EstimateAppointmentSize(planned.Appointment);
+                if (partManager.ShouldSplitBefore(size)) partManager.FlushAndSplit();
                 partManager.WriteAppointment(planned.TargetFolderPath, planned.Appointment);
                 report.RecordAppointmentConverted();
-                written = true;
             }
             catch (ConfigValidationException) { throw; } // collision = fatal
             catch (OperationCanceledException) { throw; }
-            catch (Exception ex) when (IsRecoverableWriteError(ex) || ex is IOException or UnauthorizedAccessException)
+            catch (Exception ex) when (IsRecoverableCalendarWriteError(ex))
             {
-                // A single bad attachment (oversized, or a file:// source locked/deleted between resolve
-                // and write) must not abort the phase and delete the in-progress part. The item is added
-                // to the folder only AFTER its attachments are written, so a failed write committed
-                // nothing — skipping keeps the store consistent (mirrors the mail phase).
                 report.RecordAppointmentSkipped(planned.Appointment.SourceId, ex.Message);
+                continue;
             }
-            if (!written) continue;
             partManager.OnWritten(size);
             // Additive appointment progress: mail Converted/Total stay as-is (phase="appointments").
             onProgress?.Invoke(new ProgressEvent(
@@ -459,47 +451,43 @@ public class PstWriter
             if (partManager.CheckpointDue)
             {
                 partManager.Flush();
-                partManager.TrySplitOrResumeAfterFlush();
+                partManager.ResumeAfterFlush();
             }
             cancellationToken.ThrowIfCancellationRequested();
         }
     }
 
     // A contact is far smaller than a mail message; add photo bytes when present.
-    private static long EstimateContactSize(ContactRecord c) => 2048 + (c.Photo?.Bytes.Length ?? 0);
+    private static long EstimateContactSize(ContactRecord c) => 2048L + (c.Photo?.Bytes.Length ?? 0);
 
     // A task is small; body is plain text (UTF-16 in PST → 2 bytes/char) + attachment bytes.
     internal static long EstimateTaskSize(TaskRecord t) =>
-        2048 + (t.Body?.Length ?? 0) * 2 + EstimateAttachmentsSize(t.Attachments);
+        2048L + (t.Body?.Length ?? 0) * 2L + EstimateAttachmentsSize(t.Attachments);
 
     // An appointment: fixed overhead + plain body (UTF-16, 2 bytes/char) + HTML body (2× char count —
     // conservative upper bound for split sizing, not UTF-8) + attachment bytes.
     internal static long EstimateAppointmentSize(AppointmentRecord a) =>
-        2048 + (a.Body?.Length ?? 0) * 2 + (a.BodyHtml?.Length ?? 0) * 2 + EstimateAttachmentsSize(a.Attachments);
+        2048L + (a.Body?.Length ?? 0) * 2L + (a.BodyHtml?.Length ?? 0) * 2L + EstimateAttachmentsSize(a.Attachments);
 
     // Attachment bytes for split sizing: inline decoded bytes, or the local-file length for ByValue
     // (LinkOnly carries no PST attachment row — its reference lives in the body, already counted).
-    // A local file that cannot be stat'd contributes only per-attachment overhead (estimate only).
+    // Check local source sizes before rotation to catch missing or oversized items early.
     private static long EstimateAttachmentsSize(IReadOnlyList<CalendarAttachment> atts)
     {
-        long size = 0;
+        long payload = 0, overhead = 0;
         foreach (CalendarAttachment att in atts)
         {
-            switch (att.Kind)
-            {
-                case CalendarAttachmentKind.InlineBytes:
-                    size += (att.InlineData?.Length ?? 0) + PerAttachmentOverheadBytes;
-                    break;
-                case CalendarAttachmentKind.LocalFileByValue:
-                    long len = 0;
-                    try { if (att.LocalPath is not null) len = new FileInfo(att.LocalPath).Length; }
-                    catch { /* estimate only — an unreadable file contributes overhead only */ }
-                    size += len + PerAttachmentOverheadBytes;
-                    break;
-                // LinkOnly → no PST attachment row.
-            }
+            long length;
+            if (att.Kind == CalendarAttachmentKind.InlineBytes)
+                length = att.InlineData?.LongLength ?? 0;
+            else if (att.Kind == CalendarAttachmentKind.LocalFileByValue && att.LocalPath is not null)
+                length = AttachmentContent.ExistingFileLength(att.LocalPath);
+            else
+                continue;
+            payload = AddAttachmentLength(payload, att.FileName, length);
+            overhead += PerAttachmentOverheadBytes;
         }
-        return size;
+        return payload + overhead;
     }
 
     private static string GetPlainTextBody(MailMessage message)
@@ -648,6 +636,7 @@ public class PstWriter
     {
         // PidTagSubject is stored as Unicode (UTF-16) → 2 bytes/char.
         long size = 2L * (message.Subject?.Length ?? 0);
+        size += 2L * (message.TransportHeaders?.Length ?? message.MeasuredHeaderChars);
 
         // PidTagBody = GetPlainTextBody(message): TextBody verbatim if present, else the HTML→text
         // fallback (HtmlToPlainText output is always <= HtmlBody.Length). Estimate its char count
@@ -683,10 +672,14 @@ public class PstWriter
     // problem — all of which must surface as fatal (mirroring the parse-side taxonomy in
     // MboxParser). The allowlist is kept DELIBERATELY MINIMAL: add a specific exception type
     // ONLY after a real data-driven write failure is observed and proven safely skippable.
-    // Its one member is AttachmentTooLargeException — a property of one bad message, detected
-    // up front before any node is written, so that message is recorded as a skip and the rest
-    // of the conversion proceeds. Everything else stays fatal.
-    internal static bool IsRecoverableWriteError(Exception ex) => ex is AttachmentTooLargeException;
+    // Only attachment size failures are recoverable. Overflow during serialization is fatal.
+    internal static bool IsRecoverableWriteError(Exception ex) =>
+        ex is AttachmentTooLargeException or CombinedAttachmentsTooLargeException;
+
+    // Missing local attachments are item-specific. Do not skip a destination
+    // IOException or a failure partway through streaming into the store.
+    internal static bool IsRecoverableCalendarWriteError(Exception ex) =>
+        IsRecoverableWriteError(ex) || ex is AttachmentSourceException;
 
     // PidTagAttachSize is a PT_LONG (signed 32-bit), so an attachment can store at most
     // int.MaxValue content bytes; larger content cannot be represented and would also force
@@ -695,17 +688,26 @@ public class PstWriter
 
     internal static bool AttachmentTooLarge(long contentLength) => contentLength > MaxAttachmentBytes;
 
+    // Use actual payload lengths only. Split estimates include approximate overhead
+    // and cannot determine whether a message fits the signed PST size fields.
+    private static long AddAttachmentLength(long total, string fileName, long length)
+    {
+        if (AttachmentTooLarge(length))
+            throw new AttachmentTooLargeException(fileName, length);
+        if (total + length > int.MaxValue)
+            throw new CombinedAttachmentsTooLargeException(total + length);
+        return total + length;
+    }
+
+    private static void ValidateAttachmentSizes(MailMessage message)
+    {
+        long total = 0;
+        foreach (var attachment in message.Attachments)
+            total = AddAttachmentLength(total, attachment.FileName, attachment.Content.Length);
+    }
+
     private void WriteMessage(PSTFile file, PSTFolder folder, MailMessage message)
     {
-        // Pre-flight: reject a message carrying an unrepresentable attachment BEFORE creating
-        // any node, so an oversized attachment becomes a clean per-message skip rather than a
-        // wrapped PidTagAttachSize cast, a >2 GB ReadAllBytes allocation, or an orphan note.
-        foreach (MailAttachment preflight in message.Attachments)
-        {
-            if (AttachmentTooLarge(preflight.Content.Length))
-                throw new AttachmentTooLargeException(preflight.FileName, preflight.Content.Length);
-        }
-
         Note note = Note.CreateNewNote(file, folder.NodeID);
         string sanitizedSubject = SanitizeSubject(message.Subject);
         note.Subject = sanitizedSubject;
