@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { useCallback, useState } from "react";
+import { Direction, PstExportView } from "@/components/views/PstExportView";
 import { Shell } from "@/components/Shell";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { SelectView } from "@/components/views/SelectView";
@@ -22,6 +23,13 @@ import { buildSteps, stepIndexForStage, stepIndexForPhase } from "@/lib/steps";
 import { isDiscoveryBackedMode } from "@/lib/inputMode";
 
 export default function App() {
+  const [reverse, setReverse] = useState(false);
+  return reverse
+    ? <PstExportView back={() => setReverse(false)} />
+    : <ForwardView reverse={() => setReverse(true)} />;
+}
+
+function ForwardView({ reverse }: { reverse: () => void }) {
   const { state: conv, start, reset } = useConvert();
   const flow = useScan();
   const { state: f } = flow;
@@ -82,6 +90,7 @@ export default function App() {
   return (
     <>
     <Shell steps={steps} currentStep={stepIndexForStage(steps, f.stage)} onStepSelect={onStepSelect}>
+      {f.stage === "select" && <Direction reverse={false} change={reverse} />}
       {f.stage === "select" && (
         <SelectView
           files={f.inputFiles}

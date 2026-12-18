@@ -7,6 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- Choose the conversion direction in the Windows app. Preview PST folders and counts, select individual folders, monitor progress, cancel an export and locate its reports.
 - Export PST mail folders to Thunderbird mbox trees from the CLI with `export`. Includes nested folders, optional empty folders and separate export reports. Based on [#80](https://github.com/ContinuMail/continumail-converter/pull/80).
 - Recover SMTP Reply-To entries and legacy display names during export. Check transport headers when the recipient list cannot be decoded. Warn when attachment data is absent or unsupported.
 

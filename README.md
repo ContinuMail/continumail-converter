@@ -76,13 +76,20 @@ Each output group produces one PST by default. This example writes `Personal.pst
 
 To split a group, set `maxSizeMB` on that group. Parts use names such as `Personal-1.pst` and `Personal-2.pst`. The size is an estimate. A part can exceed the target because the writer checks file size periodically and keeps each item together.
 
-### Export PST mail to Thunderbird (unreleased CLI)
+### Export PST mail to Thunderbird (unreleased)
 
-The development build can export mail folders from a Unicode PST. This command is unavailable in v0.3.4. Close Outlook and work from a copy of the PST. Choose a fresh output directory outside any active Thunderbird profile.
+The development build can export mail folders from a Unicode PST. This feature is unavailable in v0.3.4. Close Outlook and work from a copy of the PST.
+
+In the Windows app, select **Outlook PST → Thunderbird / mbox** and choose the PST. Each checkbox selects the messages directly in that folder. Select child folders separately. Choose a destination outside any active Thunderbird profile. The app creates a subfolder named after the source file, such as `Personal-mbox`. Select **Show report** after export to locate the text report.
+
+From the CLI, use a fresh output directory. The first command previews folder IDs, paths and message counts. The second exports all mail folders.
 
 ```sh
+mail2pst-cli export --preview --input "archives/Personal.pst"
 mail2pst-cli export --input "archives/Personal.pst" --output "out/thunderbird"
 ```
+
+For a subset, add `--selection selection.json` to the export command. The file must contain the preview's `stamp` string and a nonempty `ids` array of numeric folder IDs. Preview again if the PST changes. Use **Cancel export**, Ctrl+C or a line containing `cancel` on standard input to stop before the output directory is published.
 
 The exporter writes one mbox file per populated mail folder and uses `.sbd` directories for subfolders. Add `--include-empty` to keep empty mail folders. The example writes `out/thunderbird.export-report.json` and `out/thunderbird.export-report.txt` alongside the output directory. A report error can leave the exported mail in place.
 

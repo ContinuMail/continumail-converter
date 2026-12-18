@@ -305,11 +305,27 @@ async fn start_scan(
 }
 
 #[tauri::command]
+async fn preview_pst(app: AppHandle, input: String) -> Result<String, String> {
+    run_sidecar(&app, vec!["export".into(), "--preview".into(), "--input".into(), input]).await
+}
+
+fn export_args(input: String, selection: &str, output: &str, include_empty: bool) -> Vec<String> {
+    let mut args = vec!["export".into(), "--input".into(), input, "--selection".into(),
+                        selection.into(), "--output".into(), output.into()];
+    if include_empty {
+        args.push("--include-empty".into());
+    }
+    args
+}
+
+#[tauri::command]
 async fn start_convert(
     app: AppHandle,
     config: serde_json::Value,
     output_dir: String,
     expected_total: Option<i32>,
+    export_input: Option<String>,
+    include_empty: Option<bool>,
     state: State<'_, ConvertState>,
 ) -> Result<(), String> {
     // Reject a second concurrent run.
@@ -332,7 +348,10 @@ async fn start_convert(
             remove_temp_file(&config_path);
             format!("sidecar not found: {e}")
         })?
-        .args(convert_args(&config_path_str, &output_dir, expected_total))
+        .args(match export_input {
+            Some(input) => export_args(input, &config_path_str, &output_dir, include_empty.unwrap_or(false)),
+            None => convert_args(&config_path_str, &output_dir, expected_total),
+        })
         .spawn()
         .map_err(|e| {
             remove_temp_file(&config_path);
@@ -657,6 +676,7 @@ pub fn run() {
             check_engine_version,
             scan_sample,
             discover_profile,
+            preview_pst,
             stat_files,
             start_convert,
             start_scan,
@@ -807,6 +827,14 @@ mod tests {
             scan_input_list_content(&["a.mbox".to_string(), "b.mbox".to_string()]),
             "a.mbox\nb.mbox\n"
         );
+    }
+
+    #[test]
+    fn export_uses_selection_file_and_keeps_spaces() {
+        let args = export_args("source file.pst".into(), "selected.json", "out dir", true);
+        assert_eq!(args, ["export", "--input", "source file.pst", "--selection", "selected.json",
+                         "--output", "out dir", "--include-empty"]);
+        assert!(!export_args("file.pst".into(), "s", "o", false).contains(&"--include-empty".into()));
     }
 
     #[test]
