@@ -7,6 +7,7 @@ using System.IO;
 using System.Linq;
 using Mail2Pst.Core.Config;
 using Mail2Pst.Core.Discovery;
+using Mail2Pst.Core.Scanning;
 using MimeKit;
 using Xunit;
 
@@ -33,6 +34,41 @@ public class DiscoverRoundTripTests
             msg.WriteTo(fs);
             fs.WriteByte((byte)'\r'); fs.WriteByte((byte)'\n');
         }
+    }
+
+    [Fact]
+    public void PopAndLocalFolders_SkipEmptyParent_PreservesNestedMailAndMatchesDirectScan()
+    {
+        var dir = Directory.CreateTempSubdirectory();
+        try
+        {
+            string root = Path.Combine(dir.FullName, "profile");
+            string pop = Path.Combine(root, "Mail", "pop.example", "Inbox");
+            string parent = Path.Combine(root, "Mail", "Local Folders", "Archive");
+            string child = Path.Combine(parent + ".sbd", "Inbox");
+            WriteMbox(pop, 2, "pop");
+            WriteMbox(parent, 0, "empty");
+            WriteMbox(child, 3, "local");
+            var discovery = MailProfileDiscovery.Discover(root);
+            var scanner = new ScanRunner();
+            var scan = scanner.Scan(discovery.Sources.Select(s => s.Path).ToArray(), "mbox");
+            var counts = scan.Sources.ToDictionary(s => s.Path, s => s.Messages);
+            Assert.Equal(2, counts[pop]);
+            Assert.Equal(0, counts[parent]);
+            Assert.Equal(3, counts[child]);
+            Assert.Equal(scanner.Scan(child, "mbox").Totals.Messages, counts[child]);
+
+            var config = ConfigFromDiscovery.Build(discovery);
+            config.Outputs.Single().Sources.RemoveAll(s => counts[s.Path] == 0);
+            var output = Directory.CreateDirectory(Path.Combine(dir.FullName, "out"));
+            var (files, report) = RoundTripHarness.Convert(config, output.FullName);
+            Assert.Empty(report.Skipped);
+            var folders = PstReader.Read(files);
+            Assert.Equal(5, folders.Sum(f => f.Messages.Count));
+            Assert.Contains(folders, f => f.Path.SequenceEqual(new[] { "Local Folders", "Archive", "Inbox" })
+                && f.Messages.Count == 3);
+        }
+        finally { dir.Delete(true); }
     }
 
     [Fact]

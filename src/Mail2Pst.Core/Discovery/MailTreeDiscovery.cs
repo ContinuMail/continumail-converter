@@ -104,6 +104,7 @@ public static class MailTreeDiscovery
             }
             msfByBase[n[..^4]] = e; // a normal .msf file — eligible to pair
         }
+        var maildirs = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var pairedBases = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
         foreach (string entry in entries)
@@ -147,6 +148,14 @@ public static class MailTreeDiscovery
                             $"Folder name '{rawSegment}' is not a valid PST folder name; using '{segment}'."));
                     Walk(entry, childPrefix, ctx);
                 }
+                else if (Directory.Exists(Path.Combine(entry, "cur")) &&
+                         (Directory.Exists(Path.Combine(entry, "tmp")) || Directory.Exists(Path.Combine(entry, "new"))))
+                {
+                    maildirs.Add(name);
+                    string reason = $"Folder '{name}' looks like Maildir storage. Export this folder as mbox in Thunderbird and select the exported file.";
+                    ctx.Skipped.Add(new DiscoverySkipped("maildir", entry, reason));
+                    ctx.Warnings.Add(new DiscoveryWarning("maildir", entry, null, null, null, null, reason));
+                }
                 else
                 {
                     ctx.Skipped.Add(new DiscoverySkipped("unexpected-subdirectory", entry, "Not a .sbd directory."));
@@ -158,7 +167,10 @@ public static class MailTreeDiscovery
 
             // File (non-.msf).
             string ext = Path.GetExtension(name);
-            if (name.StartsWith(".", StringComparison.Ordinal) || MetadataExtensions.Contains(ext))
+            // A user folder can itself be called e.g. Backup.dat. Only probe a
+            // metadata-like name when Thunderbird also supplied a matching index.
+            bool metadata = MetadataExtensions.Contains(ext);
+            if (name.StartsWith(".", StringComparison.Ordinal) || (metadata && !msfByBase.ContainsKey(name)))
             {
                 ctx.MetadataCount++;
                 continue;
@@ -170,6 +182,11 @@ public static class MailTreeDiscovery
             {
                 size = new FileInfo(entry).Length;
                 isMbox = SniffIsMbox(entry, size);
+                if (metadata && (size == 0 || !isMbox))
+                {
+                    ctx.MetadataCount++;
+                    continue;
+                }
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
@@ -183,7 +200,7 @@ public static class MailTreeDiscovery
             {
                 ctx.Skipped.Add(new DiscoverySkipped("not-mbox", entry, "Not a recognized mbox file."));
                 ctx.Warnings.Add(new DiscoveryWarning("not-mbox", entry, null, null, null, null,
-                    "File is not a recognized mbox store; skipped."));
+                    $"File '{name}' is not a recognized mbox store. Check its format in Thunderbird."));
                 continue;
             }
 
@@ -208,6 +225,10 @@ public static class MailTreeDiscovery
         {
             if (pairedBases.Contains(kv.Key)) continue;
             ctx.OrphanMsf++;
+            if (!maildirs.Contains(kv.Key))
+                ctx.Warnings.Add(new DiscoveryWarning("orphan-msf", kv.Value, null, null, null, null,
+                    $"Found the index '{Path.GetFileName(kv.Value)}' without a readable matching mbox. " +
+                    "Check the folder's Local Directory in Thunderbird. An index alone contains no message bodies."));
             ctx.Skipped.Add(new DiscoverySkipped("orphan-msf", kv.Value, "No paired mbox for this .msf summary file."));
         }
     }

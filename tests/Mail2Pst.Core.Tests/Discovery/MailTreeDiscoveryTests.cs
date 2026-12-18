@@ -31,6 +31,22 @@ public class MailTreeDiscoveryTests : IDisposable
     private static bool HasSource(DiscoveryResult r, params string[] path) =>
         r.Sources.Any(s => s.TargetFolderPath.SequenceEqual(path));
 
+    [Theory]
+    [InlineData("Backup.dat")]
+    [InlineData("History.sqlite")]
+    public void IndexedFolderWithMetadataSuffix_RequiresRealMboxContent(string name)
+    {
+        File_(name, Msg);
+        File_(name + ".msf", "index");
+        File_("other.dat", "data");
+        File_("other.dat.msf", "index");
+        File_("empty.dat", "");
+        File_("empty.dat.msf", "index");
+        var source = Assert.Single(MailTreeDiscovery.Discover(_root).Sources);
+        Assert.Equal(name, source.DisplayName);
+        Assert.Equal(Path.Combine(_root, name + ".msf"), source.MsfPath);
+    }
+
     [Fact]
     public void ParentFile_AndSiblingSbd_BothEmitted_WithNesting()
     {

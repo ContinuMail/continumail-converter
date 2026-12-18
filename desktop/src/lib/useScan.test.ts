@@ -315,6 +315,17 @@ describe("folder-tree discovery state", () => {
     expect(applyFolderTreeDiscovery(newerRoot, "C:/export/a", pending.folderTreeRequestId, discovery("C:/export/a"))).toBe(newerRoot);
   });
 
+  it("explains why discovery found only Thunderbird indexes", () => {
+    const root = "C:/export";
+    const pending = selectFolderTreeRootState(initialState(), root);
+    const result = discovery(root);
+    result.sources = [];
+    result.warnings = [{ code: "orphan-msf", path: root + "/Work.msf", targetFolderPath: null,
+      segment: null, segmentIndex: null, relatedPaths: null, message: "Work.msf has no matching mailbox." }];
+    const state = applyFolderTreeDiscovery(pending, root, pending.folderTreeRequestId, result);
+    expect(state.sourceError).toContain("Work.msf has no matching mailbox.");
+  });
+
   it("rejects a superseded completion when the same root is selected twice", () => {
     const first = selectFolderTreeRootState(initialState(), "C:/export/a", 10);
     const newest = selectFolderTreeRootState(first, "C:/export/a", 11);

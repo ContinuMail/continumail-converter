@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { describe, it, expect } from "vitest";
-import { effectiveRows, calculateReviewTotals, sortSources, nextSort, expectedTotalMessages } from "./review";
+import { subfolderMessageCounts, effectiveRows, calculateReviewTotals, sortSources, nextSort, expectedTotalMessages } from "./review";
 import type { SourceRow } from "./types";
 
 function row(over: Partial<SourceRow>): SourceRow {
@@ -12,6 +12,29 @@ function row(over: Partial<SourceRow>): SourceRow {
     ...over,
   };
 }
+
+it("shows nested mail separately without double-counting an empty parent", () => {
+  const rows = [
+    row({ id: "year", path: "Local/Archive.sbd/Work.sbd/2025", messages: 3 }),
+    row({ id: "parent", path: "Local/Archive" }),
+    row({ id: "child", path: "Local/Archive.sbd/Work", messages: 2 }),
+    row({ id: "other", path: "POP/Archive.sbd/Work", messages: 7 }),
+    row({ id: "similar", path: "Local/Archive2.sbd/Work", messages: 8 }),
+  ];
+  const counts = subfolderMessageCounts(rows);
+  expect(counts.get("parent")).toBe(5);
+  expect(counts.get("child")).toBe(3);
+  expect(counts.has("other")).toBe(false);
+  expect(expectedTotalMessages(rows, new Set(rows.map(r => r.id)), true)).toBe(20);
+});
+
+it("matches Windows nested storage paths with case-insensitive .sbd suffixes", () => {
+  const rows = [
+    row({ id: "a", path: "C:\\Mail\\A" }),
+    row({ id: "b", path: "C:\\Mail\\A.SBD\\B", messages: 4 }),
+  ];
+  expect(subfolderMessageCounts(rows).get("a")).toBe(4);
+});
 
 const inbox = row({ id: "inbox", path: "inbox.mbox", messages: 100, bytes: 1000, dateFrom: "2012-01-01T00:00:00Z", dateTo: "2020-01-01T00:00:00Z" });
 const sent = row({ id: "sent", path: "sent.mbox", messages: 50, bytes: 500, dateFrom: "2015-01-01T00:00:00Z", dateTo: "2024-01-01T00:00:00Z" });

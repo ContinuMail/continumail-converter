@@ -10,7 +10,10 @@ namespace Mail2Pst.Core.Msf;
 
 public enum AddressResolution { Identity, Server, LocalFolders, NotFound }
 
-public sealed record PrefsAccount(string? Email, string? Host, AddressResolution Resolution);
+public sealed record PrefsAccount(string? Email, string? Host, AddressResolution Resolution)
+{
+    internal bool IsMailStore { get; init; }
+}
 
 /// <summary>
 /// Reads Thunderbird account identity from prefs.js: maps each mail-server storage directory
@@ -24,12 +27,14 @@ public static class PrefsAccountReader
 
     public static IReadOnlyDictionary<string, PrefsAccount> Read(string prefsJsPath)
     {
-        try { return ParseText(File.ReadAllText(prefsJsPath)); }
+        try { return ParseText(File.ReadAllText(prefsJsPath), Path.GetDirectoryName(Path.GetFullPath(prefsJsPath))); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         { return new Dictionary<string, PrefsAccount>(StringComparer.Ordinal); }
     }
 
-    public static IReadOnlyDictionary<string, PrefsAccount> ParseText(string content)
+    public static IReadOnlyDictionary<string, PrefsAccount> ParseText(string content) => ParseText(content, null);
+
+    private static IReadOnlyDictionary<string, PrefsAccount> ParseText(string content, string? profileRoot)
     {
         var srvDir = new Dictionary<string, string>();   // serverId -> normalized store/name
         var srvHost = new Dictionary<string, string>();
@@ -52,7 +57,7 @@ public static class PrefsAccountReader
                 switch (p[3])
                 {
                     case "directory-rel": srvDir[id] = NormalizeRel(val); break;
-                    case "directory": if (!srvDir.ContainsKey(id)) srvDir[id] = NormalizeAbs(val); break;
+                    case "directory": if (!srvDir.ContainsKey(id)) srvDir[id] = NormalizeAbs(val, profileRoot); break;
                     case "hostname": srvHost[id] = val; break;
                     case "userName": srvUser[id] = val; break;
                     case "type": srvType[id] = val; break;
@@ -102,7 +107,7 @@ public static class PrefsAccountReader
                 email = user; res = AddressResolution.Server;
             }
             else { res = AddressResolution.NotFound; }
-            result[dirKey] = new PrefsAccount(email, host, res);
+            result[dirKey] = new PrefsAccount(email, host, res) { IsMailStore = type is "pop3" or "imap" or "none" };
         }
         return result;
     }
@@ -116,8 +121,20 @@ public static class PrefsAccountReader
     }
 
     // "C:\...\ImapMail\imap.example.com" -> last two segments "imapmail/imap.example.com"
-    private static string NormalizeAbs(string v)
+    private static string NormalizeAbs(string v, string? profileRoot)
     {
+        // A redirected account can also end in Mail/Local Folders. Only match the
+        // selected profile, without accessing any filesystem path from prefs.js.
+        if (profileRoot != null)
+        {
+            string prefix = profileRoot.Replace('\\', '/').TrimEnd('/') + "/";
+            string path = v.Replace('\\', '/').TrimEnd('/');
+            var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+            return path.StartsWith(prefix, comparison)
+                ? path[prefix.Length..].ToLowerInvariant()
+                : "../" + path.ToLowerInvariant();
+        }
+
         string[] seg = v.Replace('\\', '/').TrimEnd('/').Split('/');
         return seg.Length >= 2
             ? (seg[^2] + "/" + seg[^1]).ToLowerInvariant()

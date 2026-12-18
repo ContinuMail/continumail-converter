@@ -21,6 +21,52 @@ public class MailProfileDiscoveryTests : IDisposable
     }
     private string[] Path2(DiscoveredSource s) => s.TargetFolderPath.ToArray();
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AbsoluteLocation_ChecksProfilePrefixEvenWithStandardStoreSuffix(bool redirected)
+    {
+        Touch("Mail/Local Folders/Inbox");
+        string root = (redirected ? _root + "-backup" : _root).Replace('\\', '/');
+        File.WriteAllText(Path.Combine(_root, "prefs.js"), $$"""
+            user_pref("mail.server.server1.type", "none");
+            user_pref("mail.server.server1.directory", "{{root}}/Mail/Local Folders");
+            """);
+        var result = MailProfileDiscovery.Discover(_root);
+        Assert.Equal(redirected, result.Warnings.Any(w => w.Code == "custom-mail-location"));
+    }
+
+    [Fact]
+    public void PopAndLocalFolders_ReportsCustomLocationAndUnpairedSummary()
+    {
+        Touch("Mail/pop.example/Inbox");
+        Touch("Mail/Local Folders/Archives");
+        Touch("Mail/Local Folders/Archives.sbd/Work.msf");
+        File.WriteAllText(Path.Combine(_root, "prefs.js"), """
+            user_pref("mail.server.server1.type", "pop3");
+            user_pref("mail.server.server1.directory-rel", "[ProfD]Mail/pop.example");
+            user_pref("mail.server.server2.type", "none");
+            user_pref("mail.server.server2.directory-rel", "[ProfD]../PrivateStorage/Local");
+            """);
+        var result = MailProfileDiscovery.Discover(_root);
+        Assert.Equal(2, result.Sources.Count);
+        var warning = Assert.Single(result.Warnings, w => w.Code == "custom-mail-location");
+        Assert.DoesNotContain("PrivateStorage", warning.Message);
+        Assert.Contains(result.Warnings, w => w.Code == "orphan-msf" && w.Message.Contains("Work"));
+    }
+
+    [Fact]
+    public void MaildirWithIndex_WarnsWithoutTreatingMessagesAsMbox()
+    {
+        Touch("Mail/pop.example/Inbox.msf");
+        Touch("Mail/pop.example/Inbox/cur/message");
+        Directory.CreateDirectory(Path.Combine(_root, "Mail/pop.example/Inbox/tmp"));
+        var result = MailProfileDiscovery.Discover(_root);
+        Assert.Empty(result.Sources);
+        Assert.Contains(result.Warnings, w => w.Code == "maildir" && w.Message.Contains("Inbox"));
+        Assert.DoesNotContain(result.Warnings, w => w.Code == "orphan-msf");
+    }
+
     [Fact]
     public void ProfileRoot_WalksAccounts_PrefixesAccountName_AndPairs()
     {

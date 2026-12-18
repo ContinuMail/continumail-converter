@@ -4,7 +4,7 @@
 import { useMemo } from "react";
 import { TriangleAlert } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { calculateReviewTotals, nextSort, type SortField, type SortDir, type SortableField } from "@/lib/review";
+import { subfolderMessageCounts, calculateReviewTotals, nextSort, type SortField, type SortDir, type SortableField } from "@/lib/review";
 import { formatBytes, formatDateRange } from "@/lib/format";
 import type { DiscoverWarning, SourceRow } from "@/lib/types";
 
@@ -31,6 +31,8 @@ export function ReviewView({
     () => calculateReviewTotals(sources, checkedIds, skipEmpty),
     [sources, checkedIds, skipEmpty],
   );
+  const nested = useMemo(() => pairedIds ? subfolderMessageCounts(sources) : new Map<string, number>(),
+    [pairedIds, sources]);
   const canContinue = totals.folders > 0;
 
   const onHeaderClick = (clicked: SortableField) => {
@@ -55,15 +57,21 @@ export function ReviewView({
         Click a column header to sort. Sorting changes this view only — it doesn't affect the converted file.
       </p>
 
+      {pairedIds && sources.length > 0 && sources.every(row => row.messages === 0) && (
+        <p role="status" className="mt-2 text-sm text-muted-foreground">
+          All scanned mailbox files are empty. If Thunderbird shows mail, check the account's Local
+          Directory and use Select folder tree to scan it directly.
+        </p>
+      )}
+
       {warnings && warnings.length > 0 && (
         <div className="mt-2 flex items-start gap-2 rounded-lg border border-border bg-card px-3 py-2 text-xs text-muted-foreground">
           <TriangleAlert className="mt-0.5 size-4 shrink-0 text-primary" />
-          <div>
+          <div className="max-h-28 overflow-auto break-words">
             {warnings.length} discovery warning{warnings.length === 1 ? "" : "s"}
             <ul className="mt-1 list-disc pl-4">
-              {warnings.slice(0, 5).map((w, i) => <li key={i}>{w.message}</li>)}
+              {warnings.map((w, i) => <li key={i}>{w.message}</li>)}
             </ul>
-            {warnings.length > 5 && <div className="mt-0.5">…and {warnings.length - 5} more.</div>}
           </div>
         </div>
       )}
@@ -98,7 +106,8 @@ export function ReviewView({
           <tbody>
             {sources.map((s) => {
               const isEmpty = s.messages === 0;
-              const hiddenBySkip = isEmpty && skipEmpty;
+              const descendants = nested.get(s.id) ?? 0;
+              const hiddenBySkip = isEmpty && skipEmpty && !descendants;
               return (
                 <tr key={s.id} className={hiddenBySkip ? "text-light-gray/60 line-through" : "text-foreground"}>
                   <td className="px-3 py-1.5">
@@ -111,7 +120,12 @@ export function ReviewView({
                   </td>
                   <td className="px-2 py-1.5">
                     {s.displayName}
-                    {isEmpty && (
+                    {descendants > 0 && (
+                      <span className="ml-2 text-xs text-muted-foreground">
+                        {descendants.toLocaleString()} in subfolders
+                      </span>
+                    )}
+                    {isEmpty && !descendants && (
                       <span className="ml-2 rounded bg-muted px-1.5 py-0.5 text-[10px] uppercase text-muted-foreground">empty</span>
                     )}
                     {pairedIds && (
@@ -120,7 +134,7 @@ export function ReviewView({
                         : <span className="ml-2 rounded bg-muted px-1.5 py-0.5 text-[10px] uppercase text-muted-foreground">no .msf</span>
                     )}
                   </td>
-                  <td className="px-2 py-1.5 text-right">{s.messages.toLocaleString()}</td>
+                  <td className="px-2 py-1.5 text-right">{s.messages.toLocaleString()}{descendants > 0 ? " here" : ""}</td>
                   <td className="px-2 py-1.5">{formatDateRange(s.dateFrom, s.dateTo)}</td>
                   <td className="px-3 py-1.5 text-right">{formatBytes(s.bytes)}</td>
                 </tr>
@@ -135,7 +149,7 @@ export function ReviewView({
           <input type="checkbox" checked={skipEmpty} onChange={(e) => onSkipEmptyChange(e.target.checked)} />
           Skip empty folders
         </label>
-        <p className="ml-6 text-xs text-light-gray">Empty folders are skipped if checked.</p>
+        <p className="ml-6 text-xs text-light-gray">{nested.size ? "Counts are per folder. Subfolders are selected separately and keep their own messages." : "Empty folders are skipped if checked."}</p>
       </div>
 
       {!canContinue && (

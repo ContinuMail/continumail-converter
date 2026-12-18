@@ -155,6 +155,13 @@ export function selectFolderTreeRootState(
   };
 }
 
+function noMailboxMessage(discovery: DiscoverResult): string {
+  const codes = ["custom-mail-location", "maildir", "unreadable", "orphan-msf", "not-mbox"];
+  const hint = codes.map(code => discovery.warnings.find(w => w.code === code)).find(Boolean);
+  return "No mbox folders found. " + (hint?.message ??
+    "Check the account's Local Directory in Thunderbird and select the folder containing the mail files.");
+}
+
 /** Apply an async folder-tree result only when it still belongs to the active root. */
 export function applyFolderTreeDiscovery(
   state: PreConvertState,
@@ -167,7 +174,7 @@ export function applyFolderTreeDiscovery(
     ...state,
     folderTreeDiscovery: discovery,
     folderTreeDiscovering: false,
-    sourceError: discovery.sources.length === 0 ? "No mail folders found in that location." : null,
+    sourceError: discovery.sources.length === 0 ? noMailboxMessage(discovery) : null,
   };
 }
 
@@ -263,7 +270,7 @@ export function useScan() {
         }
       }
       if (disc.sources.length === 0) {
-        setState((s) => ({ ...s, stage: "select", sourceError: "No mail folders found in that location.", scanProgress: null }));
+        setState((s) => ({ ...s, stage: "select", sourceError: noMailboxMessage(disc), scanProgress: null }));
         return;
       }
 

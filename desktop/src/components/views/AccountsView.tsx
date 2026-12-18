@@ -87,6 +87,12 @@ export function AccountsView({
                       .filter(Boolean)
                       .join(" · ")}
                   </div>
+                  {group.messageCount === 0 && (
+                    <p className="mt-1 text-xs text-muted-foreground">
+                      No messages found in the scanned files. If you expected mail, check this account's
+                      Local Directory in Thunderbird and use Select folder tree to scan it directly.
+                    </p>
+                  )}
                   {notFound && (
                     <div className="mt-1 text-xs text-muted-foreground italic">
                       address not found in profile

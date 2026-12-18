@@ -41,9 +41,26 @@ public static class MailProfileDiscovery
         if (stores.Count > 0)
             return DiscoverStores(path, stores, "thunderbird-profile", path);
 
-        // 3) Single tree: today's behaviour, no prefix.
-        return MailTreeDiscovery.Discover(path);
+        // Preserve standalone exports even if they sit next to a copied prefs.js.
+        var tree = MailTreeDiscovery.Discover(path);
+        if (File.Exists(Path.Combine(path, "prefs.js")) &&
+            PrefsAccountReader.Read(Path.Combine(path, "prefs.js")).Any(IsCustomMailLocation))
+            return tree with { Warnings = tree.Warnings.Append(CustomLocationWarning(path)).ToList() };
+        return tree;
     }
+
+    // Treat paths from prefs.js as hints only. Never follow them outside the selected tree.
+    private static bool IsCustomMailLocation(KeyValuePair<string, PrefsAccount> pref)
+    {
+        string[] parts = pref.Key.Split('/');
+        return pref.Value.IsMailStore &&
+            (parts.Length != 2 || parts[0] is not ("mail" or "imapmail") || parts[1] is "" or "." or "..");
+    }
+
+    private static DiscoveryWarning CustomLocationWarning(string root) =>
+        new DiscoveryWarning("custom-mail-location", root, null, null, null, null,
+            "Thunderbird lists a custom mail location outside the usual Mail and ImapMail folders. " +
+            "Check the account's Local Directory in Thunderbird and use Select folder tree to scan that location separately.");
 
     private static DiscoveryResult DiscoverStores(string root, IReadOnlyList<string> stores, string layout, string? prefsRoot)
     {
@@ -122,6 +139,9 @@ public static class MailProfileDiscovery
         var prefs = string.IsNullOrEmpty(prefsRoot)
             ? new Dictionary<string, PrefsAccount>()
             : PrefsAccountReader.Read(Path.Combine(prefsRoot, "prefs.js"));
+
+        if (layout == "thunderbird-profile" && prefs.Any(IsCustomMailLocation))
+            warnings.Add(CustomLocationWarning(root));
 
         var accounts = indexed
             .Select(x => x.OriginKey)

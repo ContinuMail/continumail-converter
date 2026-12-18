@@ -3,6 +3,21 @@
 
 import type { SourceRow } from "./types";
 
+/** Thunderbird stores children under a sibling <folder>.sbd directory.
+ * Count all scanned descendants for display only, independent of selection. */
+export function subfolderMessageCounts(rows: SourceRow[]): Map<string, number> {
+  const counts = new Map<string, number>();
+  const byPath = new Map(rows.map(row => [row.path, row.id]));
+  for (const row of rows) {
+    if (!row.messages) continue;
+    for (const match of row.path.matchAll(/\.sbd[\\/]/gi)) {
+      const id = byPath.get(row.path.slice(0, match.index));
+      if (id !== undefined) counts.set(id, (counts.get(id) ?? 0) + row.messages);
+    }
+  }
+  return counts;
+}
+
 export interface ReviewTotals {
   messages: number;
   bytes: number;
