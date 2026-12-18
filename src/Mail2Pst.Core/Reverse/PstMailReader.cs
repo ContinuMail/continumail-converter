@@ -163,6 +163,15 @@ public static class PstMailReader
         for (int i = 0; i < note.AttachmentCount; i++)
         {
             AttachmentObject att = note.GetAttachmentObject(i);
+            // A missing property is distinct from a present zero-length binary.
+            // Embedded messages and linked attachments have no exportable file payload here.
+            var data = att.PC.GetRecordByPropertyID(PropertyID.PidTagAttachData);
+            if (data?.wPropType != PropertyTypeName.PtypBinary)
+            {
+                string reason = data is null ? "missing data" : "unsupported attachment format";
+                onWarning?.Invoke($"Omitted attachment {i + 1} in '{folder.DisplayName}', message {note.NodeID.Value}: {reason}.");
+                continue;
+            }
             string? contentId = att.PC.GetStringProperty(PropertyID.PidTagAttachContentId);
             bool hidden = att.PC.GetBooleanProperty(PropertyID.PidTagAttachmentHidden) ?? false;
             string name = att.PC.GetStringProperty(PropertyID.PidTagAttachLongFilename)
@@ -171,7 +180,7 @@ public static class PstMailReader
             attachments.Add(new PstAttachment(
                 name, mime, contentId,
                 IsInline: hidden || !string.IsNullOrEmpty(contentId),
-                OpenRead: () => new MemoryStream(att.PC.GetBytesProperty(PropertyID.PidTagAttachData) ?? Array.Empty<byte>()),
+                OpenRead: () => new MemoryStream(att.PC.GetExternalRecordData(data)),
                 Length: null)
             {
                 ContentLocation = att.PC.GetStringProperty(PropertyID.PidTagAttachContentLocation),

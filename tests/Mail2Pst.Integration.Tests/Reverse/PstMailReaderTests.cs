@@ -306,6 +306,51 @@ public class PstMailReaderTests
         finally { Directory.Delete(dir, true); }
     }
 
+    [Fact]
+    public void MissingAttachmentData_WarnsAndOmitsMissingPartButPreservesEmptyFile()
+    {
+        var dir = Directory.CreateTempSubdirectory();
+        try
+        {
+            string pst = Path.Combine(dir.FullName, "attachments.pst");
+            PSTFile.CreateEmptyStore(pst);
+            var file = new PSTFile(pst, FileAccess.ReadWrite, WriterCompatibilityMode.Outlook2007RTM);
+            try
+            {
+                file.BeginSavingChanges();
+                PSTFolder folder = file.TopOfPersonalFolders.CreateChildFolder("Mail", FolderItemTypeName.Note);
+                Note note = Note.CreateNewNote(file, folder.NodeID);
+                note.Subject = "Two attachments";
+                note.CreateSubnodeBTreeIfNotExist();
+                foreach (string name in new[] { "missing.bin", "empty.bin" })
+                {
+                    var att = AttachmentObject.CreateNewAttachmentObject(file, note.SubnodeBTree);
+                    att.PC.SetStringProperty(PropertyID.PidTagAttachLongFilename, name);
+                    att.PC.SetInt32Property(PropertyID.PidTagAttachMethod, (int)AttachMethod.ByValue);
+                    if (name == "empty.bin")
+                        att.PC.SetBytesProperty(PropertyID.PidTagAttachData, Array.Empty<byte>());
+                    att.SaveChanges(note.SubnodeBTree);
+                    note.AddAttachment(att);
+                }
+                note.SaveChanges();
+                folder.AddMessage(note);
+                folder.SaveChanges();
+                file.EndSavingChanges();
+            }
+            finally { file.CloseFile(); }
+
+            var warnings = new List<string>();
+            using var items = PstMailReader.EnumerateMessages(pst, warnings.Add).GetEnumerator();
+            Assert.True(items.MoveNext());
+            var kept = Assert.Single(items.Current.Message.Attachments);
+            Assert.Equal("empty.bin", kept.FileName);
+            using var data = kept.OpenRead();
+            Assert.Equal(0, data.Length);
+            Assert.Contains(warnings, w => w.Contains("attachment", StringComparison.OrdinalIgnoreCase));
+        }
+        finally { dir.Delete(true); }
+    }
+
     [Theory]
     [InlineData(0, 1252)]
     [InlineData(1250, 1250)]
