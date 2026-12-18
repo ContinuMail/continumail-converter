@@ -12,6 +12,7 @@ Commit references are from the source repository history where available. Source
 or public archives may not preserve the same history, so the summaries below are the
 authoritative description of the local PSTFileFormat modifications.
 
+- Added property IDs for transport headers, Internet references and In-Reply-To for PST mail export.
 - Added `CreateNewStore` for exclusive file creation during conversion.
 - Update the parent XXBlock after copy-on-write changes a child block ID during deletion.
 - Check data tree, subnode and message size conversions for integer overflow.

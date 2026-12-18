@@ -6,6 +6,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- Export PST mail folders to Thunderbird mbox trees from the CLI with `export`. Includes nested folders, optional empty folders and separate export reports. Based on [#80](https://github.com/ContinuMail/continumail-converter/pull/80).
+- Recover SMTP Reply-To entries and legacy display names during export. Check transport headers when the recipient list cannot be decoded. Warn when attachment data is absent or unsupported.
+
 ### Fixed
 - Use the delivery timestamp in scan date ranges when a message has no usable Date header, matching the PST sent time.
 - Detect combined attachments over the per-item size limit before writing mail, tasks or appointments. Stop if the final stored size would overflow a PST size field.

@@ -76,6 +76,18 @@ Each output group produces one PST by default. This example writes `Personal.pst
 
 To split a group, set `maxSizeMB` on that group. Parts use names such as `Personal-1.pst` and `Personal-2.pst`. The size is an estimate. A part can exceed the target because the writer checks file size periodically and keeps each item together.
 
+### Export PST mail to Thunderbird (unreleased CLI)
+
+The development build can export mail folders from a Unicode PST. This command is unavailable in v0.3.4. Close Outlook and work from a copy of the PST. Choose a fresh output directory outside any active Thunderbird profile.
+
+```sh
+mail2pst-cli export --input "archives/Personal.pst" --output "out/thunderbird"
+```
+
+The exporter writes one mbox file per populated mail folder and uses `.sbd` directories for subfolders. Add `--include-empty` to keep empty mail folders. The example writes `out/thunderbird.export-report.json` and `out/thunderbird.export-report.txt` alongside the output directory. A report error can leave the exported mail in place.
+
+This operation reconstructs MIME messages from PST properties. It exports mail only. Check the reports for skipped messages, missing attachment data and unsupported attachments such as embedded Outlook items. Exchange directory identifiers cannot be resolved offline without a stored SMTP address or usable headers. Verify reply addresses before using exported mail.
+
 ### Automation and reports
 
 `convert` writes one JSON event per line to standard output. Send `cancel` on standard input or press Ctrl+C to request cancellation. Check the output directory for completed parts after an interrupted run.
