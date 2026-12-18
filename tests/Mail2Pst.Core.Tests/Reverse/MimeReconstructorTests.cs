@@ -410,6 +410,55 @@ public class MimeReconstructorTests
         Assert.Single(mime.Headers, h => h.Id == HeaderId.ReplyTo);
     }
 
+    private static byte[] FlatEntries(params byte[][] entries)
+    {
+        using var stream = new MemoryStream();
+        using var writer = new BinaryWriter(stream);
+        writer.Write(entries.Length);
+        writer.Write(0);
+        foreach (byte[] entry in entries)
+        {
+            writer.Write(entry.Length);
+            writer.Write(entry);
+            while (stream.Length % 4 != 0) writer.Write((byte)0);
+        }
+        stream.Position = 4;
+        writer.Write((int)stream.Length - 8);
+        return stream.ToArray();
+    }
+
+    [Theory]
+    [InlineData(null, null)]
+    [InlineData("Reply-To: resolved@example.org\r\n", "resolved@example.org")]
+    public void ReplyTo_MixedExchangeAndSmtp_NeverPublishesPartialList(string? headers, string? expected)
+    {
+        byte[] smtp = Mail2Pst.Core.Writing.ReplyRecipientEntries.BuildOneOffEntryId("User", "user@example.org");
+        byte[] directory = Convert.FromHexString("00000000DCA740C8C042101AB4B908002B2FE1820100000000000000")
+            .Concat(System.Text.Encoding.ASCII.GetBytes("/o=Example/ou=Test/cn=Recipients/cn=user\0")).ToArray();
+        var warnings = new List<string>();
+        using var mime = new MimeReconstructor(warnings.Add).Reconstruct(
+            Msg(transportHeaders: headers) with { ReplyRecipientEntries = FlatEntries(smtp, directory) });
+        Assert.Equal(expected, mime.ReplyTo.Mailboxes.SingleOrDefault()?.Address);
+        Assert.Contains(warnings, w => w.Contains("Reply-To"));
+    }
+
+    [Theory]
+    [InlineData(1252, "François €")]
+    [InlineData(null, "")]
+    [InlineData(999999, "")]
+    public void ReplyTo_LegacyName_KeepsAddressAndWarnsIfUndecodable(int? page, string expected)
+    {
+        byte[] entry = Convert.FromHexString("00000000812B1FA4BEA310199D6E00DD010F540200000100")
+            .Concat(System.Text.Encoding.Latin1.GetBytes("François \u0080\0SMTP\0user@example.org\0")).ToArray();
+        var warnings = new List<string>();
+        using var mime = new MimeReconstructor(warnings.Add).Reconstruct(
+            Msg(codepage: 65001) with { ReplyRecipientEntries = FlatEntries(entry), MessageCodepage = page });
+        var address = Assert.Single(mime.ReplyTo.Mailboxes);
+        Assert.Equal("user@example.org", address.Address);
+        Assert.Equal(expected, address.Name);
+        Assert.Equal(page != 1252, warnings.Any(w => w.Contains("Reply-To")));
+    }
+
     [Fact]
     public void ReplyTo_InvalidEntriesWarnAndFallBackWithoutPartialTargets()
     {

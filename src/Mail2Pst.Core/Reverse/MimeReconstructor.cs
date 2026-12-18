@@ -39,7 +39,7 @@ public sealed class MimeReconstructor : IMimeReconstructor
         var mime = new MimeMessage();
         ApplyIdentityHeaders(mime, message);   // discrete props WIN
         mime.Body = WrapWithAttachments(BuildBody(message), message);   // regenerated MIME-structural tree
-        if (message.ReplyRecipientEntries is { Length: > 0 } entries && !TryApplyReplyEntries(mime, entries))
+        if (message.ReplyRecipientEntries is { Length: > 0 } entries && !TryApplyReplyEntries(mime, entries, message.MessageCodepage))
             _onWarning?.Invoke("Invalid or unsupported Outlook Reply-To entries. Checking transport headers.");
         ApplyTransportHeaders(mime, message);  // trace/thread from transport, non-contradicting only
         return mime;
@@ -218,7 +218,7 @@ public sealed class MimeReconstructor : IMimeReconstructor
 
     // FLATENTRYLIST of one-off SMTP EntryIDs. Parse the entire property before
     // changing the MIME message so a damaged entry cannot silently truncate the list.
-    private static bool TryApplyReplyEntries(MimeMessage mime, ReadOnlySpan<byte> data)
+    private bool TryApplyReplyEntries(MimeMessage mime, ReadOnlySpan<byte> data, int? codepage)
     {
         if (data.Length < 8 || BinaryPrimitives.ReadUInt32LittleEndian(data[4..]) != data.Length - 8)
             return false;
@@ -226,6 +226,8 @@ public sealed class MimeReconstructor : IMimeReconstructor
         data = data[8..];
         if (count == 0 || count > data.Length / 28) return false;
         var targets = new List<MailboxAddress>();
+        Encoding? legacy = null;
+        bool omittedName = false;
         for (uint i = 0; i < count; i++)
         {
             if (data.Length < 4) return false;
@@ -242,16 +244,20 @@ public sealed class MimeReconstructor : IMimeReconstructor
                 return false;
             bool unicode = (BinaryPrimitives.ReadUInt16LittleEndian(entry[22..]) & 0x8000) != 0;
             var fields = entry[24..];
-            if (!ReadField(ref fields, unicode, out var name) ||
-                !ReadField(ref fields, unicode, out var type) ||
-                !type.Equals("SMTP", StringComparison.OrdinalIgnoreCase) ||
-                !ReadField(ref fields, unicode, out var address) ||
+            Encoding encoding = unicode ? StrictUnicode : (legacy ??= LegacyEncoding(codepage));
+            if (!ReadField(ref fields, encoding, out var name) ||
+                !ReadField(ref fields, encoding, out var type) ||
+                !string.Equals(type, "SMTP", StringComparison.OrdinalIgnoreCase) ||
+                !ReadField(ref fields, encoding, out var address) || address is null ||
                 !address.Contains('@') || !fields.IsEmpty)
                 return false;
-            try { targets.Add(new MailboxAddress(name, address)); }
+            if (name is null) omittedName = true;
+            try { targets.Add(new MailboxAddress(name ?? string.Empty, address)); }
             catch (Exception e) when (e is ParseException or ArgumentException) { return false; }
         }
         if (!data.IsEmpty) return false;
+        if (omittedName)
+            _onWarning?.Invoke("Could not decode a legacy Reply-To display name. Kept the SMTP address.");
         mime.ReplyTo.AddRange(targets);
         return true;
     }
@@ -259,16 +265,30 @@ public sealed class MimeReconstructor : IMimeReconstructor
     private static readonly byte[] OneOffUid = Convert.FromHexString("812B1FA4BEA310199D6E00DD010F5402");
     private static readonly Encoding StrictUnicode = new UnicodeEncoding(false, false, true);
 
-    private static bool ReadField(ref ReadOnlySpan<byte> data, bool unicode, out string value)
+    private static Encoding LegacyEncoding(int? codepage)
     {
-        value = string.Empty;
+        // Without a usable code page only ASCII bytes can be recovered reliably.
+        try
+        {
+            if (codepage is > 0 and not (1200 or 1201 or 12000 or 12001))
+                return Encoding.GetEncoding(codepage.Value, EncoderFallback.ExceptionFallback, DecoderFallback.ExceptionFallback);
+        }
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException) { }
+        return Encoding.GetEncoding(20127, EncoderFallback.ExceptionFallback, DecoderFallback.ExceptionFallback);
+    }
+
+    private static bool ReadField(ref ReadOnlySpan<byte> data, Encoding encoding, out string? value)
+    {
+        value = null;
+        bool unicode = encoding.CodePage == StrictUnicode.CodePage;
         int width = unicode ? 2 : 1;
         for (int end = 0; end <= data.Length - width; end += width)
         {
             if (data[end] != 0 || (unicode && data[end + 1] != 0)) continue;
-            try { value = (unicode ? StrictUnicode : Encoding.Latin1).GetString(data[..end]); }
-            catch (DecoderFallbackException) { return false; }
+            var bytes = data[..end];
             data = data[(end + width)..];
+            try { value = encoding.GetString(bytes); }
+            catch (DecoderFallbackException) { return !unicode; } // Only a legacy name may be absent.
             return !value.Contains('\r') && !value.Contains('\n');
         }
         return false;

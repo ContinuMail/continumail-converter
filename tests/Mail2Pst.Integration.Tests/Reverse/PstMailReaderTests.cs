@@ -306,6 +306,37 @@ public class PstMailReaderTests
         finally { Directory.Delete(dir, true); }
     }
 
+    [Theory]
+    [InlineData(0, 1252)]
+    [InlineData(1250, 1250)]
+    public void MessageCodepage_ZeroInheritsFolderOtherwiseUsesMessage(int page, int expected)
+    {
+        var dir = Directory.CreateTempSubdirectory();
+        try
+        {
+            string pst = Path.Combine(dir.FullName, "codepage.pst");
+            PSTFile.CreateEmptyStore(pst);
+            var file = new PSTFile(pst, FileAccess.ReadWrite, WriterCompatibilityMode.Outlook2007RTM);
+            try
+            {
+                file.BeginSavingChanges();
+                PSTFolder folder = file.TopOfPersonalFolders.CreateChildFolder("Mail", FolderItemTypeName.Note);
+                folder.PC.SetInt32Property((PropertyID)0x3FFD, 1252);
+                Note note = Note.CreateNewNote(file, folder.NodeID);
+                note.Subject = "Synthetic legacy message";
+                note.PC.SetInt32Property((PropertyID)0x3FFD, page);
+                note.SaveChanges();
+                folder.AddMessage(note);
+                folder.SaveChanges();
+                file.EndSavingChanges();
+            }
+            finally { file.CloseFile(); }
+
+            Assert.Equal(expected, Assert.Single(PstMailReader.EnumerateMessages(pst)).Message.MessageCodepage);
+        }
+        finally { dir.Delete(true); }
+    }
+
     // LOAD-BEARING for the folder-gap fix: EnumerateFolders must RECURSE THROUGH a non-mail container and
     // return its mail descendants with their FULL path (and include an empty mail leaf), while NOT returning
     // the non-mail container itself. The forward writer forces intermediate folders to mail (Note) type, so

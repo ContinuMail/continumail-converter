@@ -107,7 +107,7 @@ public static class PstMailReader
             for (int i = 0; i < count; i++)
             {
                 PstMailMessage? msg = null;
-                try { msg = ReadNote(mf.GetNote(i), keywordsId, onWarning); }
+                try { msg = ReadNote(mf.GetNote(i), mf, keywordsId, onWarning); }
                 catch (Exception ex) when (ex is not OutOfMemoryException)   // bad message: structured skip or legacy warn
                 {
                     ReportMessageReadFailure(path, i, ex, onWarning, onSkipped);
@@ -149,7 +149,7 @@ public static class PstMailReader
                 yield return item;
     }
 
-    private static PstMailMessage ReadNote(Note note, ushort? keywordsId, Action<string>? onWarning)
+    private static PstMailMessage ReadNote(Note note, MailFolder folder, ushort? keywordsId, Action<string>? onWarning)
     {
         var recipients = new List<PstRecipient>();
         for (int i = 0; i < note.RecipientCount; i++)
@@ -214,8 +214,25 @@ public static class PstMailReader
             Attachments: attachments)
         {
             FromName = note.PC.GetStringProperty(PropertyID.PidTagSentRepresentingName),
+            MessageCodepage = ReadMessageCodepage(note, folder, onWarning),
             ReplyRecipientEntries = ReadReplyEntries(note, onWarning),
         };
+    }
+
+    private static int? ReadMessageCodepage(Note note, MailFolder folder, Action<string>? warn)
+    {
+        // PR_MESSAGE_CODEPAGE is separate from the HTML body's Internet code page.
+        const PropertyID codepage = (PropertyID)0x3FFD;
+        try
+        {
+            int? page = note.PC.GetInt32Property(codepage);
+            return page == 0 ? folder.PC.GetInt32Property(codepage) : page;
+        }
+        catch (InvalidPropertyException)
+        {
+            warn?.Invoke("Unexpected message code page property type.");
+            return null;
+        }
     }
 
     private static byte[]? ReadReplyEntries(Note note, Action<string>? warn)
