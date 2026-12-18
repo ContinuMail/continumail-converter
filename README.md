@@ -4,6 +4,10 @@ ContinuMail Converter writes Outlook Unicode PST files from Thunderbird profiles
 
 The Windows desktop application and the command-line interface use the same conversion engine. Profile conversion can also read supported contacts, calendars and tasks. See [conversion fidelity](CONVERSION-FIDELITY.md) for the fields supported by each item type.
 
+## Development status
+
+The latest published version is **v0.3.4**. The v0.4.0 development branch adds PST-to-mbox mail export in the Windows application and CLI. Folder preview, individual folder selection, cancellation, progress and export reports are implemented. Forward conversion changes include safer PST creation and splitting, attachment size checks and better diagnostics for missing Thunderbird mail. See the [unreleased changes](CHANGELOG.md).
+
 ## Installation
 
 Download a build from [GitHub Releases](https://github.com/ContinuMail/continumail-converter/releases/latest). The release includes `SHA256SUMS.txt` for verifying downloads. See the [changelog](CHANGELOG.md) for version-specific changes.
@@ -116,6 +120,18 @@ Open the PST in classic Outlook. Compare folder counts with the source and check
 - **Category colours.** Classic Outlook uses the primary store's category list. A secondary PST may show names without colours. See [viewing category colours](VIEWING-CATEGORY-COLOURS.md) and [how colours are stored](HOW-CATEGORY-COLOURS-WORK.md).
 - **Message content.** Malformed MIME can result in missing attachments or skipped messages. Plain text generated from HTML is approximate.
 - **Large folders.** In tests with 65,536 messages in one folder, ScanPST reported an index count error for both converter output and an Outlook-created control. An independent reader verified all rows in both files. See [test methods and results](TESTING.md).
+
+### PST export verification and open issues
+
+In a local check, two overlapping archives exported 319 and 317 messages with no reported skips. All 16 attachment and inline payloads in each archive matched the source bytes. In 15 messages checked per archive in offline Thunderbird, all 14 embedded image references loaded. Remote images stayed blocked. Separate synthetic messages verified BCC and distinct sent and received times when a Received header was present.
+
+The following cases still need work before release.
+
+- **Legacy subjects.** Thunderbird dropped U+0097 in six sampled subjects from one archive. The corresponding subjects in the other archive used an em dash and displayed correctly. Investigate the source encoding before changing the decoded text.
+- **Threading.** One malformed Message-ID survived export in full but a separate parser read only part of it. Verify how Thunderbird groups replies to that message.
+- **Delivery time.** Check messages whose delivery time differs from the sent time and exists only in the PST delivery property. The current exporter uses the submit time and preserves available Received headers.
+
+Once the fixes are in place, run an extended [fuzz and reliability campaign](TESTING.md#extended-fuzz-and-reliability-testing) across both conversion directions and the desktop workflow. The checks above cover a limited sample.
 
 ## Build and test
 

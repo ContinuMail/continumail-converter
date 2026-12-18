@@ -4,11 +4,33 @@ ContinuMail Converter rewrites mail archives, so correctness matters. This docum
 describes how the project is tested — both the automated suites you can run, and the
 real-world validation method used on actual mail (which, being private, is **not** shipped).
 
+## Extended fuzz and reliability testing
+
+The development tool in [tools/Mail2Pst.Soak](tools/Mail2Pst.Soak) runs deterministic synthetic cases. Each seed mutates 32 Mork and 32 mbox inputs using the existing [parser targets](tools/Mail2Pst.Fuzz/README.md), then exercises a separate valid mbox → PST → mbox conversion. It checks folder counts, paths, recipients, IDs, dates, read state, body text and attachment bytes. Parser mutations check for unexpected exceptions. Round trips check data fidelity. The tool uses no user profiles or network services.
+
+Replay a single seed from the repository root with the .NET 8 SDK.
+
+```sh
+dotnet run --project tools/Mail2Pst.Soak -c Release -- case 1000000
+```
+
+For unattended use, publish a self-contained executable for the target OS. From a dedicated directory outside the repository, run the published executable with `run <first-seed> <UTC-deadline>`. Use an ISO 8601 timestamp with a Z suffix within four days. Use a new seed range and directory for each build. Each batch starts a fresh worker. The supervisor waits 30 seconds between batches, checks disk space and stops after repeated failures, 10,000 cases or the deadline. Create an empty `STOP` file inside `soak-<first-seed>` to request an early stop.
+
+The run directory holds `events.jsonl` with seeds, durations, results and errors, `status.json` with the latest counts and `finished.json` with the stop reason. Restarting with the same arguments resumes an unfinished run. Check for interrupted records, time gaps, timeouts and early stops before reporting results. Replay findings with the same build and OS. Keep private data out of logs, seeds and regression fixtures.
+
+### Before v0.4.0 release
+
+After the fidelity fixes, freeze the candidate and run a multi-day campaign. Record the revision, OS, runtime, seeds, elapsed time, memory and disk use. Include the following work beyond the synthetic tool.
+
+- Run coverage-guided Mork and mbox fuzzing with SharpFuzz. Exercise MIME encodings, legacy subjects, malformed thread headers, nested parts, inline images and attachments.
+- Vary profile discovery, folder layouts, selection, splitting and item types including contacts, calendars and tasks. Exercise PSTs created by Outlook as well as converter output.
+- Stress both CLI directions, desktop progress and reporting, repeated cancellation, forced shutdown, interrupted writes, locked files and disk exhaustion in isolated test volumes. Verify source hashes, existing destinations and cleanup.
+- Reopen outputs with independent readers and inspect representative mail in Thunderbird and Outlook. Check delivery times, threading and payload hashes. Cover Windows x64, macOS arm64 and Linux x64 where supported.
+- Minimize failures, add synthetic regression tests and repeat affected cases on the fixed build. Investigate every unexplained crash, hang, count discrepancy or content change before release.
+
 ## Automated tests
 
-The engine and the desktop app each have a unit-test suite (~615 engine, ~214 desktop tests
-as of v0.2.0, plus a separate engine round-trip integration harness; the suites, not the exact
-counts, are the contract):
+The engine has unit, property and round-trip integration tests. The desktop application has separate frontend and Rust tests.
 
 ```bash
 # Engine + CLI (xUnit)
