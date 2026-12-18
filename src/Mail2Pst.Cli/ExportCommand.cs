@@ -3,7 +3,10 @@
 
 #nullable enable
 using System;
+using System.Collections.Generic;
 using System.IO;
+using System.Text.Json;
+using System.Threading;
 using Mail2Pst.Core.Reverse;
 
 namespace Mail2Pst.Cli;
@@ -13,20 +16,52 @@ namespace Mail2Pst.Cli;
 /// --output. Mirrors the forward <see cref="ConvertCommand"/> and reuses the same JSON-Lines contract
 /// (via <see cref="CliArgs.WriteJsonLine"/> → CliEventSerializer, so every event carries schemaVersion).
 /// Every event is tagged command="export" so a consumer can discriminate it from the forward stream.
-/// No config.json (one PST → one tree); no cancellation (the reverse runner has no cancellation contract).
+/// Preview returns folder IDs and a file stamp for a subsequent selection.
 /// </summary>
 internal static class ExportCommand
 {
     private const string ReportJsonSuffix = ".export-report.json";
     private const string ReportTxtSuffix = ".export-report.txt";
 
-    internal static int Run(string[] args)
+    private sealed record Selection(string Stamp, HashSet<uint> Ids);
+    private static string Stamp(string path)
+    {
+        var file = new FileInfo(path);
+        return $"{file.FullName}|{file.Length}|{file.LastWriteTimeUtc.Ticks}";
+    }
+
+    internal static int RunInteractive(string[] args)
+    {
+        using var source = new CancellationTokenSource();
+        void Interrupt(object? sender, ConsoleCancelEventArgs e) { e.Cancel = true; source.Cancel(); }
+        Console.CancelKeyPress += Interrupt;
+        var reader = new Thread(() =>
+        {
+            try
+            {
+                while (Console.ReadLine() is string line)
+                    if (line.Trim().Equals("cancel", StringComparison.OrdinalIgnoreCase))
+                    {
+                        source.Cancel();
+                        return;
+                    }
+            }
+            catch (IOException) { }
+            catch (ObjectDisposedException) { }
+        }) { IsBackground = true };
+        if (!CliArgs.HasFlag(args, "--preview")) reader.Start();
+        try { return Run(args, source.Token); }
+        finally { Console.CancelKeyPress -= Interrupt; }
+    }
+
+    internal static int Run(string[] args, CancellationToken token = default)
     {
         string? input = CliArgs.Flag(args, "--input");
         string? output = CliArgs.Flag(args, "--output");
         bool includeEmpty = CliArgs.HasFlag(args, "--include-empty");
 
-        if (string.IsNullOrWhiteSpace(input) || string.IsNullOrWhiteSpace(output))
+        bool preview = CliArgs.HasFlag(args, "--preview");
+        if (string.IsNullOrWhiteSpace(input) || (!preview && string.IsNullOrWhiteSpace(output)))
         {
             const string msg = "export requires --input <path.pst> and --output <dir>.";
             CliArgs.WriteJsonLine(new { type = "error", command = "export", stage = "export", message = msg, fatal = true });
@@ -44,17 +79,41 @@ internal static class ExportCommand
             return 1;
         }
 
-        CliArgs.WriteJsonLine(new { type = "started", command = "export", input, outputDirectory = output, includeEmpty });
+
 
         var runner = new PstExportRunner();
         ExportReport report;
         try
         {
+            if (preview)
+            {
+                string stamp = Stamp(input);
+                var warnings = new List<string>();
+                var folders = PstMailReader.InspectFolders(input, warnings.Add, token: token);
+                CliArgs.WriteJsonLine(new { type = "preview", command = "export", folders, warnings, stamp });
+                return 0;
+            }
+
+            HashSet<uint>? selected = null;
+            if (CliArgs.HasFlag(args, "--selection"))
+            {
+                string path = CliArgs.Flag(args, "--selection") ?? throw new ArgumentException("Missing selection file.");
+                var selection = JsonSerializer.Deserialize<Selection>(File.ReadAllText(path), new JsonSerializerOptions(JsonSerializerDefaults.Web));
+                if (selection?.Ids is not { Count: > 0 } || selection.Stamp != Stamp(input))
+                    throw new ArgumentException("No folders selected or the PST has changed. Preview it again.");
+                selected = selection.Ids;
+            }
+            CliArgs.WriteJsonLine(new { type = "started", command = "export", input, outputDirectory = output, includeEmpty });
             report = runner.Run(
-                input, output, includeEmpty,
+                input, output!, includeEmpty,
                 onWarning: w => CliArgs.WriteJsonLine(BuildWarningEvent(w)),
                 onProgress: p => CliArgs.WriteJsonLine(BuildProgressEvent(p)),
-                onSkipped: s => CliArgs.WriteJsonLine(BuildSkippedEvent(s)));
+                onSkipped: s => CliArgs.WriteJsonLine(BuildSkippedEvent(s)), selected: selected, token: token);
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested)
+        {
+            CliArgs.WriteJsonLine(new { type = "cancelled", command = "export" });
+            return 2;
         }
         catch (Exception ex)
         {

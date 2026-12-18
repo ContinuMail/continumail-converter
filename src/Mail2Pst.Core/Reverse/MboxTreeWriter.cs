@@ -58,7 +58,8 @@ public sealed class MboxTreeWriter
         string outputRoot,
         bool includeEmpty,
         Action<string>? onWarning = null,
-        Action<PstMailItem, int>? onMessageWritten = null)
+        Action<PstMailItem, int>? onMessageWritten = null,
+        System.Threading.CancellationToken token = default)
     {
         Directory.CreateDirectory(outputRoot);
         MboxTreePlan plan = MboxTreePlanner.Plan(folders, outputRoot, onWarning);
@@ -69,6 +70,7 @@ public sealed class MboxTreeWriter
         // Scaffolding: structural parents ALWAYS (empty mbox + .sbd dir); empty leaves per includeEmpty.
         foreach (MboxFolderPlan fp in plan.Folders)
         {
+            token.ThrowIfCancellationRequested();
             if (fp.IsStructuralParent)
             {
                 Directory.CreateDirectory(fp.SbdDirPath!);
@@ -83,6 +85,7 @@ public sealed class MboxTreeWriter
         int messages = 0;
         foreach (PstMailItem item in items)
         {
+            token.ThrowIfCancellationRequested();
             string mboxPath;
             if (plan.TryGet(item.FolderPath, out MboxFolderPlan? fp) && fp is not null)
             {

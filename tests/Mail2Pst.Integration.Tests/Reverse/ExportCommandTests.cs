@@ -71,6 +71,38 @@ public class ExportCommandTests
         return (Assert.Single(outputs), dir);
     }
 
+    [Fact]
+    public void Preview_SelectOneFolderAndRejectStaleSelection()
+    {
+        using var profile = new ThunderbirdProfileBuilder().WithAccount("alice@example.com", "imap.example.com")
+            .WithFolder("Inbox", 2).WithFolder("Sent", 1).Build();
+        var (pst, dir) = BuildMirrorPst(profile);
+        try
+        {
+            var (exit, events) = RunExport("--input", pst, "--preview");
+            Assert.Equal(0, exit);
+            var preview = Assert.Single(events);
+            var sent = Assert.Single(preview.GetProperty("folders").EnumerateArray(),
+                f => f.GetProperty("path")[0].GetString() == "Sent");
+            Assert.Equal(1, sent.GetProperty("count").GetInt32());
+            string selection = Path.Combine(dir, "selection.json");
+            string target = Path.Combine(dir, "export");
+            void Select(string? stamp) => File.WriteAllText(selection, JsonSerializer.Serialize(new
+                { stamp, ids = new[] { sent.GetProperty("id").GetUInt32() } }));
+            string[] args = { "--input", pst, "--output", target, "--selection", selection, "--include-empty" };
+            Select("stale");
+            Assert.Equal(1, RunExport(args).exit);
+            Assert.False(Directory.Exists(target));
+            Select(preview.GetProperty("stamp").GetString());
+            var run = RunExport(args);
+            Assert.Equal(0, run.exit);
+            Assert.Equal(1, run.events.Last().GetProperty("messagesExported").GetInt32());
+            Assert.Equal("Sent", Path.GetFileName(Assert.Single(Directory.GetFiles(target))));
+            Assert.True(File.Exists(target + ".export-report.txt"));
+        }
+        finally { Directory.Delete(dir, true); }
+    }
+
     private static string FreshOutDir() =>
         Path.Combine(Path.GetTempPath(), "m2p-exportcmd-out-" + Guid.NewGuid().ToString("N"));
 

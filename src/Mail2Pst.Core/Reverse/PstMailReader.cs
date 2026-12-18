@@ -4,9 +4,13 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
+using System.Threading;
 using PSTFileFormat;
 
 namespace Mail2Pst.Core.Reverse;
+
+public sealed record PstFolderInfo(uint Id, IReadOnlyList<string> Path, int? Count);
 
 /// <summary>
 /// Streams mail messages from a PST for the reverse (PST→Thunderbird) export — one message alive at a
@@ -18,14 +22,15 @@ public static class PstMailReader
 {
     /// <summary>Lazy: the PST stays open while iterating. Attachment OpenRead must be called during iteration.</summary>
     public static IEnumerable<PstMailItem> EnumerateMessages(
-        string pstPath, Action<string>? onWarning = null, Action<ExportSkip>? onSkipped = null)
+        string pstPath, Action<string>? onWarning = null, Action<ExportSkip>? onSkipped = null,
+        IReadOnlySet<uint>? selected = null, CancellationToken token = default)
     {
         var pst = new PSTFile(pstPath, FileAccess.Read);            // fatal on failure -> propagate
         try
         {
             ushort? keywordsId = PropertyNameToIDMap.ResolveStringNamedProperty(pst, 2, "Keywords");
             foreach (PSTFolder child in pst.TopOfPersonalFolders.GetChildFolders())
-                foreach (PstMailItem item in EnumerateFolder(child, new List<string>(), keywordsId, onWarning, onSkipped))
+                foreach (PstMailItem item in EnumerateFolder(child, new List<string>(), keywordsId, onWarning, onSkipped, selected, token))
                     yield return item;
         }
         finally { pst.CloseFile(); }
@@ -40,24 +45,41 @@ public static class PstMailReader
     /// propagates; a corrupt child-walk is reported via <paramref name="onWarning"/> and that subtree stops.
     /// </summary>
     public static IReadOnlyList<IReadOnlyList<string>> EnumerateFolders(string pstPath, Action<string>? onWarning = null)
+        => InspectFolders(pstPath, onWarning, countMessages: false).Select(f => f.Path).ToList();
+
+    public static IReadOnlyList<PstFolderInfo> InspectFolders(string pstPath, Action<string>? onWarning = null,
+        bool countMessages = true, CancellationToken token = default)
     {
         var pst = new PSTFile(pstPath, FileAccess.Read);          // fatal on failure -> propagate
         try
         {
-            var result = new List<IReadOnlyList<string>>();
+            var result = new List<PstFolderInfo>();
             foreach (PSTFolder child in pst.TopOfPersonalFolders.GetChildFolders())
-                CollectFolders(child, new List<string>(), result, onWarning);
+                CollectFolders(child, new List<string>(), result, onWarning, countMessages, token);
             return result;
         }
         finally { pst.CloseFile(); }
     }
 
     private static void CollectFolders(
-        PSTFolder folder, List<string> parentPath, List<IReadOnlyList<string>> acc, Action<string>? onWarning)
+        PSTFolder folder, List<string> parentPath, List<PstFolderInfo> acc, Action<string>? onWarning,
+        bool countMessages, CancellationToken token)
     {
+        token.ThrowIfCancellationRequested();
         var path = new List<string>(parentPath) { folder.DisplayName };
         if (folder is MailFolder)
-            acc.Add(path);                                        // mail folder (possibly empty) -> structure
+        {
+            int? count = null;
+            if (countMessages)
+            {
+                try { count = folder.MessageCount; }
+                catch (Exception ex) when (ex is not OutOfMemoryException)
+                {
+                    onWarning?.Invoke($"Cannot count messages in '{FolderPathDisplay.Join(path)}': {ex.Message}");
+                }
+            }
+            acc.Add(new PstFolderInfo(folder.NodeID.Value, path, count));
+        }
 
         List<PSTFolder> children;
         try { children = folder.GetChildFolders(); }
@@ -68,7 +90,7 @@ public static class PstMailReader
             return;
         }
         foreach (PSTFolder c in children)
-            CollectFolders(c, path, acc, onWarning);
+            CollectFolders(c, path, acc, onWarning, countMessages, token);
     }
 
     /// <summary>
@@ -90,11 +112,12 @@ public static class PstMailReader
 
     private static IEnumerable<PstMailItem> EnumerateFolder(
         PSTFolder folder, List<string> parentPath, ushort? keywordsId, Action<string>? onWarning,
-        Action<ExportSkip>? onSkipped)
+        Action<ExportSkip>? onSkipped, IReadOnlySet<uint>? selected, CancellationToken token)
     {
+        token.ThrowIfCancellationRequested();
         var path = new List<string>(parentPath) { folder.DisplayName };
 
-        if (folder is MailFolder mf)
+        if (folder is MailFolder mf && (selected == null || selected.Contains(folder.NodeID.Value)))
         {
             int count = 0;
             try { count = mf.MessageCount; }
@@ -106,6 +129,7 @@ public static class PstMailReader
             }
             for (int i = 0; i < count; i++)
             {
+                token.ThrowIfCancellationRequested();
                 PstMailMessage? msg = null;
                 try { msg = ReadNote(mf.GetNote(i), mf, keywordsId, onWarning); }
                 catch (Exception ex) when (ex is not OutOfMemoryException)   // bad message: structured skip or legacy warn
@@ -116,7 +140,7 @@ public static class PstMailReader
                     yield return new PstMailItem(path, msg);                  // yield OUTSIDE the try/catch
             }
         }
-        else
+        else if (selected == null)
         {
             int nonMailCount = 0;
             try { nonMailCount = folder.MessageCount; }
@@ -145,7 +169,7 @@ public static class PstMailReader
             children = new List<PSTFolder>();
         }
         foreach (PSTFolder c in children)
-            foreach (PstMailItem item in EnumerateFolder(c, path, keywordsId, onWarning, onSkipped))
+            foreach (PstMailItem item in EnumerateFolder(c, path, keywordsId, onWarning, onSkipped, selected, token))
                 yield return item;
     }
 

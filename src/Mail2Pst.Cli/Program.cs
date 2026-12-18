@@ -31,7 +31,7 @@ if (args.Length == 0)
 return args[0] switch
 {
     "convert"            => ConvertCommand.Run(args[1..]),
-    "export"             => ExportCommand.Run(args[1..]),
+    "export"             => ExportCommand.RunInteractive(args[1..]),
     "scan"               => ScanCommand.Run(args[1..]),
     "discover"           => DiscoverCommand.Run(args[1..]),
     "version" or "--version" or "-v" => PrintVersion(),

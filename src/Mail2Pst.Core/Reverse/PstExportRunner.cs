@@ -6,6 +6,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Threading;
 
 namespace Mail2Pst.Core.Reverse;
 
@@ -48,7 +49,8 @@ public sealed class PstExportRunner
     public ExportReport Run(
         string pstPath, string outputRoot, bool includeEmpty,
         Action<string>? onWarning = null, Action<ExportProgress>? onProgress = null,
-        Action<ExportSkip>? onSkipped = null)
+        Action<ExportSkip>? onSkipped = null, IReadOnlySet<uint>? selected = null,
+        CancellationToken token = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(pstPath);
         ArgumentException.ThrowIfNullOrWhiteSpace(outputRoot);
@@ -79,7 +81,11 @@ public sealed class PstExportRunner
 
         // Pass 1 (structure authority) also performs the fatal PST-open — a bad/missing/corrupt store throws
         // here and propagates out of Run (before any staging dir is created).
-        IReadOnlyList<IReadOnlyList<string>> folders = PstMailReader.EnumerateFolders(pstPath, Collect);
+        token.ThrowIfCancellationRequested();
+        var inventory = PstMailReader.InspectFolders(pstPath, Collect, countMessages: false, token);
+        var folders = inventory.Where(f => selected == null || selected.Contains(f.Id)).Select(f => f.Path).ToList();
+        if (selected != null && (selected.Count == 0 || folders.Count != selected.Count))
+            throw new ArgumentException("Folder selection is empty or out of date. Preview the PST again.");
 
         string parent = Path.GetDirectoryName(fullOutput) ?? fullOutput;
         string staging = Path.Combine(parent, Path.GetFileName(fullOutput) + ".partial-" + Guid.NewGuid().ToString("N"));
@@ -98,8 +104,8 @@ public sealed class PstExportRunner
             // Pass 2: lazy stream straight into the writer (attachment OpenRead fires while the item is current;
             // no .ToList()). Skips flow to CollectSkip, warnings to Collect.
             MboxTreeWriteResult staged = writer.Write(
-                PstMailReader.EnumerateMessages(pstPath, Collect, CollectSkip),
-                folders, staging, includeEmpty, Collect, written);
+                PstMailReader.EnumerateMessages(pstPath, Collect, CollectSkip, selected, token),
+                folders, staging, includeEmpty, Collect, written, token);
 
             // Build the published result BEFORE the move, so the move is the final throwable op.
             string[] publishedFiles = staged.MboxFiles
@@ -109,6 +115,7 @@ public sealed class PstExportRunner
             stopwatch.Stop();
             report.Complete(published, stopwatch.Elapsed);
 
+            token.ThrowIfCancellationRequested();
             // Re-check the destination immediately before publishing (TOCTOU): only remove an ALLOWED empty dir.
             if (Directory.Exists(fullOutput))
             {

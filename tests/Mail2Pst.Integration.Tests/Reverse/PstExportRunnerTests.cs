@@ -78,6 +78,27 @@ public class PstExportRunnerTests
     };
 
     [Fact]
+    public void Run_CancelAfterLastMessage_DoesNotPublishOrLeaveStaging()
+    {
+        using var profile = new ThunderbirdProfileBuilder().WithAccount("alice@example.com", "imap.example.com")
+            .WithFolder("Inbox", 1).Build();
+        var (outputs, dir) = ConvertProfile(OneInbox(profile, 0));
+        using var cancel = new System.Threading.CancellationTokenSource();
+        string target = Path.Combine(dir, "export");
+        try
+        {
+            string pst = Assert.Single(outputs);
+            Assert.Throws<ArgumentException>(() => new PstExportRunner().Run(pst, target, false, selected: new HashSet<uint>()));
+            Assert.Throws<OperationCanceledException>(() => new PstExportRunner().Run(pst, target, false,
+                onProgress: _ => cancel.Cancel(), token: cancel.Token));
+            Assert.False(Directory.Exists(target));
+            Assert.Empty(Directory.GetDirectories(dir, "export.partial-*"));
+            Assert.True(File.Exists(pst));
+        }
+        finally { Directory.Delete(dir, true); }
+    }
+
+    [Fact]
     public void Run_NonEmptyOutputRoot_IsRejectedWithoutModification()
     {
         using GeneratedProfile profile = new ThunderbirdProfileBuilder()
