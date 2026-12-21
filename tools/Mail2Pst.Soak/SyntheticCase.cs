@@ -14,7 +14,7 @@ static class SyntheticCase
 {
     public const int Mutations = 64;
 
-    public static void Run(int seed, string scratch)
+    public static int Run(int seed, string scratch, Action<string> phase)
     {
         var random = new Random(seed);
         string[] labels = ["Malmö", "東京", "Århus", "δοκιμή", "Inbox", "日本語", "Résumé", "📦"];
@@ -48,7 +48,12 @@ static class SyntheticCase
                 $"--{boundary}--", ""
             });
             var bytes = Encoding.UTF8.GetBytes(mime);
-            if (i == 0) Mutate(random, bytes);
+            if (i == 0)
+            {
+                phase("mutations");
+                Mutate(random, bytes);
+                phase("input");
+            }
             string source = Path.Combine(scratch, "source.mbox");
             File.WriteAllBytes(source, bytes);
             var msg = new MboxParser().Parse(source).Single().Message ?? throw new Exception("Input parse failed");
@@ -57,12 +62,18 @@ static class SyntheticCase
             input.Add(new PlannedMessage { Message = msg, TargetFolderPath = ["Archive", label] });
         }
 
+        phase("pst-write");
         string pst = new PstWriter().WritePlan(new PstOutputPlan { Name = "Sample" },
             input, scratch, new ConversionReport()).Single();
+        phase("preview");
         var folders = PstMailReader.InspectFolders(pst);
         Check(folders.Sum(f => f.Count) == count, "preview");
-        var report = new PstExportRunner().Run(pst, Path.Combine(scratch, "returned"), includeEmpty: true);
-        Check(report.MessagesExported == count && report.SkippedCount == 0 && report.WarningCount == 0, "export");
+        phase("export");
+        var report = new PstExportRunner().Run(pst, Path.Combine(scratch, "returned"), includeEmpty: true,
+            onProgress: e => { if (e.MessagesExported == count) phase("finalize"); });
+        Check(report.MessagesExported == count && report.SkippedCount == 0, "export");
+        if (report.WarningCount != 0) throw new InvalidDataException(string.Join(" | ", report.Warnings));
+        phase("readback");
         var pending = input.ToDictionary(p => p.Message.Subject!);
         foreach (string path in report.MboxFiles)
         foreach (var result in new MboxParser().Parse(path))
@@ -81,7 +92,7 @@ static class SyntheticCase
             Check(actual.ReadAllBytes().SequenceEqual(payloads[msg.Subject!]), "attachment");
         }
         Check(pending.Count == 0, "missing");
-        Console.WriteLine(count);
+        return count;
     }
 
     static void Check(bool ok, string field)

@@ -6,10 +6,26 @@ using System.Text.Json;
 
 if (args is ["case", var value] && int.TryParse(value, out int seed))
 {
-    var scratch = Directory.CreateTempSubdirectory("cm-case-");
-    try { SyntheticCase.Run(seed, scratch.FullName); return 0; }
+    var timer = Stopwatch.StartNew();
+    bool trace = Environment.GetEnvironmentVariable("CM_SOAK_TRACE") == "1";
+    void Phase(string name)
+    {
+        if (trace) Console.WriteLine($"{name} {timer.ElapsedMilliseconds}");
+    }
+    Phase("setup");
+    var scratch = Directory.CreateTempSubdirectory($"cm-case-{seed}-");
+    try
+    {
+        int count = SyntheticCase.Run(seed, scratch.FullName, Phase);
+        Console.WriteLine(count);
+        return 0;
+    }
     catch (Exception ex) { Console.Error.WriteLine(ex); return 1; }
-    finally { scratch.Delete(true); }
+    finally
+    {
+        Phase("cleanup");
+        scratch.Delete(true);
+    }
 }
 
 if (args is not ["run", var start, var end] || !int.TryParse(start, out int first) ||
@@ -73,9 +89,15 @@ while (DateTimeOffset.UtcNow < deadline)
     };
     psi.ArgumentList.Add("case");
     psi.ArgumentList.Add(next.ToString());
-    foreach (var key in new[] { "TEMP", "TMP", "TMPDIR" }) psi.Environment[key] = temp.FullName;
+    // Keep shared single-file runtime extraction separate from disposable case files.
+    var sandbox = temp.CreateSubdirectory($"worker-{next}-{Guid.NewGuid():N}");
+    psi.Environment["DOTNET_BUNDLE_EXTRACT_BASE_DIR"] = Path.Combine(root, "runtime");
+    foreach (var key in new[] { "TEMP", "TMP", "TMPDIR" }) psi.Environment[key] = sandbox.FullName;
     psi.Environment["DOTNET_GCHeapHardLimit"] = "10000000"; // 256 MiB, hexadecimal
     psi.Environment["DOTNET_PROCESSOR_COUNT"] = "1";
+    psi.Environment["CM_SOAK_TRACE"] = "1";
+    File.AppendAllText(FileAt("starts.jsonl"),
+        JsonSerializer.Serialize(new { utc = DateTimeOffset.UtcNow, seed = next }) + "\n");
     using var worker = Process.Start(psi)!;
     var output = worker.StandardOutput.ReadToEndAsync();
     var errors = worker.StandardError.ReadToEndAsync();
@@ -90,13 +112,31 @@ while (DateTimeOffset.UtcNow < deadline)
         break;
     }
     string detail = await errors;
+    // A terminated child cannot execute its finally block. Only remove the unique
+    // directory created for this run, after the process has exited.
+    try { sandbox.Delete(recursive: true); }
+    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+    {
+        stop ??= "cleanup";
+        detail = $"Could not clean {sandbox.Name}: {ex.Message}\n" + detail;
+    }
     if (detail.Length > 3000) detail = detail[..3000];
-    bool valid = int.TryParse((await output).Trim(), out var written);
-    string status = stop ?? (worker.ExitCode == 0 && valid && written > 0 ? "pass" : "failure");
+    // The child flushes phase boundaries to the pipe so a killed process leaves a trace.
+    var phaseStartsMs = new Dictionary<string, long>();
+    int written = 0;
+    foreach (string line in (await output).Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries))
+    {
+        int space = line.IndexOf(' ');
+        if (space > 0 && long.TryParse(line[(space + 1)..], out long offset))
+            phaseStartsMs[line[..space]] = offset;
+        else if (int.TryParse(line, out int count))
+            written = count;
+    }
+    string status = stop ?? (worker.ExitCode == 0 && written > 0 ? "pass" : "failure");
     if (status == "pass") { passed++; consecutive = 0; messages += written; }
     else { failed++; consecutive++; written = 0; }
     string record = JsonSerializer.Serialize(new { utc = DateTimeOffset.UtcNow, seed = next,
-        status, messages = written, ms = sw.ElapsedMilliseconds, exit = worker.ExitCode, detail });
+        status, messages = written, ms = sw.ElapsedMilliseconds, exit = worker.ExitCode, phaseStartsMs, detail });
     File.AppendAllText(log, record + "\n");
     next++;
     Snapshot("running");
