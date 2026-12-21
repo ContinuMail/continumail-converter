@@ -97,11 +97,11 @@ public class ExportRoundTripTests
             var planned = new List<PlannedMessage>();
             foreach (string tag in new[] { "a", "b" })
             {
-                string root = $"<{prefix}{tag}@example.io>";
-                string parent = $"<{tag}-parent@example.io>";
+                string root = $"<{prefix}{tag}@example.org>";
+                string parent = $"<{tag}-parent@example.org>";
                 Add(root, null, null);
                 Add(parent, root, root);
-                Add($"<{tag}-child@example.io>", parent, $"{root} {parent}");
+                Add($"<{tag}-child@example.org>", parent, $"{root} {parent}");
             }
 
             void Add(string id, string? reply, string? references) => planned.Add(new PlannedMessage

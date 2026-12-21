@@ -20,3 +20,6 @@ tal@kmrom.com
 
 # Project's own contact (appears in README / SECURITY / source headers)
 aksel@visby.it
+
+# Deliberate near-miss content ID in MimeReconstructorTests (not an address).
+image@example.or
