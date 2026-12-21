@@ -99,12 +99,10 @@ public sealed class MimeReconstructor : IMimeReconstructor
         // epoch fallback rather than leaking DateTime.Now into the output.
         mime.Date = m.Date ?? DateTimeOffset.UnixEpoch;
 
-        if (!string.IsNullOrWhiteSpace(m.MessageId))
-            TrySetHeader(() => mime.MessageId = StripAngle(m.MessageId!), "Message-Id");
         if (!string.IsNullOrWhiteSpace(m.InReplyTo))
             TrySetHeader(() => mime.InReplyTo = StripAngle(m.InReplyTo!), "In-Reply-To");
         if (!string.IsNullOrWhiteSpace(m.References))
-            foreach (string id in m.References!.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries))
+            foreach (string id in m.References!.Replace("><", "> <").Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries))
             {
                 string cleaned = StripAngle(id);
                 TrySetHeader(() => mime.References.Add(cleaned), "References");
@@ -329,6 +327,11 @@ public sealed class MimeReconstructor : IMimeReconstructor
     // X-Mozilla-* lines. Reply-To is parsed as a mailbox list only if the discrete entries were unavailable.
     private void ApplyTransportHeaders(MimeMessage mime, PstMailMessage m)
     {
+        // MimeKit supplies a generated ID even when it rejects the PST value.
+        // Only a successfully assigned discrete ID takes priority over transport.
+        bool hasMessageId = !string.IsNullOrWhiteSpace(m.MessageId) &&
+            TrySetHeader(() => mime.MessageId = StripAngle(m.MessageId!), "Message-Id");
+
         if (string.IsNullOrEmpty(m.TransportHeaders)) return;
         HeaderList? headers = TryParseHeaders(m.TransportHeaders!);
         if (headers is null)
@@ -337,12 +340,7 @@ public sealed class MimeReconstructor : IMimeReconstructor
             return;
         }
 
-        // Note: MimeMessage's default constructor auto-generates its OWN Message-Id header (MimeUtils
-        // GenerateMessageId) even when the discrete prop is absent, so mime.Headers.Contains(HeaderId.MessageId)
-        // is always true — the conflict check for Message-Id must test the discrete PROP (m.MessageId), not the
-        // header's presence. In-Reply-To/References are never auto-populated, so header presence is the right
-        // test for those.
-        if (string.IsNullOrWhiteSpace(m.MessageId) && headers[HeaderId.MessageId] is { } mid)
+        if (!hasMessageId && headers[HeaderId.MessageId] is { } mid)
         {
             mime.Headers.Remove(HeaderId.MessageId);   // drop the auto-generated id before carrying the transport one
             mime.Headers.Add(HeaderId.MessageId, mid);
@@ -391,12 +389,13 @@ public sealed class MimeReconstructor : IMimeReconstructor
     // Narrow catch: MimeKit's Message-Id/In-Reply-To/References setters reject a malformed value with
     // ArgumentException/FormatException — those are recoverable (warn + skip that one header). Anything else is a
     // real bug and must surface (repo fail-loud policy).
-    private void TrySetHeader(Action set, string what)
+    private bool TrySetHeader(Action set, string what)
     {
-        try { set(); }
+        try { set(); return true; }
         catch (Exception ex) when (ex is ArgumentException or FormatException)
         {
-            _onWarning?.Invoke($"could not set {what} header: {ex.GetType().Name}: {ex.Message}");
+            _onWarning?.Invoke($"could not set {what} header: {ex.GetType().Name}");
+            return false;
         }
     }
 

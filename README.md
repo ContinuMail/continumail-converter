@@ -127,10 +127,9 @@ In a local check, two overlapping archives exported 319 and 317 messages with no
 
 Some Unicode PST subjects contain control characters where Windows-1252 punctuation was intended. The exporter interprets U+0092 between letters as an apostrophe and U+0096 or U+0097 between spaces or alphanumeric characters as an en dash or em dash. This is a heuristic. Each corrected subject produces a warning. In a follow-up check, Thunderbird displayed all 16 corrected subjects as they appeared in the second archive.
 
-The following cases still need work before release.
+One source Message-ID contained unquoted semicolons. Export preserved it in full, although Python's email parser read only the prefix. In an offline mbox to PST to mbox test, Thunderbird 140.17.0 kept all 12 synthetic IDs intact and grouped all nine replies under the expected parents in three conversations. The test included two 325-character IDs with the same prefix and replies with only In-Reply-To. Other clients may interpret malformed IDs differently.
 
-- **Threading.** One malformed Message-ID survived export in full but a separate parser read only part of it. Verify how Thunderbird groups replies to that message.
-- **Delivery time.** Check messages whose delivery time differs from the sent time and exists only in the PST delivery property. The current exporter uses the submit time and preserves available Received headers.
+**Open verification item for delivery time.** Check messages whose delivery time differs from the sent time and exists only in the PST delivery property. The current exporter uses the submit time and preserves available Received headers.
 
 Once the fixes are in place, run an extended [fuzz and reliability campaign](TESTING.md#extended-fuzz-and-reliability-testing) across both conversion directions and the desktop workflow. The checks above cover a limited sample.
 

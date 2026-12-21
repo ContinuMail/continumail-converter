@@ -512,6 +512,27 @@ public class MimeReconstructorTests
         }
     }
 
+    [Fact]
+    public void Reconstruct_EmptyBracketsDoNotMaskTransportMessageId()
+    {
+        var mime = NewReconstructor(out var warnings).Reconstruct(
+            Msg(messageId: "<>", transportHeaders: TransportBlock));
+
+        Assert.Equal("transport-id@example.com", mime.MessageId);
+        Assert.Single(mime.Headers, h => h.Id == HeaderId.MessageId);
+        Assert.Contains(warnings, w => w.Contains("Message-Id"));
+    }
+
+    [Fact]
+    public void Reconstruct_AdjacentReferencesPreserveBothAncestors()
+    {
+        var mime = NewReconstructor(out var warnings).Reconstruct(
+            Msg(references: "<root@example.org><parent@example.org>"));
+
+        Assert.Equal(new[] { "root@example.org", "parent@example.org" }, mime.References.ToArray());
+        Assert.Empty(warnings);
+    }
+
     private const string TransportBlock =
         "Message-ID: <transport-id@example.com>\r\n" +
         "In-Reply-To: <transport-parent@example.com>\r\n" +

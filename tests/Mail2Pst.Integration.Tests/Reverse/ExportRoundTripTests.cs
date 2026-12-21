@@ -19,6 +19,52 @@ namespace Mail2Pst.Integration.Tests.Reverse;
 public class ExportRoundTripTests
 {
     [Fact]
+    public void LongMessageIdsWithSemicolons_KeepDistinctReplyChains()
+    {
+        var dir = Directory.CreateTempSubdirectory();
+        try
+        {
+            string prefix = new string('x', 47) + ";" + new string('y', 265);
+            var planned = new List<PlannedMessage>();
+            foreach (string tag in new[] { "a", "b" })
+            {
+                string root = $"<{prefix}{tag}@example.io>";
+                string parent = $"<{tag}-parent@example.io>";
+                Add(root, null, null);
+                Add(parent, root, root);
+                Add($"<{tag}-child@example.io>", parent, $"{root} {parent}");
+            }
+
+            void Add(string id, string? reply, string? references) => planned.Add(new PlannedMessage
+            {
+                TargetFolderPath = new[] { "Threads" },
+                Message = new MailMessage
+                {
+                    Subject = $"Message {planned.Count}", TextBody = "Body",
+                    From = new MailAddress { Email = "sender@example.org" },
+                    MessageId = id, InReplyTo = reply, References = references
+                }
+            });
+
+            string pst = Assert.Single(new PstWriter().WritePlan(
+                new PstOutputPlan { Name = "Threads" }, planned, dir.FullName,
+                new Mail2Pst.Core.Reporting.ConversionReport()));
+            var report = new PstExportRunner().Run(pst, Path.Combine(dir.FullName, "out"), false);
+            var exported = new MboxParser().Parse(Assert.Single(report.MboxFiles))
+                .ToDictionary(result => result.Message!.Subject!, result => result.Message!);
+            Assert.Equal(planned.Count, exported.Count);
+            foreach (var item in planned)
+            {
+                var actual = exported[item.Message.Subject!];
+                Assert.Equal(item.Message.MessageId, actual.MessageId);
+                Assert.Equal(item.Message.InReplyTo, actual.InReplyTo);
+                Assert.Equal(item.Message.References, actual.References);
+            }
+        }
+        finally { dir.Delete(true); }
+    }
+
+    [Fact]
     public void LegacySubject_RepairSurvivesMboxAndLeavesSourcePstIntact()
     {
         var dir = Directory.CreateTempSubdirectory();
