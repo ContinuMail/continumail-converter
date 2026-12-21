@@ -30,13 +30,13 @@ public static class MozillaStatusMapper
 
     /// <summary>Maps the already-decoded flags/categories of one message to its X-Mozilla-* headers.</summary>
     public static MozillaStatusHeaders Map(
-        bool isRead, bool isReplied, bool isForwarded, IReadOnlyList<string> categories)
+        bool isRead, bool isReplied, bool isForwarded, IReadOnlyList<string> categories, Action<string>? onWarning = null)
     {
         categories ??= Array.Empty<string>();
 
         bool marked = false;
         var keys = new List<string>();
-        var seen = new HashSet<string>(StringComparer.Ordinal);
+        var seen = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (string category in categories)
         {
             if (string.Equals(category, StarCategory.Name, StringComparison.OrdinalIgnoreCase))
@@ -45,7 +45,12 @@ public static class MozillaStatusMapper
                 continue;
             }
             string? key = MozillaKeywordSanitizer.Sanitize(category);
-            if (key is not null && seen.Add(key)) keys.Add(key);
+            if (key is null)
+                onWarning?.Invoke("A category has no usable Thunderbird keyword and was omitted.");
+            else if (seen.TryAdd(key, category))
+                keys.Add(key);
+            else if (seen[key] != category)
+                onWarning?.Invoke("Distinct categories map to the same Thunderbird keyword.");
         }
 
         uint status = 0;
@@ -61,6 +66,6 @@ public static class MozillaStatusMapper
     }
 
     /// <summary>Convenience overload for a read-back <see cref="PstMailMessage"/>.</summary>
-    public static MozillaStatusHeaders Map(PstMailMessage message)
-        => Map(message.IsRead, message.IsReplied, message.IsForwarded, message.Categories);
+    public static MozillaStatusHeaders Map(PstMailMessage message, Action<string>? onWarning = null)
+        => Map(message.IsRead, message.IsReplied, message.IsForwarded, message.Categories, onWarning);
 }

@@ -13,6 +13,19 @@ public class MboxTreePlannerTests
     private static IReadOnlyList<string> P(params string[] segments) => segments;
 
     [Fact]
+    public void ReleaseGate_ReservesIndexNamesEvenWithoutSibling()
+    {
+        var warnings = new List<string>();
+        var plan = MboxTreePlanner.Plan(new[] { P("Inbox"), P("Inbox.MsF"), P("Archive.msf") }, "r", warnings.Add);
+        foreach (string name in new[] { "Inbox.MsF", "Archive.msf" })
+        {
+            Assert.True(plan.TryGet(P(name), out var folder));
+            Assert.False(folder!.MboxFilePath.EndsWith(".msf", System.StringComparison.OrdinalIgnoreCase));
+        }
+        Assert.Equal(2, warnings.Count);
+    }
+
+    [Fact]
     public void Plan_NestedTree_BuildsSbdLayout()
     {
         string root = Path.Combine("out", "root");

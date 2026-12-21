@@ -44,6 +44,8 @@ public sealed record PstMailMessage(
     IReadOnlyList<string> Categories,
     IReadOnlyList<PstAttachment> Attachments)
 {
+    internal string? FallbackSender { get; init; }
+    internal string? FallbackSenderName { get; init; }
     /// <summary>Sender display name (PidTagSentRepresentingName); null when absent. Paired with FromAddress.</summary>
     public string? FromName { get; init; }
     public DateTimeOffset? DeliveryTime { get; init; }

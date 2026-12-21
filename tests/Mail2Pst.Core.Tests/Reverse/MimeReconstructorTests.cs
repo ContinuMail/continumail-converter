@@ -613,6 +613,15 @@ public class MimeReconstructorTests
         Assert.Contains(warnings, w => w.Contains("Content-ID"));
     }
 
+    [Fact]
+    public void ReleaseGate_ReplyToRejectsDirectoryPathsAndBareNames()
+    {
+        using var mime = NewReconstructor(out var warnings).Reconstruct(
+            Msg(transportHeaders: "Reply-To: /o=Test/ou=District, person@example.org, sales\r\n"));
+        Assert.Equal("person@example.org", Assert.Single(mime.ReplyTo.Mailboxes).Address);
+        Assert.Contains(warnings, w => w.Contains("Reply-To"));
+    }
+
     private const string TransportBlock =
         "Message-ID: <transport-id@example.com>\r\n" +
         "In-Reply-To: <transport-parent@example.com>\r\n" +

@@ -44,6 +44,8 @@ public sealed class MimeReconstructor : IMimeReconstructor
         if (message.ReplyRecipientEntries is { Length: > 0 } entries && !TryApplyReplyEntries(mime, entries, message.MessageCodepage))
             _onWarning?.Invoke("Invalid or unsupported Outlook Reply-To entries. Checking transport headers.");
         ApplyTransportHeaders(mime, message);  // trace/thread from transport, non-contradicting only
+        if (mime.From.Count == 0 && PstMailReader.IsMailbox(message.FallbackSender))
+            TryAddMailbox(mime.From, message.FallbackSenderName, message.FallbackSender!, "from");
         // Preserve transport evidence. A delivery timestamp alone cannot identify a server hop.
         if (message.DeliveryTime is { } delivered &&
             delivered.ToUnixTimeSeconds() != message.Date?.ToUnixTimeSeconds() &&
@@ -237,10 +239,15 @@ public sealed class MimeReconstructor : IMimeReconstructor
     // the stream, dispose it so it can't leak.
     private MimePart BuildPart(PstAttachment a, bool inlinePart)
     {
-        MemoryStream content = a.Length is > 0 and <= int.MaxValue ? new MemoryStream((int)a.Length) : new MemoryStream();
+        Stream source = a.OpenRead();
+        // The PST reader already returns a detached byte array in a MemoryStream.
+        // Other sources still need to be detached before enumeration advances.
+        MemoryStream content = source.GetType() == typeof(MemoryStream) && source.Position == 0
+            ? (MemoryStream)source : new MemoryStream();
         try
         {
-            using (Stream src = a.OpenRead()) src.CopyTo(content);   // read synchronously; never capture the closure
+            if (!ReferenceEquals(content, source))
+                using (source) source.CopyTo(content);
             content.Position = 0;
 
             ContentType ct;
@@ -421,7 +428,13 @@ public sealed class MimeReconstructor : IMimeReconstructor
         if (mime.ReplyTo.Count == 0 && reply is not null)
         {
             if (InternetAddressList.TryParse(reply.RawValue, out var addresses) && addresses.Count > 0)
-                mime.ReplyTo.AddRange(addresses);
+            {
+                foreach (var target in addresses.Mailboxes)
+                {
+                    if (PstMailReader.IsMailbox(target.Address)) mime.ReplyTo.Add(target);
+                    else _onWarning?.Invoke("Omitted invalid Reply-To mailbox from transport headers.");
+                }
+            }
             else
                 _onWarning?.Invoke("Could not parse Reply-To in the transport headers.");
         }

@@ -102,7 +102,7 @@ public sealed class MboxTreeWriter
             }
 
             EnsureMbox(mboxPath, created, createdSet);
-            AppendMessage(mboxPath, item.Message);   // throws (fatal) on reconstruct/serialize/write failure
+            AppendMessage(mboxPath, item.Message, onWarning);   // throws (fatal) on reconstruct/serialize/write failure
             messages++;
             onMessageWritten?.Invoke(item, messages);   // fires only AFTER a successful append
         }
@@ -119,10 +119,10 @@ public sealed class MboxTreeWriter
         created.Add(path);
     }
 
-    private void AppendMessage(string mboxPath, PstMailMessage message)
+    private void AppendMessage(string mboxPath, PstMailMessage message, Action<string>? onWarning)
     {
         using MimeMessage mime = _reconstructor.Reconstruct(message);
-        MozillaStatusHeaders h = MozillaStatusMapper.Map(message);
+        MozillaStatusHeaders h = MozillaStatusMapper.Map(message, onWarning);
 
         using var fs = new FileStream(mboxPath, FileMode.Append, FileAccess.Write, FileShare.None);
 
@@ -130,15 +130,14 @@ public sealed class MboxTreeWriter
         // RAW (not via MimeKit's header collection, which trims/folds trailing whitespace and would destroy
         // the X-Mozilla-Keys reserve). Status/Status2 are already fixed-width; the Keys VALUE is right-padded
         // with spaces to a minimum of XMozillaKeywordsBlankLen so Thunderbird can rewrite keywords in place.
-        WriteAscii(fs, "From - " + Asctime(message.Date) + "\r\n");
+        WriteAscii(fs, "From - " + Asctime(mime.Date) + "\r\n");
         WriteAscii(fs, "X-Mozilla-Status: " + h.Status + "\r\n");
         WriteAscii(fs, "X-Mozilla-Status2: " + h.Status2 + "\r\n");
         WriteAscii(fs, "X-Mozilla-Keys: " + h.Keys.PadRight(XMozillaKeywordsBlankLen) + "\r\n");
 
         // Serialize the reconstructed message (its own headers + body), then mboxrd-escape every line.
-        using var ms = new MemoryStream();
-        mime.WriteTo(_formatOptions, ms);
-        EscapeFromLines(new ReadOnlySpan<byte>(ms.GetBuffer(), 0, (int)ms.Length), fs);
+        using (var escaped = new MboxrdStream(fs))
+            mime.WriteTo(_formatOptions, escaped);
 
         WriteAscii(fs, "\r\n");   // blank-line separator before the next From_ boundary
     }
@@ -153,32 +152,67 @@ public sealed class MboxTreeWriter
         fs.Write(b, 0, b.Length);
     }
 
-    // mboxrd escaping: any serialized line matching ^>*From  gets ONE extra leading '>'. Exact inverse of
-    // MboxParser.WriteUnescapedFromLine (which strips one '>' from ^>+From  on read).
-    private static void EscapeFromLines(ReadOnlySpan<byte> data, Stream fs)
+    // Write leading '>' bytes as they arrive. Only an incomplete "From " can
+    // require buffering, even when a quoted line spans many MIME writes.
+    internal sealed class MboxrdStream(Stream destination) : Stream
     {
-        int i = 0;
-        while (i < data.Length)
+        private bool _prefix = true;
+        private int _matched;
+
+        public override bool CanRead => false;
+        public override bool CanSeek => false;
+        public override bool CanWrite => true;
+        public override long Length => throw new NotSupportedException();
+        public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
+        public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+        public override void SetLength(long value) => throw new NotSupportedException();
+        public override void Flush() => destination.Flush();
+        public override void Write(byte[] buffer, int offset, int count) => Write(buffer.AsSpan(offset, count));
+
+        public override void Write(ReadOnlySpan<byte> data)
         {
-            int nl = data.Slice(i).IndexOf((byte)'\n');
-            int len = nl == -1 ? data.Length - i : nl + 1;
-            ReadOnlySpan<byte> line = data.Slice(i, len);
-
-            int gt = 0;
-            while (gt < line.Length && line[gt] == (byte)'>') gt++;
-            if (StartsWithMarkerAt(line, gt, FromMarker))
-                fs.WriteByte((byte)'>');
-            fs.Write(line);
-
-            i += len;
+            while (!data.IsEmpty)
+            {
+                if (_prefix)
+                {
+                    if (_matched == 0 && data[0] == (byte)'>')
+                    {
+                        destination.WriteByte(data[0]);
+                        data = data[1..];
+                        continue;
+                    }
+                    if (data[0] == FromMarker[_matched])
+                    {
+                        data = data[1..];
+                        if (++_matched < FromMarker.Length) continue;
+                        destination.WriteByte((byte)'>');
+                    }
+                    EmitPending();
+                    _prefix = false;
+                }
+                int newline = data.IndexOf((byte)'\n');
+                if (newline < 0)
+                {
+                    destination.Write(data);
+                    return;
+                }
+                destination.Write(data[..(newline + 1)]);
+                data = data[(newline + 1)..];
+                _prefix = true;
+            }
         }
-    }
 
-    private static bool StartsWithMarkerAt(ReadOnlySpan<byte> line, int index, ReadOnlySpan<byte> marker)
-    {
-        if (line.Length - index < marker.Length) return false;
-        for (int i = 0; i < marker.Length; i++)
-            if (line[index + i] != marker[i]) return false;
-        return true;
+        private void EmitPending()
+        {
+            if (_matched > 0) destination.Write(FromMarker, 0, _matched);
+            _matched = 0;
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing) EmitPending();
+            base.Dispose(disposing);
+        }
     }
 }

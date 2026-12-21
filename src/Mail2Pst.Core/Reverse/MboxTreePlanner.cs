@@ -70,7 +70,9 @@ public static class MboxTreePlanner
             string baseName = MboxFolderNameSanitizer.ToFileName(p[^1]);
             bool isStructural = structural.Contains(FolderPathKey.Join(p));
 
-            string candidate = baseName;
+            // Thunderbird owns .msf indexes and .sbd subfolder directories.
+            string candidate = baseName.EndsWith(".msf", StringComparison.OrdinalIgnoreCase) ||
+                baseName.EndsWith(".sbd", StringComparison.OrdinalIgnoreCase) ? baseName + " (mail)" : baseName;
             int n = 2;
             while (used.Contains(candidate) || (isStructural && used.Contains(candidate + ".sbd")))
                 candidate = $"{baseName} ({n++})";

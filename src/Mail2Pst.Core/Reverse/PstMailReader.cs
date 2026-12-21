@@ -29,8 +29,8 @@ public static class PstMailReader
         try
         {
             ushort? keywordsId = PropertyNameToIDMap.ResolveStringNamedProperty(pst, 2, "Keywords");
-            foreach (PSTFolder child in pst.TopOfPersonalFolders.GetChildFolders())
-                foreach (PstMailItem item in EnumerateFolder(child, new List<string>(), keywordsId, onWarning, onSkipped, selected, token))
+            foreach (var (child, rootName) in TopFolders(pst, onWarning))
+                foreach (PstMailItem item in EnumerateFolder(child, new List<string>(), keywordsId, onWarning, onSkipped, selected, token, rootName))
                     yield return item;
         }
         finally { pst.CloseFile(); }
@@ -54,32 +54,64 @@ public static class PstMailReader
         try
         {
             var result = new List<PstFolderInfo>();
-            foreach (PSTFolder child in pst.TopOfPersonalFolders.GetChildFolders())
-                CollectFolders(child, new List<string>(), result, onWarning, countMessages, token);
+            foreach (var (child, rootName) in TopFolders(pst, onWarning))
+                CollectFolders(child, new List<string>(), result, onWarning, countMessages, token, rootName);
             return result;
         }
         finally { pst.CloseFile(); }
     }
 
+    // The IPM root can contain messages as well as folders. Give only those
+    // messages a separate name, without adding a level to every existing path.
+    private static IEnumerable<(PSTFolder Folder, string? RootName)> TopFolders(PSTFile pst, Action<string>? warn)
+    {
+        var root = pst.TopOfPersonalFolders;
+        var children = root.GetChildFolders();
+        if (RowCount(root, warn) > 0)
+        {
+            string name = "Root Mail";
+            int suffix = 2;
+            while (children.Any(f => string.Equals(f.DisplayName, name, StringComparison.OrdinalIgnoreCase)))
+                name = $"Root Mail ({suffix++})";
+            yield return (root, name);
+        }
+        foreach (var child in children) yield return (child, null);
+    }
+
+    private static int? RowCount(PSTFolder folder, Action<string>? warn)
+    {
+        try { return folder.GetContentsTable()?.RowCount ?? 0; }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            warn?.Invoke($"Cannot read contents count for '{folder.DisplayName}' ({ex.GetType().Name}).");
+            return null;
+        }
+    }
+
+    private static bool CanContainMail(PSTFolder folder, string? rootName)
+    {
+        if (rootName != null || folder is MailFolder) return true;
+        var type = folder.PC.GetStringProperty(PropertyID.PidTagContainerClass);
+        if (string.IsNullOrWhiteSpace(type)) return RowCount(folder, null) > 0;
+        return type.Equals("IPF.Note", StringComparison.OrdinalIgnoreCase)
+            || type.StartsWith("IPF.Note.", StringComparison.OrdinalIgnoreCase);
+    }
+
     private static void CollectFolders(
         PSTFolder folder, List<string> parentPath, List<PstFolderInfo> acc, Action<string>? onWarning,
-        bool countMessages, CancellationToken token)
+        bool countMessages, CancellationToken token, string? rootName = null)
     {
         token.ThrowIfCancellationRequested();
-        var path = new List<string>(parentPath) { folder.DisplayName };
-        if (folder is MailFolder)
+        var path = new List<string>(parentPath) { rootName ?? folder.DisplayName };
+        if (CanContainMail(folder, rootName))
         {
-            int? count = null;
-            if (countMessages)
-            {
-                try { count = folder.MessageCount; }
-                catch (Exception ex) when (ex is not OutOfMemoryException)
-                {
-                    onWarning?.Invoke($"Cannot count messages in '{FolderPathDisplay.Join(path)}': {ex.Message}");
-                }
-            }
+            int? count = countMessages ? RowCount(folder, onWarning) : null;
+            if (count.HasValue) CheckCachedCount(folder, count.Value, onWarning);
             acc.Add(new PstFolderInfo(folder.NodeID.Value, path, count));
         }
+        else if (countMessages && RowCount(folder, onWarning) is int other && other > 0)
+            onWarning?.Invoke($"Folder '{FolderPathDisplay.Join(path)}' contains {other} non-mail item(s) excluded from mail export.");
+        if (rootName != null) return;
 
         List<PSTFolder> children;
         try { children = folder.GetChildFolders(); }
@@ -110,28 +142,42 @@ public static class PstMailReader
             onWarning?.Invoke($"skipped message {index} in '{display}': {reason}");
     }
 
+    private static void CheckCachedCount(PSTFolder folder, int rows, Action<string>? warn)
+    {
+        if (warn == null) return;
+        int? cached;
+        try { cached = folder.PC.GetInt32Property(PropertyID.PidTagContentCount); }
+        catch (InvalidPropertyException) { cached = null; }
+        if (cached != rows)
+            warn($"Folder '{folder.DisplayName}' has a missing or stale message count. Using {rows} contents rows.");
+    }
+
     private static IEnumerable<PstMailItem> EnumerateFolder(
         PSTFolder folder, List<string> parentPath, ushort? keywordsId, Action<string>? onWarning,
-        Action<ExportSkip>? onSkipped, IReadOnlySet<uint>? selected, CancellationToken token)
+        Action<ExportSkip>? onSkipped, IReadOnlySet<uint>? selected, CancellationToken token, string? rootName = null)
     {
         token.ThrowIfCancellationRequested();
-        var path = new List<string>(parentPath) { folder.DisplayName };
+        var path = new List<string>(parentPath) { rootName ?? folder.DisplayName };
 
-        if (folder is MailFolder mf && (selected == null || selected.Contains(folder.NodeID.Value)))
+        bool mail = CanContainMail(folder, rootName);
+        if (mail && (selected == null || selected.Contains(folder.NodeID.Value)))
         {
-            int count = 0;
-            try { count = mf.MessageCount; }
-            catch (Exception ex) when (ex is not OutOfMemoryException)       // corrupt contents table: warn + skip
-            {
-                onWarning?.Invoke(
-                    $"could not read message count of '{string.Join(" / ", path)}': {ex.GetType().Name}: {ex.Message}");
-                count = 0;
-            }
+            int count = RowCount(folder, onWarning) ?? 0;
+            CheckCachedCount(folder, count, onWarning);
+            var mf = folder as MailFolder ?? new MailFolder(folder);
             for (int i = 0; i < count; i++)
             {
                 token.ThrowIfCancellationRequested();
                 PstMailMessage? msg = null;
-                try { msg = ReadNote(mf.GetNote(i), mf, keywordsId, onWarning); }
+                try
+                {
+                    var note = mf.GetNote(i);
+                    if ((folder is not MailFolder || rootName != null) &&
+                        note.MessageClass is { Length: > 0 } cls && !cls.Equals("IPM.Note", StringComparison.OrdinalIgnoreCase) &&
+                        !cls.StartsWith("IPM.Note.", StringComparison.OrdinalIgnoreCase))
+                        throw new InvalidDataException("Unsupported item class in a mixed folder.");
+                    msg = ReadNote(note, mf, keywordsId, onWarning);
+                }
                 catch (Exception ex) when (ex is not OutOfMemoryException)   // bad message: structured skip or legacy warn
                 {
                     ReportMessageReadFailure(path, i, ex, onWarning, onSkipped);
@@ -140,23 +186,9 @@ public static class PstMailReader
                     yield return new PstMailItem(path, msg);                  // yield OUTSIDE the try/catch
             }
         }
-        else if (selected == null)
-        {
-            int nonMailCount = 0;
-            try { nonMailCount = folder.MessageCount; }
-            catch (Exception ex) when (ex is not OutOfMemoryException)       // corrupt contents table: warn + skip
-            {
-                onWarning?.Invoke(
-                    $"could not read message count of '{string.Join(" / ", path)}': {ex.GetType().Name}: {ex.Message}");
-                nonMailCount = 0;
-            }
-            if (nonMailCount > 0)                                            // non-mail with messages: warn + skip
-            {
-                onWarning?.Invoke(
-                    $"folder '{string.Join(" / ", path)}' has {nonMailCount} message(s) but is not a mail " +
-                    "folder (container class differs); skipping its messages.");
-            }
-        }
+        else if (!mail && selected == null && RowCount(folder, onWarning) is int other && other > 0)
+            onWarning?.Invoke($"Folder '{FolderPathDisplay.Join(path)}' is not a mail folder. Skipping {other} item(s).");
+        if (rootName != null) yield break;
 
         // NOTE: C# iterators forbid `yield` inside a catch clause, so this must NOT `yield break` in the
         // catch. On a corrupt child-walk we warn and fall through with an empty child list (skips subtree).
@@ -216,6 +248,7 @@ public static class PstMailReader
             const int mhtmlReference = 4;
             bool referenced = ((att.PC.GetInt32Property(PropertyID.PidTagAttachFlags) ?? 0) & mhtmlReference) != 0;
             string name = att.PC.GetStringProperty(PropertyID.PidTagAttachLongFilename)
+                          ?? att.PC.GetStringProperty(PropertyID.PidTagAttachFilename)
                           ?? att.PC.GetStringProperty(PropertyID.PidTagDisplayName) ?? string.Empty;
             string? mime = att.PC.GetStringProperty(PropertyID.PidTagAttachMimeTag);
             attachments.Add(new PstAttachment(
@@ -256,6 +289,21 @@ public static class PstMailReader
             catch (InvalidPropertyException) { onWarning?.Invoke("Invalid represented SMTP address property."); }
         }
 
+        string? fromName = note.PC.GetStringProperty(PropertyID.PidTagSentRepresentingName);
+        string? sender = null, senderName = null;
+        // A delegate is not necessarily the author. Use Sender only as a last
+        // resort when neither represented identity nor transport From is present.
+        if (string.IsNullOrWhiteSpace(from) && string.IsNullOrWhiteSpace(fromName))
+        {
+            try
+            {
+                sender = note.PC.GetStringProperty((PropertyID)0x5D01); // PidTagSenderSmtpAddress
+                if (!IsMailbox(sender)) sender = note.PC.GetStringProperty(PropertyID.PidTagSenderEmailAddress);
+                senderName = note.PC.GetStringProperty(PropertyID.PidTagSenderName);
+            }
+            catch (InvalidPropertyException) { onWarning?.Invoke("Invalid sender property."); }
+        }
+
         return new PstMailMessage(
             Subject: note.Subject,
             FromAddress: from,
@@ -274,7 +322,9 @@ public static class PstMailReader
             Categories: categories,
             Attachments: attachments)
         {
-            FromName = note.PC.GetStringProperty(PropertyID.PidTagSentRepresentingName),
+            FromName = fromName,
+            FallbackSender = sender,
+            FallbackSenderName = senderName,
             DeliveryTime = ReadDeliveryTime(note, onWarning),
             MessageCodepage = ReadMessageCodepage(note, folder, onWarning),
             ReplyRecipientEntries = ReadReplyEntries(note, onWarning),

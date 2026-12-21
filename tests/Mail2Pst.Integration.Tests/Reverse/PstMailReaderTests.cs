@@ -306,6 +306,67 @@ public class PstMailReaderTests
         finally { Directory.Delete(dir, true); }
     }
 
+    [Fact]
+    public void ReleaseGate_UsesRealRowsAndPreservesRootMailAndIndexLikeNames()
+    {
+        var dir = Directory.CreateTempSubdirectory();
+        try
+        {
+            string pst = Path.Combine(dir.FullName, "folders.pst");
+            PSTFile.CreateEmptyStore(pst);
+            var file = new PSTFile(pst, FileAccess.ReadWrite, WriterCompatibilityMode.Outlook2007RTM);
+            try
+            {
+                file.BeginSavingChanges();
+                var top = file.TopOfPersonalFolders;
+                void Add(PSTFolder folder, string subject)
+                {
+                    var note = Note.CreateNewNote(file, folder.NodeID);
+                    note.Subject = subject;
+                    note.PC.SetStringProperty(PropertyID.PidTagSenderEmailAddress, "fallback@example.com");
+                    if (subject == "root")
+                        note.PC.SetStringProperty(PropertyID.PidTagTransportMessageHeaders, "From: author@example.com\r\n");
+                    note.SaveChanges();
+                    folder.AddMessage(note);
+                    folder.SaveChanges();
+                }
+                var inbox = top.CreateChildFolder("Inbox", FolderItemTypeName.Note);
+                Add(inbox, "stale");
+                inbox.PC.SetInt32Property(PropertyID.PidTagContentCount, 0);
+                inbox.SaveChanges();
+                Add(top.CreateChildFolder("Inbox.MSF", FolderItemTypeName.Note), "reserved");
+                var custom = top.CreateChildFolder("Root Mail", FolderItemTypeName.Note);
+                custom.PC.SetStringProperty(PropertyID.PidTagContainerClass, "IPF.Note.Custom");
+                Add(custom, "custom");
+                Add(top, "root");
+                file.EndSavingChanges();
+            }
+            finally { file.CloseFile(); }
+
+            var warnings = new List<string>();
+            var preview = PstMailReader.InspectFolders(pst, warnings.Add);
+            Assert.Equal(1, preview.Single(f => f.Path.Last() == "Inbox").Count);
+            Assert.Contains(warnings, w => w.Contains("count"));
+            Assert.Equal(4, preview.Count);
+            Assert.Equal(4, preview.Select(f => f.Path.Single()).Distinct().Count());
+            var report = new PstExportRunner().Run(pst, Path.Combine(dir.FullName, "out"), false);
+            Assert.Equal(4, report.MboxFiles.Count);
+            Assert.DoesNotContain(report.MboxFiles, path => path.EndsWith(".msf", StringComparison.OrdinalIgnoreCase));
+            var messages = report.MboxFiles.Select(path =>
+                Assert.Single(new Mail2Pst.Core.Parsing.MboxParser().Parse(path)).Message!.Subject);
+            Assert.Equal(new[] { "custom", "reserved", "root", "stale" }, messages.OrderBy(s => s));
+            foreach (var item in PstMailReader.EnumerateMessages(pst))
+            {
+                using var mime = new MimeReconstructor().Reconstruct(item.Message);
+                Assert.Equal(item.Message.Subject == "root" ? "author@example.com" : "fallback@example.com",
+                    Assert.Single(mime.From.Mailboxes).Address);
+            }
+            var selected = new HashSet<uint> { preview.Single(f => f.Path.Single() == "Inbox").Id };
+            Assert.Equal("stale", Assert.Single(PstMailReader.EnumerateMessages(pst, selected: selected)).Message.Subject);
+        }
+        finally { dir.Delete(true); }
+    }
+
     private static void WriteExchangeFixture(string pst)
     {
         PSTFile.CreateEmptyStore(pst);

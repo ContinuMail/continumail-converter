@@ -12,6 +12,34 @@ namespace Mail2Pst.Core.Tests.Reverse;
 
 public class MboxTreeWriterTests
 {
+    [Fact]
+    public void ReleaseGate_EscapeAcrossEveryWriteBoundary()
+    {
+        var input = "From a\r\n>>From b\nFo\nFromX\n>From \nFro"u8.ToArray();
+        var expected = ">From a\r\n>>>From b\nFo\nFromX\n>>From \nFro"u8.ToArray();
+        for (int i = 0; i <= input.Length; i++)
+        {
+            using var output = new MemoryStream();
+            using (var stream = new MboxTreeWriter.MboxrdStream(output))
+            {
+                stream.Write(input, 0, i);
+                stream.Flush();
+                stream.Write(input.AsSpan(i));
+            }
+            Assert.Equal(expected, output.ToArray());
+        }
+    }
+
+    [Fact]
+    public void ReleaseGate_WarnsWhenCategoryKeysAreLostOrMerged()
+    {
+        var warnings = new List<string>();
+        var headers = MozillaStatusMapper.Map(false, false, false,
+            new[] { "\u6771\u4eac", "A B", "a_b", "A B" }, warnings.Add);
+        Assert.Equal("a_b", headers.Keys);
+        Assert.Equal(2, warnings.Count);
+    }
+
     private static IReadOnlyList<string> P(params string[] segments) => segments;
 
     private static PstMailMessage Msg(
