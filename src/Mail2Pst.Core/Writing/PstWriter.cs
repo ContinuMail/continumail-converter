@@ -224,8 +224,11 @@ public class PstWriter
 
         if (cancelled)
         {
-            partManager.DeleteCurrentPart();
-            report.RecordDeletedFile(partManager.CurrentPath);
+            if (partManager.DeleteCurrentPart())
+                report.RecordDeletedFile(partManager.CurrentPath);
+            else
+                report.RecordWarning(new SourceReference { SourcePath = partManager.CurrentPath, Identifier = "cleanup" },
+                    $"Could not remove incomplete PST '{partManager.CurrentPath}'.");
             report.AddOutputFiles(partManager.OutputFiles.Where(p => !string.Equals(p, partManager.CurrentPath, StringComparison.Ordinal)));
             throw new OperationCanceledException(cancellationToken);
         }
@@ -263,7 +266,7 @@ public class PstWriter
             currentFolder = FolderPathDisplay.Join(planned.TargetFolderPath);
 
             long messageSize = 0;
-            bool written = false;
+            bool preflight = true;
             try
             {
                 // Cancellation BEFORE the predictive split so a cancelled run never
@@ -274,20 +277,18 @@ public class PstWriter
                 ValidateAttachmentSizes(planned.Message);
                 messageSize = EstimateMessageSize(planned.Message);
 
+                // Once the store may have changed, a failed write must invalidate this part.
+                preflight = false;
                 if (partManager.ShouldSplitBefore(messageSize))
                     partManager.FlushAndSplit();
 
                 partManager.Write(planned.TargetFolderPath, planned.Message);
                 report.RecordConverted();
-                written = true;
             }
-            catch (OperationCanceledException)
-            {
-                throw;
-            }
-            catch (Exception ex) when (IsRecoverableWriteError(ex))
+            catch (Exception ex) when (preflight && IsRecoverableWriteError(ex))
             {
                 report.RecordSkipped(planned.Message.Source, ex.Message);
+                continue;
             }
             finally
             {
@@ -295,7 +296,6 @@ public class PstWriter
                     attachment.Content.Dispose();
             }
 
-            if (!written) continue;
 
             estimatedOutputBytes += messageSize;
             partManager.OnWritten(messageSize);
@@ -376,17 +376,15 @@ public class PstWriter
             try
             {
                 size = EstimateTaskSize(planned.Task);
-                if (partManager.ShouldSplitBefore(size)) partManager.FlushAndSplit();
-                partManager.WriteTask(planned.TargetFolderPath, planned.Task);
-                report.RecordTaskConverted();
             }
-            catch (ConfigValidationException) { throw; } // collision = fatal
-            catch (OperationCanceledException) { throw; }
             catch (Exception ex) when (IsRecoverableCalendarWriteError(ex))
             {
                 report.RecordTaskSkipped(planned.Task.SourceId, ex.Message);
                 continue;
             }
+            if (partManager.ShouldSplitBefore(size)) partManager.FlushAndSplit();
+            partManager.WriteTask(planned.TargetFolderPath, planned.Task);
+            report.RecordTaskConverted();
             partManager.OnWritten(size);
             // Additive task progress: mail Converted/Total stay as-is (phase="tasks").
             onProgress?.Invoke(new ProgressEvent(
@@ -424,17 +422,15 @@ public class PstWriter
             try
             {
                 size = EstimateAppointmentSize(planned.Appointment);
-                if (partManager.ShouldSplitBefore(size)) partManager.FlushAndSplit();
-                partManager.WriteAppointment(planned.TargetFolderPath, planned.Appointment);
-                report.RecordAppointmentConverted();
             }
-            catch (ConfigValidationException) { throw; } // collision = fatal
-            catch (OperationCanceledException) { throw; }
             catch (Exception ex) when (IsRecoverableCalendarWriteError(ex))
             {
                 report.RecordAppointmentSkipped(planned.Appointment.SourceId, ex.Message);
                 continue;
             }
+            if (partManager.ShouldSplitBefore(size)) partManager.FlushAndSplit();
+            partManager.WriteAppointment(planned.TargetFolderPath, planned.Appointment);
+            report.RecordAppointmentConverted();
             partManager.OnWritten(size);
             // Additive appointment progress: mail Converted/Total stay as-is (phase="appointments").
             onProgress?.Invoke(new ProgressEvent(

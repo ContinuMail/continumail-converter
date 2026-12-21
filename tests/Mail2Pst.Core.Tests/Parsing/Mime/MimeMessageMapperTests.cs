@@ -15,6 +15,30 @@ namespace Mail2Pst.Core.Tests.Parsing.Mime;
 
 public class MimeMessageMapperTests
 {
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ReleaseGate_SpillDuringDecodeTransfersOwnershipOnlyOnSuccess(bool complete)
+    {
+        string path = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString());
+        AttachmentContent? content = null;
+        using (var stream = new AttachmentBuffer(4, () => path))
+        {
+            stream.Write(new byte[] { 1, 2, 3 });
+            Assert.False(File.Exists(path));
+            stream.WriteByte(4);
+            Assert.True(File.Exists(path));
+            stream.WriteByte(5);
+            if (complete) content = stream.Complete();
+        }
+        using (content)
+        {
+            Assert.Equal(complete, File.Exists(path));
+            if (content != null) Assert.Equal(new byte[] { 1, 2, 3, 4, 5 }, content.ReadAllBytes());
+        }
+        Assert.False(File.Exists(path));
+    }
+
     private static readonly SourceReference Src = new() { SourcePath = "x.eml", Identifier = "#1" };
 
     private static MailMessage Map(MimeMessage mime, List<string>? warnings = null) =>

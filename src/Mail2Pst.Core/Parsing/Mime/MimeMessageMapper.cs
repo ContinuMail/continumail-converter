@@ -260,7 +260,7 @@ public class MimeMessageMapper
                         Content = WriteEmbeddedMessageContent(messagePart),
                     });
                 }
-                catch (Exception ex) when (ex is not AttachmentSpillException)
+                catch (Exception ex) when (ex is not (AttachmentSpillException or OutOfMemoryException))
                 {
                     warnings.Add(FormatDroppedAttachmentWarning(index, embeddedFileName, embeddedMimeType, ex));
                 }
@@ -340,7 +340,7 @@ public class MimeMessageMapper
                     Content = content,
                 });
             }
-            catch (Exception ex) when (ex is not AttachmentSpillException)
+            catch (Exception ex) when (ex is not (AttachmentSpillException or OutOfMemoryException))
             {
                 warnings.Add(FormatDroppedAttachmentWarning(index, fileName, mimeType, ex));
             }
@@ -358,9 +358,9 @@ public class MimeMessageMapper
             part.Content!.DecodeTo(counter);
             return AttachmentContent.FromLengthOnly(counter.BytesWritten);
         }
-        using var buffer = new MemoryStream();
+        using var buffer = new AttachmentBuffer(_tempFileThresholdBytes, NewTempPath);
         part.Content!.DecodeTo(buffer);
-        return ToAttachmentContent(buffer);
+        return buffer.Complete();
     }
 
     // Same measure-only contract as DecodeContent, for an embedded message/rfc822 attachment: in scan
@@ -380,42 +380,9 @@ public class MimeMessageMapper
             message.WriteTo(counter);
             return AttachmentContent.FromLengthOnly(counter.BytesWritten);
         }
-        using var buffer = new MemoryStream();
+        using var buffer = new AttachmentBuffer(_tempFileThresholdBytes, NewTempPath);
         message.WriteTo(buffer);
-        return ToAttachmentContent(buffer);
-    }
-
-    // Routes attachment bytes to memory (small) or a temp file (large) to bound the
-    // SUSTAINED memory of the bounded parse/write queue — a queued temp-backed attachment
-    // holds only a path, not its bytes. This does NOT reduce PEAK memory: the part is
-    // already fully decoded into `buffer` (a MemoryStream) before this point, and the temp
-    // file is read back in full at write time (AttachmentContent.ReadAllBytes -> PstWriter).
-    // It is queue-memory hygiene, not end-to-end streaming.
-    private AttachmentContent ToAttachmentContent(MemoryStream buffer)
-    {
-        if (buffer.Length < _tempFileThresholdBytes)
-            return AttachmentContent.FromBytes(buffer.ToArray());
-
-        string? ownedPath = null;
-        try
-        {
-            string path = NewTempPath();
-            buffer.Position = 0;
-            using (var tempFile = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None))
-            {
-                ownedPath = path;
-                buffer.CopyTo(tempFile);
-            }
-            return AttachmentContent.FromTempFile(path, buffer.Length);
-        }
-        catch (Exception ex)
-        {
-            if (ownedPath != null)
-            {
-                try { File.Delete(ownedPath); } catch (Exception) { }
-            }
-            throw new AttachmentSpillException(ex);
-        }
+        return buffer.Complete();
     }
 
     /// <summary>

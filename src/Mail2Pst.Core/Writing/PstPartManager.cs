@@ -276,7 +276,7 @@ internal sealed class PstPartManager
         _file = null;
     }
 
-    public void DeleteCurrentPart() => TryDeletePart(_currentPath);
+    public bool DeleteCurrentPart() => TryDeletePart(_currentPath);
 
     /// <summary>Measurement-only [§7]: aggregate this part's durable-memory residency from live state.</summary>
     internal Mail2Pst.Core.Diagnostics.DurableMemoryReport SnapshotDurableMemory(int messagesWritten)
@@ -429,10 +429,11 @@ internal sealed class PstPartManager
                 $"Folder '{key}' already exists as '{folder.ContainerClass}'; cannot reuse it as '{expected}'.");
     }
 
-    private static void TryDeletePart(string path)
+    private static bool TryDeletePart(string path)
     {
-        try { if (File.Exists(path)) File.Delete(path); }
-        catch (IOException) { }
-        catch (UnauthorizedAccessException) { }
+        if (string.IsNullOrEmpty(path)) return false;
+        try { File.Delete(path); return true; }
+        catch (IOException) { return false; }
+        catch (UnauthorizedAccessException) { return false; }
     }
 }

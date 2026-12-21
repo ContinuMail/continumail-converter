@@ -69,8 +69,7 @@ public sealed class AttachmentContent : IDisposable
     }
 
     // Materializes the whole attachment in memory (in-memory bytes, or the entire temp
-    // file). The temp-file path bounds the parse/write queue's sustained memory, not peak —
-    // see MimeMessageMapper.ToAttachmentContent.
+    // file). Prefer OpenRead for streaming large attachments.
     public byte[] ReadAllBytes()
     {
         if (_lengthOnly)
