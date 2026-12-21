@@ -13,6 +13,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 - Export S/MIME messages from PST as the original signed or encrypted message. Signed mail previously became an unreadable attachment, so its inner attachments and signature were lost. Signatures now verify in Thunderbird.
+- Export emails attached to other emails from PST instead of omitting them, including nested ones. Attached `.eml` files are exported as attached emails rather than as invalid base64 `message/rfc822` parts. Hidden recurring-meeting exceptions are no longer reported as omitted attachments.
+- Keep the original file name of an attached email when converting mbox to PST. Unnamed ones are still called `attached-message.eml`.
 - Recover stored Exchange SMTP addresses and missing From, To, CC and Date fields from available transport headers. Preserve BCC on resent messages and warn about unrecognized recipient roles. Missing optional meeting flags no longer cause a mail message to be skipped.
 - Keep attachments with invalid Content-IDs and report the omitted ID. Preserve regular attachments that have an unreferenced Content-ID. Warn about unsupported RTF-only bodies.
 - Preserve distinct sent and received times when a PST stores delivery time only in MAPI. Export to Delivery-Date when needed and read it on import when no Received header supplies a usable timestamp.

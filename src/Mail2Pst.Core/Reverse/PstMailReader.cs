@@ -228,7 +228,10 @@ public static class PstMailReader
                 yield return item;
     }
 
-    private static PstMailMessage ReadNote(Note note, MailFolder folder, ushort? keywordsId, Action<string>? onWarning)
+    // Outlook nests forwarded-as-attachment chains; stop at a depth no real mail reaches.
+    private const int MaxEmbeddedDepth = 16;
+
+    private static PstMailMessage ReadNote(MessageObject note, MailFolder folder, ushort? keywordsId, Action<string>? onWarning, int depth = 0)
     {
         var recipients = new List<PstRecipient>();
         for (int i = 0; i < note.RecipientCount; i++)
@@ -273,6 +276,13 @@ public static class PstMailReader
             // A missing property is distinct from a present zero-length binary.
             // Embedded messages and linked attachments have no exportable file payload here.
             var data = att.PC.GetRecordByPropertyID(PropertyID.PidTagAttachData);
+            if (data?.wPropType == PropertyTypeName.PtypObject &&
+                att.PC.GetInt32Property(PropertyID.PidTagAttachMethod) == (int)AttachMethod.EmbeddedMessage)
+            {
+                if (ReadEmbedded(note, att, i, folder, keywordsId, onWarning, depth) is { } embedded)
+                    attachments.Add(embedded);
+                continue;
+            }
             if (data?.wPropType != PropertyTypeName.PtypBinary)
             {
                 string reason = data is null ? "missing data" : "unsupported attachment format";
@@ -381,7 +391,41 @@ public static class PstMailReader
         };
     }
 
-    private static DateTimeOffset? ReadDeliveryTime(Note note, Action<string>? warn)
+    // An attached email is a message object in the attachment's subnodes. Read it like a top-level message.
+    private static PstAttachment? ReadEmbedded(MessageObject note, AttachmentObject att, int index, MailFolder folder,
+        ushort? keywordsId, Action<string>? onWarning, int depth)
+    {
+        string where = $"attachment {index + 1} in '{folder.DisplayName}', message {note.NodeID.Value}";
+        if (depth >= MaxEmbeddedDepth)
+        {
+            onWarning?.Invoke($"Omitted {where}: attached emails nested more than {MaxEmbeddedDepth} levels deep.");
+            return null;
+        }
+        PstMailMessage message;
+        try
+        {
+            Subnode node = att.AttachedNode ?? throw new InvalidDataException("missing embedded message node");
+            var inner = new MessageObject(new PSTNode(note.File, node.SubnodeID, node.DataTree, node.SubnodeBTree));
+            // A recurring meeting's exceptions are hidden parts of the meeting, not attached emails.
+            if (((att.PC.GetInt32Property(PropertyID.PidTagAttachmentFlags) ?? 0) & (int)AttachmentFlags.afException) != 0 ||
+                string.Equals(inner.MessageClass, ModifiedAppointmentInstance.RecurringAppointmentExceptionMessageClass, StringComparison.OrdinalIgnoreCase))
+                return null;
+            message = ReadNote(inner, folder, keywordsId, onWarning, depth + 1);
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            onWarning?.Invoke($"Omitted {where}: unreadable attached email ({ex.GetType().Name}).");
+            return null;
+        }
+        string name = att.PC.GetStringProperty(PropertyID.PidTagDisplayName)
+                      ?? att.PC.GetStringProperty(PropertyID.PidTagAttachLongFilename)
+                      ?? message.Subject ?? string.Empty;
+        return new PstAttachment(name, "message/rfc822", null, false,
+            OpenRead: () => throw new InvalidOperationException("An attached email has no file bytes."), Length: null)
+        { EmbeddedMessage = message };
+    }
+
+    private static DateTimeOffset? ReadDeliveryTime(MessageObject note, Action<string>? warn)
     {
         try
         {
@@ -395,7 +439,7 @@ public static class PstMailReader
         }
     }
 
-    private static int? ReadMessageCodepage(Note note, MailFolder folder, Action<string>? warn)
+    private static int? ReadMessageCodepage(MessageObject note, MailFolder folder, Action<string>? warn)
     {
         // PR_MESSAGE_CODEPAGE is separate from the HTML body's Internet code page.
         const PropertyID codepage = (PropertyID)0x3FFD;
@@ -411,7 +455,7 @@ public static class PstMailReader
         }
     }
 
-    private static byte[]? ReadReplyEntries(Note note, Action<string>? warn)
+    private static byte[]? ReadReplyEntries(MessageObject note, Action<string>? warn)
     {
         try { return note.PC.GetBytesProperty((PropertyID)0x004F); }
         catch (InvalidPropertyException)

@@ -153,6 +153,11 @@ public sealed class MimeReconstructor : IMimeReconstructor
             return null;
         }
         PstAttachment a = m.Attachments[0];
+        if (a.EmbeddedMessage is not null)
+        {
+            _onWarning?.Invoke("Unrecognized stored S/MIME entity. Exported Outlook's decoded copy.");
+            return null;
+        }
         ContentType.TryParse(a.ContentType ?? string.Empty, out ContentType? type);
         var content = new MemoryStream();
         using (Stream source = a.OpenRead()) source.CopyTo(content);
@@ -294,8 +299,8 @@ public sealed class MimeReconstructor : IMimeReconstructor
         {
             // A regular attachment can carry a Content-ID too. Check for a body
             // reference when the PST does not explicitly mark it as inline.
-            bool related = a.IsInline;
-            if (!related && m.HtmlBody is not null && !string.IsNullOrWhiteSpace(a.ContentId))
+            bool related = a.IsInline && a.EmbeddedMessage is null;
+            if (!related && a.EmbeddedMessage is null && m.HtmlBody is not null && !string.IsNullOrWhiteSpace(a.ContentId))
             {
                 html ??= body is MultipartAlternative alt ? alt.HtmlBody : (body as TextPart)?.Text;
                 string id = StripAngle(a.ContentId);
@@ -322,8 +327,46 @@ public sealed class MimeReconstructor : IMimeReconstructor
         var mixed = new Multipart("mixed");
         mixed.Add(bodyOrRelated);
         foreach (PstAttachment a in regular)
-            mixed.Add(BuildPart(a, inlinePart: false));
+            mixed.Add(BuildRegularPart(a));
         return mixed;
+    }
+
+    // Attached emails become message/rfc822 parts, which mail clients open as emails. That covers
+    // Outlook's embedded messages (attach method 5) and .eml bytes typed message/rfc822, which RFC 2046
+    // forbids sending base64-encoded under that type.
+    private MimeEntity BuildRegularPart(PstAttachment a)
+    {
+        if (a.EmbeddedMessage is { } embedded)
+            return AttachedEmail(a.FileName, Reconstruct(embedded));
+        if (!ContentType.TryParse(a.ContentType ?? string.Empty, out ContentType? type) || type?.IsMimeType("message", "rfc822") != true)
+            return BuildPart(a, inlinePart: false);
+
+        using (var content = new MemoryStream())
+        {
+            using (Stream source = a.OpenRead()) source.CopyTo(content);
+            content.Position = 0;
+            try
+            {
+                MimeMessage message = MimeMessage.Load(content);
+                if (message.Headers.Count > 0) return AttachedEmail(a.FileName, message);
+                message.Dispose();
+            }
+            catch (FormatException) { }
+        }
+        _onWarning?.Invoke("Kept an attached email that could not be parsed as a file attachment.");
+        return BuildPart(a with { ContentType = "application/octet-stream" }, inlinePart: false);
+    }
+
+    private static MessagePart AttachedEmail(string fileName, MimeMessage message)
+    {
+        string name = string.IsNullOrWhiteSpace(fileName) ? "message" : fileName.Trim();
+        if (name.EndsWith(".msg", StringComparison.OrdinalIgnoreCase)) name = name[..^4];
+        if (!name.EndsWith(".eml", StringComparison.OrdinalIgnoreCase)) name += ".eml";
+        return new MessagePart("rfc822")
+        {
+            Message = message,
+            ContentDisposition = new ContentDisposition(ContentDisposition.Attachment) { FileName = name },
+        };
     }
 
     // Classic Outlook can omit PR_ATTACH_MIME_TAG on inline images.

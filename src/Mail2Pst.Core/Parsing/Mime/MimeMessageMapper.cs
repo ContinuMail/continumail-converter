@@ -251,7 +251,9 @@ public class MimeMessageMapper
                     continue;
 
                 index++;
-                const string embeddedFileName = "attached-message.eml";
+                // Keep the sender's name for the attached email, as for any other attachment.
+                string embeddedFileName = messagePart.ContentDisposition?.FileName ?? messagePart.ContentType.Name ?? string.Empty;
+                if (string.IsNullOrWhiteSpace(embeddedFileName)) embeddedFileName = "attached-message.eml";
                 const string embeddedMimeType = "message/rfc822";
                 try
                 {

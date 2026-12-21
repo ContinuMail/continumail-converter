@@ -196,6 +196,25 @@ public class MboxParserTests
         Assert.Equal("test-image", attachment.ContentId);
     }
 
+    [Theory]
+    [InlineData("Content-Disposition: attachment; filename=\"Quarterly report.eml\"\n", "Quarterly report.eml")]
+    [InlineData("Content-Disposition: attachment\n", "attached-message.eml")]
+    public void Parse_AttachedEmail_KeepsItsFileName(string disposition, string expected)
+    {
+        string path = Path.GetTempFileName();
+        try
+        {
+            File.WriteAllText(path,
+                "From - Wed Jan 03 09:00:00 2024\nFrom: outer@example.com\nSubject: Outer\n" +
+                "Content-Type: multipart/mixed; boundary=\"b\"\n\n--b\nContent-Type: text/plain\n\nSee attached.\n" +
+                "--b\nContent-Type: message/rfc822\n" + disposition + "\n" +
+                "From: inner@example.com\nSubject: Inner\n\nInner body.\n--b--\n");
+            var message = Assert.Single(new MboxParser().Parse(path)).Message!;
+            Assert.Equal(expected, Assert.Single(message.Attachments).FileName);
+        }
+        finally { File.Delete(path); }
+    }
+
     [Fact]
     public void Parse_AttachedEmail_IsExtractedAsEml()
     {

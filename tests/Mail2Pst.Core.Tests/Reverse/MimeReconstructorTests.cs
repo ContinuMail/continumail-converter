@@ -349,6 +349,64 @@ public class MimeReconstructorTests
         Assert.Contains(warnings, w => w.Contains("S/MIME"));
     }
 
+    private static PstAttachment Embedded(string name, PstMailMessage message) =>
+        new PstAttachment(name, "message/rfc822", null, false,
+            OpenRead: () => throw new InvalidOperationException("embedded messages have no file bytes"), Length: null)
+        { EmbeddedMessage = message };
+
+    [Fact]
+    public void EmbeddedMessages_BecomeNestedAttachedEmails()
+    {
+        var innermost = Msg(subject: "Innermost", plainBody: "deep");
+        var inner = Msg(subject: "Inner", plainBody: "middle", attachments: new[] { Embedded("Innermost", innermost) });
+        using var mime = NewReconstructor(out var warnings).Reconstruct(Msg(attachments: new[] {
+            Embedded("Inner", inner), Embedded("", Msg(subject: null)) }));
+
+        var parts = mime.Attachments.Cast<MessagePart>().ToList();
+        Assert.Equal(new[] { "Inner.eml", "message.eml" }, parts.Select(p => p.ContentDisposition.FileName));
+        Assert.Equal("middle", parts[0].Message.TextBody);
+        var nested = Assert.IsType<MessagePart>(Assert.Single(parts[0].Message.Attachments));
+        Assert.Equal("Innermost", nested.Message.Subject);
+        Assert.Equal("deep", nested.Message.TextBody);
+        Assert.Empty(warnings);
+    }
+
+    [Fact]
+    public void Rfc822FileAttachment_BecomesAnAttachedEmailNotBase64()
+    {
+        byte[] eml = Utf8("From: inner@example.com\r\nSubject: Forwarded\r\nMessage-ID: <fwd@example.com>\r\n\r\nInner text\r\n");
+        using var mime = NewReconstructor(out var warnings).Reconstruct(Msg(attachments: new[] {
+            Att("Forwarded.eml", "message/rfc822", null, false, eml) }));
+
+        var part = Assert.IsType<MessagePart>(Assert.Single(mime.Attachments));
+        Assert.Equal("Forwarded.eml", part.ContentDisposition.FileName);
+        Assert.Equal("Forwarded", part.Message.Subject);
+        Assert.Equal("Inner text", part.Message.TextBody.Trim());
+        Assert.DoesNotContain("base64", Serialize(mime), StringComparison.OrdinalIgnoreCase);
+        Assert.Empty(warnings);
+    }
+
+    [Fact]
+    public void Rfc822AttachmentThatIsNotAMessage_IsKeptAsAFile()
+    {
+        using var mime = NewReconstructor(out var warnings).Reconstruct(Msg(attachments: new[] {
+            Att("broken.eml", "message/rfc822", null, false, Array.Empty<byte>()) }));
+
+        var part = Assert.IsType<MimePart>(Assert.Single(mime.Attachments));
+        Assert.Equal("application/octet-stream", part.ContentType.MimeType);
+        Assert.Equal("broken.eml", part.FileName);
+        Assert.Contains(warnings, w => w.Contains("attached email"));
+    }
+
+    [Fact]
+    public void SmimeClassWithEmbeddedMessage_KeepsTheAttachedEmail()
+    {
+        using var mime = NewReconstructor(out var warnings).Reconstruct(
+            Smime("IPM.Note.SMIME", Embedded("Inner", Msg(subject: "Inner"))));
+        Assert.Equal("Inner", Assert.IsType<MessagePart>(Assert.Single(mime.Attachments)).Message.Subject);
+        Assert.Contains(warnings, w => w.Contains("S/MIME"));
+    }
+
     [Fact]
     public void P7mAttachmentOnOrdinaryMail_StaysAnAttachment()
     {

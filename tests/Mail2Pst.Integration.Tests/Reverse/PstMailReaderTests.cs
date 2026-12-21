@@ -569,6 +569,70 @@ public class PstMailReaderTests
     }
 
     [Fact]
+    public void EmbeddedMessageAttachment_ExportsAsAttachedEmail()
+    {
+        var dir = Directory.CreateTempSubdirectory();
+        try
+        {
+            string pst = Path.Combine(dir.FullName, "embedded.pst");
+            PSTFile.CreateEmptyStore(pst);
+            var file = new PSTFile(pst, FileAccess.ReadWrite, WriterCompatibilityMode.Outlook2007RTM);
+            try
+            {
+                file.BeginSavingChanges();
+                PSTFolder folder = file.TopOfPersonalFolders.CreateChildFolder("Inbox", FolderItemTypeName.Note);
+                Note note = Note.CreateNewNote(file, folder.NodeID);
+                note.Subject = "Outer";
+                note.PC.SetStringProperty(PropertyID.PidTagBody, "See attached");
+                note.PC.SetStringProperty(PropertyID.PidTagSenderEmailAddress, "outer@example.com");
+                note.CreateSubnodeBTreeIfNotExist();
+                var att = AttachmentObject.CreateNewAttachmentObject(file, note.SubnodeBTree);
+                att.PC.SetInt32Property(PropertyID.PidTagAttachMethod, (int)AttachMethod.EmbeddedMessage);
+                att.PC.SetStringProperty(PropertyID.PidTagDisplayName, "Inner subject");
+                att.CreateSubnodeBTreeIfNotExist();
+                // An embedded message is a message object stored in the attachment's subnodes.
+                var inner = ModifiedAppointmentInstance.CreateNewModifiedInstance(file, att.SubnodeBTree);
+                inner.PC.SetStringProperty(PropertyID.PidTagMessageClass, "IPM.Note");
+                inner.PC.SetStringProperty(PropertyID.PidTagSubject, "Inner subject");
+                inner.PC.SetStringProperty(PropertyID.PidTagBody, "Inner body");
+                inner.PC.SetStringProperty(PropertyID.PidTagSenderEmailAddress, "inner@example.com");
+                inner.PC.SetStringProperty(PropertyID.PidTagInternetMessageId, "<inner@example.com>");
+                inner.SaveChanges(att.SubnodeBTree);
+                att.PC.SetObjectProperty(PropertyID.PidTagAttachData, inner.SubnodeID, inner.DataTree.TotalDataLength);
+                att.SaveChanges(note.SubnodeBTree);
+                note.AddAttachment(att);
+                // A recurring meeting's exception is also an embedded object, but internal to the meeting.
+                var exception = AttachmentObject.CreateNewExceptionAttachmentObject(file, note.SubnodeBTree);
+                var instance = ModifiedAppointmentInstance.CreateNewModifiedInstance(file, exception.SubnodeBTree);
+                instance.PC.SetStringProperty(PropertyID.PidTagSubject, "Exception");
+                instance.SaveChanges(exception.SubnodeBTree);
+                exception.PC.SetObjectProperty(PropertyID.PidTagAttachData, instance.SubnodeID, instance.DataTree.TotalDataLength);
+                exception.SaveChanges(note.SubnodeBTree);
+                note.AddAttachment(exception);
+                note.SaveChanges();
+                folder.AddMessage(note);
+                folder.SaveChanges();
+                file.EndSavingChanges();
+            }
+            finally { file.CloseFile(); }
+
+            var report = new PstExportRunner().Run(pst, Path.Combine(dir.FullName, "out"), false);
+            Assert.Empty(report.Warnings);
+            using var stream = File.OpenRead(Assert.Single(report.MboxFiles));
+            using var outer = new MimeKit.MimeParser(stream, MimeKit.MimeFormat.Mbox).ParseMessage();
+            Assert.Equal("Outer", outer.Subject);
+            Assert.Equal("See attached", outer.TextBody.Trim());
+            var attached = Assert.IsType<MimeKit.MessagePart>(Assert.Single(outer.Attachments));
+            Assert.Equal("Inner subject.eml", attached.ContentDisposition.FileName);
+            Assert.Equal("Inner subject", attached.Message.Subject);
+            Assert.Equal("inner@example.com", attached.Message.MessageId);
+            Assert.Equal("inner@example.com", Assert.Single(attached.Message.From.Mailboxes).Address);
+            Assert.Equal("Inner body", attached.Message.TextBody.Trim());
+        }
+        finally { dir.Delete(true); }
+    }
+
+    [Fact]
     public void MissingAttachmentData_WarnsAndOmitsMissingPartButPreservesEmptyFile()
     {
         var dir = Directory.CreateTempSubdirectory();
