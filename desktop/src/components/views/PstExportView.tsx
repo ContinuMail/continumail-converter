@@ -101,6 +101,11 @@ export function PstExportView({ back }: { back: () => void }) {
     const cleanup: UnlistenFn[] = [];
     try {
       cleanup.push(
+        await listen("convert://kill-failed", () =>
+          setError("Unable to stop the engine. Wait for it to exit before opening the output."),
+        ),
+      );
+      cleanup.push(
         await listen("convert://close-blocked", () =>
           setError("Wait for the export to finish or use Cancel before closing ContinuMail."),
         ),
@@ -127,6 +132,7 @@ export function PstExportView({ back }: { back: () => void }) {
       const code = await exited;
       // Allow a queued terminal event on the separate line channel to finish.
       if (current.phase === "running") await new Promise((resolve) => setTimeout(resolve, 50));
+      setError("");
       setRun(finishExport(current, code, output));
     } catch (e) {
       setRun({ ...current, phase: "error", error: String(e) });

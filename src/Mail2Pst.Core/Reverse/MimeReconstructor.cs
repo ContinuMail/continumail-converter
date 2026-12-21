@@ -234,6 +234,18 @@ public sealed class MimeReconstructor : IMimeReconstructor
         return mixed;
     }
 
+    // Classic Outlook can omit PR_ATTACH_MIME_TAG on inline images.
+    private static string? InferImageType(MemoryStream content)
+    {
+        Span<byte> prefix = stackalloc byte[8];
+        var bytes = prefix[..content.Read(prefix)];
+        content.Position = 0;
+        if (bytes.SequenceEqual(new byte[] { 137, 80, 78, 71, 13, 10, 26, 10 })) return "png";
+        if (bytes.StartsWith("GIF87a"u8) || bytes.StartsWith("GIF89a"u8)) return "gif";
+        if (bytes.StartsWith(new byte[] { 255, 216, 255 })) return "jpeg";
+        return null;
+    }
+
     // Instance (not static) so it can warn on invalid attachment metadata. One detached MemoryStream that
     // MimeContent takes ownership of — NO extra byte[]/MemoryStream copy. On any failure before the part owns
     // the stream, dispose it so it can't leak.
@@ -251,7 +263,9 @@ public sealed class MimeReconstructor : IMimeReconstructor
             content.Position = 0;
 
             ContentType ct;
-            if (ContentType.TryParse(a.ContentType, out ContentType? parsed) && parsed is not null)
+            if (string.IsNullOrWhiteSpace(a.ContentType) && inlinePart && InferImageType(content) is string image)
+                ct = new ContentType("image", image);
+            else if (ContentType.TryParse(a.ContentType, out ContentType? parsed) && parsed is not null)
                 ct = parsed;
             else
             {

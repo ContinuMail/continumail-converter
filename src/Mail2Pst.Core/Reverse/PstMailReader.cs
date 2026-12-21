@@ -28,6 +28,7 @@ public static class PstMailReader
         var pst = new PSTFile(pstPath, FileAccess.Read);            // fatal on failure -> propagate
         try
         {
+            ValidateStore(pst);
             ushort? keywordsId = PropertyNameToIDMap.ResolveStringNamedProperty(pst, 2, "Keywords");
             foreach (var (child, rootName) in TopFolders(pst, onWarning))
                 foreach (PstMailItem item in EnumerateFolder(child, new List<string>(), keywordsId, onWarning, onSkipped, selected, token, rootName))
@@ -53,12 +54,19 @@ public static class PstMailReader
         var pst = new PSTFile(pstPath, FileAccess.Read);          // fatal on failure -> propagate
         try
         {
+            ValidateStore(pst);
             var result = new List<PstFolderInfo>();
             foreach (var (child, rootName) in TopFolders(pst, onWarning))
                 CollectFolders(child, new List<string>(), result, onWarning, countMessages, token, rootName);
             return result;
         }
         finally { pst.CloseFile(); }
+    }
+
+    private static void ValidateStore(PSTFile pst)
+    {
+        if (pst.Header == null || pst.Header.wVerClient != (int)PSTHeader.ClientVersion.PersonalFolders)
+            throw new InvalidDataException("Invalid or unsupported archive. Choose a Unicode Outlook PST (version 23). Legacy ANSI PSTs and OSTs are unsupported.");
     }
 
     // The IPM root can contain messages as well as folders. Give only those
@@ -142,6 +150,15 @@ public static class PstMailReader
             onWarning?.Invoke($"skipped message {index} in '{display}': {reason}");
     }
 
+    private static bool IsClass(string value, string type) =>
+        value.Equals(type, StringComparison.OrdinalIgnoreCase) ||
+        value.StartsWith(type + ".", StringComparison.OrdinalIgnoreCase);
+
+    private static bool IsNonMailClass(string value) =>
+        IsClass(value, "IPM.Contact") || IsClass(value, "IPM.Appointment") ||
+        IsClass(value, "IPM.Task") || IsClass(value, "IPM.DistList") ||
+        IsClass(value, "IPM.StickyNote") || IsClass(value, "IPM.Activity");
+
     private static void CheckCachedCount(PSTFolder folder, int rows, Action<string>? warn)
     {
         if (warn == null) return;
@@ -172,9 +189,9 @@ public static class PstMailReader
                 try
                 {
                     var note = mf.GetNote(i);
-                    if ((folder is not MailFolder || rootName != null) &&
-                        note.MessageClass is { Length: > 0 } cls && !cls.Equals("IPM.Note", StringComparison.OrdinalIgnoreCase) &&
-                        !cls.StartsWith("IPM.Note.", StringComparison.OrdinalIgnoreCase))
+                    if (note.MessageClass is { Length: > 0 } cls &&
+                        (IsNonMailClass(cls) || ((folder is not MailFolder || rootName != null) &&
+                        !IsClass(cls, "IPM.Note"))))
                         throw new InvalidDataException("Unsupported item class in a mixed folder.");
                     msg = ReadNote(note, mf, keywordsId, onWarning);
                 }
@@ -220,9 +237,22 @@ public static class PstMailReader
                     ? table.GetInt32Property(i, PropertyID.PidTagRecipientType) : null;
                 if (MapKind(raw, onWarning) is not { } kind) continue;
                 string? address = Column(PropertyID.PidTagEmailAddress);
+                string? name = Column(PropertyID.PidTagDisplayName);
                 if (!IsMailbox(address))
-                    address = Column((PropertyID)0x39FE); // PidTagSmtpAddress
-                recipients.Add(new PstRecipient(address ?? string.Empty, Column(PropertyID.PidTagDisplayName), kind));
+                {
+                    string? smtp = Column((PropertyID)0x39FE); // PidTagSmtpAddress
+                    // Outlook drafts can store an unresolved, literal SMTP address only
+                    // as the display name. Never override a directory or other identity.
+                    if (string.IsNullOrWhiteSpace(address) && string.IsNullOrWhiteSpace(smtp) &&
+                        string.IsNullOrWhiteSpace(Column(PropertyID.PidTagAddressType)) && IsMailbox(name))
+                    {
+                        smtp = name;
+                        name = null;
+                        onWarning?.Invoke("Used a literal mailbox from an unresolved recipient display name.");
+                    }
+                    address = smtp;
+                }
+                recipients.Add(new PstRecipient(address ?? string.Empty, name, kind));
             }
             catch (Exception ex) when (ex is InvalidPropertyException or ArgumentException or IndexOutOfRangeException)
             {

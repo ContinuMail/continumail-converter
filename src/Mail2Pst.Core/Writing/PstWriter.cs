@@ -222,13 +222,24 @@ public class PstWriter
             }
         }
 
+        void DiscardPart(bool recordDeletion)
+        {
+            string path = partManager.CurrentPath;
+            if (string.IsNullOrEmpty(path)) return;
+            if (partManager.DeleteCurrentPart())
+            {
+                if (recordDeletion) report.RecordDeletedFile(path);
+                return;
+            }
+            string warning = $"Could not remove incomplete PST '{path}'.";
+            report.RecordWarning(new SourceReference { SourcePath = path, Identifier = "cleanup" }, warning);
+            try { onProgress?.Invoke(new WarningEvent(path, "cleanup", warning)); }
+            catch (Exception) { /* Preserve the original failure if the progress pipe closed. */ }
+        }
+
         if (cancelled)
         {
-            if (partManager.DeleteCurrentPart())
-                report.RecordDeletedFile(partManager.CurrentPath);
-            else
-                report.RecordWarning(new SourceReference { SourcePath = partManager.CurrentPath, Identifier = "cleanup" },
-                    $"Could not remove incomplete PST '{partManager.CurrentPath}'.");
+            DiscardPart(recordDeletion: true);
             report.AddOutputFiles(partManager.OutputFiles.Where(p => !string.Equals(p, partManager.CurrentPath, StringComparison.Ordinal)));
             throw new OperationCanceledException(cancellationToken);
         }
@@ -240,7 +251,7 @@ public class PstWriter
             ?? (producerException is not null ? ExceptionDispatchInfo.Capture(producerException) : null);
         if (fatal is not null)
         {
-            partManager.DeleteCurrentPart();
+            DiscardPart(recordDeletion: false);
             fatal.Throw();
         }
 

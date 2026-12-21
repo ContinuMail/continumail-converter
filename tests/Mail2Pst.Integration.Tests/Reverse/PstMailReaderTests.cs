@@ -307,6 +307,25 @@ public class PstMailReaderTests
     }
 
     [Fact]
+    public void LegacyAnsiHeader_ReportsUnsupportedArchiveAndReleasesFile()
+    {
+        string path = Path.GetTempFileName();
+        try
+        {
+            var header = new byte[1024];
+            "!BDN"u8.CopyTo(header);
+            "SM"u8.CopyTo(header.AsSpan(8));
+            header[10] = 14;
+            header[12] = 19;
+            File.WriteAllBytes(path, header);
+            Assert.Contains("ANSI", Assert.Throws<InvalidDataException>(() => PstMailReader.InspectFolders(path)).Message);
+            Assert.Throws<InvalidDataException>(() => PstMailReader.EnumerateMessages(path).ToList());
+            using var exclusive = File.Open(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+        }
+        finally { File.Delete(path); }
+    }
+
+    [Fact]
     public void ReleaseGate_UsesRealRowsAndPreservesRootMailAndIndexLikeNames()
     {
         var dir = Directory.CreateTempSubdirectory();
@@ -323,6 +342,15 @@ public class PstMailReaderTests
                 {
                     var note = Note.CreateNewNote(file, folder.NodeID);
                     note.Subject = subject;
+                    if (subject == "contact")
+                        note.PC.SetStringProperty(PropertyID.PidTagMessageClass, "IPM.Contact.Custom");
+                    if (subject == "stale")
+                    {
+                        note.AddRecipient(new MessageRecipient("draft@example.org", "original@example.org", false, RecipientType.Bcc));
+                        var rows = note.RecipientsTable!;
+                        rows.RemoveProperty(0, PropertyID.PidTagAddressType, PropertyTypeName.PtypString);
+                        rows.RemoveProperty(0, PropertyID.PidTagEmailAddress, PropertyTypeName.PtypString);
+                    }
                     note.PC.SetStringProperty(PropertyID.PidTagSenderEmailAddress, "fallback@example.com");
                     if (subject == "root")
                         note.PC.SetStringProperty(PropertyID.PidTagTransportMessageHeaders, "From: author@example.com\r\n");
@@ -332,6 +360,7 @@ public class PstMailReaderTests
                 }
                 var inbox = top.CreateChildFolder("Inbox", FolderItemTypeName.Note);
                 Add(inbox, "stale");
+                Add(inbox, "contact");
                 inbox.PC.SetInt32Property(PropertyID.PidTagContentCount, 0);
                 inbox.SaveChanges();
                 Add(top.CreateChildFolder("Inbox.MSF", FolderItemTypeName.Note), "reserved");
@@ -345,11 +374,12 @@ public class PstMailReaderTests
 
             var warnings = new List<string>();
             var preview = PstMailReader.InspectFolders(pst, warnings.Add);
-            Assert.Equal(1, preview.Single(f => f.Path.Last() == "Inbox").Count);
+            Assert.Equal(2, preview.Single(f => f.Path.Last() == "Inbox").Count);
             Assert.Contains(warnings, w => w.Contains("count"));
             Assert.Equal(4, preview.Count);
             Assert.Equal(4, preview.Select(f => f.Path.Single()).Distinct().Count());
             var report = new PstExportRunner().Run(pst, Path.Combine(dir.FullName, "out"), false);
+            Assert.Equal(1, report.SkippedCount);
             Assert.Equal(4, report.MboxFiles.Count);
             Assert.DoesNotContain(report.MboxFiles, path => path.EndsWith(".msf", StringComparison.OrdinalIgnoreCase));
             var messages = report.MboxFiles.Select(path =>
@@ -358,6 +388,12 @@ public class PstMailReaderTests
             foreach (var item in PstMailReader.EnumerateMessages(pst))
             {
                 using var mime = new MimeReconstructor().Reconstruct(item.Message);
+                if (item.Message.Subject == "stale")
+                {
+                    Assert.Equal("draft@example.org", Assert.Single(mime.Bcc.Mailboxes).Address);
+                    Assert.Empty(mime.To);
+                    Assert.Empty(mime.Cc);
+                }
                 Assert.Equal(item.Message.Subject == "root" ? "author@example.com" : "fallback@example.com",
                     Assert.Single(mime.From.Mailboxes).Address);
             }

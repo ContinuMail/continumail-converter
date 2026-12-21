@@ -307,6 +307,20 @@ public class MimeReconstructorTests
         { ContentLocation = contentLocation };   // init-only PidTagAttachContentLocation
 
     [Fact]
+    public void MissingMimeType_InlinePngUsesSignatureWithoutLosingBytes()
+    {
+        byte[] bytes = { 137, 80, 78, 71, 13, 10, 26, 10, 1, 2 };
+        using var mime = new MimeReconstructor().Reconstruct(Msg(
+            htmlBody: System.Text.Encoding.UTF8.GetBytes("<img src='cid:gate'>"),
+            attachments: new[] { Att("image.bin", null, "gate", true, bytes) }));
+        var part = mime.BodyParts.OfType<MimePart>().Single(p => p.ContentId == "gate");
+        Assert.Equal("image/png", part.ContentType.MimeType);
+        using var decoded = new MemoryStream();
+        part.Content!.DecodeTo(decoded);
+        Assert.Equal(bytes, decoded.ToArray());
+    }
+
+    [Fact]
     public void Reconstruct_NonInlineAttachment_ProducesMultipartMixed_WithExactBytes()
     {
         byte[] payload = { 1, 2, 3, 4, 5, 42, 200, 255 };

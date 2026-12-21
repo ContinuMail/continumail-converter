@@ -14,7 +14,7 @@ use tauri_plugin_shell::ShellExt;
 // One in-flight sidecar run: the child handle (for cancel/kill), the per-run temp file to
 // clean up, and the spawn instant used to identify the run for cancel-kill escalation.
 struct RunningChild {
-    child: CommandChild,
+    child: Option<CommandChild>,
     temp_path: PathBuf,
     started_at: Instant,
     is_export: bool,
@@ -114,7 +114,7 @@ fn kill_running_children(app: &AppHandle) {
         .unwrap_or_else(|e| e.into_inner())
         .take()
     {
-        let _ = rc.child.kill();
+        if let Some(child) = rc.child { let _ = child.kill(); }
         remove_temp_file(&rc.temp_path);
     }
     if let Some(rc) = app
@@ -124,7 +124,7 @@ fn kill_running_children(app: &AppHandle) {
         .unwrap_or_else(|e| e.into_inner())
         .take()
     {
-        let _ = rc.child.kill();
+        if let Some(child) = rc.child { let _ = child.kill(); }
         remove_temp_file(&rc.temp_path);
     }
 }
@@ -246,7 +246,7 @@ async fn start_scan(
 
     // Store the child BEFORE the reader task starts.
     *state.0.lock().unwrap() = Some(RunningChild {
-        child,
+        child: Some(child),
         temp_path: list_path.clone(),
         started_at: Instant::now(),
         is_export: false,
@@ -364,7 +364,7 @@ async fn start_convert(
 
     // Store the child BEFORE the reader task starts.
     *slot = Some(RunningChild {
-        child,
+        child: Some(child),
         temp_path: config_path.clone(),
         started_at: Instant::now(),
         is_export,
@@ -430,23 +430,29 @@ fn cancel_convert(app: AppHandle, state: State<'_, ConvertState>) -> Result<(), 
         let mut guard = state.0.lock().unwrap();
         match guard.as_mut() {
             Some(rc) => {
-                let _ = rc.child.write(b"cancel\n");
+                let child = rc.child.as_mut().ok_or("Waiting for engine termination.")?;
+                let _ = child.write(b"cancel\n");
                 rc.started_at
             }
             None => return Err("No conversion is running.".into()),
         }
     }; // lock released here — never held across the .await below
 
-    // Escalate: if the same run is still in the slot after the cap (engine ignored cancel /
-    // wedged), force-kill it and clear the slot so the user isn't locked out.
+    // kill consumes CommandChild. Keep the run and its close guard until
+    // the reader observes termination, including when the kill fails.
     tauri::async_runtime::spawn(async move {
         tokio::time::sleep(CANCEL_KILL_CAP).await;
         let state = app.state::<ConvertState>();
-        let mut guard = state.0.lock().unwrap();
-        if same_run(guard.as_ref().map(|rc| rc.started_at), cancelled_at) {
-            if let Some(rc) = guard.take() {
-                let _ = rc.child.kill();
-                remove_temp_file(&rc.temp_path);
+        let child = {
+            let mut guard = state.0.lock().unwrap();
+            if !same_run(guard.as_ref().map(|rc| rc.started_at), cancelled_at) {
+                return;
+            }
+            guard.as_mut().and_then(|rc| rc.child.take())
+        };
+        if let Some(child) = child {
+            if child.kill().is_err() {
+                let _ = app.emit("convert://kill-failed", ());
             }
         }
     });
@@ -460,7 +466,7 @@ fn cancel_scan(state: State<'_, ScanState>) -> Result<(), String> {
     // slot, kill it, and remove its temp input-list. Frees a wedged scan so a new one can start.
     match state.0.lock().unwrap().take() {
         Some(rc) => {
-            let _ = rc.child.kill();
+            if let Some(child) = rc.child { let _ = child.kill(); }
             remove_temp_file(&rc.temp_path);
             Ok(())
         }
