@@ -83,29 +83,45 @@ public sealed class MboxTreeWriter
         }
 
         int messages = 0;
-        foreach (PstMailItem item in items)
+        // Keep the current folder's mbox open. Reopening it per message made antivirus
+        // rescan the growing file on every close, slowing large folders several-fold.
+        string? openPath = null;
+        FileStream? open = null;
+        try
         {
-            token.ThrowIfCancellationRequested();
-            string mboxPath;
-            if (plan.TryGet(item.FolderPath, out MboxFolderPlan? fp) && fp is not null)
+            foreach (PstMailItem item in items)
             {
-                mboxPath = fp.MboxFilePath;
-            }
-            else
-            {
-                // Defensive: an item whose folder was not declared in `folders`. Best-effort path (no
-                // collision suffixing) so a message is never dropped; a correct orchestrator declares
-                // every folder, so this branch is not expected in practice.
-                onWarning?.Invoke(
-                    $"message in undeclared folder '{FolderPathDisplay.Join(item.FolderPath)}'; creating it best-effort.");
-                mboxPath = MboxTreePlanner.ResolveMboxPath(item.FolderPath, outputRoot);
-            }
+                token.ThrowIfCancellationRequested();
+                string mboxPath;
+                if (plan.TryGet(item.FolderPath, out MboxFolderPlan? fp) && fp is not null)
+                {
+                    mboxPath = fp.MboxFilePath;
+                }
+                else
+                {
+                    // Defensive: an item whose folder was not declared in `folders`. Best-effort path (no
+                    // collision suffixing) so a message is never dropped; a correct orchestrator declares
+                    // every folder, so this branch is not expected in practice.
+                    onWarning?.Invoke(
+                        $"message in undeclared folder '{FolderPathDisplay.Join(item.FolderPath)}'; creating it best-effort.");
+                    mboxPath = MboxTreePlanner.ResolveMboxPath(item.FolderPath, outputRoot);
+                }
 
-            EnsureMbox(mboxPath, created, createdSet);
-            AppendMessage(mboxPath, item.Message, onWarning);   // throws (fatal) on reconstruct/serialize/write failure
-            messages++;
-            onMessageWritten?.Invoke(item, messages);   // fires only AFTER a successful append
+                EnsureMbox(mboxPath, created, createdSet);
+                if (!string.Equals(openPath, mboxPath, StringComparison.Ordinal))
+                {
+                    open?.Dispose();
+                    open = null;
+                    open = new FileStream(mboxPath, FileMode.Append, FileAccess.Write, FileShare.Read, 1 << 16);
+                    openPath = mboxPath;
+                }
+                AppendMessage(open, item.Message, onWarning);   // throws (fatal) on reconstruct/serialize/write failure
+                open.Flush();   // hand the complete entry to the OS before reporting it written
+                messages++;
+                onMessageWritten?.Invoke(item, messages);   // fires only AFTER a successful append
+            }
         }
+        finally { open?.Dispose(); }
 
         return new MboxTreeWriteResult(created, created.Count, messages);
     }
@@ -119,12 +135,10 @@ public sealed class MboxTreeWriter
         created.Add(path);
     }
 
-    private void AppendMessage(string mboxPath, PstMailMessage message, Action<string>? onWarning)
+    private void AppendMessage(FileStream fs, PstMailMessage message, Action<string>? onWarning)
     {
         using MimeMessage mime = _reconstructor.Reconstruct(message);
         MozillaStatusHeaders h = MozillaStatusMapper.Map(message, onWarning);
-
-        using var fs = new FileStream(mboxPath, FileMode.Append, FileAccess.Write, FileShare.None);
 
         // Envelope separator (postmark-shaped) then the three writer-owned X-Mozilla-* header lines, written
         // RAW (not via MimeKit's header collection, which trims/folds trailing whitespace and would destroy

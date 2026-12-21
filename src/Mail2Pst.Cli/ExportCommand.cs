@@ -104,10 +104,11 @@ internal static class ExportCommand
                 selected = selection.Ids;
             }
             CliArgs.WriteJsonLine(new { type = "started", command = "export", input, outputDirectory = output, includeEmpty });
+            var progressGate = new ExportProgressGate(TimeSpan.FromMilliseconds(100));
             report = runner.Run(
                 input, output!, includeEmpty,
                 onWarning: w => CliArgs.WriteJsonLine(BuildWarningEvent(w)),
-                onProgress: p => CliArgs.WriteJsonLine(BuildProgressEvent(p)),
+                onProgress: p => { if (progressGate.ShouldEmit(p)) CliArgs.WriteJsonLine(BuildProgressEvent(p)); },
                 onSkipped: s => CliArgs.WriteJsonLine(BuildSkippedEvent(s)), selected: selected, token: token);
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested)

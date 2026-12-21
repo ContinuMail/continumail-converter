@@ -124,7 +124,8 @@ public class PstExportRunnerTests
             {
                 ticks++;
                 var staging = Assert.Single(Directory.GetDirectories(dir, "export.partial-*"));
-                held = File.OpenRead(Assert.Single(Directory.GetFiles(staging)));
+                // Like antivirus or an indexer: shared read while the writer may still be open.
+                held = new FileStream(Assert.Single(Directory.GetFiles(staging)), FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
             }
             void OnWarning(string message)
             {
