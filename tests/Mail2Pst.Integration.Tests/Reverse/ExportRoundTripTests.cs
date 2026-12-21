@@ -19,6 +19,41 @@ namespace Mail2Pst.Integration.Tests.Reverse;
 public class ExportRoundTripTests
 {
     [Fact]
+    public void SameMessageIdInMultipleFolders_KeepsEachCopyAndItsReadState()
+    {
+        var dir = Directory.CreateTempSubdirectory();
+        try
+        {
+            const string id = "<shared@example.org>";
+            var planned = new[] { "Inbox", "All Mail", "Project" }.Select(folder => new PlannedMessage
+            {
+                TargetFolderPath = new[] { "Test", folder },
+                Message = new MailMessage
+                {
+                    MessageId = id, Subject = "Shared message", IsRead = folder != "Inbox",
+                    From = new MailAddress { Email = "sender@example.org" },
+                    TextBody = "From the team\r\n>From an earlier message"
+                }
+            }).ToArray();
+            string pst = Assert.Single(new PstWriter().WritePlan(
+                new PstOutputPlan { Name = "Labels" }, planned, dir.FullName,
+                new Mail2Pst.Core.Reporting.ConversionReport()));
+            var report = new PstExportRunner().Run(pst, Path.Combine(dir.FullName, "out"), false);
+            Assert.Equal(0, report.SkippedCount);
+            foreach (var copy in planned)
+            {
+                string folder = copy.TargetFolderPath[^1];
+                string path = Assert.Single(report.MboxFiles, p => Path.GetFileName(p) == folder);
+                var item = Assert.Single(new MboxParser().Parse(path)).Message!;
+                Assert.Equal(id, item.MessageId);
+                Assert.Equal(copy.Message.IsRead, item.IsRead);
+                Assert.Equal(copy.Message.TextBody, item.TextBody!.TrimEnd().ReplaceLineEndings("\r\n"));
+            }
+        }
+        finally { dir.Delete(true); }
+    }
+
+    [Fact]
     public void DeliveryTime_WithoutTransportHeaders_SurvivesPstAndMbox()
     {
         var dir = Directory.CreateTempSubdirectory();

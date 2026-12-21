@@ -4,6 +4,14 @@ ContinuMail Converter rewrites mail archives, so correctness matters. This docum
 describes how the project is tested — both the automated suites you can run, and the
 real-world validation method used on actual mail (which, being private, is **not** shipped).
 
+## Gmail IMAP sample in Outlook
+
+A local test read 189 fully downloaded Inbox messages from Outlook and built a temporary Unicode PST from their properties, decoded bodies and attachments. The fixture used UTF-8 for HTML. This checks the PST export path using Outlook data. A PST created by Outlook itself can have a different structure.
+
+The export completed without warnings or skips. After reversing mbox escaping and normalizing line endings and final newlines, both plain text and HTML matched for all 189 messages. All 38 attachment payloads matched byte for byte. Offline Thunderbird 140.17.0 indexed all messages with matching Message-IDs, read states, sent and received times, 189 sender addresses and 191 recipient addresses. Five exported subjects and one display name differed in whitespace. In total, 15 indexed subjects differed from Outlook in spacing or emoji variation selectors.
+
+Only the Inbox had synced mail during this test. In a separate synthetic check, the same Message-ID appeared in Inbox, All Mail and Project. Thunderbird retained each copy and its own read state. The regression test `SameMessageIdInMultipleFolders_KeepsEachCopyAndItsReadState` also checks mbox escaping of lines beginning with `From ` and `>From `. Repeat with overlapping Gmail folders once synced. Keep private mail and generated archives out of source control.
+
 ## Extended fuzz and reliability testing
 
 The development tool in [tools/Mail2Pst.Soak](tools/Mail2Pst.Soak) runs deterministic synthetic cases. Each seed mutates 32 Mork and 32 mbox inputs using the existing [parser targets](tools/Mail2Pst.Fuzz/README.md), then exercises a separate valid mbox → PST → mbox conversion. It checks folder counts, paths, recipients, IDs, dates, read state, body text and attachment bytes. Parser mutations check for unexpected exceptions. Round trips check data fidelity. The tool uses no user profiles or network services.
