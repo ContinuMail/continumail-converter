@@ -377,6 +377,7 @@ public static class PstMailReader
             DeliveryTime = ReadDeliveryTime(note, onWarning),
             MessageCodepage = ReadMessageCodepage(note, folder, onWarning),
             ReplyRecipientEntries = ReadReplyEntries(note, onWarning),
+            MessageClass = note.MessageClass,
         };
     }
 

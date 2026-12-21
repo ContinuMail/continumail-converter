@@ -9,6 +9,7 @@ using System.Linq;
 using System.Text;
 using Mail2Pst.Core.Parsing.Mime;
 using MimeKit;
+using MimeKit.Cryptography;
 using MimeKit.Utils;
 
 namespace Mail2Pst.Core.Reverse;
@@ -40,7 +41,8 @@ public sealed class MimeReconstructor : IMimeReconstructor
     {
         var mime = new MimeMessage();
         ApplyIdentityHeaders(mime, message);   // discrete props WIN
-        mime.Body = WrapWithAttachments(BuildBody(message), message);   // regenerated MIME-structural tree
+        // S/MIME items keep the original secure entity; everything else gets a regenerated tree.
+        mime.Body = StoredSmimeBody(message) ?? WrapWithAttachments(BuildBody(message), message);
         if (message.ReplyRecipientEntries is { Length: > 0 } entries && !TryApplyReplyEntries(mime, entries, message.MessageCodepage))
             _onWarning?.Invoke("Invalid or unsupported Outlook Reply-To entries. Checking transport headers.");
         ApplyTransportHeaders(mime, message);  // trace/thread from transport, non-contradicting only
@@ -136,6 +138,76 @@ public sealed class MimeReconstructor : IMimeReconstructor
     // A header value from a PST property must never add header lines.
     private static string SingleLine(string value) =>
         string.Join(" ", value.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries)).Trim();
+
+    // [MS-OXOSMIME]: Outlook keeps an S/MIME message as one attachment. For IPM.Note.SMIME.MultipartSigned
+    // it holds the complete multipart/signed entity; for IPM.Note.SMIME, the PKCS #7 blob. The body and
+    // other properties are Outlook's decoded copy. Exporting the stored entity as the message body keeps
+    // the signed bytes, inner attachments and signature intact. Returns null to use the regenerated tree.
+    private MimeEntity? StoredSmimeBody(PstMailMessage m)
+    {
+        if (m.MessageClass is not { } cls || !cls.StartsWith("IPM.Note.SMIME", StringComparison.OrdinalIgnoreCase))
+            return null;
+        if (m.Attachments.Count != 1)
+        {
+            _onWarning?.Invoke("S/MIME message without exactly one stored entity. Exported Outlook's decoded copy.");
+            return null;
+        }
+        PstAttachment a = m.Attachments[0];
+        ContentType.TryParse(a.ContentType ?? string.Empty, out ContentType? type);
+        var content = new MemoryStream();
+        using (Stream source = a.OpenRead()) source.CopyTo(content);
+        content.Position = 0;
+
+        if (type?.IsMimeType("multipart", "signed") == true ||
+            cls.Equals("IPM.Note.SMIME.MultipartSigned", StringComparison.OrdinalIgnoreCase))
+        {
+            try
+            {
+                // The parser may return a plain Multipart for multipart/signed: check the type, not the class.
+                if (MimeEntity.Load(content) is Multipart signed && signed.ContentType.IsMimeType("multipart", "signed"))
+                {
+                    // The outer headers are not covered by the signature; the message supplies MIME-Version.
+                    signed.Headers.Remove(HeaderId.MimeVersion);
+                    return signed;
+                }
+            }
+            catch (FormatException) { }
+            content.Dispose();
+            _onWarning?.Invoke("Could not read a stored S/MIME signed message. Exported Outlook's decoded copy with the entity as an attachment.");
+            return null;
+        }
+
+        if (type is not null && (type.IsMimeType("application", "pkcs7-mime") || type.IsMimeType("application", "x-pkcs7-mime")))
+            return new ApplicationPkcs7Mime(SecureType(type, content), content);
+
+        content.Dispose();
+        _onWarning?.Invoke("Unrecognized stored S/MIME entity. Exported Outlook's decoded copy.");
+        return null;
+    }
+
+    // smime-type parameter first, then the PKCS #7 content-type OID (1.2.840.113549.1.7.x) near the start.
+    private static SecureMimeType SecureType(ContentType type, MemoryStream der)
+    {
+        switch (type.Parameters["smime-type"]?.ToLowerInvariant())
+        {
+            case "enveloped-data": return SecureMimeType.EnvelopedData;
+            case "signed-data": return SecureMimeType.SignedData;
+            case "compressed-data": return SecureMimeType.CompressedData;
+            case "certs-only": return SecureMimeType.CertsOnly;
+        }
+        ReadOnlySpan<byte> oid = new byte[] { 0x2A, 0x86, 0x48, 0x86, 0xF7, 0x0D, 0x01, 0x07 };
+        ReadOnlySpan<byte> head = der.GetBuffer().AsSpan(0, (int)Math.Min(der.Length, 32));
+        int at = head.IndexOf(oid);
+        if (at >= 0 && at + oid.Length < head.Length)
+        {
+            switch (head[at + oid.Length])
+            {
+                case 2: return SecureMimeType.SignedData;
+                case 9: return SecureMimeType.CompressedData;
+            }
+        }
+        return SecureMimeType.EnvelopedData;
+    }
 
     // Regenerate the body tree from discrete props. Both bodies -> multipart/alternative (least-rich first,
     // per RFC 2046); one body -> that part; neither -> an empty text/plain so subject/headers still round-trip.

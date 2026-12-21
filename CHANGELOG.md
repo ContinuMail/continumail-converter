@@ -12,6 +12,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Recover SMTP Reply-To entries and legacy display names during export. Check transport headers when the recipient list cannot be decoded. Warn when attachment data is absent or unsupported.
 
 ### Fixed
+- Export S/MIME messages from PST as the original signed or encrypted message. Signed mail previously became an unreadable attachment, so its inner attachments and signature were lost. Signatures now verify in Thunderbird.
 - Recover stored Exchange SMTP addresses and missing From, To, CC and Date fields from available transport headers. Preserve BCC on resent messages and warn about unrecognized recipient roles. Missing optional meeting flags no longer cause a mail message to be skipped.
 - Keep attachments with invalid Content-IDs and report the omitted ID. Preserve regular attachments that have an unreferenced Content-ID. Warn about unsupported RTF-only bodies.
 - Preserve distinct sent and received times when a PST stores delivery time only in MAPI. Export to Delivery-Date when needed and read it on import when no Received header supplies a usable timestamp.

@@ -51,6 +51,8 @@ public sealed record PstMailMessage(
     public DateTimeOffset? DeliveryTime { get; init; }
     public int? MessageCodepage { get; init; }
     public byte[]? ReplyRecipientEntries { get; init; }
+    /// <summary>PidTagMessageClass; null when absent.</summary>
+    public string? MessageClass { get; init; }
 }
 
 /// <summary>One streamed item: which folder it came from, and the message.</summary>

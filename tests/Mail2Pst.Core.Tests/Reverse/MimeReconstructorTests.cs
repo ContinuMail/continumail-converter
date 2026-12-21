@@ -306,6 +306,58 @@ public class MimeReconstructorTests
             Length: bytes.Length)
         { ContentLocation = contentLocation };   // init-only PidTagAttachContentLocation
 
+    private static PstMailMessage Smime(string messageClass, PstAttachment blob) =>
+        Msg(subject: "Secure", plainBody: "Outlook preview", attachments: new[] { blob }) with { MessageClass = messageClass };
+
+    [Fact]
+    public void OpaqueSmime_BecomesThePkcs7Body()
+    {
+        byte[] der = { 0x30, 0x80, 0x06, 0x09, 0x2A, 0x86, 0x48, 0x86, 0xF7, 0x0D, 0x01, 0x07, 0x03 };
+        using var mime = NewReconstructor(out var warnings).Reconstruct(Smime("IPM.Note.SMIME",
+            Att("smime.p7m", "application/pkcs7-mime; smime-type=enveloped-data", null, false, der)));
+
+        var part = Assert.IsType<MimeKit.Cryptography.ApplicationPkcs7Mime>(mime.Body);
+        Assert.Equal(MimeKit.Cryptography.SecureMimeType.EnvelopedData, part.SecureMimeType);
+        using var bytes = new MemoryStream();
+        part.Content.DecodeTo(bytes);
+        Assert.Equal(der, bytes.ToArray());
+        Assert.Equal("Secure", mime.Subject);
+        Assert.Empty(warnings);
+    }
+
+    [Fact]
+    public void OpaqueSmimeWithoutSmimeType_UsesThePkcs7ContentTypeOid()
+    {
+        byte[] der = { 0x30, 0x80, 0x06, 0x09, 0x2A, 0x86, 0x48, 0x86, 0xF7, 0x0D, 0x01, 0x07, 0x02 };
+        using var mime = NewReconstructor(out var warnings).Reconstruct(Smime("IPM.Note.SMIME",
+            Att("smime.p7m", "application/pkcs7-mime", null, false, der)));
+
+        var part = Assert.IsType<MimeKit.Cryptography.ApplicationPkcs7Mime>(mime.Body);
+        Assert.Equal(MimeKit.Cryptography.SecureMimeType.SignedData, part.SecureMimeType);
+        Assert.Empty(warnings);
+    }
+
+    [Fact]
+    public void SmimeBlobThatIsNotSigned_FallsBackToAttachmentWithWarning()
+    {
+        using var mime = NewReconstructor(out var warnings).Reconstruct(Smime("IPM.Note.SMIME.MultipartSigned",
+            Att("smime.p7m", "multipart/signed", null, false, Utf8("not a mime entity"))));
+
+        var mixed = Assert.IsType<Multipart>(mime.Body);
+        Assert.Equal("Outlook preview", ((TextPart)mixed[0]).Text);
+        Assert.Equal("smime.p7m", Assert.IsType<MimePart>(mixed[1]).FileName);
+        Assert.Contains(warnings, w => w.Contains("S/MIME"));
+    }
+
+    [Fact]
+    public void P7mAttachmentOnOrdinaryMail_StaysAnAttachment()
+    {
+        using var mime = NewReconstructor(out _).Reconstruct(Msg(attachments: new[] {
+            Att("smime.p7m", "application/pkcs7-mime", null, false, new byte[] { 1, 2, 3 }) }));
+        var mixed = Assert.IsType<Multipart>(mime.Body);
+        Assert.Equal("smime.p7m", Assert.IsType<MimePart>(mixed[1]).FileName);
+    }
+
     [Fact]
     public void RejectedThreadingIds_AreKeptVerbatimWithoutLineBreaks()
     {

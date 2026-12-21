@@ -475,6 +475,99 @@ public class PstMailReaderTests
         finally { dir.Delete(true); }
     }
 
+    // Outlook stores a clear-signed message as one attachment holding the whole signed MIME entity.
+    // The folding and spacing below are unusual on purpose: the signed part must come out byte for byte.
+    internal const string SignedEntity =
+        "MIME-Version: 1.0\r\n" +
+        "Content-Type: multipart/signed; protocol=\"application/pkcs7-signature\";\r\n\tmicalg=sha-256; boundary=\"----sig\"\r\n" +
+        "\r\n" +
+        "This is an S/MIME signed message\r\n" +
+        "\r\n" +
+        "------sig\r\n" +
+        "Content-Type:  multipart/mixed;\r\n\tboundary=\"mix\"\r\n" +
+        "\r\n" +
+        "--mix\r\n" +
+        "Content-Type: text/html; charset=utf-8\r\n" +
+        "\r\n" +
+        "<p>Signed  body</p>   \r\n" +
+        "--mix\r\n" +
+        "Content-Type: image/png; name=\"logo.png\"\r\n" +
+        "Content-Disposition: attachment; filename=\"logo.png\"\r\n" +
+        "Content-Transfer-Encoding: base64\r\n" +
+        "\r\n" +
+        "iVBORw0KGgo=\r\n" +
+        "--mix--\r\n" +
+        "\r\n" +
+        "------sig\r\n" +
+        "Content-Type: application/pkcs7-signature; name=\"smime.p7s\"\r\n" +
+        "Content-Transfer-Encoding: base64\r\n" +
+        "Content-Disposition: attachment; filename=\"smime.p7s\"\r\n" +
+        "\r\n" +
+        "MIAGCSqGSIb3DQEHAqCAMIACAQEx\r\n" +
+        "------sig--\r\n";
+
+    internal static string SignedContent(string text)
+    {
+        text = text.Replace("\r\n", "\n");
+        int start = text.IndexOf("------sig\n", StringComparison.Ordinal) + "------sig\n".Length;
+        return text[start..text.IndexOf("\n------sig\n", start, StringComparison.Ordinal)];
+    }
+
+    [Fact]
+    public void ClearSignedSmimeItem_ExportsAsSignedMessageWithIntactContent()
+    {
+        var dir = Directory.CreateTempSubdirectory();
+        try
+        {
+            string pst = Path.Combine(dir.FullName, "signed.pst");
+            PSTFile.CreateEmptyStore(pst);
+            var file = new PSTFile(pst, FileAccess.ReadWrite, WriterCompatibilityMode.Outlook2007RTM);
+            try
+            {
+                file.BeginSavingChanges();
+                PSTFolder folder = file.TopOfPersonalFolders.CreateChildFolder("Inbox", FolderItemTypeName.Note);
+                Note note = Note.CreateNewNote(file, folder.NodeID);
+                note.Subject = "Signed";
+                note.PC.SetStringProperty(PropertyID.PidTagMessageClass, "IPM.Note.SMIME.MultipartSigned");
+                note.PC.SetStringProperty(PropertyID.PidTagSenderEmailAddress, "signer@example.com");
+                note.PC.SetStringProperty(PropertyID.PidTagInternetMessageId, "<signed@example.com>");
+                note.CreateSubnodeBTreeIfNotExist();
+                var att = AttachmentObject.CreateNewAttachmentObject(file, note.SubnodeBTree);
+                att.PC.SetStringProperty(PropertyID.PidTagAttachLongFilename, "smime.p7m");
+                att.PC.SetStringProperty(PropertyID.PidTagAttachMimeTag, "multipart/signed");
+                att.PC.SetInt32Property(PropertyID.PidTagAttachMethod, (int)AttachMethod.ByValue);
+                att.PC.SetBytesProperty(PropertyID.PidTagAttachData, System.Text.Encoding.ASCII.GetBytes(SignedEntity));
+                att.SaveChanges(note.SubnodeBTree);
+                note.AddAttachment(att);
+                note.SaveChanges();
+                folder.AddMessage(note);
+                folder.SaveChanges();
+                file.EndSavingChanges();
+            }
+            finally { file.CloseFile(); }
+
+            var report = new PstExportRunner().Run(pst, Path.Combine(dir.FullName, "out"), false);
+            Assert.Empty(report.Warnings);
+            string mbox = Assert.Single(report.MboxFiles);
+            using (var stream = File.OpenRead(mbox))
+            {
+                var parser = new MimeKit.MimeParser(stream, MimeKit.MimeFormat.Mbox);
+                using var parsed = parser.ParseMessage();
+                Assert.True(parser.IsEndOfStream);
+                Assert.Equal("Signed", parsed.Subject);
+                Assert.Equal("signed@example.com", parsed.MessageId);
+                Assert.Equal("signer@example.com", Assert.Single(parsed.From.Mailboxes).Address);
+                Assert.True(parsed.Body.ContentType.IsMimeType("multipart", "signed"));
+                var types = new List<string>();
+                using (var it = new MimeKit.MimeIterator(parsed))
+                    while (it.MoveNext()) types.Add(it.Current.ContentType.MimeType);
+                Assert.Equal(new[] { "multipart/signed", "multipart/mixed", "text/html", "image/png", "application/pkcs7-signature" }, types);
+            }
+            Assert.Equal(SignedContent(SignedEntity), SignedContent(File.ReadAllText(mbox)));
+        }
+        finally { dir.Delete(true); }
+    }
+
     [Fact]
     public void MissingAttachmentData_WarnsAndOmitsMissingPartButPreservesEmptyFile()
     {
