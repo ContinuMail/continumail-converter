@@ -12,6 +12,7 @@ import { Spinner } from "@/components/ui/spinner";
 import { pickOutputFolder, openFolder, cancelConvert } from "@/lib/engine";
 import {
   exportLine,
+  finishExport,
   initialRun,
   exportPath,
   readPreview,
@@ -100,6 +101,11 @@ export function PstExportView({ back }: { back: () => void }) {
     const cleanup: UnlistenFn[] = [];
     try {
       cleanup.push(
+        await listen("convert://close-blocked", () =>
+          setError("Wait for the export to finish or use Cancel before closing ContinuMail."),
+        ),
+      );
+      cleanup.push(
         await listen<string>("convert://line", (event) => {
           current = exportLine(current, event.payload);
           if (current.phase === "running") setRun(current);
@@ -121,17 +127,7 @@ export function PstExportView({ back }: { back: () => void }) {
       const code = await exited;
       // Allow a queued terminal event on the separate line channel to finish.
       if (current.phase === "running") await new Promise((resolve) => setTimeout(resolve, 50));
-      if (current.phase === "running") {
-        current = {
-          ...current,
-          phase: "error",
-          error:
-            "Engine stopped without a result (exit " +
-            code +
-            "). Check the output directory for partial files.",
-        };
-      }
-      setRun(current);
+      setRun(finishExport(current, code, output));
     } catch (e) {
       setRun({ ...current, phase: "error", error: String(e) });
     } finally {

@@ -17,6 +17,7 @@ struct RunningChild {
     child: CommandChild,
     temp_path: PathBuf,
     started_at: Instant,
+    is_export: bool,
 }
 
 // Holds the single in-flight conversion. Lock only briefly — never across an .await.
@@ -248,6 +249,7 @@ async fn start_scan(
         child,
         temp_path: list_path.clone(),
         started_at: Instant::now(),
+        is_export: false,
     });
 
     let app_for_task = app.clone();
@@ -328,11 +330,13 @@ async fn start_convert(
     include_empty: Option<bool>,
     state: State<'_, ConvertState>,
 ) -> Result<(), String> {
-    // Reject a second concurrent run.
-    if state.0.lock().unwrap().is_some() {
+    // Reserve the slot through spawn so a close request cannot miss a new export.
+    let mut slot = state.0.lock().unwrap();
+    if slot.is_some() {
         return Err("A conversion is already running.".into());
     }
 
+    let is_export = export_input.is_some();
     // Write the config to a unique temp file the sidecar will read.
     let config_path = unique_temp_path("convert-config", ".json");
     let config_text = serde_json::to_string(&config).map_err(|e| e.to_string())?;
@@ -359,11 +363,13 @@ async fn start_convert(
         })?;
 
     // Store the child BEFORE the reader task starts.
-    *state.0.lock().unwrap() = Some(RunningChild {
+    *slot = Some(RunningChild {
         child,
         temp_path: config_path.clone(),
         started_at: Instant::now(),
+        is_export,
     });
+    drop(slot);
 
     let app_for_task = app.clone();
     tauri::async_runtime::spawn(async move {
@@ -671,6 +677,16 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_shell::init())
         .manage(ConvertState::default())
+        .on_window_event(|window, event| {
+            if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                let state = window.state::<ConvertState>();
+                let exporting = state.0.lock().unwrap().as_ref().is_some_and(|run| run.is_export);
+                if exporting {
+                    api.prevent_close();
+                    let _ = window.app_handle().emit("convert://close-blocked", ());
+                }
+            }
+        })
         .manage(ScanState::default())
         .invoke_handler(tauri::generate_handler![
             check_engine_version,

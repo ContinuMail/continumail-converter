@@ -106,3 +106,21 @@ export function exportLine(run: Run, line: string): Run {
       return run;
   }
 }
+
+export function finishExport(run: Run, code: number | null, output: string): Run {
+  if (run.phase === "running") {
+    return {
+      ...run,
+      phase: "error",
+      error: `Engine stopped without a result (exit ${code ?? "unknown"}). Check ${output} and sibling folders named ${output}.partial-* for private mail before retrying.`,
+    };
+  }
+  if (run.phase === "done" && code !== 0) {
+    return {
+      ...run,
+      phase: "error",
+      error: "The engine reported completion but did not exit cleanly. Verify the exported mail.",
+    };
+  }
+  return run;
+}

@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { describe, expect, it } from "vitest";
-import { readPreview, selectedTotal, exportPath, initialRun, exportLine } from "./pstExport";
+import { readPreview, selectedTotal, exportPath, initialRun, exportLine, finishExport } from "./pstExport";
 
 const folders = [
   { id: 1, path: ["A", "Inbox"], count: 2 },
@@ -12,6 +12,18 @@ const preview = { type: "preview", command: "export", stamp: "sample", folders, 
 const line = (type: string, props = {}) => JSON.stringify({ command: "export", type, ...props });
 
 describe("PST export", () => {
+  it("identifies the sibling staging directory after interruption", () => {
+    const result = finishExport(initialRun, null, "/mail/archive");
+    expect(result.phase).toBe("error");
+    expect(result.error).toContain("/mail/archive.partial-*");
+  });
+
+  it.each([1, null])("checks the process exit after done (%s)", (code) => {
+    const done = exportLine(initialRun, line("done"));
+    expect(finishExport(done, 0, "/mail")).toBe(done);
+    expect(finishExport(done, code, "/mail")).toMatchObject({ phase: "error", preserved: true });
+  });
+
   it("uses IDs even for identical folder names and keeps unknown totals distinct from zero", () => {
     const parsed = readPreview(JSON.stringify(preview));
     expect(selectedTotal(parsed.folders, new Set([1]))).toBe(2);
