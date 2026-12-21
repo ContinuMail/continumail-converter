@@ -533,6 +533,35 @@ public class MimeReconstructorTests
         Assert.Empty(warnings);
     }
 
+    [Fact]
+    public void DeliveryTime_WithoutSubmitTime_AvoidsEpochAndKeepsDelivery()
+    {
+        var delivered = DateTimeOffset.UnixEpoch.AddDays(20000);
+        var mime = new MimeReconstructor().Reconstruct(Msg() with { DeliveryTime = delivered });
+        Assert.Equal(delivered, mime.Date);
+        Assert.True(mime.Headers.Contains(HeaderId.DeliveryDate));
+        Assert.False(mime.Headers.Contains(HeaderId.Received));
+    }
+
+    [Theory]
+    [InlineData(null, 0, null)]
+    [InlineData("Received: from example.org; Tue, 01 Jun 2021 12:00:00 +0000\r\n", 1, null)]
+    [InlineData("Delivery-Date: Tue, 01 Jun 2021 12:00:00 +0000\r\n", 0, "Tue, 01 Jun 2021 12:00:00 +0000")]
+    [InlineData("Received: unknown\r\n", 1, "Thu, 01 Jan 1970 01:00:00 +0000")]
+    public void DeliveryTime_PreservesUsableHeadersAndAvoidsRedundantDates(
+        string? transport, int receivedCount, string? expectedDelivery)
+    {
+        var sent = DateTimeOffset.UnixEpoch;
+        var msg = Msg(date: sent, transportHeaders: transport) with
+        {
+            DeliveryTime = transport is null ? sent : sent.AddHours(1)
+        };
+        var mime = new MimeReconstructor().Reconstruct(msg);
+        Assert.Equal(sent, mime.Date);
+        Assert.Equal(receivedCount, mime.Headers.Count(h => h.Id == HeaderId.Received));
+        Assert.Equal(expectedDelivery, mime.Headers[HeaderId.DeliveryDate]);
+    }
+
     private const string TransportBlock =
         "Message-ID: <transport-id@example.com>\r\n" +
         "In-Reply-To: <transport-parent@example.com>\r\n" +

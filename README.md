@@ -121,7 +121,7 @@ Open the PST in classic Outlook. Compare folder counts with the source and check
 - **Message content.** Malformed MIME can result in missing attachments or skipped messages. Plain text generated from HTML is approximate.
 - **Large folders.** In tests with 65,536 messages in one folder, ScanPST reported an index count error for both converter output and an Outlook-created control. An independent reader verified all rows in both files. See [test methods and results](TESTING.md).
 
-### PST export verification and open issues
+### PST export verification and limitations
 
 In a local check, two overlapping archives exported 319 and 317 messages with no reported skips. All 16 attachment and inline payloads in each archive matched the source bytes. In 15 messages checked per archive in offline Thunderbird, all 14 embedded image references loaded. Remote images stayed blocked. Separate synthetic messages verified BCC and distinct sent and received times when a Received header was present.
 
@@ -129,7 +129,7 @@ Some Unicode PST subjects contain control characters where Windows-1252 punctuat
 
 One source Message-ID contained unquoted semicolons. Export preserved it in full, although Python's email parser read only the prefix. In an offline mbox to PST to mbox test, Thunderbird 140.17.0 kept all 12 synthetic IDs intact and grouped all nine replies under the expected parents in three conversations. The test included two 325-character IDs with the same prefix and replies with only In-Reply-To. Other clients may interpret malformed IDs differently.
 
-**Open verification item for delivery time.** Check messages whose delivery time differs from the sent time and exists only in the PST delivery property. The current exporter uses the submit time and preserves available Received headers.
+The exporter preserves Received and Delivery-Date headers. If neither supplies a usable timestamp and the PST delivery time differs from the submit time, the exporter writes Delivery-Date without adding a Received hop. If the submit time is missing, Date falls back to the PST delivery time. In a four-message synthetic test, Thunderbird 140.17.0 showed the expected Date and Received columns in all four cases, including a message delivered 20 minutes after submission across midnight UTC.
 
 Once the fixes are in place, run an extended [fuzz and reliability campaign](TESTING.md#extended-fuzz-and-reliability-testing) across both conversion directions and the desktop workflow. The checks above cover a limited sample.
 

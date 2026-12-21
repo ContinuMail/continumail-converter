@@ -12,6 +12,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Recover SMTP Reply-To entries and legacy display names during export. Check transport headers when the recipient list cannot be decoded. Warn when attachment data is absent or unsupported.
 
 ### Fixed
+- Preserve distinct sent and received times when a PST stores delivery time only in MAPI. Export to Delivery-Date when needed and read it on import when no Received header supplies a usable timestamp.
 - During PST export, use the transport Message-ID when MimeKit rejects the PST property. Preserve adjacent bracketed IDs in References even when there is no space between them.
 - Recover likely Windows-1252 apostrophes and dashes in PST subjects during mbox export. Report each correction without including the subject text in the warning.
 - On Windows, retry the final mbox folder rename for up to 750 ms of backoff when a file may be temporarily locked. Report any remaining temporary mail files if cleanup fails.

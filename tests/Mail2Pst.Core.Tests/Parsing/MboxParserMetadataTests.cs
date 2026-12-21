@@ -323,6 +323,7 @@ public class MboxParserMetadataTests
     public void Parse_ReceivedHeaders_ReceivedDateIsTheTopmostHop()
     {
         var msg = ParseSingle(MboxMessage(
+            "Delivery-Date: Mon, 01 Jan 2024 09:00:00 +0000\r\n" +
             "Received: from mx.example.net by mail.example.com with ESMTP id LAST;\r\n" +
             "\tMon, 01 Jan 2024 00:03:20 -0600 (CST)\r\n" +
             "Received: from origin.example.org by mx.example.net; Mon, 01 Jan 2024 06:01:00 +0000"));

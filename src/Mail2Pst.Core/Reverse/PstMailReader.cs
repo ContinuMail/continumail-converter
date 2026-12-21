@@ -247,9 +247,24 @@ public static class PstMailReader
             Attachments: attachments)
         {
             FromName = note.PC.GetStringProperty(PropertyID.PidTagSentRepresentingName),
+            DeliveryTime = ReadDeliveryTime(note, onWarning),
             MessageCodepage = ReadMessageCodepage(note, folder, onWarning),
             ReplyRecipientEntries = ReadReplyEntries(note, onWarning),
         };
+    }
+
+    private static DateTimeOffset? ReadDeliveryTime(Note note, Action<string>? warn)
+    {
+        try
+        {
+            // GetDateTimeProperty decodes FILETIME in UTC.
+            return note.PC.GetDateTimeProperty(PropertyID.PidTagMessageDeliveryTime);
+        }
+        catch (Exception ex) when (ex is InvalidPropertyException or ArgumentException or IndexOutOfRangeException)
+        {
+            warn?.Invoke("Invalid PST delivery time. Ignoring the delivery property.");
+            return null;
+        }
     }
 
     private static int? ReadMessageCodepage(Note note, MailFolder folder, Action<string>? warn)

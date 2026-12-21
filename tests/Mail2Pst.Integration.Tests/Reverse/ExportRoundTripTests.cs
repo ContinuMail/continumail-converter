@@ -19,6 +19,40 @@ namespace Mail2Pst.Integration.Tests.Reverse;
 public class ExportRoundTripTests
 {
     [Fact]
+    public void DeliveryTime_WithoutTransportHeaders_SurvivesPstAndMbox()
+    {
+        var dir = Directory.CreateTempSubdirectory();
+        try
+        {
+            var sent = new DateTimeOffset(2026, 2, 10, 23, 55, 0, TimeSpan.Zero);
+            var delivered = sent.AddMinutes(20);
+            var planned = new PlannedMessage
+            {
+                TargetFolderPath = new[] { "Inbox" },
+                Message = new MailMessage
+                {
+                    Subject = "Across midnight", TextBody = "Body",
+                    From = new MailAddress { Email = "sender@example.org" },
+                    Date = sent, ReceivedDate = delivered
+                }
+            };
+            string pst = Assert.Single(new PstWriter().WritePlan(
+                new PstOutputPlan { Name = "Times" }, new[] { planned }, dir.FullName,
+                new Mail2Pst.Core.Reporting.ConversionReport()));
+            Assert.Null(Assert.Single(PstMailReader.EnumerateMessages(pst)).Message.TransportHeaders);
+            var report = new PstExportRunner().Run(pst, Path.Combine(dir.FullName, "out"), false);
+            string path = Assert.Single(report.MboxFiles);
+            var parsed = Assert.Single(new MboxParser().Parse(path)).Message!;
+            Assert.Equal(sent, parsed.Date);
+            Assert.Equal(delivered, parsed.ReceivedDate);
+            string wire = File.ReadAllText(path);
+            Assert.Contains("Delivery-Date: Wed, 11 Feb 2026 00:15:00 +0000", wire);
+            Assert.DoesNotContain("\nReceived:", wire);
+        }
+        finally { dir.Delete(true); }
+    }
+
+    [Fact]
     public void LongMessageIdsWithSemicolons_KeepDistinctReplyChains()
     {
         var dir = Directory.CreateTempSubdirectory();

@@ -7,7 +7,9 @@ using System.Buffers.Binary;
 using System.IO;
 using System.Linq;
 using System.Text;
+using Mail2Pst.Core.Parsing.Mime;
 using MimeKit;
+using MimeKit.Utils;
 
 namespace Mail2Pst.Core.Reverse;
 
@@ -42,6 +44,11 @@ public sealed class MimeReconstructor : IMimeReconstructor
         if (message.ReplyRecipientEntries is { Length: > 0 } entries && !TryApplyReplyEntries(mime, entries, message.MessageCodepage))
             _onWarning?.Invoke("Invalid or unsupported Outlook Reply-To entries. Checking transport headers.");
         ApplyTransportHeaders(mime, message);  // trace/thread from transport, non-contradicting only
+        // Preserve transport evidence. A delivery timestamp alone cannot identify a server hop.
+        if (message.DeliveryTime is { } delivered &&
+            delivered.ToUnixTimeSeconds() != message.Date?.ToUnixTimeSeconds() &&
+            MimeMessageMapper.ParseReceivedDate(mime) is null)
+            mime.Headers[HeaderId.DeliveryDate] = DateUtils.FormatDate(delivered);
         return mime;
     }
 
@@ -97,7 +104,7 @@ public sealed class MimeReconstructor : IMimeReconstructor
 
         // A message with no date genuinely has none; MimeKit forces a Date header, so pin a deterministic
         // epoch fallback rather than leaking DateTime.Now into the output.
-        mime.Date = m.Date ?? DateTimeOffset.UnixEpoch;
+        mime.Date = m.Date ?? m.DeliveryTime ?? DateTimeOffset.UnixEpoch;
 
         if (!string.IsNullOrWhiteSpace(m.InReplyTo))
             TrySetHeader(() => mime.InReplyTo = StripAngle(m.InReplyTo!), "In-Reply-To");
@@ -363,8 +370,8 @@ public sealed class MimeReconstructor : IMimeReconstructor
 
         // Received: no discrete equivalent — carry every occurrence, preserving order.
         foreach (Header h in headers)
-            if (h.Id == HeaderId.Received)
-                mime.Headers.Add(HeaderId.Received, h.Value);
+            if (h.Id is HeaderId.Received or HeaderId.DeliveryDate)
+                mime.Headers.Add(h.Id, h.Value);
     }
 
     // Parse a raw RFC 822 header block into a HeaderList. Returns null on an expected parse failure (caller warns).

@@ -62,7 +62,7 @@ public class MimeMessageMapper
     // Each server that handles a message prepends a Received header ending in "; <date>", so the
     // topmost one is the final delivery. A hop with a missing or unreadable date is skipped in
     // favour of the next one down, which is still closer to delivery than the sender's Date.
-    private static DateTimeOffset? ParseReceivedDate(MimeMessage mime)
+    internal static DateTimeOffset? ParseReceivedDate(MimeMessage mime)
     {
         foreach (Header header in mime.Headers)
         {
@@ -75,6 +75,10 @@ public class MimeMessageMapper
             if (DateUtils.TryParse(value[(separator + 1)..], out DateTimeOffset date) && date != DateTimeOffset.MinValue)
                 return date;
         }
+        // Thunderbird local folders also use Delivery-Date when no hop supplies a date.
+        if (mime.Headers[HeaderId.DeliveryDate] is { } delivery &&
+            DateUtils.TryParse(delivery, out var timestamp) && timestamp != DateTimeOffset.MinValue)
+            return timestamp;
         return null;
     }
 
