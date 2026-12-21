@@ -61,7 +61,8 @@ public sealed class PstExportRunner
         // Reject an existing FILE, and a non-empty existing DIR, before doing any work (MboxTreeWriter APPENDS).
         if (File.Exists(fullOutput))
             throw new IOException($"Output path '{fullOutput}' is an existing file.");
-        if (Directory.Exists(fullOutput) && Directory.EnumerateFileSystemEntries(fullOutput).Any())
+        bool allowEmptyDestination = Directory.Exists(fullOutput);
+        if (allowEmptyDestination && Directory.EnumerateFileSystemEntries(fullOutput).Any())
             throw new IOException(
                 $"Output directory '{fullOutput}' already exists and is not empty; refusing to export into it.");
 
@@ -90,6 +91,7 @@ public sealed class PstExportRunner
         string parent = Path.GetDirectoryName(fullOutput) ?? fullOutput;
         string staging = Path.Combine(parent, Path.GetFileName(fullOutput) + ".partial-" + Guid.NewGuid().ToString("N"));
 
+        bool removedEmptyDestination = false;
         try
         {
             IMimeReconstructor reconstructor = _reconstructorFactory(Collect)
@@ -117,20 +119,58 @@ public sealed class PstExportRunner
 
             token.ThrowIfCancellationRequested();
             // Re-check the destination immediately before publishing (TOCTOU): only remove an ALLOWED empty dir.
-            if (Directory.Exists(fullOutput))
+            if (allowEmptyDestination && Directory.Exists(fullOutput))
             {
-                if (Directory.EnumerateFileSystemEntries(fullOutput).Any())
-                    throw new IOException($"Output directory '{fullOutput}' became non-empty during export.");
+                // Non-recursive deletion fails if another process added an entry.
                 Directory.Delete(fullOutput, recursive: false);
+                removedEmptyDestination = true;
             }
-            Directory.Move(staging, fullOutput);   // FINAL throwable op
+            Publish(staging, fullOutput, Collect, token);
             return report;
         }
         catch
         {
+            if (removedEmptyDestination)
+            {
+                try { Directory.CreateDirectory(fullOutput); }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+            }
             try { if (Directory.Exists(staging)) Directory.Delete(staging, recursive: true); }
-            catch { /* best-effort staging cleanup; surface the original failure */ }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                // Preserve the original exception, including cancellation, if the warning sink fails.
+                try { Collect($"Temporary mail files may remain in '{staging}'. Check after closing open files."); }
+                catch { }
+            }
             throw;
+        }
+    }
+
+    private static void Publish(string staging, string destination, Action<string> warn, CancellationToken token)
+    {
+        // Windows also returns ERROR_ACCESS_DENIED when a child file is briefly open.
+        // Retry the move only. Never remove a destination that appears between attempts.
+        ReadOnlySpan<int> delays = [50, 100, 200, 400];
+        for (int attempt = 0; ; attempt++)
+        {
+            token.ThrowIfCancellationRequested();
+            try
+            {
+                Directory.Move(staging, destination);
+                return;
+            }
+            catch (IOException ex) when (OperatingSystem.IsWindows() &&
+                (uint)ex.HResult is 0x80070005 or 0x80070020 or 0x80070021 &&
+                Directory.Exists(staging) && !Path.Exists(destination))
+            {
+                if (attempt == delays.Length)
+                    throw new IOException($"Could not publish the exported mail to '{destination}' after {attempt + 1} attempts. " +
+                        $"Close any open files and check folder permissions (0x{ex.HResult:X8}).", ex);
+                if (attempt == 0)
+                    warn($"Windows blocked the final export folder rename (0x{ex.HResult:X8}). Retrying.");
+                if (token.WaitHandle.WaitOne(delays[attempt]))
+                    token.ThrowIfCancellationRequested();
+            }
         }
     }
 }

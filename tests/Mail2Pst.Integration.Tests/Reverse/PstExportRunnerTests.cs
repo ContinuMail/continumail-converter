@@ -98,6 +98,81 @@ public class PstExportRunnerTests
         finally { Directory.Delete(dir, true); }
     }
 
+    [SkippableTheory]
+    [InlineData("release")]
+    [InlineData("cancel")]
+    [InlineData("collision")]
+    [InlineData("persistent")]
+    public void Run_WindowsPublish_HandlesLockedMailbox(string scenario)
+    {
+        Skip.IfNot(OperatingSystem.IsWindows(), "Windows directory rename semantics");
+        using var profile = new ThunderbirdProfileBuilder().WithAccount("alice@example.com", "imap.example.com")
+            .WithFolder("Inbox", 1).Build();
+        var (outputs, dir) = ConvertProfile(OneInbox(profile, 0));
+        using var cancel = new System.Threading.CancellationTokenSource();
+        string target = Path.Combine(dir, "export");
+        string sentinel = Path.Combine(target, "unrelated.txt");
+        FileStream? held = null;
+        int notices = 0, ticks = 0;
+        bool cleanupWarning = false;
+        if (scenario == "cancel") Directory.CreateDirectory(target);
+        try
+        {
+            var pst = Assert.Single(outputs);
+            byte[] original = File.ReadAllBytes(pst);
+            void Hold(ExportProgress progress)
+            {
+                ticks++;
+                var staging = Assert.Single(Directory.GetDirectories(dir, "export.partial-*"));
+                held = File.OpenRead(Assert.Single(Directory.GetFiles(staging)));
+            }
+            void OnWarning(string message)
+            {
+                if (message.Contains("Temporary mail files")) cleanupWarning = true;
+                if (!message.Contains("retry", StringComparison.OrdinalIgnoreCase)) return;
+                notices++;
+                if (scenario == "persistent") return;
+                held!.Dispose();
+                if (scenario == "cancel") cancel.Cancel();
+                if (scenario == "collision")
+                {
+                    Directory.CreateDirectory(target);
+                    File.WriteAllText(sentinel, "original");
+                }
+            }
+            ExportReport Run() => new PstExportRunner().Run(pst, target, false, OnWarning, Hold, token: cancel.Token);
+            if (scenario == "release")
+            {
+                var report = Run();
+                Assert.Equal(1, report.MessagesExported);
+                Assert.True(Assert.Single(new MboxParser().Parse(Assert.Single(report.MboxFiles))).Success);
+            }
+            else if (scenario == "cancel")
+            {
+                Assert.Throws<OperationCanceledException>(() => Run());
+                Assert.Empty(Directory.GetFileSystemEntries(target));
+            }
+            else if (scenario == "collision")
+            {
+                Assert.ThrowsAny<IOException>(() => Run());
+                Assert.Equal("original", File.ReadAllText(Assert.Single(Directory.GetFiles(target))));
+            }
+            else
+            {
+                var error = Assert.ThrowsAny<IOException>(() => Run());
+                Assert.Contains("publish", error.Message, StringComparison.OrdinalIgnoreCase);
+                Assert.IsType<IOException>(error.InnerException);
+                Assert.True(cleanupWarning);
+                Assert.False(Directory.Exists(target));
+            }
+            Assert.Equal(1, notices);
+            Assert.Equal(1, ticks);
+            Assert.Equal(original, File.ReadAllBytes(pst));
+            if (scenario != "persistent") Assert.Empty(Directory.GetDirectories(dir, "export.partial-*"));
+        }
+        finally { held?.Dispose(); Directory.Delete(dir, true); }
+    }
+
     [Fact]
     public void Run_NonEmptyOutputRoot_IsRejectedWithoutModification()
     {
