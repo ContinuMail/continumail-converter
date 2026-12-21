@@ -45,11 +45,39 @@ public sealed class MimeReconstructor : IMimeReconstructor
         return mime;
     }
 
+    // Some Unicode PSTs contain Windows-1252 punctuation bytes widened into C1
+    // controls. The HTML code page says nothing about the Unicode subject. Limit
+    // recovery to word-internal apostrophes and dashes between words or spaces.
+    private string ExportSubject(string subject)
+    {
+        char[]? repaired = null;
+        for (int i = 1; i < subject.Length - 1; i++)
+        {
+            char c = subject[i];
+            if (c is not ('\u0092' or '\u0096' or '\u0097')) continue;
+            char left = subject[i - 1], right = subject[i + 1];
+            if (c == '\u0092')
+            {
+                if (!char.IsLetter(left) || !char.IsLetter(right)) continue;
+            }
+            else if (!(left == ' ' && right == ' ') &&
+                     !(char.IsLetterOrDigit(left) && char.IsLetterOrDigit(right)))
+                continue;
+
+            repaired ??= subject.ToCharArray();
+            repaired[i] = c switch { '\u0092' => '’', '\u0096' => '–', _ => '—' };
+        }
+
+        if (repaired is null) return subject;
+        _onWarning?.Invoke("Recovered probable Windows-1252 punctuation in an exported message subject.");
+        return new string(repaired);
+    }
+
     // Identity/display headers from discrete props. These are the authoritative values; the transport-header
     // pass only fills what these leave unset.
     private void ApplyIdentityHeaders(MimeMessage mime, PstMailMessage m)
     {
-        mime.Subject = m.Subject ?? string.Empty;
+        mime.Subject = ExportSubject(m.Subject ?? string.Empty);
 
         // Sender display name (FromName) + address -> "John Doe <john@example.com>", or the bare address when
         // FromName is null. Routed through TryAddMailbox so one malformed address can't abort the whole message.

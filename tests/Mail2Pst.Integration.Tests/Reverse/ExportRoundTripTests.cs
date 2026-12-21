@@ -19,6 +19,37 @@ namespace Mail2Pst.Integration.Tests.Reverse;
 public class ExportRoundTripTests
 {
     [Fact]
+    public void LegacySubject_RepairSurvivesMboxAndLeavesSourcePstIntact()
+    {
+        var dir = Directory.CreateTempSubdirectory();
+        try
+        {
+            const string raw = "Søren\u0092s update \u0097 2025\u00962026";
+            var planned = new PlannedMessage
+            {
+                TargetFolderPath = new[] { "Inbox" },
+                Message = new MailMessage
+                {
+                    Subject = raw, TextBody = "Original",
+                    From = new MailAddress { Email = "sender@example.org" }
+                }
+            };
+            string pst = Assert.Single(new PstWriter().WritePlan(
+                new PstOutputPlan { Name = "Legacy" }, new[] { planned }, dir.FullName,
+                new Mail2Pst.Core.Reporting.ConversionReport()));
+            byte[] original = File.ReadAllBytes(pst);
+            Assert.Equal(raw, Assert.Single(PstMailReader.EnumerateMessages(pst)).Message.Subject);
+            var report = new PstExportRunner().Run(pst, Path.Combine(dir.FullName, "out"), false);
+            var parsed = Assert.Single(new MboxParser().Parse(Assert.Single(report.MboxFiles)));
+            Assert.Equal("Søren’s update — 2025–2026", parsed.Message!.Subject);
+            Assert.Single(report.Warnings);
+            Assert.Equal(0, report.SkippedCount);
+            Assert.Equal(original, File.ReadAllBytes(pst));
+        }
+        finally { dir.Delete(true); }
+    }
+
+    [Fact]
     public void DiscreteReplyRecipients_RoundTripThroughPstAndMboxWithoutTransportHeaders()
     {
         var dir = Directory.CreateTempSubdirectory();

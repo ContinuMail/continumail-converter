@@ -68,6 +68,39 @@ public class MimeReconstructorTests
 
     // ---- identity/header tests ---------------------------------------------------------------------
 
+    [Theory]
+    [InlineData("Agenda \u0097 Malmö", "Agenda — Malmö")]
+    [InlineData("År \u0096 2026", "År – 2026")]
+    [InlineData("Søren\u0092s rapport", "Søren’s rapport")]
+    [InlineData("Q\u00974 and 2025\u00962026", "Q—4 and 2025–2026")]
+    [InlineData("It\u0092s ready \u0097 東京", "It’s ready — 東京")]
+    public void LegacySubject_RepairsPunctuationOnceWithoutLoggingContent(string raw, string expected)
+    {
+        var writer = NewReconstructor(out var warnings);
+        using var mime = writer.Reconstruct(Msg(subject: raw, plainBody: raw));
+        Assert.Equal(expected, mime.Subject);
+        Assert.Equal(raw, mime.TextBody);
+        string warning = Assert.Single(warnings);
+        Assert.Contains("subject", warning, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain(expected, warning);
+        Assert.DoesNotContain(raw, warning);
+    }
+
+    [Theory]
+    [InlineData("Résumé — Søren’s account – 東京 📦")]
+    [InlineData("x\u0085y \u0081 z")]
+    [InlineData("Status \u0092 unknown")]
+    [InlineData("\u0097prefix and suffix\u0096")]
+    [InlineData("control \u0097\u0097 sequence")]
+    [InlineData("bad UTF-8: \u00e2\u0080\u0092")]
+    public void LegacySubject_LeavesOtherTextAlone(string raw)
+    {
+        var writer = NewReconstructor(out var warnings);
+        using var mime = writer.Reconstruct(Msg(subject: raw));
+        Assert.Equal(raw, mime.Subject);
+        Assert.Empty(warnings);
+    }
+
     [Fact]
     public void Reconstruct_DiscreteProps_SetsIdentityAndDisplayHeaders()
     {

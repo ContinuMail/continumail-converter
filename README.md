@@ -125,9 +125,10 @@ Open the PST in classic Outlook. Compare folder counts with the source and check
 
 In a local check, two overlapping archives exported 319 and 317 messages with no reported skips. All 16 attachment and inline payloads in each archive matched the source bytes. In 15 messages checked per archive in offline Thunderbird, all 14 embedded image references loaded. Remote images stayed blocked. Separate synthetic messages verified BCC and distinct sent and received times when a Received header was present.
 
+Some Unicode PST subjects contain control characters where Windows-1252 punctuation was intended. The exporter interprets U+0092 between letters as an apostrophe and U+0096 or U+0097 between spaces or alphanumeric characters as an en dash or em dash. This is a heuristic. Each corrected subject produces a warning. In a follow-up check, Thunderbird displayed all 16 corrected subjects as they appeared in the second archive.
+
 The following cases still need work before release.
 
-- **Legacy subjects.** Thunderbird dropped U+0097 in six sampled subjects from one archive. The corresponding subjects in the other archive used an em dash and displayed correctly. Investigate the source encoding before changing the decoded text.
 - **Threading.** One malformed Message-ID survived export in full but a separate parser read only part of it. Verify how Thunderbird groups replies to that message.
 - **Delivery time.** Check messages whose delivery time differs from the sent time and exists only in the PST delivery property. The current exporter uses the submit time and preserves available Received headers.
 
