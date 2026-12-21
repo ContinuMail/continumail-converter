@@ -97,7 +97,7 @@ For a subset, add `--selection selection.json` to the export command. The file m
 
 The exporter writes one mbox file per populated mail folder and uses `.sbd` directories for subfolders. Add `--include-empty` to keep empty mail folders. The example writes `out/thunderbird.export-report.json` and `out/thunderbird.export-report.txt` alongside the output directory. A report error can leave the exported mail in place.
 
-This operation reconstructs MIME messages from PST properties. It exports mail only. Check the reports for skipped messages, missing attachment data and unsupported attachments such as embedded Outlook items. Exchange directory identifiers cannot be resolved offline without a stored SMTP address or usable headers. Verify reply addresses before using exported mail.
+This operation reconstructs MIME messages from PST properties. It exports mail only. Check the reports for skipped messages, missing attachment data and unsupported attachments such as embedded Outlook items. For Exchange addresses the exporter checks stored SMTP properties. If From, To or CC has no usable mailbox, it checks the corresponding transport header. It does not guess addresses from names, merge a partial list with a header or restore BCC from transport headers. Check warnings for unresolved recipients and verify reply addresses before using exported mail. Messages with only a compressed RTF body export with an empty body and a warning.
 
 ### Automation and reports
 
@@ -126,6 +126,8 @@ Open the PST in classic Outlook. Compare folder counts with the source and check
 In a local check, two overlapping archives exported 319 and 317 messages with no reported skips. All 16 attachment and inline payloads in each archive matched the source bytes. In 15 messages checked per archive in offline Thunderbird, all 14 embedded image references loaded. Remote images stayed blocked. Separate synthetic messages verified BCC and distinct sent and received times when a Received header was present.
 
 Some Unicode PST subjects contain control characters where Windows-1252 punctuation was intended. The exporter interprets U+0092 between letters as an apostrophe and U+0096 or U+0097 between spaces or alphanumeric characters as an en dash or em dash. This is a heuristic. Each corrected subject produces a warning. In a follow-up check, Thunderbird displayed all 16 corrected subjects as they appeared in the second archive.
+
+A separate offline test used a temporary PST populated with sender and recipient properties from 141 Outlook messages and synthetic bodies. Thunderbird 140.17.0 matched all 141 senders and 152 recipients by name, address and role, including 146 Exchange recipients with stored SMTP addresses. The sample had no BCC recipients. Synthetic cases covered BCC and incomplete recipient rows. A native Exchange PST export still needs independent verification.
 
 One source Message-ID contained unquoted semicolons. Export preserved it in full, although Python's email parser read only the prefix. In an offline mbox to PST to mbox test, Thunderbird 140.17.0 kept all 12 synthetic IDs intact and grouped all nine replies under the expected parents in three conversations. The test included two 325-character IDs with the same prefix and replies with only In-Reply-To. Other clients may interpret malformed IDs differently.
 

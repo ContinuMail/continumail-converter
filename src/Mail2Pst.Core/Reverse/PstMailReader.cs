@@ -178,9 +178,24 @@ public static class PstMailReader
         var recipients = new List<PstRecipient>();
         for (int i = 0; i < note.RecipientCount; i++)
         {
-            MessageRecipient r = note.GetRecipient(i);
-            int? typeRaw = note.RecipientsTable!.GetInt32Property(i, PropertyID.PidTagRecipientType);
-            recipients.Add(new PstRecipient(r.EmailAddress ?? string.Empty, r.DisplayName, MapKind(typeRaw, onWarning)));
+            var table = note.RecipientsTable!;
+            try
+            {
+                // Meeting flags and tracking status can be absent on individual mail rows.
+                string? Column(PropertyID id) => table.ContainsPropertyColumn(id, PropertyTypeName.PtypString)
+                    ? table.GetStringProperty(i, id) : null;
+                int? raw = table.ContainsPropertyColumn(PropertyID.PidTagRecipientType, PropertyTypeName.PtypInteger32)
+                    ? table.GetInt32Property(i, PropertyID.PidTagRecipientType) : null;
+                if (MapKind(raw, onWarning) is not { } kind) continue;
+                string? address = Column(PropertyID.PidTagEmailAddress);
+                if (!IsMailbox(address))
+                    address = Column((PropertyID)0x39FE); // PidTagSmtpAddress
+                recipients.Add(new PstRecipient(address ?? string.Empty, Column(PropertyID.PidTagDisplayName), kind));
+            }
+            catch (Exception ex) when (ex is InvalidPropertyException or ArgumentException or IndexOutOfRangeException)
+            {
+                onWarning?.Invoke($"Omitted unreadable recipient row {i + 1}.");
+            }
         }
 
         var attachments = new List<PstAttachment>();
@@ -198,12 +213,14 @@ public static class PstMailReader
             }
             string? contentId = att.PC.GetStringProperty(PropertyID.PidTagAttachContentId);
             bool hidden = att.PC.GetBooleanProperty(PropertyID.PidTagAttachmentHidden) ?? false;
+            const int mhtmlReference = 4;
+            bool referenced = ((att.PC.GetInt32Property(PropertyID.PidTagAttachFlags) ?? 0) & mhtmlReference) != 0;
             string name = att.PC.GetStringProperty(PropertyID.PidTagAttachLongFilename)
                           ?? att.PC.GetStringProperty(PropertyID.PidTagDisplayName) ?? string.Empty;
             string? mime = att.PC.GetStringProperty(PropertyID.PidTagAttachMimeTag);
             attachments.Add(new PstAttachment(
                 name, mime, contentId,
-                IsInline: hidden || !string.IsNullOrEmpty(contentId),
+                IsInline: hidden || referenced,
                 OpenRead: () => new MemoryStream(att.PC.GetExternalRecordData(data)),
                 Length: null)
             {
@@ -212,6 +229,10 @@ public static class PstMailReader
         }
 
         byte[]? html = note.PC.GetBytesProperty(PropertyID.PidTagHtml);
+        string? plain = note.Body;
+        if (string.IsNullOrEmpty(plain) && html is not { Length: > 0 } &&
+            note.PC.GetRecordByPropertyID(PropertyID.PidTagRtfCompressed) is not null)
+            onWarning?.Invoke($"Message {note.NodeID.Value} has only an unsupported RTF body. Exported with an empty body.");
         DateTimeOffset? date = null;
         DateTime? submit = note.PC.GetDateTimeProperty(PropertyID.PidTagClientSubmitTime);
         if (submit.HasValue)
@@ -228,15 +249,22 @@ public static class PstMailReader
                 categories = PropertyContext.DeserializeMultiString(note.PC.GetExternalRecordData(rec));
         }
 
+        string? from = note.PC.GetStringProperty(PropertyID.PidTagSentRepresentingEmailAddress);
+        if (!IsMailbox(from))
+        {
+            try { from = note.PC.GetStringProperty((PropertyID)0x5D02) ?? from; } // PidTagSentRepresentingSmtpAddress
+            catch (InvalidPropertyException) { onWarning?.Invoke("Invalid represented SMTP address property."); }
+        }
+
         return new PstMailMessage(
             Subject: note.Subject,
-            FromAddress: note.PC.GetStringProperty(PropertyID.PidTagSentRepresentingEmailAddress),
+            FromAddress: from,
             Recipients: recipients,
             Date: date,
             MessageId: note.PC.GetStringProperty(PropertyID.PidTagInternetMessageId),
             InReplyTo: note.PC.GetStringProperty(PropertyID.PidTagInReplyToId),
             References: note.PC.GetStringProperty(PropertyID.PidTagInternetReferences),
-            PlainBody: note.Body,
+            PlainBody: plain,
             HtmlBody: html is { Length: > 0 } ? html : null,
             InternetCodepage: note.PC.GetInt32Property(PropertyID.PidTagInternetCodepage),
             TransportHeaders: note.PC.GetStringProperty(PropertyID.PidTagTransportMessageHeaders),
@@ -293,21 +321,23 @@ public static class PstMailReader
         }
     }
 
-    private static PstRecipientKind MapKind(int? raw, Action<string>? onWarning)
-    {
-        if (!raw.HasValue) return PstRecipientKind.To;
-        return (RecipientType)(uint)raw.Value switch
-        {
-            RecipientType.To => PstRecipientKind.To,
-            RecipientType.Cc => PstRecipientKind.Cc,
-            RecipientType.Bcc => PstRecipientKind.Bcc,
-            var other => Warn(other, raw.Value, onWarning),
-        };
+    internal static bool IsMailbox(string? address) =>
+        address is not null && address.Contains('@') && !address.StartsWith("/o=", StringComparison.OrdinalIgnoreCase) &&
+        MimeKit.MailboxAddress.TryParse(address, out var parsed) && parsed.Address == address;
 
-        static PstRecipientKind Warn(RecipientType other, int rawValue, Action<string>? onWarning)
+    private static PstRecipientKind? MapKind(int? raw, Action<string>? onWarning)
+    {
+        // MS-OXOMSG 2.2.3.1: resend flags do not change To/Cc/Bcc visibility.
+        const int resendFlags = unchecked((int)0x90000000);
+        switch (raw & ~resendFlags)
         {
-            onWarning?.Invoke($"unexpected recipient type raw={rawValue} enum='{other}' -> treated as To");
-            return PstRecipientKind.To;
+            case 1: return PstRecipientKind.To;
+            case 2: return PstRecipientKind.Cc;
+            case 3: return PstRecipientKind.Bcc;
+            case 0: return null; // originator
+            default:
+                onWarning?.Invoke($"Omitted recipient with missing or unsupported recipient type ({raw}).");
+                return null;
         }
     }
 

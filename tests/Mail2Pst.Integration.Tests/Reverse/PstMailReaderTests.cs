@@ -306,6 +306,68 @@ public class PstMailReaderTests
         finally { Directory.Delete(dir, true); }
     }
 
+    private static void WriteExchangeFixture(string pst)
+    {
+        PSTFile.CreateEmptyStore(pst);
+        var file = new PSTFile(pst, FileAccess.ReadWrite, WriterCompatibilityMode.Outlook2007RTM);
+        try
+        {
+            file.BeginSavingChanges();
+            var root = file.TopOfPersonalFolders.CreateChildFolder("Test", FolderItemTypeName.Note);
+            var folder = root.CreateChildFolder("Mixed", FolderItemTypeName.Note);
+            var note = Note.CreateNewNote(file, folder.NodeID);
+            note.Subject = "Mixed recipients";
+            note.Body = "Synthetic data";
+            note.SentRepresentingName = "S\u00f8ren";
+            note.SentRepresentingEmailAddress = "/o=Test/cn=Author";
+            note.PC.SetStringProperty((PropertyID)0x5D02, "author@example.org");
+            note.AddRecipient(new MessageRecipient("Zo\u00eb", "zoe@example.org", false));
+            note.AddRecipient(new MessageRecipient("Ren\u00e9", "/o=Test/cn=Rene", false, RecipientType.Cc));
+            note.AddRecipient(new MessageRecipient("Private", "/o=Test/cn=Private", false, RecipientType.Bcc));
+            note.AddRecipient(new MessageRecipient("Unknown", "unknown@example.org", false));
+            note.AddRecipient(new MessageRecipient("Directory", "/o=Test/cn=Unresolved", false));
+            var table = note.RecipientsTable!;
+            const PropertyID smtp = (PropertyID)0x39FE;
+            table.AddPropertyColumnIfNotExist(smtp, PropertyTypeName.PtypString);
+            table.RemoveProperty(0, PropertyID.PidTagRecipientFlags, PropertyTypeName.PtypInteger32);
+            foreach (int row in new[] { 1, 2, 4 })
+                table.SetStringProperty(row, PropertyID.PidTagAddressType, "EX");
+            table.SetStringProperty(1, smtp, "rene@example.org");
+            table.SetStringProperty(2, smtp, "private@example.org");
+            table.SetInt32Property(2, PropertyID.PidTagRecipientType, unchecked((int)0x80000003));
+            table.SetInt32Property(3, PropertyID.PidTagRecipientType, 99);
+            note.SaveChanges();
+            folder.AddMessage(note);
+            folder.SaveChanges();
+            root.SaveChanges();
+            file.EndSavingChanges();
+        }
+        finally { file.CloseFile(); }
+    }
+
+    [Fact]
+    public void MixedExchange_SparseRowsAndResendFlagsPreserveRoles()
+    {
+        var dir = Directory.CreateTempSubdirectory();
+        try
+        {
+            string pst = Path.Combine(dir.FullName, "mixed.pst");
+            WriteExchangeFixture(pst);
+            var warnings = new List<string>();
+            var item = Assert.Single(PstMailReader.EnumerateMessages(pst, warnings.Add));
+            var mime = new MimeReconstructor(warnings.Add).Reconstruct(item.Message);
+            Assert.Equal("author@example.org", Assert.Single(mime.From.Mailboxes).Address);
+            Assert.Equal("zoe@example.org", Assert.Single(mime.To.Mailboxes).Address);
+            Assert.Equal("rene@example.org", Assert.Single(mime.Cc.Mailboxes).Address);
+            Assert.Equal("Ren\u00e9", Assert.Single(mime.Cc.Mailboxes).Name);
+            Assert.Equal("private@example.org", Assert.Single(mime.Bcc.Mailboxes).Address);
+            Assert.Contains(warnings, w => w.Contains("99"));
+            Assert.Contains(warnings, w => w.Contains("to address"));
+            Assert.DoesNotContain(warnings, w => w.Contains("/o="));
+        }
+        finally { dir.Delete(true); }
+    }
+
     [Fact]
     public void MissingAttachmentData_WarnsAndOmitsMissingPartButPreservesEmptyFile()
     {
@@ -321,12 +383,14 @@ public class PstMailReaderTests
                 PSTFolder folder = file.TopOfPersonalFolders.CreateChildFolder("Mail", FolderItemTypeName.Note);
                 Note note = Note.CreateNewNote(file, folder.NodeID);
                 note.Subject = "Two attachments";
+                note.PC.SetBytesProperty(PropertyID.PidTagRtfCompressed, new byte[] { 1, 2, 3 });
                 note.CreateSubnodeBTreeIfNotExist();
                 foreach (string name in new[] { "missing.bin", "empty.bin" })
                 {
                     var att = AttachmentObject.CreateNewAttachmentObject(file, note.SubnodeBTree);
                     att.PC.SetStringProperty(PropertyID.PidTagAttachLongFilename, name);
                     att.PC.SetInt32Property(PropertyID.PidTagAttachMethod, (int)AttachMethod.ByValue);
+                    att.PC.SetStringProperty(PropertyID.PidTagAttachContentId, "file@example.org");
                     if (name == "empty.bin")
                         att.PC.SetBytesProperty(PropertyID.PidTagAttachData, Array.Empty<byte>());
                     att.SaveChanges(note.SubnodeBTree);
@@ -344,6 +408,8 @@ public class PstMailReaderTests
             Assert.True(items.MoveNext());
             var kept = Assert.Single(items.Current.Message.Attachments);
             Assert.Equal("empty.bin", kept.FileName);
+            Assert.False(kept.IsInline);
+            Assert.Contains(warnings, w => w.Contains("RTF"));
             using var data = kept.OpenRead();
             Assert.Equal(0, data.Length);
             Assert.Contains(warnings, w => w.Contains("attachment", StringComparison.OrdinalIgnoreCase));

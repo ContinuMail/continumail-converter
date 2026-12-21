@@ -93,7 +93,6 @@ public sealed class MimeReconstructor : IMimeReconstructor
 
         foreach (PstRecipient r in m.Recipients)
         {
-            if (string.IsNullOrWhiteSpace(r.Address)) continue;   // no usable address -> skipped
             switch (r.Kind)
             {
                 case PstRecipientKind.To: TryAddMailbox(mime.To, r.DisplayName, r.Address, "to"); break;
@@ -176,6 +175,19 @@ public sealed class MimeReconstructor : IMimeReconstructor
     // TOLERANT: the post-failure fallback — invalid bytes become U+FFFD ('�') rather than throwing again.
     private static readonly Encoding TolerantUtf8 = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: false);
 
+    private static bool ReferencesContentId(string html, string id)
+    {
+        string uri = "cid:" + id;
+        int start = 0;
+        while ((start = html.IndexOf(uri, start, StringComparison.OrdinalIgnoreCase)) >= 0)
+        {
+            start += uri.Length;
+            if (start == html.Length || char.IsWhiteSpace(html[start]) || html[start] is '"' or '\'' or '>' or ')')
+                return true;
+        }
+        return false;
+    }
+
     // Inline (CID) parts -> multipart/related around the body (inverting the forward inline-CID handling);
     // non-inline parts -> multipart/mixed around whatever the body/related is. Attachment bytes are read
     // SYNCHRONOUSLY here (the PstAttachment.OpenRead closure is valid only during this message's enumeration).
@@ -183,8 +195,20 @@ public sealed class MimeReconstructor : IMimeReconstructor
     {
         var inline = new List<PstAttachment>();
         var regular = new List<PstAttachment>();
+        string? html = null;
         foreach (PstAttachment a in m.Attachments)
-            (a.IsInline ? inline : regular).Add(a);
+        {
+            // A regular attachment can carry a Content-ID too. Check for a body
+            // reference when the PST does not explicitly mark it as inline.
+            bool related = a.IsInline;
+            if (!related && m.HtmlBody is not null && !string.IsNullOrWhiteSpace(a.ContentId))
+            {
+                html ??= body is MultipartAlternative alt ? alt.HtmlBody : (body as TextPart)?.Text;
+                string id = StripAngle(a.ContentId);
+                related = id.Length > 0 && html is not null && ReferencesContentId(html, id);
+            }
+            (related ? inline : regular).Add(a);
+        }
 
         MimeEntity bodyOrRelated = body;
         if (inline.Count > 0)
@@ -235,8 +259,14 @@ public sealed class MimeReconstructor : IMimeReconstructor
                 ContentDisposition = new ContentDisposition(inlinePart ? ContentDisposition.Inline : ContentDisposition.Attachment) { FileName = a.FileName },
             };
             part.ContentType.Name = a.FileName;
-            if (inlinePart && !string.IsNullOrWhiteSpace(a.ContentId))
-                part.ContentId = StripAngle(a.ContentId);
+            if (!string.IsNullOrWhiteSpace(a.ContentId))
+            {
+                try { part.ContentId = StripAngle(a.ContentId); }
+                catch (Exception ex) when (ex is ArgumentException or FormatException or ParseException)
+                {
+                    _onWarning?.Invoke("Omitted invalid attachment Content-ID. Kept the attachment data.");
+                }
+            }
             if (!string.IsNullOrWhiteSpace(a.ContentLocation))
             {
                 if (Uri.TryCreate(a.ContentLocation, UriKind.RelativeOrAbsolute, out Uri? location))
@@ -357,6 +387,34 @@ public sealed class MimeReconstructor : IMimeReconstructor
         if (!mime.Headers.Contains(HeaderId.References) && headers[HeaderId.References] is { } refs)
             mime.Headers.Add(HeaderId.References, refs);
 
+        // Never resolve a directory address by guessing from the display name.
+        // Fill only empty roles. A transport Bcc list may be stale or redacted.
+        var blind = mime.Bcc.Mailboxes.Select(b => b.Address).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        RestoreMailboxes(HeaderId.From, mime.From);
+        RestoreMailboxes(HeaderId.To, mime.To);
+        RestoreMailboxes(HeaderId.Cc, mime.Cc);
+        if (m.Date is null && headers[HeaderId.Date] is { } date &&
+            DateUtils.TryParse(date, out var sent) && sent != DateTimeOffset.MinValue)
+            mime.Date = sent;
+
+        void RestoreMailboxes(HeaderId role, InternetAddressList target)
+        {
+            if (target.Count != 0) return;
+            var field = headers.FirstOrDefault(h => h.Id == role);
+            if (field is null) return;
+            if (!InternetAddressList.TryParse(field.RawValue, out var list))
+            {
+                _onWarning?.Invoke($"Could not parse {role} in the transport headers.");
+                return;
+            }
+            foreach (var mailbox in list.Mailboxes)
+            {
+                if (!PstMailReader.IsMailbox(mailbox.Address)) continue;
+                if (role != HeaderId.From && blind.Contains(mailbox.Address)) continue;
+                target.Add(mailbox);
+            }
+        }
+
         // ContinuMail 0.3.4 preserves the original Reply-To in the transport block.
         // Parse the raw field to preserve encoded display names and folded address lists.
         var reply = headers.FirstOrDefault(h => h.Id == HeaderId.ReplyTo);
@@ -410,14 +468,15 @@ public sealed class MimeReconstructor : IMimeReconstructor
     // address must not abort the whole message, so warn + skip it (valid addresses still land).
     private void TryAddMailbox(InternetAddressList target, string? displayName, string address, string role)
     {
-        // VERIFIED (MimeKit 4.17.0 MailboxAddress.cs): the ctor sets the Address property, whose setter runs
-        // TryParseAddrspec and throws MimeKit.ParseException (NOT ArgumentException) on a malformed addr-spec
-        // (e.g. "not an address"); it throws ArgumentNullException only for a null address. Catch both so one
-        // malformed Outlook address (non-SMTP/X.500/garbage) warns + skips instead of aborting the message.
+        if (!PstMailReader.IsMailbox(address))
+        {
+            _onWarning?.Invoke($"could not reconstruct {role} address from PST properties.");
+            return;
+        }
         try { target.Add(new MailboxAddress(displayName ?? string.Empty, address)); }
         catch (Exception ex) when (ex is ParseException or ArgumentException)
         {
-            _onWarning?.Invoke($"could not reconstruct {role} address '{address}': {ex.GetType().Name}: {ex.Message}");
+            _onWarning?.Invoke($"could not reconstruct {role} address ({ex.GetType().Name}).");
         }
     }
 

@@ -562,6 +562,57 @@ public class MimeReconstructorTests
         Assert.Equal(expectedDelivery, mime.Headers[HeaderId.DeliveryDate]);
     }
 
+    [Fact]
+    public void Transport_FillsEmptyRolesWithoutReplacingResolvedOrExposingBcc()
+    {
+        var msg = Msg(from: "/o=Directory/cn=Author", recipients: new[]
+        {
+            Rcpt("/o=Directory/cn=Unknown", PstRecipientKind.To),
+            Rcpt("real@example.org", PstRecipientKind.Cc),
+            Rcpt("private@example.org", PstRecipientKind.Bcc)
+        }, transportHeaders:
+            "From: =?windows-1252?Q?S=F8ren?= <author@example.org>\r\n" +
+            "To: recovered@example.org, private@example.org\r\n" +
+            "Cc: stale@example.org\r\nBcc: stale@example.org\r\n" +
+            "Date: Wed, 11 Feb 2026 00:15:00 +0000\r\n");
+        var mime = NewReconstructor(out var warnings).Reconstruct(msg);
+        Assert.Equal("S\u00f8ren", Assert.Single(mime.From.Mailboxes).Name);
+        Assert.Equal("recovered@example.org", Assert.Single(mime.To.Mailboxes).Address);
+        Assert.Equal("real@example.org", Assert.Single(mime.Cc.Mailboxes).Address);
+        Assert.Equal("private@example.org", Assert.Single(mime.Bcc.Mailboxes).Address);
+        Assert.Equal(2026, mime.Date.Year);
+        Assert.DoesNotContain(warnings, w => w.Contains("/o="));
+    }
+
+    [Fact]
+    public void ContentIdWithoutInlineFlags_OnlyReferencedPartsBecomeRelated()
+    {
+        var msg = Msg(htmlBody: Utf8("<img src=\"cid:image@example.org\">"), attachments: new[]
+        {
+            Att("logo.png", "image/png", "<image@example.org>", false, new byte[] { 1 }),
+            Att("report.pdf", "application/pdf", "image@example.or", false, new byte[] { 2 })
+        });
+        var mime = new MimeReconstructor().Reconstruct(msg);
+        var mixed = Assert.IsType<Multipart>(mime.Body);
+        var related = Assert.IsType<MultipartRelated>(mixed[0]);
+        Assert.Equal("image@example.org", related[1].ContentId);
+        Assert.True(mixed[1].IsAttachment);
+        Assert.Equal("image@example.or", mixed[1].ContentId);
+    }
+
+    [Fact]
+    public void MalformedContentId_KeepsAttachmentBytes()
+    {
+        var bytes = new byte[] { 1, 2, 3 };
+        var mime = NewReconstructor(out var warnings).Reconstruct(
+            Msg(attachments: new[] { Att("bad.png", "image/png", "<>", true, bytes) }));
+        var part = Assert.IsType<MimePart>(Assert.IsType<MultipartRelated>(mime.Body)[1]);
+        using var stream = new MemoryStream();
+        part.Content.DecodeTo(stream);
+        Assert.Equal(bytes, stream.ToArray());
+        Assert.Contains(warnings, w => w.Contains("Content-ID"));
+    }
+
     private const string TransportBlock =
         "Message-ID: <transport-id@example.com>\r\n" +
         "In-Reply-To: <transport-parent@example.com>\r\n" +
