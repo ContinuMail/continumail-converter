@@ -1,6 +1,24 @@
-# ContinuMail Converter — Conversion Fidelity
+# Conversion fidelity between Thunderbird and Outlook
 
-_What gets converted from Thunderbird into an Outlook PST, field by field — and what doesn't, with the reason why._
+## Outlook PST to Thunderbird MBOX
+
+The v0.4.0 development build exports mail from Unicode PST files. It reconstructs MIME from MAPI properties and available transport headers. The Windows app and CLI use the same exporter.
+
+| PST data | Thunderbird output | Limits |
+| --- | --- | --- |
+| Mail folders | One mbox per populated folder with nested `.sbd` directories | Empty folders are optional. Each selected folder retains its own copies. |
+| Read state and last action | Read, replied and forwarded bits in `X-Mozilla-Status` | The last recorded action cannot reconstruct a full action history. |
+| Categories | Sanitized keywords in `X-Mozilla-Keys` | The special `Star` category becomes the marked bit. Tag names and colours may need configuration in Thunderbird. |
+| Sender and recipients | From, To, CC, BCC and Reply-To | Directory-only Exchange addresses may be unavailable offline. Check warnings. |
+| Submission and delivery times | Date, Received and Delivery-Date | A distinct MAPI delivery time can supply Delivery-Date when transport timestamps are unavailable. |
+| Conversation identifiers | Message-ID, In-Reply-To and References | Thread grouping depends on the client and available IDs. |
+| Message body and files | Plain text, HTML, attachments and inline resources | RTF-only bodies and embedded Outlook items are unsupported. |
+
+The exporter also writes `X-Mozilla-Status2` with a zero value. Thunderbird generates its own folder indexes from the mailboxes. ContinuMail does not write Mork databases or modify a running profile. Contacts, calendars and tasks are outside the reverse export scope.
+
+## Thunderbird and MBOX to Outlook PST
+
+The following tables describe conversion into PST. Thunderbird profile conversion reads Mork metadata from `.msf` indexes where available.
 
 **Status column:** `Converted` = full fidelity · `Partial` = comes across but approximated/optional (see Notes) · `Planned` = not yet, a deferred follow-up · `Not conv.` = not converted, Notes says why.
 

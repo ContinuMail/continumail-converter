@@ -1,12 +1,20 @@
 # ContinuMail Converter
 
-ContinuMail Converter writes Outlook Unicode PST files from Thunderbird profiles and mbox archives. Conversion runs locally and does not require Outlook or access to a mail server.
+ContinuMail is a free, open-source mail converter for Outlook PST, Thunderbird profiles and mbox archives. It runs locally on Windows, Linux and macOS without uploading mail or requiring Outlook during conversion.
 
-The Windows desktop application and the command-line interface use the same conversion engine. Profile conversion can also read supported contacts, calendars and tasks. See [conversion fidelity](CONVERSION-FIDELITY.md) for the fields supported by each item type.
+| Migration | Input | Output | Availability |
+| --- | --- | --- | --- |
+| [Thunderbird to Outlook](#convert-a-thunderbird-profile-on-windows) | Thunderbird profile | Unicode PST with mail and supported contacts, calendars and tasks | v0.3.4 and later |
+| [MBOX to PST](#configure-an-archive-conversion) | Local mbox files, including Gmail Takeout | Unicode PST | v0.3.4 and later |
+| [Outlook to Thunderbird](#convert-outlook-pst-to-thunderbird-mbox-unreleased) | Unicode PST | Mail folders as mbox files and nested `.sbd` directories | v0.4.0 development builds |
 
-## Development status
+**Release status** — [v0.3.4](https://github.com/ContinuMail/continumail-converter/releases/tag/v0.3.4) is the published version. PST to MBOX export is available on the v0.4.0 development branch in the Windows desktop app and CLI. See the [unreleased changes](CHANGELOG.md).
 
-The latest published version is **v0.3.4**. The v0.4.0 development branch adds PST-to-mbox mail export in the Windows application and CLI. Folder preview, individual folder selection, cancellation, progress and export reports are implemented. Forward conversion changes include safer PST creation and splitting, attachment size checks and better diagnostics for missing Thunderbird mail. See the [unreleased changes](CHANGELOG.md).
+## How mail metadata moves between Outlook and Thunderbird
+
+When writing a PST, ContinuMail can read Thunderbird’s Mork-based `.msf` folder indexes alongside the mbox files to recover flags, tags and junk status. A standalone mbox may have less metadata.
+
+When exporting a PST, ContinuMail reads Outlook MAPI properties and reconstructs MIME messages. It writes message state and category keywords into Thunderbird-compatible `X-Mozilla-*` headers. Thunderbird builds its own `.msf` indexes when it reads the exported folders. See [conversion fidelity](CONVERSION-FIDELITY.md) for the field mappings and limitations.
 
 ## Installation
 
@@ -80,7 +88,7 @@ Each output group produces one PST by default. This example writes `Personal.pst
 
 To split a group, set `maxSizeMB` on that group. Parts use names such as `Personal-1.pst` and `Personal-2.pst`. The size is an estimate. A part can exceed the target because the writer checks file size periodically and keeps each item together.
 
-### Export PST mail to Thunderbird (unreleased)
+### Convert Outlook PST to Thunderbird MBOX (unreleased)
 
 The development build can export mail folders from a Unicode PST. This feature is unavailable in v0.3.4. Close Outlook and work from a copy of the PST.
 
@@ -113,7 +121,7 @@ The output directory contains `conversion-report.txt` and `conversion-report.jso
 
 ## Verification and limitations
 
-Open the PST in classic Outlook. Compare folder counts with the source and check representative messages, including dates, HTML bodies, inline images and attachment contents. Keep the original archive until you have verified the result.
+Open the destination in classic Outlook or in a separate Thunderbird test profile with mbox storage. Compare folder counts with the source and check representative messages, including dates, HTML bodies, inline images and attachment contents. Keep the original archive until you have verified the result.
 
 - **Counts.** An mbox can contain obsolete copies of messages. Profile conversion can use the Thunderbird index to exclude them. Raw scan counts can therefore differ from the number written. Check the report for skipped items.
 - **Message state.** Profile conversion uses `.msf` indexes for flags, tags and junk status. Standalone mbox files may retain some flags in `X-Mozilla-Status` headers. Thunderbird tags map to Outlook categories and stars map to a `Star` category.
