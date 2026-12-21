@@ -74,7 +74,7 @@ public class PstWriterAppointmentPhaseTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public void WritePlan_SkipMissingBeforeWrite_AbortLockedAfterMutation(bool locked)
+    public void WritePlan_SkipsUnreadableAttachmentBeforeWrite(bool locked)
     {
         string dir = Directory.CreateTempSubdirectory().FullName;
         try
@@ -117,16 +117,10 @@ public class PstWriterAppointmentPhaseTests
                 new List<PlannedTask>(), new List<IReadOnlyList<string>>(),
                 appointments, appointmentFolders, dir, report);
 
-            if (locked)
-            {
-                using var file = File.Open(missing, FileMode.CreateNew, FileAccess.Write, FileShare.None);
-                file.WriteByte(1);
-                file.Flush();
-                Assert.Throws<AttachmentSourceException>(Write);
-                Assert.Equal(0, report.AppointmentsSkipped);
-                Assert.False(File.Exists(Path.Combine(dir, "Out.pst")));
-                return;
-            }
+            // A file another program holds open is detected before the store is touched.
+            using FileStream? held = locked
+                ? File.Open(missing, FileMode.CreateNew, FileAccess.Write, FileShare.None)
+                : null;
             Write();
             Assert.Equal(1, report.AppointmentsConverted);       // only the good one
             Assert.True(report.AppointmentsSkipped >= 1);        // the bad one skipped

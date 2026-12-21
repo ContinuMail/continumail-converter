@@ -478,7 +478,7 @@ public class PstWriter
 
     // Attachment bytes for split sizing: inline decoded bytes, or the local-file length for ByValue
     // (LinkOnly carries no PST attachment row — its reference lives in the body, already counted).
-    // Check local source sizes before rotation to catch missing or oversized items early.
+    // Open local sources before rotation to catch missing, locked or oversized items early.
     private static long EstimateAttachmentsSize(IReadOnlyList<CalendarAttachment> atts)
     {
         long payload = 0, overhead = 0;
@@ -488,7 +488,7 @@ public class PstWriter
             if (att.Kind == CalendarAttachmentKind.InlineBytes)
                 length = att.InlineData?.LongLength ?? 0;
             else if (att.Kind == CalendarAttachmentKind.LocalFileByValue && att.LocalPath is not null)
-                length = AttachmentContent.ExistingFileLength(att.LocalPath);
+                length = AttachmentContent.ReadableFileLength(att.LocalPath);
             else
                 continue;
             payload = AddAttachmentLength(payload, att.FileName, length);

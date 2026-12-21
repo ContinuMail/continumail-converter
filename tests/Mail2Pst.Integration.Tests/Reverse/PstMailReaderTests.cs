@@ -306,6 +306,16 @@ public class PstMailReaderTests
         finally { Directory.Delete(dir, true); }
     }
 
+    [Theory]
+    [InlineData("IPM.Note", false)]
+    [InlineData("IPM.Schedule.Meeting.Request", false)]
+    [InlineData("REPORT.IPM.Note.NDR", false)]
+    [InlineData("IPM.Post", false)]
+    [InlineData("IPM.Document", true)]
+    [InlineData("IPM.Contact", true)]
+    public void MixedFolderFilter_KeepsMailClasses(string messageClass, bool skipped) =>
+        Assert.Equal(skipped, PstMailReader.IsUnsupportedClass(messageClass, mailFolder: false));
+
     [Fact]
     public void LegacyAnsiHeader_ReportsUnsupportedArchiveAndReleasesFile()
     {

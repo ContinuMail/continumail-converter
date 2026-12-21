@@ -51,6 +51,15 @@ public sealed class AttachmentContent : IDisposable
     internal static long ExistingFileLength(string path) =>
         ReadSource(() => new FileInfo(path).Length);
 
+    // Length alone succeeds on a file another program holds open. Open it too, so that
+    // case is caught before anything has been written to the store.
+    internal static long ReadableFileLength(string path) =>
+        ReadSource(() =>
+        {
+            using FileStream stream = File.OpenRead(path);
+            return stream.Length;
+        });
+
     private static T ReadSource<T>(Func<T> read)
     {
         try { return read(); }

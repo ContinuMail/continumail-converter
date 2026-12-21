@@ -159,6 +159,12 @@ public static class PstMailReader
         IsClass(value, "IPM.Task") || IsClass(value, "IPM.DistList") ||
         IsClass(value, "IPM.StickyNote") || IsClass(value, "IPM.Activity");
 
+    // A mail folder keeps everything except known non-mail items. Elsewhere only mail
+    // classes are kept: notes, meeting messages, posts and delivery reports.
+    internal static bool IsUnsupportedClass(string value, bool mailFolder) =>
+        IsNonMailClass(value) || (!mailFolder && !IsClass(value, "IPM.Note") &&
+        !IsClass(value, "IPM.Schedule") && !IsClass(value, "IPM.Post") && !IsClass(value, "REPORT"));
+
     private static void CheckCachedCount(PSTFolder folder, int rows, Action<string>? warn)
     {
         if (warn == null) return;
@@ -190,8 +196,7 @@ public static class PstMailReader
                 {
                     var note = mf.GetNote(i);
                     if (note.MessageClass is { Length: > 0 } cls &&
-                        (IsNonMailClass(cls) || ((folder is not MailFolder || rootName != null) &&
-                        !IsClass(cls, "IPM.Note"))))
+                        IsUnsupportedClass(cls, folder is MailFolder && rootName == null))
                         throw new InvalidDataException("Unsupported item class in a mixed folder.");
                     msg = ReadNote(note, mf, keywordsId, onWarning);
                 }
