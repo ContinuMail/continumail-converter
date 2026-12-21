@@ -46,5 +46,9 @@ public class MailMessage
     public bool IsFlagged { get; set; } = false;
     public bool IsJunk { get; set; } = false;
     public List<string> Categories { get; set; } = new();
+    /// <summary>Thunderbird tag keywords from X-Mozilla-Keys. Used as categories only when no
+    /// .msf row matched, because the index is authoritative and the header can be stale.</summary>
+    public List<string> MozillaKeywords { get; set; } = new();
+    internal bool MsfMatched { get; set; }
     public MailImportance Importance { get; set; } = MailImportance.Normal;
 }

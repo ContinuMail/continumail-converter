@@ -482,6 +482,11 @@ public class ConversionRunner
                         continue;
                     }
 
+                    // Without a matching .msf row, the X-Mozilla-Keys header is the only tag record.
+                    if (!message.MsfMatched && message.MozillaKeywords.Count > 0)
+                        foreach (string tag in enrichmentOptions.TagResolver.Resolve(message.MozillaKeywords))
+                            if (!message.Categories.Contains(tag)) message.Categories.Add(tag);
+
                     // Route junk into a top-level "Junk Email" folder when JunkHandling.Folder.
                     // Evaluated AFTER enrichment, which is what makes message.IsJunk authoritative.
                     IReadOnlyList<string> targetPath = JunkRouting.ResolveTargetFolderPath(

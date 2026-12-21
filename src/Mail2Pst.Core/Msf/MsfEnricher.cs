@@ -70,6 +70,7 @@ public static class MsfEnricher
         if (index.IsDuplicateMsfId(key)) { result.SkippedDuplicateId++; return true; }
         if (!index.TryGetUnique(key, out MsfMessage row)) { result.NoMsfMatch++; return true; }
 
+        mail.MsfMatched = true;
         // .msf wins for scalar flags.
         mail.IsRead = row.IsRead;
         mail.IsReplied = row.IsReplied;

@@ -113,6 +113,8 @@ public class MimeMessageMapper
             IsFlagged = mozillaStatus is { } f2 && (f2 & MozillaStatusMarked) != 0,
             IsForwarded = mozillaStatus is { } f3 && (f3 & MozillaStatusForwarded) != 0,
             Importance = ParseImportance(mime),
+            MozillaKeywords = (mime.Headers["X-Mozilla-Keys"] ?? string.Empty)
+                .Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).ToList(),
             TransportHeaders = headers is { Length: > 0 } ? headers.ToString() : null,
             MeasuredHeaderChars = headerChars,
         };
