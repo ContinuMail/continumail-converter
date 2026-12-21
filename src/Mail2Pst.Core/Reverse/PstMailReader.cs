@@ -4,6 +4,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Text;
 using System.Linq;
 using System.Threading;
 using PSTFileFormat;
@@ -298,9 +299,22 @@ public static class PstMailReader
 
         byte[]? html = note.PC.GetBytesProperty(PropertyID.PidTagHtml);
         string? plain = note.Body;
+        int? htmlCodepage = note.PC.GetInt32Property(PropertyID.PidTagInternetCodepage);
         if (string.IsNullOrEmpty(plain) && html is not { Length: > 0 } &&
             note.PC.GetRecordByPropertyID(PropertyID.PidTagRtfCompressed) is not null)
-            onWarning?.Invoke($"Message {note.NodeID.Value} has only an unsupported RTF body. Exported with an empty body.");
+        {
+            RtfBody? rtf = RtfBodyConverter.Convert(note.PC.GetBytesProperty(PropertyID.PidTagRtfCompressed) ?? Array.Empty<byte>(), onWarning);
+            if (rtf is null)
+                onWarning?.Invoke($"Message {note.NodeID.Value} has an unreadable RTF body. Exported with an empty body.");
+            else
+            {
+                html = Encoding.UTF8.GetBytes(rtf.Html);
+                htmlCodepage = 65001;
+                plain = rtf.Plain;
+                if (!rtf.Encapsulated)
+                    onWarning?.Invoke($"Message {note.NodeID.Value} has only an RTF body. Converted it; formatting may differ.");
+            }
+        }
         DateTimeOffset? date = null;
         DateTime? submit = note.PC.GetDateTimeProperty(PropertyID.PidTagClientSubmitTime);
         if (submit.HasValue)
@@ -349,7 +363,7 @@ public static class PstMailReader
             References: note.PC.GetStringProperty(PropertyID.PidTagInternetReferences),
             PlainBody: plain,
             HtmlBody: html is { Length: > 0 } ? html : null,
-            InternetCodepage: note.PC.GetInt32Property(PropertyID.PidTagInternetCodepage),
+            InternetCodepage: htmlCodepage,
             TransportHeaders: note.PC.GetStringProperty(PropertyID.PidTagTransportMessageHeaders),
             IsRead: (msgFlags & 0x0001) != 0,
             IsReplied: lastVerb is 102 or 103,

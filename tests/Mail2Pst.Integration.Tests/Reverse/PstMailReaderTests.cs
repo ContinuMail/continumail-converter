@@ -524,6 +524,42 @@ public class PstMailReaderTests
         finally { dir.Delete(true); }
     }
 
+    [Fact]
+    public void RtfOnlyBody_IsConvertedInsteadOfDropped()
+    {
+        var dir = Directory.CreateTempSubdirectory();
+        try
+        {
+            string pst = Path.Combine(dir.FullName, "rtf.pst");
+            PSTFile.CreateEmptyStore(pst);
+            var file = new PSTFile(pst, FileAccess.ReadWrite, WriterCompatibilityMode.Outlook2007RTM);
+            try
+            {
+                file.BeginSavingChanges();
+                PSTFolder folder = file.TopOfPersonalFolders.CreateChildFolder("Mail", FolderItemTypeName.Note);
+                Note note = Note.CreateNewNote(file, folder.NodeID);
+                note.Subject = "RTF only";
+                // [MS-OXRTFCP] 3.1.1 sample: "{\rtf1\ansi\ansicpg1252\pard hello world}".
+                note.PC.SetBytesProperty(PropertyID.PidTagRtfCompressed, Convert.FromHexString(
+                    "2d0000002b0000004c5a4675f1c5c7a703000a007263706731323542320af32068656c090020627705b06c647d0a800fa0"));
+                note.SaveChanges();
+                folder.AddMessage(note);
+                folder.SaveChanges();
+                file.EndSavingChanges();
+            }
+            finally { file.CloseFile(); }
+
+            var warnings = new List<string>();
+            var message = Assert.Single(PstMailReader.EnumerateMessages(pst, warnings.Add)).Message;
+            Assert.Contains("hello world", message.PlainBody);
+            Assert.Equal(65001, message.InternetCodepage);
+            Assert.Contains("hello world", System.Text.Encoding.UTF8.GetString(message.HtmlBody!));
+            Assert.Contains(warnings, w => w.Contains("formatting may differ"));
+            Assert.DoesNotContain(warnings, w => w.Contains("empty body"));
+        }
+        finally { dir.Delete(true); }
+    }
+
     [Theory]
     [InlineData(0, 1252)]
     [InlineData(1250, 1250)]

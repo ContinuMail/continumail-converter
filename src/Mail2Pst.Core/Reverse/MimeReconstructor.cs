@@ -107,15 +107,35 @@ public sealed class MimeReconstructor : IMimeReconstructor
         // epoch fallback rather than leaking DateTime.Now into the output.
         mime.Date = m.Date ?? m.DeliveryTime ?? DateTimeOffset.UnixEpoch;
 
+        // MimeKit accepts one well-formed ID per In-Reply-To and rejects malformed
+        // References entries. Keep such values verbatim so clients can still thread.
         if (!string.IsNullOrWhiteSpace(m.InReplyTo))
-            TrySetHeader(() => mime.InReplyTo = StripAngle(m.InReplyTo!), "In-Reply-To");
-        if (!string.IsNullOrWhiteSpace(m.References))
-            foreach (string id in m.References!.Replace("><", "> <").Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries))
+        {
+            try { mime.InReplyTo = StripAngle(m.InReplyTo!); }
+            catch (Exception ex) when (ex is ArgumentException or FormatException)
             {
-                string cleaned = StripAngle(id);
-                TrySetHeader(() => mime.References.Add(cleaned), "References");
+                mime.Headers.Add(HeaderId.InReplyTo, SingleLine(m.InReplyTo!));
             }
+        }
+        if (!string.IsNullOrWhiteSpace(m.References))
+        {
+            string[] ids = SingleLine(m.References!).Replace("><", "> <")
+                .Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+            try
+            {
+                foreach (string id in ids) mime.References.Add(StripAngle(id));
+            }
+            catch (Exception ex) when (ex is ArgumentException or FormatException)
+            {
+                mime.Headers.Remove(HeaderId.References);
+                mime.Headers.Add(HeaderId.References, string.Join(" ", ids));
+            }
+        }
     }
+
+    // A header value from a PST property must never add header lines.
+    private static string SingleLine(string value) =>
+        string.Join(" ", value.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries)).Trim();
 
     // Regenerate the body tree from discrete props. Both bodies -> multipart/alternative (least-rich first,
     // per RFC 2046); one body -> that part; neither -> an empty text/plain so subject/headers still round-trip.

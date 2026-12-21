@@ -307,6 +307,24 @@ public class MimeReconstructorTests
         { ContentLocation = contentLocation };   // init-only PidTagAttachContentLocation
 
     [Fact]
+    public void RejectedThreadingIds_AreKeptVerbatimWithoutLineBreaks()
+    {
+        var warnings = new List<string>();
+        using var mime = new MimeReconstructor(warnings.Add).Reconstruct(Msg(
+            inReplyTo: "<first@example.com> <second@example.com>",
+            references: "<a@example.com> <not an id> <c@example.com>\r\nInjected: x"));
+        Assert.Equal("<first@example.com> <second@example.com>", mime.Headers[HeaderId.InReplyTo].Trim());
+        string refs = mime.Headers[HeaderId.References];
+        Assert.Contains("<a@example.com>", refs);
+        Assert.Contains("<not an id>", refs);
+        Assert.Contains("<c@example.com>", refs);
+        Assert.DoesNotContain("\n", refs);
+        Assert.Null(mime.Headers["Injected"]);
+        Assert.Single(mime.Headers, h => h.Id == HeaderId.References);
+        Assert.DoesNotContain(warnings, w => w.Contains("could not set"));
+    }
+
+    [Fact]
     public void MissingMimeType_InlinePngUsesSignatureWithoutLosingBytes()
     {
         byte[] bytes = { 137, 80, 78, 71, 13, 10, 26, 10, 1, 2 };
