@@ -52,7 +52,7 @@ jobs:
       # de-risks Tier 2's per-RID sidecar cross-compile. `scan` without --progress pretty-prints
       # a multi-line JSON object, so parse the WHOLE stdout as one document. shell: pwsh
       # (PowerShell Core) is on every GitHub runner.
-      - name: Scan and convert with the packaged CLI
+      - name: Scan and round-trip mail with the packaged CLI
         shell: pwsh
         env:
           RID: ${{ matrix.rid }}
@@ -87,7 +87,33 @@ jobs:
             if ($archives.Count -ne 1 -or $archives[0].Name -cne "Sample.pst" -or $archives[0].Length -eq 0) {
               throw "Expected one nonempty Sample.pst with default settings"
             }
+            $pst = $archives[0].FullName
+            $hash = (Get-FileHash -LiteralPath $pst).Hash
+            $preview = & $exe export --preview --input $pst | ConvertFrom-Json
+            if ($LASTEXITCODE -ne 0 -or $preview.type -ne "preview" -or
+                ($preview.folders | Measure-Object -Property count -Sum).Sum -ne 2) {
+              throw "PST preview did not find both messages"
+            }
+            $export = Join-Path $temp.FullName "export"
+            $events = & $exe export --input $pst --output $export
+            $done = $events | Select-Object -Last 1 | ConvertFrom-Json
+            if ($LASTEXITCODE -ne 0 -or $done.type -ne "done" -or $done.messagesExported -ne 2 -or
+                $done.skipped -ne 0 -or $done.warnings -ne 0) {
+              throw "Unexpected export result: $($events | Select-Object -Last 1)"
+            }
+            if ((Get-FileHash -LiteralPath $pst).Hash -ne $hash) { throw "Source PST changed" }
+            $files = @(Get-ChildItem -LiteralPath $export -File | Where-Object { $_.Length -gt 0 })
+            if ($files.Count -ne 1) { throw "Expected one populated mailbox" }
+            $roundTrip = & $exe scan --input $files[0].FullName | ConvertFrom-Json
+            if ($LASTEXITCODE -ne 0 -or $roundTrip.totals.messages -ne 2) {
+              throw "Exported mailbox did not contain both messages"
+            }
           } finally {
+            $export = Join-Path $temp.FullName "export"
+            if (Test-Path -LiteralPath $export) {
+              Get-ChildItem -LiteralPath $export -File | Remove-Item
+              Remove-Item -LiteralPath $export
+            }
             Get-ChildItem -LiteralPath $temp.FullName -File | Remove-Item
             Remove-Item -LiteralPath $temp.FullName
           }

@@ -39,7 +39,11 @@ if (args is not ["run", var start, var end] || !int.TryParse(start, out int firs
 string root = Directory.CreateDirectory($"soak-{first}").FullName;
 string FileAt(string name) => Path.Combine(root, name);
 using var guard = File.Open(FileAt("lock"), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
-if (File.Exists(FileAt("finished.json"))) return 0;
+if (File.Exists(FileAt("finished.json")))
+{
+    using var result = JsonDocument.Parse(File.ReadAllText(FileAt("finished.json")));
+    return result.RootElement.GetProperty("failed").GetInt32() == 0 ? 0 : 1;
+}
 string log = FileAt("events.jsonl");
 int next = first, passed = 0, failed = 0, consecutive = 0, messages = 0;
 if (File.Exists(log))
@@ -104,6 +108,8 @@ while (DateTimeOffset.UtcNow < deadline)
     string? stop = null;
     while (!worker.WaitForExit(250))
     {
+        worker.Refresh();
+        if (worker.HasExited) break;
         if (sw.Elapsed.TotalSeconds >= 25) stop = "timeout";
         else if (worker.WorkingSet64 > 512L << 20) stop = "memory";
         if (stop == null) continue;
