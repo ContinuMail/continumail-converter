@@ -31,7 +31,8 @@ RULES = {
     "header-name-case": "RFC 5322 header names are case-insensitive.",
     "header-folding": "A fold (line break plus one space or tab) is transport layout and reads as one space.",
     "encoded-words": "RFC 2047 words are compared as the characters they stand for.",
-    "address-syntax": "Quotes and comments around a display name are syntax. Names, addresses, order and groups count.",
+    "address-syntax": "Quotes around a display name are syntax, and a comment is the name when there is no other. Names, "
+                      "addresses, other comments, order and groups count.",
     "mime-boundary": "A boundary string only separates parts. Signed content is checked byte for byte instead.",
     "transfer-encoding": "Base64, quoted-printable and 8bit are compared as decoded bytes.",
     "text-charset": "Text is compared as characters, so the charset label may change with the encoding.",
@@ -51,6 +52,7 @@ RULES = {
     "report-class": "Outlook's own import keeps a delivery report as IPM.Note with every part attached. A REPORT "
                     "class holds the text in 0x1001 and may hold a part marked inReport as properties, which "
                     "recoverable then checks.",
+    "short-file-name": "0x3704 may hold the file name in 8.3 form, as Outlook writes it, or the full name.",
     "attached-mail-name": "Outlook names attached mail in 0x3001 and adds its size, such as ' (377 bytes)'.",
     "html-whitespace": "HTML shows a run of spaces, tabs and line breaks as one space. A no-break space, a <br>, a "
                        "new paragraph and text in <pre> count.",
@@ -73,8 +75,8 @@ STATE_BITS = {"read": 0x0001, "replied": 0x0002, "starred": 0x0004, "expunged": 
 KEYWORDS = "{00020329-0000-0000-C000-000000000046}:Keywords"
 CORE_PROPERTIES = ["0x0017", "0x0036", "0x0037", "0x0039", "0x0042", "0x0065", "0x004F", "0x0050", "0x0070", "0x007D",
                    "0x0C1A", "0x0C1F", "0x0E06", "0x0E07", "0x1000", "0x1013", "0x1035", "0x1039", "0x1042",
-                   "0x1081", "0x1082", "0x1090", KEYWORDS]
-CORE_MASK = 0x0009  # Bits of 0x0E07 that must be stated: read and unsent.
+                   "0x1081", "0x1082", "0x1090", "0x3FDE", KEYWORDS]
+CORE_MASK = 0x003D  # Bits of 0x0E07 that must be stated: read, submitted, unsent, has attachments and from me.
 CORE_ATTACHMENT = ["name", "mimeType", "contentId", "location", "flags", "hidden"]
 ATTACHMENT_FIELDS = {"mimeType": "0x370E", "contentId": "0x3712", "location": "0x3713", "flags": "0x3714",
                      "hidden": "0x7FFE"}
@@ -88,9 +90,7 @@ UNCHECKED_PROPERTIES = {
         "0x3007": "When this PST item was created.",
         "0x3008": "When this PST item was changed.",
         "0x300B": "Random search key of this PST item.",
-        "0x3FDE": "Code page of the HTML bytes. They are decoded with it, so a wrong one changes 0x1013.",
         "0x6604": "Size of the attachments in this PST. Their content is compared.",
-        "{00062008-0000-0000-C000-000000000046}:0x8510": "Which windows Outlook opens for actions on this class.",
     },
     "hidden": {
         "0x001A": "The class, which is compared.",
@@ -105,19 +105,40 @@ UNCHECKED_PROPERTIES = {
         "0x3007": "When this item was made.",
         "0x3008": "When this item was made.",
         "0x300B": "Random search key of this item.",
-        "0x7C08": "The settings themselves. For IPM.Configuration.CategoryList: names and colours of the categories.",
+        "0x7C08": "The settings themselves, with a new GUID and time in every run. run.HIDDEN_ITEMS states their size.",
     },
     "recipient": {
         "0x300B": "Search key made from the address, which is compared.",
-        "0x5FFD": "Whether a meeting recipient is an organiser. Stored for all mail.",
         "0x67F2": "Row number in this PST.",
         "0x67F3": "Row version in this PST.",
     },
     "attachment": {
         "0x0E20": "Size of the attachment in this PST. The content is compared.",
         "0x3701": "The content, which is compared by its hash or as a message.",
-        "0x3704": "The name in 8.3 form. The full name in 0x3707 is compared.",
         "0x370B": "Position in an RTF body. This check cannot read those.",
+    },
+}
+# Every value from _derived, _derived_recipient and _derived_attachment must be stored, except these. When one of them
+# is stored it is compared all the same.
+SIDE_EFFECTS = "{00062008-0000-0000-C000-000000000046}:0x8510"
+MAY_BE_ABSENT = {
+    "message": {
+        "0x0026": "Priority. Outlook leaves it out for normal mail. A case with another priority states it.",
+        "0x0E17": "Message status, always 0 in a file.",
+        "0x1016": "Which body came first. Outlook leaves it out and looks at the bodies that are there.",
+        "0x1080": "Icon. Leaving it out means -1, the ordinary one. A case with another icon states it.",
+        SIDE_EFFECTS: "Which windows Outlook opens for actions on this item. Outlook leaves it out for ordinary mail.",
+    },
+    "recipient": {
+        "0x0FFE": "Object type, always 6 for a recipient.",
+        "0x3900": "Display type, 0 for an ordinary mailbox.",
+        "0x5FF6": "Copy of the name in 0x3001.",
+        "0x5FF7": "Copy of the entry in 0x0FFF.",
+        "0x5FFD": "Leaving it out means an ordinary recipient, not an organiser.",
+        "0x5FFF": "Leaving it out means no answer to a meeting request.",
+    },
+    "attached mail": {
+        "0x3703": "An attached mail has a subject and no file name.",
     },
 }
 CODE_PAGES = {65001: "utf-8", 20127: "ascii", 28591: "iso-8859-1", 28605: "iso-8859-15", 50220: "iso-2022-jp"}
@@ -159,20 +180,11 @@ def _in_run(value, window):
         return False
 
 
-def without_boundary(value):
-    """A value without the boundary that our export invents: header lines, or an attached mail stored as a file."""
-    if isinstance(value, dict) and _is_hash(value.get("sha256")):
-        return {**value, "sha256": "*"}
-    return re.sub(r'boundary="[^"]*"', 'boundary="*"', value) if isinstance(value, str) else value
-
-
 def _same(recorded, value, window=None):
     if recorded == {"runTime": True}:  # The converter wrote "now", so no exact value can be recorded.
         return _in_run(value, window)
     if isinstance(recorded, dict) and set(recorded) == {"valueSha256"}:
         return recorded["valueSha256"] == value_hash(value)
-    if isinstance(recorded, dict) and set(recorded) == {"randomBoundary"}:
-        return recorded["randomBoundary"] == value_hash(without_boundary(value))
     return recorded == value
 
 
@@ -263,9 +275,8 @@ def validate(expected):
             raise ValueError("unknown state in expectation")
 
     keys("", expected)
-    if '"runTime"' in json.dumps([{k: v for k, v in expected.items() if k not in ("knownFailures", "pendingActual")},
-                                  [entry.get("expected") for entry in expected.get("knownFailures", [])]]):
-        raise ValueError("runTime describes a value of today, never an expectation")
+    _refuse_run_time([{k: v for k, v in expected.items() if k not in ("knownFailures", "pendingActual")},
+                      [entry.get("expected") for entry in expected.get("knownFailures", [])]])
     mbox(expected.get("mbox", {}))
     for attachment in _pending(expected.get("attachments", []))[0]:
         keys("attachment", attachment)
@@ -280,16 +291,26 @@ def validate(expected):
             raise ValueError("a known failure needs exactly: " + ", ".join(sorted(_KEYS["known"])))
 
 
+def _refuse_run_time(expectations):
+    if '"runTime"' in json.dumps(expectations):
+        raise ValueError("runTime describes a value of today, never an expectation")
+
+
+def validate_changes(changes):
+    for change in changes:
+        if set(change) != _KEYS["change"] or not change["reason"]:
+            raise ValueError("a change by Outlook needs exactly: check, reason, value")
+    if len({change["check"] for change in changes}) != len(changes):
+        raise ValueError("the same check is changed twice")
+    _refuse_run_time(changes)
+
+
 def apply_changes(checks, changes):
     """Checks of a mail that Outlook changed itself before the converter saw it: [{check, value, reason}].
 
     The value Outlook stored replaces the one from the original. Returns (checks, IDs of changes that no check used)."""
-    for change in changes:
-        if set(change) != _KEYS["change"] or not change["reason"]:
-            raise ValueError("a change by Outlook needs exactly: check, reason, value")
+    validate_changes(changes)
     wanted = {change["check"]: change["value"] for change in changes}
-    if len(wanted) != len(changes):
-        raise ValueError("the same check is changed twice")
     out, used = [], set()
     for check in checks:
         if check.id in wanted and check.status in ("pass", "fail", "pending"):
@@ -297,7 +318,7 @@ def apply_changes(checks, changes):
             if value != check.expected:  # Otherwise Outlook changed nothing, and the entry is reported as unused.
                 used.add(check.id)
             found = check.actual if check.status != "pass" else check.expected
-            check = Check(check.id, "pass" if _same(value, found) else "fail", value, found)
+            check = Check(check.id, "pass" if value == found else "fail", value, found)
         out.append(check)
     return out, [name for name in wanted if name not in used]
 
@@ -544,7 +565,7 @@ def _parameters(value):
 
 def _addresses(text):
     """Canonical address list. Rule: address-syntax. Unreadable lists stay as text and so must match exactly."""
-    out, name, address, comment, saw = [], "", None, "", False
+    out, name, address, comment, saw = [], "", None, [], False
     tokens = re.findall(r'"(?:\\.|[^"\\])*"|\((?:\\.|[^()\\])*\)|<[^<>]*>|[,:;]|[^",:;<>()]+', text)
     if "".join(tokens) != text:
         return text
@@ -553,16 +574,17 @@ def _addresses(text):
         nonlocal name, address, comment, saw
         plain = decode_words(name.strip())
         if address is None:
-            address, plain = plain, comment
-        if saw:
-            out.append(f"{json.dumps(plain, ensure_ascii=False)} <{address}>")
-        name, address, comment, saw = "", None, "", False
+            address, plain = plain, comment.pop(0) if comment else ""
+        if saw or comment:
+            out.append(f"{json.dumps(plain, ensure_ascii=False)} <{address}>" + "".join(f" ({c})" for c in comment))
+        name, address, comment, saw = "", None, [], False
 
     for token in tokens:
         if token[0] == '"':
             name, saw = name + re.sub(r"\\(.)", r"\1", token[1:-1]), True
         elif token[0] == "(":
-            comment = decode_words(token[1:-1])
+            comment.append(decode_words(token[1:-1]))
+            saw = saw or address is None
         elif token[0] == "<":
             address, saw = token[1:-1].strip(), True
         elif token == ",":
@@ -801,10 +823,16 @@ def _check_parts(source, target, want, prefix, top, compare, corpus, checks, str
                                         f"{prefix}.{name}.message", False)
 
 
-def unknown_hidden_properties(item):
-    """Property keys of a hidden item that nobody has explained."""
+def hidden_item_problems(item, sizes):
+    """Properties of a hidden item that nobody has explained, or without the stated size: {property key: bytes}."""
     known = {_property_key(key) for key in UNCHECKED_PROPERTIES["hidden"]}
-    return [key for key in item.get("props", {}) if _property_key(key) not in known]
+    problems = [f"{key} is not explained" for key in item.get("props", {}) if _property_key(key) not in known]
+    for key, size in sizes.items():
+        value = item.get("props", {}).get(key)
+        found = value.get("size") if isinstance(value, dict) else ABSENT
+        if found != size:
+            problems.append(f"{key}: expected {size} bytes, found {found}")
+    return problems
 
 
 def _is_hash(value):
@@ -1050,6 +1078,8 @@ def _comparable(key, value, actual):
         if "mask" in value:
             bits = {"mask": value["mask"], "value": actual & value["mask"]} if isinstance(actual, int) else ABSENT
             return value, bits
+        if "anyOf" in value:
+            return value, value if actual in value["anyOf"] else actual
         if "people" in value and isinstance(actual, dict):
             return value, value if actual.get("sha256") in _entry_hashes(value["people"], True) else actual
         if "texts" in value and isinstance(actual, str):
@@ -1069,31 +1099,36 @@ def headers_hash(raw):
 
 
 def _derived(kind, props, expected):
-    """Values that follow from other facts. They are compared when the property is there."""
+    """Values that follow from other facts. Each must be stored, or be named in MAY_BE_ABSENT."""
     people = _pending(expected.get("recipients", []))[0]
-    found = {"0x001A": kind, "0x0064": "SMTP", "0x0C1E": "SMTP", "0x0026": 0, "0x0E17": 0, "0x1080": -1,
+    found = {"0x001A": kind, "0x0026": 0, "0x0E17": 0, "0x1080": -1, SIDE_EFFECTS: 0x0171,
              "0x1016": 3 if props.get("0X1013", ABSENT) != ABSENT else 1}
+    for key, address in (("0x0064", "0x0065"), ("0x0C1E", "0x0C1F")):
+        address = _pending(expected.get("pst", {}).get(address, ABSENT))[0]
+        found[key] = ABSENT if address == ABSENT else "SMTP"
     subject = _pending(expected.get("pst", {}).get("0x0037", ""))[0]
     if isinstance(subject, str):
         found["0x0E1D"] = subject[_SUBJECT_PREFIX.match(subject).end():]
     for key, number in (("0x0E04", 1), ("0x0E03", 2), ("0x0E02", 3)):
         found[key] = "; ".join(p["name"] or p["address"] for p in people if p["type"] == number)
-    if str(kind).upper().startswith("REPORT."):
-        found["0x1001"] = props.get("0X1001")  # Compared as 0x1000.
+    if str(kind).upper().startswith("REPORT.") and "0X1001" in props:
+        found["0x1001"] = props["0X1001"]  # Compared as 0x1000.
     return found
 
 
 def _check_others(kind, props, stated, derived, compare, prefix=""):
-    """Every property that no expectation mentions."""
-    unchecked = {_property_key(key) for key in UNCHECKED_PROPERTIES[kind]}
+    """Every property that no expectation mentions, and every derived one that should be there and is not."""
+    unchecked = {_property_key(key) for key in UNCHECKED_PROPERTIES.get(kind, UNCHECKED_PROPERTIES["attachment"])}
+    optional = {_property_key(key) for key in MAY_BE_ABSENT.get(kind, ())}
     derived = {_property_key(key): (key, value) for key, value in derived.items()}
-    for key, actual in props.items():
-        if key in stated or key in unchecked:
+    for key in dict.fromkeys([*props, *derived]):
+        if key in stated or key in unchecked or (key in optional and key not in props):
             continue
         guid, colon, rest = key.partition(":")
         shown = f"{{{guid}}}:{rest}" if colon else key.replace("0X", "0x", 1)
         name, value = derived.get(key, (shown, ABSENT))
-        if value == "" and actual is None:
+        actual = props.get(key, ABSENT)
+        if value == "" and actual in (None, ABSENT):
             actual = ""  # Rule: empty-text-property
         compare(prefix + name, value, EMPTY if actual is None and value is not None else actual, _error(actual))
 
@@ -1116,7 +1151,7 @@ def _check_recipients(message, wanted, compare):
         name, address = person["name"], person["address"]
         # The same facts in the other properties that Outlook may read them from.
         derived = {"0x0C15": person["type"], "0x0FFE": 6, "0x3001": name, "0x3002": "SMTP", "0x3003": address,
-                   "0x3900": 0, "0x5FF6": name, "0x5FFF": 0}
+                   "0x3900": 0, "0x5FF6": name, "0x5FFD": 1, "0x5FFF": 0}
         for key in ("0x0FFF", "0x5FF7"):
             entry = props.get(_property_key(key))
             if isinstance(entry, dict) and entry.get("sha256") in _entry_hashes([(name, address)], False):
@@ -1161,9 +1196,11 @@ def _check_attachments(message, wanted, compare, checks, prefix, is_report):
             derived["0x3703"] = ntpath.splitext(shown_name)[1]
             if method != 5:
                 derived["0x3001"] = shown_name
+                short = props.get("0X3704")
+                derived["0x3704"] = short if short in (shown_name, _short_name(shown_name)) else shown_name
         if method == 5 and "0X3707" not in props:
             stated.add("0X3001")  # Compared as the name.
-        _check_others("attachment", props, stated, derived, compare, name + ".")
+        _check_others("attached mail" if method == 5 else "attachment", props, stated, derived, compare, name + ".")
         if "sha256" in entry:
             digest = found.get("sha256")
             missing = None if isinstance(digest, str) else "the dump has no attachment hash"
@@ -1173,10 +1210,16 @@ def _check_attachments(message, wanted, compare, checks, prefix, is_report):
             if _error(found) or _error(inner):
                 compare(f"{name}.message", "message", None, _error(found) or _error(inner))
             elif inner is None:
-                compare(f"{name}.message", "message", {"method": method, "sha256": found.get("sha256")},
-                        None, all_pending)
+                compare(f"{name}.message", "message",
+                        {"method": method, "sha256": found.get("sha256"), "size": found.get("size")}, None, all_pending)
             else:
                 checks += check_pst(inner, entry["message"], f"{prefix}.{name}.message")
+
+
+def _short_name(name):
+    """The 8.3 form as Outlook writes it. Rule: short-file-name."""
+    stem, extension = ntpath.splitext(name)
+    return stem.replace(" ", "")[:8] + extension[:4]
 
 
 def _attachment_name(props, found):

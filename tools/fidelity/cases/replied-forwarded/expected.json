@@ -12,7 +12,7 @@
     "0x0039": "133541090400000000",
     "0x0E06": "133541090450000000",
     "0x0E07": {
-      "mask": 9,
+      "mask": 61,
       "value": 1
     },
     "0x0017": 1,
@@ -37,7 +37,8 @@
     "0x1080": {
       "value": 261,
       "pendingNative": true
-    }
+    },
+    "0x3FDE": 65001
   },
   "visible": [
     "Popular mail."
@@ -90,6 +91,13 @@
       "actual": "133541090400000000",
       "finding": "FID-005",
       "stage": "1A"
+    },
+    {
+      "check": "pst.0x3FDE",
+      "expected": 65001,
+      "actual": 1255,
+      "finding": "FID-046",
+      "stage": "unassigned"
     },
     {
       "check": "mbox.header[date]",

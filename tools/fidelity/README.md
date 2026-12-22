@@ -26,7 +26,8 @@ with the expected and actual value of every check that did not pass.
 
 `fixtures/fidelity-native/` holds files made by Outlook or Thunderbird themselves, with synthetic content. Never make
 them with our converter. Each folder has one input file and an `expected.json`:
-`{"description": "...", "folder": "...", "hiddenItems": [], "messages": [...]}`, with the messages in source order.
+`{"description": "...", "folder": "...", "hiddenItems": {"<folder>/<class>": {"0x7C08": <bytes>}}, "messages": [...]}`, with
+the messages in source order. The three folders in `run.REQUIRED_NATIVE` must be there in CI and for a release.
 A message is stated in one of three ways:
 
 - In full, with the same facts as a case and `"match": {"messageId": "<...>", "subject": "..."}`.
@@ -40,7 +41,7 @@ A message is stated in one of three ways:
 
 | Key | Meaning |
 | --- | --- |
-| `class`, `pst` | Message class, and property key to exact value or `"absent"`. Special values: `{"mask", "value"}` for single bits, `{"texts"}` for several text parts in 0x1000, `{"people"}` for the entries in 0x004F, `{"headersSha256"}` for 0x007D |
+| `class`, `pst` | Message class, and property key to exact value or `"absent"`. Special values: `{"mask", "value"}` for single bits, `{"anyOf"}` for a choice, `{"texts"}` for several text parts in 0x1000, `{"people"}` for the entries in 0x004F, `{"headersSha256"}` for 0x007D |
 | `visible` | The complete body that Outlook shows, one entry for each text part. HTML wins over plain text and has one line per block. An image counts as `[cid:...]` |
 | `recoverable` | Texts that must be somewhere in the PST message, whatever Outlook's form for them is. `{"text", "orFile"}` also accepts a stored file with that SHA-256, because the dump has no file contents, and `{"text", "orProperty": {key: value}}` a property with that value |
 | `native` | Facts only a mail client can show, such as a valid signature. Always pending |
@@ -49,11 +50,12 @@ A message is stated in one of three ways:
 | `mbox` | `headers`, `structure`, `parts` (text or SHA-256 of the decoded content), `protected` (SHA-256 of raw signed bytes, by part number) and `state` |
 | `outcome` | What the run must report for this message: `complete`, `complete-with-limitations`, `source-damaged` or `incomplete` |
 | `pendingActual` | For every pending check the value the converter gives today |
-| `knownFailures` | `{check, expected, actual, finding, stage}`. Long values can be `{"valueSha256": "..."}`, made with `compare.value_hash`. If the converter wrote the current time, `actual` is `{"runTime": true}`, accepted only for a time within that run. `{"randomBoundary": "..."}` is the hash without the boundary that our export invents in every run |
+| `knownFailures` | `{check, expected, actual, finding, stage}`. Long values can be `{"valueSha256": "..."}`, made with `compare.value_hash`. If the converter wrote the current time, `actual` is `{"runTime": true}`, accepted only for a time within that run. |
 
 `compare.CORE_PROPERTIES` and `compare.CORE_ATTACHMENT` must be stated for every message and attachment, also when
 the answer is `"absent"`. A property in the dump that is neither stated, derived from other facts nor listed in
-`compare.UNCHECKED_PROPERTIES` with a reason is a failure.
+`compare.UNCHECKED_PROPERTIES` with a reason is a failure. So is a derived one that is missing, unless
+`compare.MAY_BE_ABSENT` gives the reason.
 
 A part with a file name or marked as attachment is a file: its decoded bytes are compared, also when it is text.
 For text parts, hashes and texts use LF and UTF-8. A part with `"damaged": true` is broken in the original; it is
@@ -106,7 +108,8 @@ the signatures can be checked again. A new run gives new signatures and therefor
 
 - The dump does not show the rows of folder tables, so a wrong subject in Outlook's message list is not seen.
 - RTF-only bodies are unverified.
-- The contents of the hidden category list are not compared, only that it is there.
-- `randomBoundary` hides other changes in the bytes of an attached mail that is stored as a file. It is used for three.
+- Our export invents new boundaries in every run. After the export is judged, and before it is converted again, they are
+  replaced with numbers of the same length, so that every hash can be recorded.
+- 0x7C08 of the category list has a new GUID and time in every run, so only its size is compared.
 - One folder is converted. Folder trees and Thunderbird profiles are not covered.
 - Signatures are compared as bytes. Whether a mail client accepts them is tested in Outlook and Thunderbird.

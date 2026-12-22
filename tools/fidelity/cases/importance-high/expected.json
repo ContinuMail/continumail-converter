@@ -12,7 +12,7 @@
     "0x0039": "133541050200000000",
     "0x0E06": "133541050250000000",
     "0x0E07": {
-      "mask": 9,
+      "mask": 61,
       "value": 1
     },
     "0x0017": 2,
@@ -31,7 +31,8 @@
     "0x1082": "absent",
     "0x1090": "absent",
     "{00020329-0000-0000-C000-000000000046}:Keywords": "absent",
-    "0x0026": 1
+    "0x0026": 1,
+    "0x3FDE": 65001
   },
   "visible": [
     "Act now."
@@ -78,6 +79,13 @@
       "expected": "Act now.\n",
       "actual": "Act now.\n\n",
       "finding": "NEW-blank-line",
+      "stage": "unassigned"
+    },
+    {
+      "check": "pst.0x3FDE",
+      "expected": 65001,
+      "actual": 1255,
+      "finding": "FID-046",
       "stage": "unassigned"
     },
     {

@@ -1,49 +1,27 @@
 {
   "description": "Outlook 16.0.20625.20232 opened 78 of the synthetic cases itself (outlook.exe /eml) and stored a copy of each in this PST. outlookChange lists what Outlook made different, with the value it stored.",
   "folder": "Eml",
-  "hiddenItems": [
-    "Calendar/IPM.Configuration.CategoryList"
-  ],
+  "hiddenItems": {
+    "Calendar/IPM.Configuration.CategoryList": {
+      "0x7C08": 244
+    }
+  },
   "messages": [
     {
       "case": "address-group",
       "outcome": "complete",
-      "outlookChange": [
-        {
-          "check": "pst.0x0E04",
-          "value": "The Board: Bo Example; cara@example.org; Dan Example",
-          "reason": "Outlook has no groups and puts the group name in front of the first member."
-        },
-        {
-          "check": "pst.recipients",
-          "value": [
-            {
-              "type": 1,
-              "name": "The Board: Bo Example",
-              "address": "bo@example.org"
-            },
-            {
-              "type": 1,
-              "name": "cara@example.org",
-              "address": "cara@example.org"
-            },
-            {
-              "type": 1,
-              "name": "Dan Example",
-              "address": "dan@example.org"
-            }
-          ],
-          "reason": "Outlook has no groups and puts the group name in front of the first member."
-        },
+      "knownFailures": [
         {
           "check": "mbox.header[to]",
-          "value": [
+          "expected": [
+            "group \"The Board\", \"Bo Example\" <bo@example.org>, \"\" <cara@example.org>, end of group, \"Dan Example\" <dan@example.org>"
+          ],
+          "actual": [
             "\"The Board: Bo Example\" <bo@example.org>, \"cara@example.org\" <cara@example.org>, \"Dan Example\" <dan@example.org>"
           ],
-          "reason": "Outlook has no groups and puts the group name in front of the first member."
-        }
-      ],
-      "knownFailures": [
+          "finding": "NEW-address-group",
+          "stage": "unassigned"
+        },
         {
           "check": "mbox.header[date]",
           "expected": [
@@ -94,6 +72,31 @@
           "expected": "Dear board.\n",
           "actual": "Dear board.\n\n",
           "finding": "NEW-blank-line",
+          "stage": "unassigned"
+        },
+        {
+          "check": "pst.0x3FDE",
+          "expected": 65001,
+          "actual": 1255,
+          "finding": "FID-046",
+          "stage": "unassigned"
+        },
+        {
+          "check": "pst.0x0E04",
+          "expected": "Bo Example; cara@example.org; Dan Example",
+          "actual": "The Board: Bo Example; cara@example.org; Dan Example",
+          "finding": "NEW-address-group",
+          "stage": "unassigned"
+        },
+        {
+          "check": "pst.recipients",
+          "expected": {
+            "valueSha256": "5854947539b4076c8b0af6e832976f9fee04942f65d99ee4585b9d011890c01c"
+          },
+          "actual": {
+            "valueSha256": "df06a714a3149554a0dfb9591d3234b23dc9fd7a2cdb8c4a0c02f1093f616f3c"
+          },
+          "finding": "NEW-address-group",
           "stage": "unassigned"
         }
       ]
@@ -154,10 +157,17 @@
             "headersSha256": "68e6771b86d85306851a06b57af827f7a50c469712cbee8696029f274596a207"
           },
           "actual": {
-            "randomBoundary": "6116343f6491c243e3e7f72ab8acf8cfcb21c602e8d01e4400e9150572f4262b"
+            "valueSha256": "549dd050000233112e75da3fd6b3f62ff3f31797970678d9cb3298365a95225e"
           },
           "finding": "FID-012",
           "stage": "1A"
+        },
+        {
+          "check": "pst.0x3FDE",
+          "expected": 65001,
+          "actual": 1255,
+          "finding": "FID-046",
+          "stage": "unassigned"
         }
       ]
     },
@@ -267,10 +277,17 @@
             "headersSha256": "f0c76d7cbf2804d156e35388175d62e176210d5db0b83359dee3244334572e6e"
           },
           "actual": {
-            "randomBoundary": "65e695a3de4eecdb1371bc06eb3d6bd244e0773e3af2b065abeea46986a1648e"
+            "valueSha256": "cd4015433ec8a3e0a429aedd76203f50ef7680d2651d92bb89e8ca41a1e6ae15"
           },
           "finding": "FID-012",
           "stage": "1A"
+        },
+        {
+          "check": "pst.0x3FDE",
+          "expected": 65001,
+          "actual": 1255,
+          "finding": "FID-046",
+          "stage": "unassigned"
         }
       ]
     },
@@ -318,10 +335,17 @@
             "headersSha256": "6146803fe37b9e1113c566cd216f0d0e32b3f2b12441444fc239ef2ff33355f7"
           },
           "actual": {
-            "randomBoundary": "85a9e75f6c6022ee0deb3c91c61d40629d6418d85db01c0e63aa370dc6c6aa62"
+            "valueSha256": "d984299a64c0b8a93a1e4eaf4ea0b87a35c60433707f00f1ba028795f2b5302f"
           },
           "finding": "FID-012",
           "stage": "1A"
+        },
+        {
+          "check": "pst.0x3FDE",
+          "expected": 65001,
+          "actual": 1255,
+          "finding": "FID-046",
+          "stage": "unassigned"
         }
       ]
     },
@@ -377,6 +401,13 @@
           "expected": "Secretly.\n",
           "actual": "Secretly.\n\n",
           "finding": "NEW-blank-line",
+          "stage": "unassigned"
+        },
+        {
+          "check": "pst.0x3FDE",
+          "expected": 65001,
+          "actual": 1255,
+          "finding": "FID-046",
           "stage": "unassigned"
         }
       ]
@@ -524,10 +555,17 @@
             "headersSha256": "b48347af5f23df73e16544ad3f116ae2b50456d7b28e83a1e636047f012974ac"
           },
           "actual": {
-            "randomBoundary": "35f2520afb5e0e60d2972eab560e1663c64b80bd00a91380b87596777745f98b"
+            "valueSha256": "81271f7ee2a417710467caa6a6e7e83db4db9cfe90231d0fd6fa3c714875e8cd"
           },
           "finding": "FID-012",
           "stage": "1A"
+        },
+        {
+          "check": "pst.0x3FDE",
+          "expected": 65001,
+          "actual": 1255,
+          "finding": "FID-046",
+          "stage": "unassigned"
         },
         {
           "check": "pst.attachments[1].name",
@@ -555,7 +593,8 @@
           "expected": "message",
           "actual": {
             "method": 1,
-            "sha256": "d7985384c97c6c6be605f1740aa90b06ee113cf652d536bbc5760585e46047ee"
+            "sha256": "d7985384c97c6c6be605f1740aa90b06ee113cf652d536bbc5760585e46047ee",
+            "size": 263
           },
           "finding": "FID-011",
           "stage": "1B"
@@ -647,6 +686,13 @@
           "actual": "--other\nContent-Type: text/plain; charset=utf-8\n\nText behind a wrong boundary\n--other--\n\n",
           "finding": "NEW-blank-line",
           "stage": "unassigned"
+        },
+        {
+          "check": "pst.0x3FDE",
+          "expected": 65001,
+          "actual": 1255,
+          "finding": "FID-046",
+          "stage": "unassigned"
         }
       ]
     },
@@ -662,31 +708,10 @@
         {
           "check": "pst.0x0E07",
           "value": {
-            "mask": 9,
+            "mask": 61,
             "value": 0
           },
           "reason": "Outlook stores the meeting mail as unread."
-        },
-        {
-          "check": "pst.0x0E04",
-          "value": "Bo Example; Anna Example",
-          "reason": "Outlook adds the organiser as a recipient."
-        },
-        {
-          "check": "pst.recipients",
-          "value": [
-            {
-              "type": 1,
-              "name": "Bo Example",
-              "address": "bo@example.org"
-            },
-            {
-              "type": 1,
-              "name": "Anna Example",
-              "address": "anna@example.com"
-            }
-          ],
-          "reason": "Outlook adds the organiser as a recipient."
         },
         {
           "check": "pst.0x0E1D",
@@ -701,19 +726,23 @@
           "reason": "Outlook takes the subject from SUMMARY in the calendar part."
         },
         {
-          "check": "mbox.header[to]",
-          "value": [
-            "\"Bo Example\" <bo@example.org>, \"Anna Example\" <anna@example.com>"
-          ],
-          "reason": "Outlook adds the organiser as a recipient."
-        },
-        {
           "check": "mbox.state.read",
           "value": false,
           "reason": "Outlook stores the meeting mail as unread."
         }
       ],
       "knownFailures": [
+        {
+          "check": "mbox.header[to]",
+          "expected": [
+            "\"Bo Example\" <bo@example.org>"
+          ],
+          "actual": [
+            "\"Bo Example\" <bo@example.org>, \"Anna Example\" <anna@example.com>"
+          ],
+          "finding": "NEW-meeting-mail",
+          "stage": "1B"
+        },
         {
           "check": "mbox.header[date]",
           "expected": [
@@ -829,6 +858,37 @@
           "stage": "unassigned"
         },
         {
+          "check": "pst.0x0E04",
+          "expected": "Bo Example",
+          "actual": "Bo Example; Anna Example",
+          "finding": "NEW-meeting-mail",
+          "stage": "1B"
+        },
+        {
+          "check": "pst.recipients",
+          "expected": [
+            {
+              "type": 1,
+              "name": "Bo Example",
+              "address": "bo@example.org"
+            }
+          ],
+          "actual": [
+            {
+              "type": 1,
+              "name": "Bo Example",
+              "address": "bo@example.org"
+            },
+            {
+              "type": 1,
+              "name": "Anna Example",
+              "address": "anna@example.com"
+            }
+          ],
+          "finding": "NEW-meeting-mail",
+          "stage": "1B"
+        },
+        {
           "check": "pst.recoverable[0]",
           "expected": "uid-budget@example.com",
           "actual": "absent",
@@ -898,6 +958,13 @@
           "expected": "Wrong clock.\n",
           "actual": "Wrong clock.\n\n",
           "finding": "NEW-blank-line",
+          "stage": "unassigned"
+        },
+        {
+          "check": "pst.0x3FDE",
+          "expected": 65001,
+          "actual": 1255,
+          "finding": "FID-046",
           "stage": "unassigned"
         }
       ]
@@ -1011,10 +1078,17 @@
             "headersSha256": "2fc358d6d5246b816c19ded0b7deca39ca195f4c5572051616948c69be4d85e5"
           },
           "actual": {
-            "randomBoundary": "1d951caee03916e33346ae74181a7cf4722b5787155b017cfcaeebf6fd596a1c"
+            "valueSha256": "20f6dae50fea123e2c02b73779ec25c8886cc4d9eb9c1c630ca2623b4d50834d"
           },
           "finding": "FID-012",
           "stage": "1A"
+        },
+        {
+          "check": "pst.0x3FDE",
+          "expected": 65001,
+          "actual": 1255,
+          "finding": "FID-046",
+          "stage": "unassigned"
         }
       ]
     },
@@ -1084,6 +1158,13 @@
           "stage": "unassigned"
         },
         {
+          "check": "pst.0x3FDE",
+          "expected": 65001,
+          "actual": 1255,
+          "finding": "FID-046",
+          "stage": "unassigned"
+        },
+        {
           "check": "pst.recoverable[0]",
           "expected": "v=1; a=rsa-sha256; c=relaxed/simple",
           "actual": "absent",
@@ -1109,7 +1190,7 @@
         {
           "check": "pst.0x0E07",
           "value": {
-            "mask": 9,
+            "mask": 61,
             "value": 1
           },
           "reason": "Outlook stores an opened file as a received, sent mail, and takes both dates from Date."
@@ -1176,6 +1257,13 @@
           "stage": "unassigned"
         },
         {
+          "check": "pst.0x3FDE",
+          "expected": 65001,
+          "actual": 1255,
+          "finding": "FID-046",
+          "stage": "unassigned"
+        },
+        {
           "check": "pst.recoverable[0]",
           "expected": "Tue, 05 Mar 2024 10:45:00 +0100",
           "actual": "absent",
@@ -1239,6 +1327,13 @@
           "actual": "Autumn.\n\n",
           "finding": "NEW-blank-line",
           "stage": "unassigned"
+        },
+        {
+          "check": "pst.0x3FDE",
+          "expected": 65001,
+          "actual": 1255,
+          "finding": "FID-046",
+          "stage": "unassigned"
         }
       ]
     },
@@ -1297,6 +1392,13 @@
           "actual": "Spring.\n\n",
           "finding": "NEW-blank-line",
           "stage": "unassigned"
+        },
+        {
+          "check": "pst.0x3FDE",
+          "expected": 65001,
+          "actual": 1255,
+          "finding": "FID-046",
+          "stage": "unassigned"
         }
       ]
     },
@@ -1344,10 +1446,17 @@
             "headersSha256": "2fc5d24140551d5e4ff1af790712fee3fdffe0c340115593255623022456ffa2"
           },
           "actual": {
-            "randomBoundary": "74c8daca1fcc93cfc43425a97517362c50bb15a4a795f5d16b287cae776a7f10"
+            "valueSha256": "ae8bec4569548c7750f6966981e3f8b1c21ef80a0bc2dc7eb1ea94d5c7a44dc5"
           },
           "finding": "FID-012",
           "stage": "1A"
+        },
+        {
+          "check": "pst.0x3FDE",
+          "expected": 65001,
+          "actual": 1255,
+          "finding": "FID-046",
+          "stage": "unassigned"
         }
       ]
     },
@@ -1407,6 +1516,13 @@
           "expected": "Hello Bo, Bo and Bo.\n",
           "actual": "Hello Bo, Bo and Bo.\n\n",
           "finding": "NEW-blank-line",
+          "stage": "unassigned"
+        },
+        {
+          "check": "pst.0x3FDE",
+          "expected": 65001,
+          "actual": 1255,
+          "finding": "FID-046",
           "stage": "unassigned"
         }
       ]
@@ -1478,6 +1594,13 @@
           "actual": "\n\n",
           "finding": "NEW-added-plain-body",
           "stage": "1B"
+        },
+        {
+          "check": "pst.0x3FDE",
+          "expected": 65001,
+          "actual": 1255,
+          "finding": "FID-046",
+          "stage": "unassigned"
         }
       ]
     },
@@ -1493,7 +1616,7 @@
         {
           "check": "pst.0x0E07",
           "value": {
-            "mask": 9,
+            "mask": 61,
             "value": 1
           },
           "reason": "Outlook stores the mail as read."
@@ -1562,6 +1685,13 @@
           "expected": "",
           "actual": "\n\n",
           "finding": "NEW-empty-message",
+          "stage": "unassigned"
+        },
+        {
+          "check": "pst.0x3FDE",
+          "expected": 65001,
+          "actual": 1255,
+          "finding": "FID-046",
           "stage": "unassigned"
         }
       ]
@@ -1656,10 +1786,17 @@
             "headersSha256": "f2041e1ce5f4f3e5c8405be7e44ac9bd416c584fe6fc2d64f44c143a9c6f3d86"
           },
           "actual": {
-            "randomBoundary": "3fe608725b517a0c62b0001757d67875f492217133aa378764bfce45b1eaef8c"
+            "valueSha256": "d8f1c343b851f465280fcfe1a44c8a8cac74560cf70f1cf29869d0eb13f4ce28"
           },
           "finding": "FID-012",
           "stage": "1A"
+        },
+        {
+          "check": "pst.0x3FDE",
+          "expected": 65001,
+          "actual": 1255,
+          "finding": "FID-046",
+          "stage": "unassigned"
         },
         {
           "check": "pst.attachments[0].name",
@@ -1686,7 +1823,9 @@
           "check": "pst.attachments[0].message",
           "expected": "message",
           "actual": {
-            "randomBoundary": "9c421b5d48f1013228c24f0edef5aae6e0866348fa70dd4f09978a0dabbe9ae4"
+            "method": 1,
+            "sha256": "39ae20496e1a83792bee1bd8c0bd705d2677fcf939bb14f73d1de8ec01e4b006",
+            "size": 597
           },
           "finding": "FID-001",
           "stage": "1B"
@@ -1790,10 +1929,17 @@
             "headersSha256": "1dbedfbe8e9d4055d1e63728f02407a9e2b25c56f7d7a42e5e1d26a1644a4e91"
           },
           "actual": {
-            "randomBoundary": "f01635e1453fc27e54e26ec5dce5812159f2d123bcd02040d66d43aeb58cb384"
+            "valueSha256": "8c9239b7b0eaf049f0e33580ef8e4543d68d1719a7b8cb11b603234d3a1c7ee1"
           },
           "finding": "FID-012",
           "stage": "1A"
+        },
+        {
+          "check": "pst.0x3FDE",
+          "expected": 65001,
+          "actual": 1255,
+          "finding": "FID-046",
+          "stage": "unassigned"
         },
         {
           "check": "pst.attachments[0].name",
@@ -1820,7 +1966,9 @@
           "check": "pst.attachments[0].message",
           "expected": "message",
           "actual": {
-            "randomBoundary": "9c421b5d48f1013228c24f0edef5aae6e0866348fa70dd4f09978a0dabbe9ae4"
+            "method": 1,
+            "sha256": "39ae20496e1a83792bee1bd8c0bd705d2677fcf939bb14f73d1de8ec01e4b006",
+            "size": 597
           },
           "finding": "FID-001",
           "stage": "1B"
@@ -1882,6 +2030,13 @@
           "actual": "First line\nFrom here on, mbox needs quoting.\n>From a quoted reply\nLast line\n\n",
           "finding": "NEW-blank-line",
           "stage": "unassigned"
+        },
+        {
+          "check": "pst.0x3FDE",
+          "expected": 65001,
+          "actual": 1255,
+          "finding": "FID-046",
+          "stage": "unassigned"
         }
       ]
     },
@@ -1906,8 +2061,8 @@
           "actual": [
             "Tue, 05 Mar 2024 10:52:00 +0000"
           ],
-          "finding": "FID-037",
-          "stage": "unassigned"
+          "finding": "FID-012",
+          "stage": "1A"
         },
         {
           "check": "mbox.header[x-trace]",
@@ -1964,6 +2119,13 @@
           "expected": "Body after a long header.\n",
           "actual": "Body after a long header.\n\n",
           "finding": "NEW-blank-line",
+          "stage": "unassigned"
+        },
+        {
+          "check": "pst.0x3FDE",
+          "expected": 65001,
+          "actual": 1255,
+          "finding": "FID-046",
           "stage": "unassigned"
         },
         {
@@ -2122,6 +2284,13 @@
           "stage": "unassigned"
         },
         {
+          "check": "pst.0x3FDE",
+          "expected": 65001,
+          "actual": 1255,
+          "finding": "FID-046",
+          "stage": "unassigned"
+        },
+        {
           "check": "pst.recoverable[1]",
           "expected": "dmarc=pass",
           "actual": "absent",
@@ -2264,6 +2433,13 @@
           "actual": "Copy.\n\n",
           "finding": "NEW-blank-line",
           "stage": "unassigned"
+        },
+        {
+          "check": "pst.0x3FDE",
+          "expected": 65001,
+          "actual": 1255,
+          "finding": "FID-046",
+          "stage": "unassigned"
         }
       ]
     },
@@ -2321,6 +2497,13 @@
           "expected": "Copy.\n",
           "actual": "Copy.\n\n",
           "finding": "NEW-blank-line",
+          "stage": "unassigned"
+        },
+        {
+          "check": "pst.0x3FDE",
+          "expected": 65001,
+          "actual": 1255,
+          "finding": "FID-046",
           "stage": "unassigned"
         }
       ]
@@ -2421,6 +2604,13 @@
           "actual": 0,
           "finding": "FID-012",
           "stage": "1A"
+        },
+        {
+          "check": "pst.0x3FDE",
+          "expected": 65001,
+          "actual": 1255,
+          "finding": "FID-046",
+          "stage": "unassigned"
         }
       ]
     },
@@ -2490,6 +2680,13 @@
           "actual": "Both answered.\n\n",
           "finding": "NEW-blank-line",
           "stage": "unassigned"
+        },
+        {
+          "check": "pst.0x3FDE",
+          "expected": 65001,
+          "actual": 1255,
+          "finding": "FID-046",
+          "stage": "unassigned"
         }
       ]
     },
@@ -2537,7 +2734,7 @@
             "headersSha256": "f7fe98a5400f4341804c37619eebcae999f19f90a70c51d1d452e6c4103c6bc5"
           },
           "actual": {
-            "randomBoundary": "c699dab8348aaa8a6ca2fab5ce6392e82e0ab5f87a7d9df08b4d01b58007d0bb"
+            "valueSha256": "a813b6cf63790052411947a40b9d8ca9b39d00ee6a07713f9fe84bba7cdd683a"
           },
           "finding": "FID-012",
           "stage": "1A"
@@ -2609,7 +2806,7 @@
             "headersSha256": "01a0cfdf9ed7c01b44d49958d5dbb68ae974f9fe938b697950148ffd16e156be"
           },
           "actual": {
-            "randomBoundary": "1852ccb27b85c8701fa31b8fbc8375aa0ab634c6e9680e49ee68d795b2f9bf2e"
+            "valueSha256": "a1fa378703e5869dec1b2085f9b6eca2af3c488a094a5724db0b162c2bd7ffc2"
           },
           "finding": "FID-012",
           "stage": "1A"
@@ -2702,7 +2899,7 @@
             "headersSha256": "6fac1aacd2f3fb77bae7c280582bcdbc16851e2cea0b4309ab479980b336b6ac"
           },
           "actual": {
-            "randomBoundary": "2ca449984b7644bd89c07f480d9df7a9cf7f6a682f5d41a1cc6187559571648a"
+            "valueSha256": "9f4fa7842b339028e309443ed18755d7b241c5be345c962043dbf8bcb791d8de"
           },
           "finding": "FID-012",
           "stage": "1A"
@@ -2788,10 +2985,17 @@
             "headersSha256": "66c5a3bb68b09690fb88fd7efcb672a8d8e64fa596170ca2c744099df0a3bcc2"
           },
           "actual": {
-            "randomBoundary": "8c33905bc03e22b0db3313b6ae1615b5d0a2457f42be254ba643115b7def8579"
+            "valueSha256": "cbd2030e4260c56c300be64d9cf48e00b54294be24416ff1becf626eb0bb5e3a"
           },
           "finding": "FID-012",
           "stage": "1A"
+        },
+        {
+          "check": "pst.0x3FDE",
+          "expected": 65001,
+          "actual": 1255,
+          "finding": "FID-046",
+          "stage": "unassigned"
         }
       ]
     },
@@ -2802,12 +3006,12 @@
         {
           "check": "pst.{00020329-0000-0000-C000-000000000046}:Keywords",
           "value": "absent",
-          "reason": "Outlook does not read the X-Mozilla lines, so read, reply, star and tag state is gone in its PST."
+          "reason": "Outlook does not turn the X-Mozilla lines into read, reply, star or tag state. The lines are still in 0x007D, and we choose not to restore state from there."
         },
         {
           "check": "mbox.state.keywords",
           "value": [],
-          "reason": "Outlook does not read the X-Mozilla lines, so read, reply, star and tag state is gone in its PST."
+          "reason": "Outlook does not turn the X-Mozilla lines into read, reply, star or tag state. The lines are still in 0x007D, and we choose not to restore state from there."
         }
       ],
       "knownFailures": [
@@ -2861,6 +3065,13 @@
           "expected": "Buy.\n",
           "actual": "Buy.\n\n",
           "finding": "NEW-blank-line",
+          "stage": "unassigned"
+        },
+        {
+          "check": "pst.0x3FDE",
+          "expected": 65001,
+          "actual": 1255,
+          "finding": "FID-046",
           "stage": "unassigned"
         }
       ]
@@ -2920,6 +3131,18 @@
           "actual": "Rødgrød med fløde på ø\n\n",
           "finding": "NEW-blank-line",
           "stage": "unassigned"
+        },
+        {
+          "check": "pst.0x3FDE",
+          "expected": {
+            "anyOf": [
+              65001,
+              28591
+            ]
+          },
+          "actual": 1255,
+          "finding": "FID-046",
+          "stage": "unassigned"
         }
       ]
     },
@@ -2955,6 +3178,14 @@
           "check": "mbox.parts[1].disposition",
           "value": "attachment",
           "reason": "Outlook shows only the first text part as the body and stores this one as a file."
+        },
+        {
+          "check": "pst.0x0E07",
+          "value": {
+            "mask": 61,
+            "value": 17
+          },
+          "reason": "Outlook stores a text part as a file, so the mail has an attachment."
         }
       ],
       "knownFailures": [
@@ -2998,10 +3229,17 @@
             "headersSha256": "a3e27f01c75ff6038cd9f8411e38e6769aa67436c812ec14849afaf80a54d5ab"
           },
           "actual": {
-            "randomBoundary": "2ecb1fa8700bfd94348223e2fba2fa679463a8c0f7dbecc148b6f4deb7654155"
+            "valueSha256": "b97bae0f7771b903757e1d3cff9c849c78c7f0fb46437e4381828be78dbf0170"
           },
           "finding": "FID-012",
           "stage": "1A"
+        },
+        {
+          "check": "pst.0x3FDE",
+          "expected": 65001,
+          "actual": 1255,
+          "finding": "FID-046",
+          "stage": "unassigned"
         }
       ]
     },
@@ -3017,31 +3255,10 @@
         {
           "check": "pst.0x0E07",
           "value": {
-            "mask": 9,
+            "mask": 61,
             "value": 0
           },
           "reason": "Outlook stores the meeting mail as unread."
-        },
-        {
-          "check": "pst.0x0E04",
-          "value": "Anna Example; Anna Example",
-          "reason": "Outlook adds the organiser as a recipient."
-        },
-        {
-          "check": "pst.recipients",
-          "value": [
-            {
-              "type": 1,
-              "name": "Anna Example",
-              "address": "anna@example.com"
-            },
-            {
-              "type": 1,
-              "name": "Anna Example",
-              "address": "anna@example.com"
-            }
-          ],
-          "reason": "Outlook adds the organiser as a recipient."
         },
         {
           "check": "pst.0x0E1D",
@@ -3056,19 +3273,23 @@
           "reason": "Outlook takes the subject from SUMMARY in the calendar part."
         },
         {
-          "check": "mbox.header[to]",
-          "value": [
-            "\"Anna Example\" <anna@example.com>, \"Anna Example\" <anna@example.com>"
-          ],
-          "reason": "Outlook adds the organiser as a recipient."
-        },
-        {
           "check": "mbox.state.read",
           "value": false,
           "reason": "Outlook stores the meeting mail as unread."
         }
       ],
       "knownFailures": [
+        {
+          "check": "mbox.header[to]",
+          "expected": [
+            "\"Anna Example\" <anna@example.com>"
+          ],
+          "actual": [
+            "\"Anna Example\" <anna@example.com>, \"Anna Example\" <anna@example.com>"
+          ],
+          "finding": "NEW-meeting-mail",
+          "stage": "1B"
+        },
         {
           "check": "mbox.header[date]",
           "expected": [
@@ -3184,6 +3405,37 @@
           "stage": "unassigned"
         },
         {
+          "check": "pst.0x0E04",
+          "expected": "Anna Example",
+          "actual": "Anna Example; Anna Example",
+          "finding": "NEW-meeting-mail",
+          "stage": "1B"
+        },
+        {
+          "check": "pst.recipients",
+          "expected": [
+            {
+              "type": 1,
+              "name": "Anna Example",
+              "address": "anna@example.com"
+            }
+          ],
+          "actual": [
+            {
+              "type": 1,
+              "name": "Anna Example",
+              "address": "anna@example.com"
+            },
+            {
+              "type": 1,
+              "name": "Anna Example",
+              "address": "anna@example.com"
+            }
+          ],
+          "finding": "NEW-meeting-mail",
+          "stage": "1B"
+        },
+        {
           "check": "pst.recoverable[0]",
           "expected": "uid-budget@example.com",
           "actual": "absent",
@@ -3211,7 +3463,7 @@
         {
           "check": "pst.0x0E07",
           "value": {
-            "mask": 9,
+            "mask": 61,
             "value": 0
           },
           "reason": "Outlook stores the meeting mail as unread."
@@ -3421,6 +3673,14 @@
           "check": "mbox.parts[2].disposition",
           "value": "attachment",
           "reason": "Outlook shows only the first text part as the body and stores this one as a file."
+        },
+        {
+          "check": "pst.0x0E07",
+          "value": {
+            "mask": 61,
+            "value": 17
+          },
+          "reason": "Outlook stores a text part as a file, so the mail has an attachment."
         }
       ],
       "knownFailures": [
@@ -3464,10 +3724,17 @@
             "headersSha256": "5be40499ba5486d0f72787b3666e4c08eb3992eb97fcdc75d46ad1864770bea4"
           },
           "actual": {
-            "randomBoundary": "9d4b26f1447fd3819e692e12e8d86828615a9dbc125a34bfa625cf27bea89694"
+            "valueSha256": "eb75c1413928aedd9e32fe5539602c27dea03fc22fb7c70ff84887da288df86a"
           },
           "finding": "FID-012",
           "stage": "1A"
+        },
+        {
+          "check": "pst.0x3FDE",
+          "expected": 65001,
+          "actual": 1255,
+          "finding": "FID-046",
+          "stage": "unassigned"
         }
       ]
     },
@@ -3508,6 +3775,14 @@
           "check": "mbox.parts[1].content",
           "value": "0726c2a2879293aa86a62e62cfe975aa15633c599196396e12ab46da10da8f58",
           "reason": "Outlook shows only the first text part as the body and stores this one as a file."
+        },
+        {
+          "check": "pst.0x0E07",
+          "value": {
+            "mask": 61,
+            "value": 17
+          },
+          "reason": "Outlook stores a text part as a file, so the mail has an attachment."
         }
       ],
       "knownFailures": [
@@ -3551,10 +3826,22 @@
             "headersSha256": "bfc628ad2d673deb7a305bd33d4ea6bfd54f3bc8908377ed89a58ddd37a12a9c"
           },
           "actual": {
-            "randomBoundary": "92f16d2257e34afaab321bd961327af85f9df665c6148e772d060e4b60bebbdf"
+            "valueSha256": "5b77fa36564305dd43d7e6de43642b6826e21538fdd557b43f0159e0a5fbf66e"
           },
           "finding": "FID-012",
           "stage": "1A"
+        },
+        {
+          "check": "pst.0x3FDE",
+          "expected": {
+            "anyOf": [
+              65001,
+              28591
+            ]
+          },
+          "actual": 1255,
+          "finding": "FID-046",
+          "stage": "unassigned"
         }
       ]
     },
@@ -3632,6 +3919,13 @@
           "expected": "Written together.\n",
           "actual": "Written together.\n\n",
           "finding": "NEW-blank-line",
+          "stage": "unassigned"
+        },
+        {
+          "check": "pst.0x3FDE",
+          "expected": 65001,
+          "actual": 1255,
+          "finding": "FID-046",
           "stage": "unassigned"
         },
         {
@@ -3865,10 +4159,17 @@
             "headersSha256": "3ed0248d6b38041ef54d2fe74d7e3ecb2691c3a61ce95b7a6529750e9473b4f7"
           },
           "actual": {
-            "randomBoundary": "5d46c23227af70cc5d44ab7bec9c132fdbc55707e52e1b267af86fdbf5121542"
+            "valueSha256": "8a7c636126b33c35b67bc9a2bf2dc2971367cef170b7a138f797f3fddf3ff286"
           },
           "finding": "FID-012",
           "stage": "1A"
+        },
+        {
+          "check": "pst.0x3FDE",
+          "expected": 65001,
+          "actual": 1255,
+          "finding": "FID-046",
+          "stage": "unassigned"
         },
         {
           "check": "pst.attachments[0].name",
@@ -3895,7 +4196,9 @@
           "check": "pst.attachments[0].message",
           "expected": "message",
           "actual": {
-            "randomBoundary": "9c421b5d48f1013228c24f0edef5aae6e0866348fa70dd4f09978a0dabbe9ae4"
+            "method": 1,
+            "sha256": "63851d73974340c2aa7532635a0e0689f0b07d5ce6ee64339064d9d2002e1d01",
+            "size": 774
           },
           "finding": "FID-001",
           "stage": "1B"
@@ -4047,7 +4350,7 @@
             "headersSha256": "3ab7bda8037b77349c45e62dd57ab3c75d6b92c380ec2b574ae160832b6a4028"
           },
           "actual": {
-            "randomBoundary": "35ce6a3ae059ddcdc5a220c1bede6521706d957838b07b7171abb9e8bd77118b"
+            "valueSha256": "aa4a9467046d2001f1266c1ba5b992b2602120f2f662f48e270f582b8bcc84d1"
           },
           "finding": "FID-012",
           "stage": "1A"
@@ -4147,6 +4450,13 @@
           "actual": "Undated.\n\n",
           "finding": "NEW-blank-line",
           "stage": "unassigned"
+        },
+        {
+          "check": "pst.0x3FDE",
+          "expected": 65001,
+          "actual": 1255,
+          "finding": "FID-046",
+          "stage": "unassigned"
         }
       ]
     },
@@ -4202,6 +4512,13 @@
           "expected": "Anonymous.\n",
           "actual": "Anonymous.\n\n",
           "finding": "NEW-blank-line",
+          "stage": "unassigned"
+        },
+        {
+          "check": "pst.0x3FDE",
+          "expected": 65001,
+          "actual": 1255,
+          "finding": "FID-046",
           "stage": "unassigned"
         }
       ]
@@ -4260,6 +4577,13 @@
           "expected": "Sent from the west.\n",
           "actual": "Sent from the west.\n\n",
           "finding": "NEW-blank-line",
+          "stage": "unassigned"
+        },
+        {
+          "check": "pst.0x3FDE",
+          "expected": 65001,
+          "actual": 1255,
+          "finding": "FID-046",
           "stage": "unassigned"
         }
       ]
@@ -4408,10 +4732,17 @@
             "headersSha256": "2e4d903c4d53ca94f1453e48470c31fe0c5f1c498b02003aa867079eec5ae2b3"
           },
           "actual": {
-            "randomBoundary": "458127038e68884733210aa68c4addde1ec56dc049f2b70407c06dcffb36512e"
+            "valueSha256": "3634b0e11838edc921a7b79fab88e97aea2dedf12902c4394281bb4c94d7ae93"
           },
           "finding": "FID-012",
           "stage": "1A"
+        },
+        {
+          "check": "pst.0x3FDE",
+          "expected": 65001,
+          "actual": 1255,
+          "finding": "FID-046",
+          "stage": "unassigned"
         }
       ]
     },
@@ -4466,10 +4797,17 @@
             "headersSha256": "503ee474e17fd90f8cd1e70e0eb6530336c0042133dd2c5e63606a0406e3694e"
           },
           "actual": {
-            "randomBoundary": "9da1ed39d16113e4ef44d33f788ae12800f1637fa5925a0da257c4b0848a9c6d"
+            "valueSha256": "d95a8c873c6ed2af0280e38c700a5b98389189d0aa768b0b6e2d09ba883ac581"
           },
           "finding": "FID-012",
           "stage": "1A"
+        },
+        {
+          "check": "pst.0x3FDE",
+          "expected": 65001,
+          "actual": 1255,
+          "finding": "FID-046",
+          "stage": "unassigned"
         },
         {
           "check": "pst.attachments[0].name",
@@ -4603,6 +4941,13 @@
           "stage": "unassigned"
         },
         {
+          "check": "pst.0x3FDE",
+          "expected": 65001,
+          "actual": 1255,
+          "finding": "FID-046",
+          "stage": "unassigned"
+        },
+        {
           "check": "pst.recoverable[1]",
           "expected": "manual-action/MDN-sent-manually",
           "actual": "absent",
@@ -4653,6 +4998,13 @@
           "expected": "Many hops.\n",
           "actual": "Many hops.\n\n",
           "finding": "NEW-blank-line",
+          "stage": "unassigned"
+        },
+        {
+          "check": "pst.0x3FDE",
+          "expected": 65001,
+          "actual": 1255,
+          "finding": "FID-046",
           "stage": "unassigned"
         }
       ]
@@ -4715,6 +5067,13 @@
           "actual": "No sent time.\n\n",
           "finding": "NEW-blank-line",
           "stage": "unassigned"
+        },
+        {
+          "check": "pst.0x3FDE",
+          "expected": 65001,
+          "actual": 1255,
+          "finding": "FID-046",
+          "stage": "unassigned"
         }
       ]
     },
@@ -4772,6 +5131,13 @@
           "expected": "Text one.\n",
           "actual": "Text one.\n\n",
           "finding": "NEW-blank-line",
+          "stage": "unassigned"
+        },
+        {
+          "check": "pst.0x3FDE",
+          "expected": 65001,
+          "actual": 1255,
+          "finding": "FID-046",
           "stage": "unassigned"
         }
       ]
@@ -4831,6 +5197,13 @@
           "actual": "Text two.\n\n",
           "finding": "NEW-blank-line",
           "stage": "unassigned"
+        },
+        {
+          "check": "pst.0x3FDE",
+          "expected": 65001,
+          "actual": 1255,
+          "finding": "FID-046",
+          "stage": "unassigned"
         }
       ]
     },
@@ -4841,22 +5214,22 @@
         {
           "check": "pst.0x1081",
           "value": "absent",
-          "reason": "Outlook does not read the X-Mozilla lines, so read, reply, star and tag state is gone in its PST."
+          "reason": "Outlook does not turn the X-Mozilla lines into read, reply, star or tag state. The lines are still in 0x007D, and we choose not to restore state from there."
         },
         {
           "check": "pst.0x1080",
           "value": -1,
-          "reason": "Outlook does not read the X-Mozilla lines, so read, reply, star and tag state is gone in its PST."
+          "reason": "Outlook does not turn the X-Mozilla lines into read, reply, star or tag state. The lines are still in 0x007D, and we choose not to restore state from there."
         },
         {
           "check": "mbox.state.replied",
           "value": false,
-          "reason": "Outlook does not read the X-Mozilla lines, so read, reply, star and tag state is gone in its PST."
+          "reason": "Outlook does not turn the X-Mozilla lines into read, reply, star or tag state. The lines are still in 0x007D, and we choose not to restore state from there."
         },
         {
           "check": "mbox.state.forwarded",
           "value": false,
-          "reason": "Outlook does not read the X-Mozilla lines, so read, reply, star and tag state is gone in its PST."
+          "reason": "Outlook does not turn the X-Mozilla lines into read, reply, star or tag state. The lines are still in 0x007D, and we choose not to restore state from there."
         }
       ],
       "knownFailures": [
@@ -4911,6 +5284,13 @@
           "actual": "Popular mail.\n\n",
           "finding": "NEW-blank-line",
           "stage": "unassigned"
+        },
+        {
+          "check": "pst.0x3FDE",
+          "expected": 65001,
+          "actual": 1255,
+          "finding": "FID-046",
+          "stage": "unassigned"
         }
       ]
     },
@@ -4921,17 +5301,17 @@
         {
           "check": "pst.0x1081",
           "value": "absent",
-          "reason": "Outlook does not read the X-Mozilla lines, so read, reply, star and tag state is gone in its PST."
+          "reason": "Outlook does not turn the X-Mozilla lines into read, reply, star or tag state. The lines are still in 0x007D, and we choose not to restore state from there."
         },
         {
           "check": "pst.0x1080",
           "value": -1,
-          "reason": "Outlook does not read the X-Mozilla lines, so read, reply, star and tag state is gone in its PST."
+          "reason": "Outlook does not turn the X-Mozilla lines into read, reply, star or tag state. The lines are still in 0x007D, and we choose not to restore state from there."
         },
         {
           "check": "mbox.state.replied",
           "value": false,
-          "reason": "Outlook does not read the X-Mozilla lines, so read, reply, star and tag state is gone in its PST."
+          "reason": "Outlook does not turn the X-Mozilla lines into read, reply, star or tag state. The lines are still in 0x007D, and we choose not to restore state from there."
         }
       ],
       "knownFailures": [
@@ -4985,6 +5365,13 @@
           "expected": "Please answer.\n",
           "actual": "Please answer.\n\n",
           "finding": "NEW-blank-line",
+          "stage": "unassigned"
+        },
+        {
+          "check": "pst.0x3FDE",
+          "expected": 65001,
+          "actual": 1255,
+          "finding": "FID-046",
           "stage": "unassigned"
         }
       ]
@@ -5064,6 +5451,13 @@
           "actual": "Reply elsewhere.\n\n",
           "finding": "NEW-blank-line",
           "stage": "unassigned"
+        },
+        {
+          "check": "pst.0x3FDE",
+          "expected": 65001,
+          "actual": 1255,
+          "finding": "FID-046",
+          "stage": "unassigned"
         }
       ]
     },
@@ -5111,10 +5505,17 @@
             "headersSha256": "20c42b90162811b2470a3ecd97ff86fc8f5f47dcf8cddc49da29722319c6028a"
           },
           "actual": {
-            "randomBoundary": "a507b16fd49a0fc755792a586429f50daa45a8beb031ce61e13f6155c79822c0"
+            "valueSha256": "8484c631b4ca74c22b5846865b5734ba42032f68d3411d0a090049e1b65cc21b"
           },
           "finding": "FID-012",
           "stage": "1A"
+        },
+        {
+          "check": "pst.0x3FDE",
+          "expected": 65001,
+          "actual": 1255,
+          "finding": "FID-046",
+          "stage": "unassigned"
         }
       ]
     },
@@ -5196,6 +5597,13 @@
           "actual": "Sent for the manager.\n\n",
           "finding": "NEW-blank-line",
           "stage": "unassigned"
+        },
+        {
+          "check": "pst.0x3FDE",
+          "expected": 65001,
+          "actual": 1255,
+          "finding": "FID-046",
+          "stage": "unassigned"
         }
       ]
     },
@@ -5269,6 +5677,13 @@
           "expected": "Only for you.\n",
           "actual": "Only for you.\n\n",
           "finding": "NEW-blank-line",
+          "stage": "unassigned"
+        },
+        {
+          "check": "pst.0x3FDE",
+          "expected": 65001,
+          "actual": 1255,
+          "finding": "FID-046",
           "stage": "unassigned"
         }
       ]
@@ -5394,10 +5809,17 @@
             "headersSha256": "f53d1ed0149657eaf67fddf7d2e539dd71f9df743d2dfd8a3b067c687f83ec18"
           },
           "actual": {
-            "randomBoundary": "6b93183ef620c33933558dc1a28872b5ef76706eca0e83998ed0eff7706d70ee"
+            "valueSha256": "e9c191044aa84eb65684179450909210137c7418515e9599443183b06be5261c"
           },
           "finding": "FID-012",
           "stage": "1A"
+        },
+        {
+          "check": "pst.0x3FDE",
+          "expected": 65001,
+          "actual": 1255,
+          "finding": "FID-046",
+          "stage": "unassigned"
         }
       ]
     },
@@ -5456,6 +5878,13 @@
           },
           "finding": "FID-012",
           "stage": "1A"
+        },
+        {
+          "check": "pst.0x3FDE",
+          "expected": 65001,
+          "actual": 1255,
+          "finding": "FID-046",
+          "stage": "unassigned"
         }
       ]
     },
@@ -5510,10 +5939,17 @@
             "headersSha256": "40c59ecdbad34f0044e16aaf456f7320a5703c85e746757349643342aab59675"
           },
           "actual": {
-            "randomBoundary": "98dc6a7d1c358c2d3c519484414b47fd2e863f661224107bf90514f7bddf57dc"
+            "valueSha256": "40a7f267251a0988f1a67cd9e425bba9d6ed4ba015aedc22721d494cf0c7fc14"
           },
           "finding": "FID-012",
           "stage": "1A"
+        },
+        {
+          "check": "pst.0x3FDE",
+          "expected": 65001,
+          "actual": 1255,
+          "finding": "FID-046",
+          "stage": "unassigned"
         },
         {
           "check": "pst.attachments[0].name",
@@ -5545,22 +5981,22 @@
         {
           "check": "pst.0x1090",
           "value": "absent",
-          "reason": "Outlook does not read the X-Mozilla lines, so read, reply, star and tag state is gone in its PST."
+          "reason": "Outlook does not turn the X-Mozilla lines into read, reply, star or tag state. The lines are still in 0x007D, and we choose not to restore state from there."
         },
         {
           "check": "pst.{00020329-0000-0000-C000-000000000046}:Keywords",
           "value": "absent",
-          "reason": "Outlook does not read the X-Mozilla lines, so read, reply, star and tag state is gone in its PST."
+          "reason": "Outlook does not turn the X-Mozilla lines into read, reply, star or tag state. The lines are still in 0x007D, and we choose not to restore state from there."
         },
         {
           "check": "mbox.state.starred",
           "value": false,
-          "reason": "Outlook does not read the X-Mozilla lines, so read, reply, star and tag state is gone in its PST."
+          "reason": "Outlook does not turn the X-Mozilla lines into read, reply, star or tag state. The lines are still in 0x007D, and we choose not to restore state from there."
         },
         {
           "check": "mbox.state.keywords",
           "value": [],
-          "reason": "Outlook does not read the X-Mozilla lines, so read, reply, star and tag state is gone in its PST."
+          "reason": "Outlook does not turn the X-Mozilla lines into read, reply, star or tag state. The lines are still in 0x007D, and we choose not to restore state from there."
         }
       ],
       "knownFailures": [
@@ -5615,6 +6051,13 @@
           "actual": "Doubly marked.\n\n",
           "finding": "NEW-blank-line",
           "stage": "unassigned"
+        },
+        {
+          "check": "pst.0x3FDE",
+          "expected": 65001,
+          "actual": 1255,
+          "finding": "FID-046",
+          "stage": "unassigned"
         }
       ]
     },
@@ -5625,12 +6068,12 @@
         {
           "check": "pst.0x1090",
           "value": "absent",
-          "reason": "Outlook does not read the X-Mozilla lines, so read, reply, star and tag state is gone in its PST."
+          "reason": "Outlook does not turn the X-Mozilla lines into read, reply, star or tag state. The lines are still in 0x007D, and we choose not to restore state from there."
         },
         {
           "check": "mbox.state.starred",
           "value": false,
-          "reason": "Outlook does not read the X-Mozilla lines, so read, reply, star and tag state is gone in its PST."
+          "reason": "Outlook does not turn the X-Mozilla lines into read, reply, star or tag state. The lines are still in 0x007D, and we choose not to restore state from there."
         }
       ],
       "pendingActual": {
@@ -5687,6 +6130,13 @@
           "expected": "Starred mail.\n",
           "actual": "Starred mail.\n\n",
           "finding": "NEW-blank-line",
+          "stage": "unassigned"
+        },
+        {
+          "check": "pst.0x3FDE",
+          "expected": 65001,
+          "actual": 1255,
+          "finding": "FID-046",
           "stage": "unassigned"
         }
       ]
@@ -5767,6 +6217,13 @@
           "expected": "Long subject.\n",
           "actual": "Long subject.\n\n",
           "finding": "NEW-blank-line",
+          "stage": "unassigned"
+        },
+        {
+          "check": "pst.0x3FDE",
+          "expected": 65001,
+          "actual": 1255,
+          "finding": "FID-046",
           "stage": "unassigned"
         },
         {
@@ -5861,6 +6318,13 @@
           "stage": "unassigned"
         },
         {
+          "check": "pst.0x3FDE",
+          "expected": 65001,
+          "actual": 1255,
+          "finding": "FID-046",
+          "stage": "unassigned"
+        },
+        {
           "check": "pst.0x0E1D",
           "expected": {
             "valueSha256": "66d13d5925441b7af7fa54a7082c601101b1addd2f01bdb7c904cb3ef401b782"
@@ -5920,7 +6384,7 @@
           "actual": [
             "Tue, 05 Mar 2024 09:32:00 +0000"
           ],
-          "finding": "NEW-subject-whitespace",
+          "finding": "FID-012",
           "stage": "1A"
         },
         {
@@ -5979,6 +6443,13 @@
           "stage": "unassigned"
         },
         {
+          "check": "pst.0x3FDE",
+          "expected": 65001,
+          "actual": 1255,
+          "finding": "FID-046",
+          "stage": "unassigned"
+        },
+        {
           "check": "pst.0x0E1D",
           "expected": "Budget   2024 \tfinal  ",
           "actual": "Budget   2024 final",
@@ -6001,12 +6472,12 @@
         {
           "check": "pst.{00020329-0000-0000-C000-000000000046}:Keywords",
           "value": "absent",
-          "reason": "Outlook does not read the X-Mozilla lines, so read, reply, star and tag state is gone in its PST."
+          "reason": "Outlook does not turn the X-Mozilla lines into read, reply, star or tag state. The lines are still in 0x007D, and we choose not to restore state from there."
         },
         {
           "check": "mbox.state.keywords",
           "value": [],
-          "reason": "Outlook does not read the X-Mozilla lines, so read, reply, star and tag state is gone in its PST."
+          "reason": "Outlook does not turn the X-Mozilla lines into read, reply, star or tag state. The lines are still in 0x007D, and we choose not to restore state from there."
         }
       ],
       "knownFailures": [
@@ -6061,6 +6532,13 @@
           "actual": "Tagged mail.\n\n",
           "finding": "NEW-blank-line",
           "stage": "unassigned"
+        },
+        {
+          "check": "pst.0x3FDE",
+          "expected": 65001,
+          "actual": 1255,
+          "finding": "FID-046",
+          "stage": "unassigned"
         }
       ]
     },
@@ -6071,12 +6549,12 @@
         {
           "check": "pst.{00020329-0000-0000-C000-000000000046}:Keywords",
           "value": "absent",
-          "reason": "Outlook does not read the X-Mozilla lines, so read, reply, star and tag state is gone in its PST."
+          "reason": "Outlook does not turn the X-Mozilla lines into read, reply, star or tag state. The lines are still in 0x007D, and we choose not to restore state from there."
         },
         {
           "check": "mbox.state.keywords",
           "value": [],
-          "reason": "Outlook does not read the X-Mozilla lines, so read, reply, star and tag state is gone in its PST."
+          "reason": "Outlook does not turn the X-Mozilla lines into read, reply, star or tag state. The lines are still in 0x007D, and we choose not to restore state from there."
         }
       ],
       "knownFailures": [
@@ -6130,6 +6608,13 @@
           "expected": "Tagged twice.\n",
           "actual": "Tagged twice.\n\n",
           "finding": "NEW-blank-line",
+          "stage": "unassigned"
+        },
+        {
+          "check": "pst.0x3FDE",
+          "expected": 65001,
+          "actual": 1255,
+          "finding": "FID-046",
           "stage": "unassigned"
         }
       ]
@@ -6189,6 +6674,13 @@
           "actual": "المبلغ هو ١٢٥٠ كرونة\n\n",
           "finding": "NEW-blank-line",
           "stage": "unassigned"
+        },
+        {
+          "check": "pst.0x3FDE",
+          "expected": 65001,
+          "actual": 1255,
+          "finding": "FID-046",
+          "stage": "unassigned"
         }
       ]
     },
@@ -6247,6 +6739,13 @@
           "actual": "Café and ñ, not café and ñ\n\n",
           "finding": "NEW-blank-line",
           "stage": "unassigned"
+        },
+        {
+          "check": "pst.0x3FDE",
+          "expected": 65001,
+          "actual": 1255,
+          "finding": "FID-046",
+          "stage": "unassigned"
         }
       ]
     },
@@ -6304,6 +6803,13 @@
           "expected": "Rødgrød med fløde. ÆØÅ æøå\n",
           "actual": "Rødgrød med fløde. ÆØÅ æøå\n\n",
           "finding": "NEW-blank-line",
+          "stage": "unassigned"
+        },
+        {
+          "check": "pst.0x3FDE",
+          "expected": 65001,
+          "actual": 1255,
+          "finding": "FID-046",
           "stage": "unassigned"
         }
       ]
@@ -6388,10 +6894,17 @@
             "headersSha256": "ae1f3299b071d0e1c2a8acac58c11ec7550de70b549e4b7b582c6cf24fcab4da"
           },
           "actual": {
-            "randomBoundary": "79b574695b2a2a33188bb366719f3ac68f735df089061f846b6629037df9c7b0"
+            "valueSha256": "a91237c0739cb634cc9b0fba478ab44d3fd5d29e7204570d84b4bd86f9d131a3"
           },
           "finding": "FID-012",
           "stage": "1A"
+        },
+        {
+          "check": "pst.0x3FDE",
+          "expected": 65001,
+          "actual": 1255,
+          "finding": "FID-046",
+          "stage": "unassigned"
         }
       ]
     },
@@ -6449,6 +6962,13 @@
           "expected": "金額は１２５０クローネです。\n",
           "actual": "金額は１２５０クローネです。\n\n",
           "finding": "NEW-blank-line",
+          "stage": "unassigned"
+        },
+        {
+          "check": "pst.0x3FDE",
+          "expected": 65001,
+          "actual": 1255,
+          "finding": "FID-046",
           "stage": "unassigned"
         }
       ]
@@ -6509,10 +7029,17 @@
             "headersSha256": "831cd69f964b11dafed1e996f5bf5c817ef0418acba7b00f57101a103d407b01"
           },
           "actual": {
-            "randomBoundary": "7d51ea5df35139a97b5ca65caadadbaea211b345ebaebe0c8ac95dab72a182e9"
+            "valueSha256": "c6b9aba0fcff145fefe9c7affc3ec690fc916a87924c0cef7e4aabba8a6e0a9c"
           },
           "finding": "FID-012",
           "stage": "1A"
+        },
+        {
+          "check": "pst.0x3FDE",
+          "expected": 65001,
+          "actual": 1255,
+          "finding": "FID-046",
+          "stage": "unassigned"
         }
       ]
     },
@@ -6580,6 +7107,13 @@
           "stage": "unassigned"
         },
         {
+          "check": "pst.0x3FDE",
+          "expected": 65001,
+          "actual": 1255,
+          "finding": "FID-046",
+          "stage": "unassigned"
+        },
+        {
           "check": "pst.recoverable[0]",
           "expected": "undisclosed-recipients",
           "actual": "absent",
@@ -6595,15 +7129,15 @@
         {
           "check": "pst.0x0E07",
           "value": {
-            "mask": 9,
+            "mask": 61,
             "value": 1
           },
-          "reason": "Outlook does not read the X-Mozilla lines, so read, reply, star and tag state is gone in its PST."
+          "reason": "Outlook does not turn the X-Mozilla lines into read, reply, star or tag state. The lines are still in 0x007D, and we choose not to restore state from there."
         },
         {
           "check": "mbox.state.read",
           "value": true,
-          "reason": "Outlook does not read the X-Mozilla lines, so read, reply, star and tag state is gone in its PST."
+          "reason": "Outlook does not turn the X-Mozilla lines into read, reply, star or tag state. The lines are still in 0x007D, and we choose not to restore state from there."
         }
       ],
       "knownFailures": [
@@ -6658,6 +7192,13 @@
           "actual": "New mail.\n\n",
           "finding": "NEW-blank-line",
           "stage": "unassigned"
+        },
+        {
+          "check": "pst.0x3FDE",
+          "expected": 65001,
+          "actual": 1255,
+          "finding": "FID-046",
+          "stage": "unassigned"
         }
       ]
     },
@@ -6705,10 +7246,17 @@
             "headersSha256": "1af451337fc82525659262ce02a5895e066f01f41a696cc4b85829e29e9daeb0"
           },
           "actual": {
-            "randomBoundary": "205a8efd2ea702cf0ba1c215e04c83d31236d541c4f512c9c5c995792b22b9a0"
+            "valueSha256": "25fd33d918727674bdcd3b8118386aacfbac75d96a142a0f41d975dad061a2d4"
           },
           "finding": "FID-012",
           "stage": "1A"
+        },
+        {
+          "check": "pst.0x3FDE",
+          "expected": 65001,
+          "actual": 1255,
+          "finding": "FID-046",
+          "stage": "unassigned"
         }
       ]
     }

@@ -7,12 +7,13 @@ import copy
 import hashlib
 import os
 import sys
+import time
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 import compare
-from compare import compare_mbox, compare_pst
+from compare import compare_mbox
 
 
 def sha(data):
@@ -317,6 +318,18 @@ class Rules(unittest.TestCase):
         flat = TWO_TEXTS.replace(b"Bo Example <bo@example.org>", b"bo@example.org, c@example.org")
         self.assertEqual(["mbox.header[to]"], compare_mbox(group, flat, {}))
 
+    def test_a_comment_beside_an_address_counts(self):
+        noted = TWO_TEXTS.replace(b"<bo@example.org>", b"<bo@example.org> (on leave)")
+        moved = TWO_TEXTS.replace(b"Bo Example <bo@example.org>", b"Bo Example (on leave) <bo@example.org>")
+        self.assertEqual([], compare_mbox(noted, noted, {}))
+        self.assertEqual([], compare_mbox(noted, moved, {}))
+        for before, after in ((noted, TWO_TEXTS), (TWO_TEXTS, noted), (noted, noted.replace(b"on leave", b"away"))):
+            self.assertEqual(["mbox.header[to]"], compare_mbox(before, after, {}))
+        old = TWO_TEXTS.replace(b"Bo Example <bo@example.org>", b"bo@example.org (Bo Example)")
+        self.assertEqual([], compare_mbox(TWO_TEXTS, old, {}), "the old way to write a display name")
+        lone = TWO_TEXTS.replace(b"<bo@example.org>", b"<bo@example.org>, (all)")
+        self.assertEqual(["mbox.header[to]"], compare_mbox(lone, TWO_TEXTS, {}))
+
     def test_rule_mime_boundary(self):
         self.assertEqual([], compare_mbox(TWO_TEXTS, mixed(FIRST, SECOND, boundary="z"), {}))
 
@@ -422,6 +435,17 @@ class Rules(unittest.TestCase):
         with self.assertRaises(ValueError):
             compare_pst(plain, dict(expected, recoverable=[]))
 
+    def test_rule_short_file_name(self):
+        def stored(name, short):
+            message = complete(note(attachments=[{"method": 1, "props": {"0x3707": name, "0x3704": short}, "size": 4,
+                                         "sha256": sha(b"\0\1\2\3"), "message": None}]))
+            return compare.compare_pst(message, expect(attachments=[{**NOTE["attachments"][0], "name": name}]))
+        for name, short in (("a.bin", "a.bin"), ("encrypted.asc", "encrypte.asc"), ("page.html", "page.htm"),
+                            ("Untitled attachment 4.pdf", "Untitled.pdf"), ("long name.html", "long name.html")):
+            self.assertEqual([], stored(name, short))
+        for name, short in (("a.bin", "evil.exe"), ("encrypted.asc", "encrypte.exe"), ("a.bin", None)):
+            self.assertEqual(["pst.attachments[0].0x3704"], stored(name, short))
+
     def test_rule_attached_mail_name(self):
         inner = {"method": 5, "props": {"0x3001": "Offer.eml (377 bytes)", "0x3705": 5}, "message": {"props": {}}}
         expected = {"attachments": [{"name": "Offer.eml", "message": {}}]}
@@ -477,6 +501,42 @@ def note(**changes):
     message["props"].update(changes.pop("props", {}))
     message.update(changes)
     return message
+
+
+def complete(message, expected=None):
+    """Adds what every stored message has besides the facts a test is about. LostProperties tests those."""
+    def add(props, values):
+        for key, value in values.items():
+            if value != "absent":
+                props.setdefault(key, value)
+    expected = expected or NOTE
+    props = message.setdefault("props", {})
+    add(props, {key: value for key, value in compare._derived(message.get("class", "absent"), {}, expected).items()
+                if key not in compare.MAY_BE_ABSENT["message"] and value != ""})
+    for person in message["recipients"] if isinstance(message.get("recipients"), list) else []:
+        name, address = person["name"], person["address"]
+        if isinstance(name, str):
+            entry = {"sha256": sha(compare.one_off_entry(name, address, 0x8001)), "size": 1}
+            add(person.setdefault("props", {}), {"0x0C15": person["type"], "0x0FFF": entry, "0x3001": name,
+                                                 "0x3002": "SMTP", "0x3003": address})
+    inner = [entry.get("message") for entry in compare._pending(expected.get("attachments", []))[0]]
+    for i, item in enumerate(message["attachments"] if isinstance(message.get("attachments"), list) else []):
+        name = item.setdefault("props", {}).get("0x3707")
+        add(item["props"], {"0x3705": 5 if i < len(inner) and inner[i] else 1})
+        if isinstance(name, str) and item.get("method") != 5:
+            add(item["props"], {"0x3001": name, "0x3703": os.path.splitext(name)[1] or "absent", "0x3704": name})
+        if isinstance(item.get("message"), dict) and "error" not in item["message"] and i < len(inner) and inner[i]:
+            complete(item["message"], inner[i])
+    return message
+
+
+def compare_pst(message, expected, mode="development"):
+    """For tests about other facts than the ones that follow from them."""
+    if message is not None:
+        message = complete(copy.deepcopy(message), expected)
+        page = message["props"].get("0x3FDE", "absent")
+        expected = {**expected, "pst": {"0x3FDE": page, **expected.get("pst", {})}}
+    return compare.compare_pst(message, expected, mode)
 
 
 NOTE = {
@@ -540,7 +600,7 @@ class PstComparison(unittest.TestCase):
         expected = expect(recoverable=[{"text": "Star", "orProperty": {"0x1090": 2}}],
                           pst={"0x1090": {"value": 2, "pendingNative": True}})
         for value, failed in ((2, []), (1, ["pst.recoverable[0]"])):
-            checks = compare.check_pst(note(props={"0x1090": value}), expected)
+            checks = compare.check_pst(complete(note(props={"0x1090": value})), expected)
             self.assertEqual(failed, [c.id for c in checks if c.status == "fail"])
 
     def test_the_html_body_is_what_the_user_sees(self):
@@ -580,7 +640,7 @@ class PstComparison(unittest.TestCase):
 
     def test_values_that_follow_from_others_are_compared(self):
         for key, right, wrong in (("0x001A", "IPM.Note", "IPM.Post"), ("0x0E1D", "Hello", "Hell"), ("0x0E04", "Bo", ""),
-                                  ("0x0064", "SMTP", "EX"), ("0x0026", 0, 1), ("0x1016", 1, 3)):
+                                  ("0x0026", 0, 1), ("0x1016", 1, 3)):
             self.assertEqual([], compare_pst(note(props={key: right}), NOTE), key)
             self.assertEqual(["pst." + key], compare_pst(note(props={key: wrong}), NOTE), key)
 
@@ -711,7 +771,7 @@ class PstComparison(unittest.TestCase):
         inside, outside = str(compare.filetime(1_700_000_005)), str(compare.filetime(1_700_000_011))
         entry = known("pst.0x0039", "absent", {"runTime": True})
         for value, verdict in ((inside, []), (outside, ["changed:pst.0x0039"]), ("nonsense", ["changed:pst.0x0039"])):
-            checks = compare.check_pst(note(props={"0x0039": value}), expect(pst={"0x0039": "absent"}))
+            checks = compare.check_pst(complete(note(props={"0x0039": value})), expect(pst={"0x0039": "absent"}))
             self.assertEqual(verdict, compare.judge(checks, [entry], "development", window).errors)
         self.assertEqual(["changed:pst.0x0039"], compare.judge(checks, [entry]).errors)
         header = dict(entry, check="mbox.header[date]")
@@ -763,7 +823,7 @@ class PstComparison(unittest.TestCase):
 class Completeness(unittest.TestCase):
     def test_every_core_fact_must_be_stated(self):
         core = {key: "absent" for key in compare.CORE_PROPERTIES}
-        core["0x0E07"] = {"mask": 9, "value": 1}
+        core["0x0E07"] = {"mask": compare.CORE_MASK, "value": 1}
         inner = {"class": "IPM.Note", "pst": core, "visible": [], "recipients": [], "attachments": []}
         file = {**dict.fromkeys(compare.CORE_ATTACHMENT, "absent"), "sha256": sha(b"")}
         expected = {**inner, "description": "x", "outcome": "complete", "recoverable": [], "knownFailures": [],
@@ -787,6 +847,62 @@ class Completeness(unittest.TestCase):
         expected["pst"] = dict(core, **{"0x0E07": {"mask": 1, "value": 1}})
         with self.assertRaises(ValueError):
             compare.require_complete(expected)
+
+
+class LostProperties(unittest.TestCase):
+    """A property whose value follows from other facts must also be there."""
+
+    def lost(self, expected=NOTE, **changes):
+        return compare.compare_pst(complete(note(**changes)), expected)
+
+    def test_a_complete_message_passes(self):
+        self.assertEqual([], self.lost())
+
+    def test_a_removed_derived_property_of_the_message(self):
+        author = expect(pst={"0x0065": "a@example.com", "0x0C1F": "a@example.com"})
+        full = {"0x0065": "a@example.com", "0x0C1F": "a@example.com", "0x0064": "SMTP", "0x0C1E": "SMTP"}
+        self.assertEqual([], self.lost(author, props=full))
+        for key in ("0x001A", "0x0064", "0x0C1E", "0x0E04", "0x0E1D"):
+            message = complete(note(props=full))
+            del message["props"][key]
+            self.assertEqual([f"pst.{key}"], compare.compare_pst(message, author))
+
+    def test_a_message_without_author_has_no_address_type(self):
+        nobody = expect(pst={"0x0065": "absent", "0x0C1F": "absent"})
+        self.assertEqual([], self.lost(nobody))
+        self.assertEqual(["pst.0x0064", "pst.0x0C1E"], self.lost(nobody, props={"0x0064": "SMTP", "0x0C1E": "SMTP"}))
+
+    def test_a_removed_derived_property_of_a_recipient_or_an_attachment(self):
+        for part, name, keys in (("recipients", "recipients[0]", ("0x0C15", "0x0FFF", "0x3001", "0x3002", "0x3003")),
+                                 ("attachments", "attachments[0]", ("0x3001", "0x3703", "0x3704", "0x3705"))):
+            for key in keys:
+                message = complete(note())
+                del message[part][0]["props"][key]
+                self.assertEqual([f"pst.{name}.{key}"], compare.compare_pst(message, NOTE))
+
+    def test_what_may_be_absent_is_named_and_still_compared(self):
+        self.assertEqual({"message", "recipient", "attached mail"}, set(compare.MAY_BE_ABSENT))
+        for key, value in (("0x0026", 1), ("0x0E17", 1), ("0x1080", 261), ("0x1016", 2),
+                           ("{00062008-0000-0000-C000-000000000046}:0x8510", 99999)):
+            self.assertIn(key, compare.MAY_BE_ABSENT["message"])
+            self.assertEqual([f"pst.{key}"], self.lost(props={key: value}))
+        for key, value in (("0x0FFE", 1), ("0x3900", 1), ("0x5FFD", 3), ("0x5FFF", 1), ("0x5FF6", "Al")):
+            self.assertIn(key, compare.MAY_BE_ABSENT["recipient"])
+            message = complete(note())
+            message["recipients"][0]["props"][key] = value
+            self.assertEqual([f"pst.recipients[0].{key}"], compare.compare_pst(message, NOTE))
+
+    def test_every_flag_that_carries_information_is_compared(self):
+        expected = expect(pst={"0x0E07": {"mask": compare.CORE_MASK, "value": 17}})
+        self.assertEqual([], self.lost(expected))
+        for flags in (16, 1, 17 | 4, 17 | 8, 17 | 32):
+            self.assertEqual(["pst.0x0E07"], self.lost(expected, props={"0x0E07": flags}), flags)
+
+    def test_the_code_page_is_one_of_the_stated_ones(self):
+        expected = expect(pst={"0x3FDE": {"anyOf": [65001, 28591]}})
+        for value, failed in ((65001, []), (28591, []), (1255, ["pst.0x3FDE"])):
+            self.assertEqual(failed, self.lost(expected, props={"0x3FDE": value}))
+        self.assertEqual(["pst.0x3FDE"], self.lost(expected))
 
 
 class ChangesByOutlook(unittest.TestCase):
@@ -821,20 +937,12 @@ class ChangesByOutlook(unittest.TestCase):
         for name, value in (("a", "source"), ("b", "same"), ("d", "bad"), ("unknown", "x")):
             self.assertEqual([name], self.apply((name, value))[1])
 
-    def test_a_known_failure_with_a_new_boundary_in_every_run(self):
-        """Our export invents boundaries, so what holds one can only be recorded without it."""
-        def judged(recorded, actual):
-            known = [{"check": "a", "expected": "x", "actual": {"randomBoundary": recorded}}]
-            return compare.judge([compare.Check("a", "fail", "x", actual)], known).errors
-        text = 'To: a\r\nContent-Type: multipart/mixed; boundary="{}"\r\n'
-        recorded = compare.value_hash(text.format("*"))
-        self.assertEqual([], judged(recorded, text.format("=-1+/A==")))
-        self.assertEqual(["changed:a"], judged(recorded, text.format("=-1+/A==").replace("To: a", "To: b")))
-        self.assertEqual(["changed:a"], judged(recorded, "absent"))
-        stored = compare.value_hash({"method": 1, "sha256": "*"})
-        self.assertEqual([], judged(stored, {"method": 1, "sha256": sha(b"1")}))
-        for other in ({"method": 5, "sha256": sha(b"1")}, {"method": 1, "sha256": None}):
-            self.assertEqual(["changed:a"], judged(stored, other))
+    def test_a_change_cannot_be_the_time_of_the_run(self):
+        now = str(compare.filetime(time.time()))
+        for value in ({"runTime": True}, [{"runTime": True}]):
+            with self.assertRaises(ValueError):
+                compare.apply_changes([compare.Check("a", "fail", "absent", now)],
+                                      [{"check": "a", "value": value, "reason": "x"}])
 
     def test_a_change_needs_a_reason_and_stands_once(self):
         for changes in ([{"check": "a", "value": 1}], [{"check": "a", "value": 1, "reason": ""}],

@@ -37,6 +37,14 @@ class Corpus(unittest.TestCase):
         self.assertEqual(set(), set(REQUIRED) - names)
         self.assertGreaterEqual(len(names), 60)
 
+    def test_the_native_fixtures_are_there(self):
+        fixtures = {source.parent.name: (source.name, len(members))
+                    for source, _, members in run.load_native(run.NATIVE, self.cases)}
+        self.assertEqual({"outlook-eml": ("input.pst", 78), "thunderbird-index-appended": ("input.mbox", 5),
+                          "thunderbird-index-rewritten": ("input.mbox", 5)}, fixtures)
+        for name in run.REQUIRED_NATIVE[1:]:
+            self.assertTrue((run.NATIVE / name / "input.msf").is_file(), name)
+
     def test_every_original_meets_its_own_expectation(self):
         for case in self.cases:
             with self.subTest(case.name):

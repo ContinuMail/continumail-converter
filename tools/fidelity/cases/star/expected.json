@@ -12,7 +12,7 @@
     "0x0039": "133541051400000000",
     "0x0E06": "133541051450000000",
     "0x0E07": {
-      "mask": 9,
+      "mask": 61,
       "value": 1
     },
     "0x0017": 1,
@@ -36,7 +36,8 @@
     "{00020329-0000-0000-C000-000000000046}:Keywords": {
       "value": "absent",
       "pendingNative": true
-    }
+    },
+    "0x3FDE": 65001
   },
   "visible": [
     "Starred mail."
@@ -83,6 +84,13 @@
       "expected": "Starred mail.\n",
       "actual": "Starred mail.\n\n",
       "finding": "NEW-blank-line",
+      "stage": "unassigned"
+    },
+    {
+      "check": "pst.0x3FDE",
+      "expected": 65001,
+      "actual": 1255,
+      "finding": "FID-046",
       "stage": "unassigned"
     },
     {

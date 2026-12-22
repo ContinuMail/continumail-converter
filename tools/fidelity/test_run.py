@@ -60,19 +60,20 @@ def message(number, text, message_id=True, subject=True):
 
 def dumped(number, text, **changes):
     props = {"0x1035": f"<{number}@example.com>", "0x0037": f"Mail {number}", "0x1000": text + "\r\n", "0x0E07": 1}
+    props.update({"0x001A": "IPM.Note", "0x0E1D": f"Mail {number}"})
     props.update(changes)
     return {"folder": ["Fidelity"], "class": "IPM.Note", "props": {k: v for k, v in props.items() if v is not None},
             "recipients": [], "attachments": []}
 
 
-CATEGORIES = {"folder": ["Calendar"], "class": "IPM.Configuration.CategoryList", "props": {}, "recipients": [],
-              "attachments": []}
+CATEGORIES = {"folder": ["Calendar"], "class": "IPM.Configuration.CategoryList", "recipients": [], "attachments": [],
+              "props": {"0x7C08": {"sha256": "0" * 64, "size": 244}}}
 
 
 def expectation(number, text, **changes):
     pst = {key: "absent" for key in compare.CORE_PROPERTIES}
     pst.update({"0x0037": f"Mail {number}", "0x1035": f"<{number}@example.com>", "0x1000": text + "\r\n",
-                "0x0E07": {"mask": 9, "value": 1}, **changes.pop("pst", {})})
+                "0x0E07": {"mask": compare.CORE_MASK, "value": 1}, **changes.pop("pst", {})})
     return {"description": "x", "outcome": "complete", "class": "IPM.Note", "pst": pst, "visible": [text],
             "recoverable": [], "recipients": [], "attachments": [],
             "mbox": {"headers": {"Subject": [f"Mail {number}"], "Message-ID": [f"<{number}@example.com>"]},
@@ -89,6 +90,7 @@ class RunTests(unittest.TestCase):
         (self.root / "validator.py").write_text(textwrap.dedent(FAKE_VALIDATOR), "utf-8")
         (self.root / "native").mkdir()
         self.environment = {}
+        self.enterContext(mock.patch.dict(os.environ))
         self.case("one", message(1, "First"), expectation(1, "First"))
         self.case("two", message(2, "Second"), expectation(2, "Second"))
         self.dump = {"schemaVersion": 1, "opened": True, "unverified": 0, "errors": [], "associatedMessages": [CATEGORIES],
@@ -102,6 +104,7 @@ class RunTests(unittest.TestCase):
 
     def run_it(self, *extra):
         self.environment["FAKE_DUMP"] = json.dumps(self.dump)
+        os.environ.pop("MAIL2PST_FIDELITY_REQUIRED", None)  # The stand-in corpus has no real fixtures.
         os.environ.update(self.environment)
         self.addCleanup(lambda: [os.environ.pop(key, None) for key in self.environment])
         output = io.StringIO()
@@ -167,8 +170,9 @@ class RunTests(unittest.TestCase):
 
     def test_a_mandatory_run_refuses_a_part_of_the_corpus(self):
         self.environment["MAIL2PST_FIDELITY_REQUIRED"] = "1"
-        self.assertEqual(2, self.run_it("--case", "one")[0])
-        self.assertEqual(0, self.run_it()[0])
+        with mock.patch.object(run, "REQUIRED_NATIVE", ()):
+            self.assertEqual(2, self.run_it("--case", "one")[0])
+            self.assertEqual(0, self.run_it()[0])
 
     def test_single_case(self):
         self.dump["messages"].pop()
@@ -266,7 +270,7 @@ class RunTests(unittest.TestCase):
             code, text = self.run_it()
             self.assertEqual(1, code)
             self.assertIn("run.hidden-items", text)
-        self.dump["associatedMessages"] = [{**CATEGORIES, "props": {"0x1234": 1, "0x7C08": {}}}]
+        self.dump["associatedMessages"] = [{**CATEGORIES, "props": {"0x1234": 1, **CATEGORIES["props"]}}]
         code, text = self.run_it()
         self.assertEqual(1, code)
         self.assertIn("0x1234 is not explained", text)
@@ -358,7 +362,7 @@ class RunTests(unittest.TestCase):
         folder = self.root / "native" / name
         folder.mkdir(exist_ok=True)
         (folder / source).write_bytes(content)
-        fixture = {"description": "x", "folder": "Fidelity", "hiddenItems": [], "messages": messages, **changes}
+        fixture = {"description": "x", "folder": "Fidelity", "hiddenItems": {}, "messages": messages, **changes}
         (folder / "expected.json").write_text(json.dumps(fixture), "utf-8")
 
     def run_native(self, *extra):
@@ -441,6 +445,52 @@ class RunTests(unittest.TestCase):
             self.environment["FAKE_REPORT"] = json.dumps(
                 {"issues": [{"code": "x", "origin": "Converter", "itemReference": f"message {number}"}]})
             self.assertEqual(failed, [line for line in self.run_native()[1] if "outcome" in line])
+
+    def test_settings_of_a_hidden_item_must_be_there_with_their_size(self):
+        self.assertEqual(0, self.run_it()[0])
+        for value in ({"sha256": "0" * 64, "size": 0}, {"sha256": "0" * 64, "size": 243}, None):
+            self.dump["associatedMessages"] = [{**CATEGORIES, "props": {} if value is None else {"0x7C08": value}}]
+            code, text = self.run_it()
+            self.assertEqual(1, code)
+            self.assertIn("run.hidden-item: Calendar/IPM.Configuration.CategoryList: 0x7C08", text)
+
+    def test_the_named_native_fixtures_are_required_in_ci_and_for_a_release(self):
+        content = b"From - x\r\n" + message(1, "First") + b"\r\n"
+        names = ("outlook-eml", "thunderbird-index-appended", "thunderbird-index-rewritten")
+        self.assertEqual(names, run.REQUIRED_NATIVE)
+        for name in names[:2]:
+            self.native(name, "input.mbox", content, [expectation(1, "First", match={"messageId": "<1@example.com>"})])
+        self.assertIn("run.native: a release needs thunderbird-index-rewritten", self.run_it("--mode", "release")[1])
+        self.environment["MAIL2PST_FIDELITY_REQUIRED"] = "1"
+        code, text = self.run_it()
+        self.assertEqual(2, code)
+        self.assertIn("needs the native fixtures thunderbird-index-rewritten", text)
+
+    def test_boundaries_that_the_export_invents_are_numbered(self):
+        def mail(first, second):
+            return (f'Content-Type: multipart/mixed;\r\n boundary="{first}"\r\n\r\n--{first}\r\n'
+                    f'Content-Type: multipart/mixed; boundary="{second}"\r\n\r\n--{second}\r\n\r\nx\r\n'
+                    f'--{second}--\r\n--{first}--\r\n').encode()
+        one, two = mail("=-1bnVD7NTjPt2onpbe+U4GQ==", "=-Mq3h+/=="), mail("=-dAzP+QvwNpwpurxdbJD44Q==", "=-yjf2UZ==")
+        self.assertEqual(run.fixed_boundaries(one), run.fixed_boundaries(two))
+        self.assertEqual(mail("=-" + "1".zfill(24), "=-" + "2".zfill(8)), run.fixed_boundaries(one))
+        self.assertEqual(len(one), len(run.fixed_boundaries(one)))
+        own = mail("b1", "b2")
+        self.assertEqual(own, run.fixed_boundaries(own))
+
+    def test_the_export_is_judged_before_its_boundaries_are_replaced(self):
+        content = b"From - x\r\n" + message(1, "First").replace(
+            b"\r\n\r\n", b'\r\nContent-Type: text/plain; boundary="=-aB3/"\r\n\r\n') + b"\r\n"
+        self.native("ol", "input.pst", content, [expectation(1, "First", match={"messageId": "<1@example.com>"})],
+                    hiddenItems=run.HIDDEN_ITEMS)
+        seen, convert, add = [], run.Pipeline.convert, run.Judge.add_mbox
+        with mock.patch.object(run.Pipeline, "convert", autospec=True,
+                               side_effect=lambda s, m, *a: (seen.append(Path(m).read_bytes()), convert(s, m, *a))[1]), \
+                mock.patch.object(run.Judge, "add_mbox", autospec=True,
+                                  side_effect=lambda s, c, m: (seen.append(b"".join(m or [])), add(s, c, m))[1]):
+            self.run_native()
+        self.assertIn(b"=-aB3/", seen[-2])
+        self.assertIn(b"=-0001", seen[-1])
 
     def test_native_fixture_without_input_is_an_error(self):
         (self.root / "native" / "broken").mkdir()

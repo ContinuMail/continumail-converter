@@ -12,8 +12,8 @@
     "0x0039": "133541043000000000",
     "0x0E06": "133541043050000000",
     "0x0E07": {
-      "mask": 9,
-      "value": 1
+      "mask": 61,
+      "value": 17
     },
     "0x0017": 1,
     "0x0036": "absent",
@@ -30,7 +30,8 @@
     "0x1081": "absent",
     "0x1082": "absent",
     "0x1090": "absent",
-    "{00020329-0000-0000-C000-000000000046}:Keywords": "absent"
+    "{00020329-0000-0000-C000-000000000046}:Keywords": "absent",
+    "0x3FDE": 65001
   },
   "visible": [
     "See attached."
@@ -60,8 +61,8 @@
           "0x0039": "133540236000000000",
           "0x0E06": "133540236000000000",
           "0x0E07": {
-            "mask": 9,
-            "value": 1
+            "mask": 61,
+            "value": 17
           },
           "0x0017": 1,
           "0x0036": "absent",
@@ -78,7 +79,8 @@
           "0x1081": "absent",
           "0x1082": "absent",
           "0x1090": "absent",
-          "{00020329-0000-0000-C000-000000000046}:Keywords": "absent"
+          "{00020329-0000-0000-C000-000000000046}:Keywords": "absent",
+          "0x3FDE": 65001
         },
         "visible": [
           "The offer is 9,000 kr."
@@ -162,6 +164,13 @@
       "stage": "unassigned"
     },
     {
+      "check": "pst.0x3FDE",
+      "expected": 65001,
+      "actual": 1255,
+      "finding": "FID-046",
+      "stage": "unassigned"
+    },
+    {
       "check": "pst.attachments[0].0x3705",
       "expected": 5,
       "actual": 1,
@@ -180,7 +189,8 @@
       "expected": "message",
       "actual": {
         "method": 1,
-        "sha256": "acf0120c3e5d97df1a4a0f900315644ca4f855bb3774102eaf0f11af4751cb30"
+        "sha256": "acf0120c3e5d97df1a4a0f900315644ca4f855bb3774102eaf0f11af4751cb30",
+        "size": 503
       },
       "finding": "FID-001",
       "stage": "1B"

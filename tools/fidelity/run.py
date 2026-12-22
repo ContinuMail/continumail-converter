@@ -24,12 +24,14 @@ import compare
 
 HERE = Path(__file__).resolve().parent
 NATIVE = HERE.parent.parent / "fixtures" / "fidelity-native"
+REQUIRED_NATIVE = ("outlook-eml", "thunderbird-index-appended", "thunderbird-index-rewritten")
 TIMEOUT_SECONDS = 600
 OUTCOMES = ["complete", "complete-with-limitations", "source-damaged", "incomplete"]  # Worst last.
 EXIT_CODES = {"complete": 0, "complete-with-limitations": 0, "source-damaged": 3, "incomplete": 4}
 FOLDER = "Fidelity"
 # Outlook keeps the names and colours of its categories in this hidden item (MS-OXOCFG 2.2.5). Nothing else is hidden.
-HIDDEN_ITEMS = ["Calendar/IPM.Configuration.CategoryList"]
+# The size is recorded and not derived: one category with a colour, a GUID and a time.
+HIDDEN_ITEMS = {"Calendar/IPM.Configuration.CategoryList": {"0x7C08": 244}}
 ORIGINS = {"notice": 0, "destination": 1, "source": 2, "converter": 3}
 
 Case = namedtuple("Case", "name original expected key changes", defaults=[()])
@@ -117,6 +119,10 @@ def _from_case(name, case, stated):
     expected.update(outcome=stated["outcome"], knownFailures=stated.get("knownFailures", []),
                     pendingActual=stated.get("pendingActual", {}))
     _check_expectation(name, expected)
+    try:
+        compare.validate_changes(stated.get("outlookChange", []))
+    except (ValueError, KeyError) as error:
+        raise SetupError(f"{name}: {error}")
     subject = next((c["value"] for c in stated.get("outlookChange", []) if c["check"] == "mbox.header[subject]"), None)
     key = case.key._replace(subject=_clean(subject[0])) if subject else case.key
     return Case(name, case.original, expected, key, tuple(stated.get("outlookChange", [])))
@@ -397,8 +403,8 @@ class Judge:
             for path, text in reader_errors(item):
                 found += 1
                 self.problem(f"run.hidden-item: {name}: " + (f"{path}: " if path else "") + text)
-            for key in compare.unknown_hidden_properties(item):
-                self.problem(f"run.hidden-item: {name}: {key} is not explained")
+            for problem in compare.hidden_item_problems(item, dict(hidden_items).get(name, {})):
+                self.problem(f"run.hidden-item: {name}: {problem}")
         if sorted(names) != sorted(hidden_items):
             self.problem(f"run.hidden-items: expected {sorted(hidden_items)}, found {sorted(names)}")
         for i, message in enumerate(messages):
@@ -560,6 +566,21 @@ def judge_outcomes(cases, judge, run, name):
         judge.add(case, [same(name, case.expected["outcome"], claim)])
 
 
+def fixed_boundaries(message):
+    """The message with "1", "2" and so on in every boundary that our export invented, at the same length.
+
+    The export makes new ones in every run. Without this, no hash of an attached mail stored as a file could be recorded."""
+    invented = dict.fromkeys(re.findall(rb'boundary="(=-[^"\r\n]+)"', message))
+    for number, old in enumerate(invented, 1):
+        message = message.replace(old, b"=-" + str(number).encode().zfill(len(old) - 2))
+    return message
+
+
+def second_mbox(exported):
+    """What is converted again. The export itself was judged before this."""
+    return compare.join_mbox([fixed_boundaries(message) for message in exported])
+
+
 def run_native(source, fixture, cases, pipeline, judge):
     folder = fixture["folder"]
     mbox = pipeline.work / source.parent.name / folder
@@ -571,7 +592,7 @@ def run_native(source, fixture, cases, pipeline, judge):
         if exported is None:
             judge.add_pst(cases, None, [folder])
             return
-        mbox.write_bytes(compare.join_mbox(exported))
+        mbox.write_bytes(second_mbox(exported))
         index = None
     else:
         shutil.copyfile(source, mbox)
@@ -601,6 +622,9 @@ def main(argv=None):
         everything = load_cases(args.cases, None)
         cases = load_cases(args.cases, args.case) if args.case else everything
         native = load_native(args.native, everything)
+        missing = [name for name in REQUIRED_NATIVE if name not in {source.parent.name for source, _, _ in native}]
+        if missing and os.environ.get("MAIL2PST_FIDELITY_REQUIRED") == "1":
+            raise SetupError(f"MAIL2PST_FIDELITY_REQUIRED=1 needs the native fixtures {', '.join(missing)}")
     except (SetupError, OSError, ValueError, KeyError) as error:
         print(f"Cannot start: {error}")
         return 2
@@ -618,8 +642,8 @@ def main(argv=None):
         judge.failures = pipeline.problems + judge.failures
     if not native:
         print(f"No Outlook- or Thunderbird-created fixtures in {args.native}: those three paths did not run.")
-        if args.mode == "release":
-            judge.problem("run.native: a release needs Outlook- and Thunderbird-created fixtures")
+    if missing and args.mode == "release":
+        judge.problem(f"run.native: a release needs {', '.join(missing)}")
     everyone = cases + [case for _, _, members in native for case in members]
     judge.finish(everyone)
 

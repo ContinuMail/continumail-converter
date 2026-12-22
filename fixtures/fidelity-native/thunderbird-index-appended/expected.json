@@ -1,9 +1,11 @@
 {
   "description": "Thunderbird 162 appended the changes to the end of its index (.msf). m1 is read and starred, m2 starred, m3 tagged, m4 deleted, m5 untouched.",
   "folder": "Box",
-  "hiddenItems": [
-    "Calendar/IPM.Configuration.CategoryList"
-  ],
+  "hiddenItems": {
+    "Calendar/IPM.Configuration.CategoryList": {
+      "0x7C08": 244
+    }
+  },
   "messages": [
     {
       "description": "read, star",
@@ -23,7 +25,7 @@
         "0x0039": "134117316010000000",
         "0x0E06": "134117316010000000",
         "0x0E07": {
-          "mask": 9,
+          "mask": 61,
           "value": 1
         },
         "0x0017": 1,
@@ -47,7 +49,8 @@
         "{00020329-0000-0000-C000-000000000046}:Keywords": {
           "value": "absent",
           "pendingNative": true
-        }
+        },
+        "0x3FDE": 65001
       },
       "visible": [
         "BODY1"
@@ -112,11 +115,11 @@
         {
           "check": "pst.0x0E07",
           "expected": {
-            "mask": 9,
+            "mask": 61,
             "value": 1
           },
           "actual": {
-            "mask": 9,
+            "mask": 61,
             "value": 0
           },
           "finding": "FID-039",
@@ -127,6 +130,13 @@
           "expected": "BODY1\n",
           "actual": "BODY1\n\n",
           "finding": "NEW-blank-line",
+          "stage": "unassigned"
+        },
+        {
+          "check": "pst.0x3FDE",
+          "expected": 65001,
+          "actual": 1255,
+          "finding": "FID-046",
           "stage": "unassigned"
         },
         {
@@ -210,7 +220,7 @@
         "0x0039": "134117316020000000",
         "0x0E06": "134117316020000000",
         "0x0E07": {
-          "mask": 9,
+          "mask": 61,
           "value": 0
         },
         "0x0017": 1,
@@ -234,7 +244,8 @@
         "{00020329-0000-0000-C000-000000000046}:Keywords": {
           "value": "absent",
           "pendingNative": true
-        }
+        },
+        "0x3FDE": 65001
       },
       "visible": [
         "BODY2"
@@ -301,6 +312,13 @@
           "expected": "BODY2\n",
           "actual": "BODY2\n\n",
           "finding": "NEW-blank-line",
+          "stage": "unassigned"
+        },
+        {
+          "check": "pst.0x3FDE",
+          "expected": 65001,
+          "actual": 1255,
+          "finding": "FID-046",
           "stage": "unassigned"
         },
         {
@@ -377,7 +395,7 @@
         "0x0039": "134117316030000000",
         "0x0E06": "134117316030000000",
         "0x0E07": {
-          "mask": 9,
+          "mask": 61,
           "value": 0
         },
         "0x0017": 1,
@@ -400,7 +418,8 @@
             "Important"
           ],
           "pendingNative": true
-        }
+        },
+        "0x3FDE": 65001
       },
       "visible": [
         "BODY3"
@@ -463,6 +482,13 @@
           "expected": "BODY3\n",
           "actual": "BODY3\n\n",
           "finding": "NEW-blank-line",
+          "stage": "unassigned"
+        },
+        {
+          "check": "pst.0x3FDE",
+          "expected": 65001,
+          "actual": 1255,
+          "finding": "FID-046",
           "stage": "unassigned"
         },
         {
@@ -550,7 +576,7 @@
         "0x0039": "134117316050000000",
         "0x0E06": "134117316050000000",
         "0x0E07": {
-          "mask": 9,
+          "mask": 61,
           "value": 0
         },
         "0x0017": 1,
@@ -568,7 +594,8 @@
         "0x1081": "absent",
         "0x1082": "absent",
         "0x1090": "absent",
-        "{00020329-0000-0000-C000-000000000046}:Keywords": "absent"
+        "{00020329-0000-0000-C000-000000000046}:Keywords": "absent",
+        "0x3FDE": 65001
       },
       "visible": [
         "BODY5"
@@ -624,6 +651,13 @@
           "expected": "BODY5\n",
           "actual": "BODY5\n\n",
           "finding": "NEW-blank-line",
+          "stage": "unassigned"
+        },
+        {
+          "check": "pst.0x3FDE",
+          "expected": 65001,
+          "actual": 1255,
+          "finding": "FID-046",
           "stage": "unassigned"
         },
         {

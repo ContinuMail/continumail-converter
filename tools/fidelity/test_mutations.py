@@ -6,6 +6,7 @@ Needs MAIL2PST_CLI and MAIL2PST_VALIDATOR, the two tools of run.py. Without them
 MAIL2PST_FIDELITY_REQUIRED=1, as in CI, they fail.
 """
 
+import base64
 import copy
 import json
 import os
@@ -141,6 +142,36 @@ class Mutations(unittest.TestCase):
             props["0x1000"] = props["0x1000"].split("\r\n")[0]
         self.assert_fails(change, "smime-signed: pst.0x1000", "smime-signed: pst.visible")
 
+    def test_a_removed_or_wrong_derived_property(self):
+        for key in ("0x0E04", "0x0E1D", "0x0C1E"):
+            self.assert_fails(self.setter("text-danish", key, None), f"text-danish: pst.{key}")
+        self.assert_fails(self.setter("text-danish", "{00062008-0000-0000-c000-000000000046}:0x8510", 99999),
+                          "text-danish: pst.{00062008-0000-0000-C000-000000000046}:0x8510")
+        for part, key, value in (("recipients", "0x3002", None), ("recipients", "0x5FFD", 3),
+                                 ("attachments", "0x3703", None), ("attachments", "0x3704", None),
+                                 ("attachments", "0x3704", "evil.exe")):
+            def change(dump):
+                props = self.message(dump, "duplicate-names")[part][0]["props"]
+                if value is None:
+                    del props[key]
+                else:
+                    props[key] = value
+            self.assert_fails(change, f"duplicate-names: pst.{part}[0].{key}")
+
+    def test_a_changed_flags_and_code_page(self):
+        for name, flags in (("text-danish", 5), ("text-danish", 17), ("text-danish", 33), ("duplicate-names", 1)):
+            self.assert_fails(self.setter(name, "0x0E07", flags), f"{name}: pst.0x0E07")
+        self.assert_fails(self.setter("text-danish", "0x3FDE", 1252), "text-danish: changed:pst.0x3FDE")
+
+    def test_a_removed_or_emptied_category_list(self):
+        def remove(dump):
+            del dump["associatedMessages"][0]["props"]["0x7C08"]
+
+        def empty(dump):
+            dump["associatedMessages"][0]["props"]["0x7C08"]["size"] = 0
+        for change in (remove, empty):
+            self.assert_fails(change, "run.hidden-item: Calendar/IPM.Configuration.CategoryList: 0x7C08")
+
     def test_a_an_unreadable_value(self):
         def change(dump):
             self.message(dump, "text-danish")["props"]["0x0070"] = {"error": "bad"}
@@ -175,20 +206,113 @@ class Mutations(unittest.TestCase):
             self.assertTrue(failed[0].startswith(f"run.export-outcome: exit code {code}"), failed)
 
 
+class NativeMutations(unittest.TestCase):
+    """The same for Outlook's own PST on its way back, where attached mail is stored as a file."""
+    @classmethod
+    def setUpClass(cls):
+        tools, cases = both_tools(), run.load_cases(HERE / "cases", None)
+        cls.source, cls.fixture, cls.members = next(
+            entry for entry in run.load_native(run.NATIVE, cases) if entry[0].parent.name == "outlook-eml")
+        cls.dumps = []
+        for _ in range(2):  # Twice, because nothing in it may be random.
+            with tempfile.TemporaryDirectory(prefix="fidelity-") as folder:
+                pipeline = run.Pipeline(*map(run.tool, tools), Path(folder))
+                exported, cls.files = pipeline.export(cls.source)
+                mbox = Path(folder) / cls.fixture["folder"]
+                mbox.write_bytes(run.second_mbox(compare.split_mbox(cls.files[cls.fixture["folder"]])))
+                cls.dumps.append(pipeline.dump(pipeline.convert(mbox)[1]))
+
+    def failures(self, dump):
+        judge = run.Judge("development", False)
+        judge.add_pst(self.members, judge.read_dump(dump, self.fixture["hiddenItems"]), [self.fixture["folder"]])
+        judge.finish(self.members)
+        # Only the PST side is judged here, so what was recorded for the export did not run.
+        return [line for line in judge.failures if ": not-run:" not in line and ": unused-change:mbox" not in line]
+
+    def test_two_runs_store_the_same_attached_mail(self):
+        first, second = ([a["sha256"] for m in dump["messages"] for a in m["attachments"]] for dump in self.dumps)
+        self.assertEqual(first, second)
+
+    def test_the_real_result_has_no_unexpected_difference(self):
+        self.assertEqual([], self.failures(self.dumps[0]))
+
+    def test_another_hash_or_size_of_an_attached_mail(self):
+        for name in ("forward-marked", "forward-unmarked", "nested-forward"):
+            for key, value in (("sha256", ZEROS), ("size", 1)):
+                dump = copy.deepcopy(self.dumps[0])
+                message = next(m for m in dump["messages"] if m["props"].get("0x1035") == f"<{name}@example.com>")
+                message["attachments"][0][key] = value
+                self.assertEqual([f"native/outlook-eml/{name}: changed:pst.attachments[0].message"], self.failures(dump))
+
+
 class OutlookChanges(unittest.TestCase):
     """What is listed as changed by Outlook must be what Outlook's own PST holds, not what our converter gives."""
     # 0x0E1D is not in Outlook's PST, and no icon in 0x1080 means the same as -1.
     NOT_STORED = {"pst.0x0E1D": "pst.0x0037", "pst.0x1080": None}
 
-    def test_every_listed_pst_value_is_in_outlooks_file(self):
+    @classmethod
+    def setUpClass(cls):
         tools, source = both_tools(), run.NATIVE / "outlook-eml" / "input.pst"
         with tempfile.TemporaryDirectory(prefix="fidelity-") as folder:
             dump = run.Pipeline(*map(run.tool, tools), Path(folder)).dump(source)
-        cases = {case.name: case for case in run.load_cases(HERE / "cases", None)}
         messages = json.loads(source.with_name("expected.json").read_text("utf-8"))["messages"]
-        self.assertEqual(len(dump["messages"]), len(messages))
+        assert len(dump["messages"]) == len(messages)
+        cls.messages = list(zip(dump["messages"], messages))
+
+    def test_every_listed_mbox_value_follows_from_outlooks_file(self):
+        """A plain reading of the dump: the body first, then pictures in it, then files, each as Outlook has it."""
+        def tree(message):
+            props = message["props"]
+            body = {"type": "text/html" if "0x1013" in props else "text/plain"}
+            if "0x1013" in props:
+                body["content"] = base64.b64decode(props["0x1013"]["base64"]).decode("utf-8").rstrip("\r\n")
+            shown, files = [], []
+            for item in message["attachments"]:
+                of = item["props"]
+                picture = bool((of.get("0x3714") or 0) & 4)
+                content_id = of.get("0x3712")
+                (shown if picture else files).append({
+                    "type": "message/rfc822" if item["method"] == 5 else of.get("0x370E"), "name": of.get("0x3707"),
+                    "disposition": "inline" if picture else "attachment", "content": item["sha256"],
+                    "header[content-id]": [f"<{content_id}>"] if content_id else "absent", "message": item["message"]})
+            structure = body["type"]
+            for kind, parts in (("related", shown), ("mixed", files)):
+                if parts:
+                    structure = f"multipart/{kind}({', '.join([structure, *(part['type'] for part in parts)])})"
+            return structure, [body, *shown, *files]
+
+        def value(message, name):
+            props = message["props"]
+            action = props.get("0x1081")
+            structure, parts = tree(message)
+            facts = {
+                "header[subject]": [re.sub(r"\A\x01.", "", props.get("0x0037") or "", flags=re.S)],
+                "state.read": bool(props["0x0E07"] & 1), "state.starred": props.get("0x1090") == 2,
+                "state.replied": action in (102, 103), "state.forwarded": action == 104,
+                "state.keywords": next((v for k, v in props.items() if k.endswith(":Keywords")), []),
+                "structure": structure,
+                "containers": [{"parameters": {}, "disposition": ["", None, {}], "encoding": None, "headers": {}}]
+                * structure.count("multipart/")}
+            if name in facts:
+                return facts[name]
+            index, rest = re.fullmatch(r"parts\[(\d+)\]\.(.+)", name).groups()
+            if int(index) >= len(parts):
+                return "absent"
+            part = parts[int(index)]
+            return value(part["message"], rest[len("message."):]) if rest.startswith("message.") else part[rest]
         seen = 0
-        for message, stated in zip(dump["messages"], messages):
+        for message, stated in self.messages:
+            for change in stated.get("outlookChange", []):
+                if change["check"].startswith("mbox."):
+                    with self.subTest(stated["case"], check=change["check"]):
+                        seen += 1
+                        self.assertEqual(value(message, change["check"][len("mbox."):]), change["value"])
+        self.assertGreater(seen, 50)
+
+    def test_every_listed_pst_value_is_in_outlooks_file(self):
+        cases = {case.name: case for case in run.load_cases(HERE / "cases", None)}
+        seen = 0
+        for message, stated in self.messages:
             found = {c.id: c for c in compare.check_pst(message, cases[stated["case"]].expected)}
             listed = {c["check"]: c["value"] for c in stated.get("outlookChange", []) if c["check"].startswith("pst.")}
             for name, value in listed.items():

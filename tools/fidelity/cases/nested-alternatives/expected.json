@@ -12,7 +12,7 @@
     "0x0039": "133541060400000000",
     "0x0E06": "133541060450000000",
     "0x0E07": {
-      "mask": 9,
+      "mask": 61,
       "value": 1
     },
     "0x0017": 1,
@@ -30,7 +30,8 @@
     "0x1081": "absent",
     "0x1082": "absent",
     "0x1090": "absent",
-    "{00020329-0000-0000-C000-000000000046}:Keywords": "absent"
+    "{00020329-0000-0000-C000-000000000046}:Keywords": "absent",
+    "0x3FDE": 65001
   },
   "visible": [
     "HTML text"
@@ -79,6 +80,19 @@
     }
   },
   "knownFailures": [
+    {
+      "check": "pst.0x0E07",
+      "expected": {
+        "mask": 61,
+        "value": 1
+      },
+      "actual": {
+        "mask": 61,
+        "value": 17
+      },
+      "finding": "NEW-alternative-as-file",
+      "stage": "unassigned"
+    },
     {
       "check": "pst.attachments[0]",
       "expected": "absent",

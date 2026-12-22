@@ -12,7 +12,7 @@
     "0x0039": "133541091600000000",
     "0x0E06": "133541091650000000",
     "0x0E07": {
-      "mask": 9,
+      "mask": 61,
       "value": 1
     },
     "0x0017": 1,
@@ -38,7 +38,8 @@
         "star"
       ],
       "pendingNative": true
-    }
+    },
+    "0x3FDE": 65001
   },
   "visible": [
     "Doubly marked."
@@ -87,6 +88,13 @@
       "expected": "Doubly marked.\n",
       "actual": "Doubly marked.\n\n",
       "finding": "NEW-blank-line",
+      "stage": "unassigned"
+    },
+    {
+      "check": "pst.0x3FDE",
+      "expected": 65001,
+      "actual": 1255,
+      "finding": "FID-046",
       "stage": "unassigned"
     },
     {

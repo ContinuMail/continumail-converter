@@ -1,9 +1,11 @@
 {
   "description": "The same kind of folder after Thunderbird 162 wrote its index (.msf) again in full. m1 is read and starred, m2 read, starred and $label2, m3 starred, $label1 and $label4, m5 read and $label2, m4 deleted.",
   "folder": "Box",
-  "hiddenItems": [
-    "Calendar/IPM.Configuration.CategoryList"
-  ],
+  "hiddenItems": {
+    "Calendar/IPM.Configuration.CategoryList": {
+      "0x7C08": 244
+    }
+  },
   "messages": [
     {
       "description": "read, star",
@@ -23,7 +25,7 @@
         "0x0039": "134117316010000000",
         "0x0E06": "134117316010000000",
         "0x0E07": {
-          "mask": 9,
+          "mask": 61,
           "value": 1
         },
         "0x0017": 1,
@@ -47,7 +49,8 @@
         "{00020329-0000-0000-C000-000000000046}:Keywords": {
           "value": "absent",
           "pendingNative": true
-        }
+        },
+        "0x3FDE": 65001
       },
       "visible": [
         "BODY1"
@@ -119,6 +122,13 @@
           "stage": "unassigned"
         },
         {
+          "check": "pst.0x3FDE",
+          "expected": 65001,
+          "actual": 1255,
+          "finding": "FID-046",
+          "stage": "unassigned"
+        },
+        {
           "check": "mbox.header[from]",
           "expected": [
             "\"\" <a@example.com>"
@@ -178,7 +188,7 @@
         "0x0039": "134117316020000000",
         "0x0E06": "134117316020000000",
         "0x0E07": {
-          "mask": 9,
+          "mask": 61,
           "value": 1
         },
         "0x0017": 1,
@@ -204,7 +214,8 @@
             "Work"
           ],
           "pendingNative": true
-        }
+        },
+        "0x3FDE": 65001
       },
       "visible": [
         "BODY2"
@@ -280,6 +291,13 @@
           "stage": "unassigned"
         },
         {
+          "check": "pst.0x3FDE",
+          "expected": 65001,
+          "actual": 1255,
+          "finding": "FID-046",
+          "stage": "unassigned"
+        },
+        {
           "check": "mbox.header[from]",
           "expected": [
             "\"\" <a@example.com>"
@@ -350,7 +368,7 @@
         "0x0039": "134117316030000000",
         "0x0E06": "134117316030000000",
         "0x0E07": {
-          "mask": 9,
+          "mask": 61,
           "value": 0
         },
         "0x0017": 1,
@@ -377,7 +395,8 @@
             "To Do"
           ],
           "pendingNative": true
-        }
+        },
+        "0x3FDE": 65001
       },
       "visible": [
         "BODY3"
@@ -453,6 +472,13 @@
           "expected": "BODY3\n",
           "actual": "BODY3\n\n",
           "finding": "NEW-blank-line",
+          "stage": "unassigned"
+        },
+        {
+          "check": "pst.0x3FDE",
+          "expected": 65001,
+          "actual": 1255,
+          "finding": "FID-046",
           "stage": "unassigned"
         },
         {
@@ -537,7 +563,7 @@
         "0x0039": "134117316050000000",
         "0x0E06": "134117316050000000",
         "0x0E07": {
-          "mask": 9,
+          "mask": 61,
           "value": 1
         },
         "0x0017": 1,
@@ -560,7 +586,8 @@
             "Work"
           ],
           "pendingNative": true
-        }
+        },
+        "0x3FDE": 65001
       },
       "visible": [
         "BODY5"
@@ -625,6 +652,13 @@
           "expected": "BODY5\n",
           "actual": "BODY5\n\n",
           "finding": "NEW-blank-line",
+          "stage": "unassigned"
+        },
+        {
+          "check": "pst.0x3FDE",
+          "expected": 65001,
+          "actual": 1255,
+          "finding": "FID-046",
           "stage": "unassigned"
         },
         {
