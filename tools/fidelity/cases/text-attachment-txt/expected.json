@@ -130,7 +130,7 @@
         "charset": "iso-8859-1"
       },
       "actual": {},
-      "finding": "NEW-attachment-charset",
+      "finding": "FID-106",
       "stage": "unassigned"
     }
   ]

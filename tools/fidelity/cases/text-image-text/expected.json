@@ -126,14 +126,14 @@
       "check": "pst.attachments[0].flags",
       "expected": "absent",
       "actual": 4,
-      "finding": "NEW-inline-picture-flags",
+      "finding": "FID-105",
       "stage": "unassigned"
     },
     {
       "check": "pst.attachments[0].hidden",
       "expected": "absent",
       "actual": true,
-      "finding": "NEW-inline-picture-flags",
+      "finding": "FID-105",
       "stage": "unassigned"
     },
     {

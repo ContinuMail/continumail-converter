@@ -19,7 +19,7 @@
           "actual": [
             "\"The Board: Bo Example\" <bo@example.org>, \"cara@example.org\" <cara@example.org>, \"Dan Example\" <dan@example.org>"
           ],
-          "finding": "NEW-address-group",
+          "finding": "FID-097",
           "stage": "unassigned"
         },
         {
@@ -71,7 +71,7 @@
           "check": "pst.0x1000",
           "expected": "Dear board.\n",
           "actual": "Dear board.\n\n",
-          "finding": "NEW-blank-line",
+          "finding": "FID-050",
           "stage": "unassigned"
         },
         {
@@ -85,7 +85,7 @@
           "check": "pst.0x0E04",
           "expected": "Bo Example; cara@example.org; Dan Example",
           "actual": "The Board: Bo Example; cara@example.org; Dan Example",
-          "finding": "NEW-address-group",
+          "finding": "FID-097",
           "stage": "unassigned"
         },
         {
@@ -96,7 +96,7 @@
           "actual": {
             "valueSha256": "df06a714a3149554a0dfb9591d3234b23dc9fd7a2cdb8c4a0c02f1093f616f3c"
           },
-          "finding": "NEW-address-group",
+          "finding": "FID-097",
           "stage": "unassigned"
         }
       ]
@@ -213,7 +213,7 @@
           "check": "mbox.structure",
           "expected": "application/pdf",
           "actual": "multipart/mixed(text/plain, application/pdf)",
-          "finding": "NEW-empty-text-part",
+          "finding": "FID-096",
           "stage": "unassigned"
         },
         {
@@ -231,28 +231,28 @@
               "headers": {}
             }
           ],
-          "finding": "NEW-empty-text-part",
+          "finding": "FID-096",
           "stage": "unassigned"
         },
         {
           "check": "mbox.parts[0].content",
           "expected": "3fa4e3112ecb3402696385ad6f0c43a75dfd2eb6d95f7f1ef8d44d992bf446a8",
           "actual": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-          "finding": "NEW-empty-text-part",
+          "finding": "FID-096",
           "stage": "unassigned"
         },
         {
           "check": "mbox.parts[0].name",
           "expected": "only.pdf",
           "actual": null,
-          "finding": "NEW-empty-text-part",
+          "finding": "FID-096",
           "stage": "unassigned"
         },
         {
           "check": "mbox.parts[0].disposition",
           "expected": "attachment",
           "actual": null,
-          "finding": "NEW-empty-text-part",
+          "finding": "FID-096",
           "stage": "unassigned"
         },
         {
@@ -261,14 +261,14 @@
           "actual": {
             "charset": "utf-8"
           },
-          "finding": "NEW-empty-text-part",
+          "finding": "FID-096",
           "stage": "unassigned"
         },
         {
           "check": "mbox.parts[1].content",
           "expected": "absent",
           "actual": "3fa4e3112ecb3402696385ad6f0c43a75dfd2eb6d95f7f1ef8d44d992bf446a8",
-          "finding": "NEW-empty-text-part",
+          "finding": "FID-096",
           "stage": "unassigned"
         },
         {
@@ -400,7 +400,7 @@
           "check": "pst.0x1000",
           "expected": "Secretly.\n",
           "actual": "Secretly.\n\n",
-          "finding": "NEW-blank-line",
+          "finding": "FID-050",
           "stage": "unassigned"
         },
         {
@@ -509,7 +509,7 @@
           "check": "mbox.parts[2].name",
           "expected": null,
           "actual": "Returned subject (181 bytes).eml",
-          "finding": "NEW-attached-mail-name",
+          "finding": "FID-102",
           "stage": "unassigned"
         },
         {
@@ -546,7 +546,7 @@
           "check": "mbox.parts[2].message.parts[0].content",
           "expected": "Returned message text",
           "actual": "Returned message text\n",
-          "finding": "NEW-blank-line",
+          "finding": "FID-050",
           "stage": "unassigned"
         },
         {
@@ -571,7 +571,7 @@
           "check": "pst.attachments[1].name",
           "expected": "Returned subject",
           "actual": "Returned subject (181 bytes).eml",
-          "finding": "NEW-attached-mail-name",
+          "finding": "FID-102",
           "stage": "unassigned"
         },
         {
@@ -684,7 +684,7 @@
           "check": "pst.0x1000",
           "expected": "--other\nContent-Type: text/plain; charset=utf-8\n\nText behind a wrong boundary\n--other--",
           "actual": "--other\nContent-Type: text/plain; charset=utf-8\n\nText behind a wrong boundary\n--other--\n\n",
-          "finding": "NEW-blank-line",
+          "finding": "FID-050",
           "stage": "unassigned"
         },
         {
@@ -740,7 +740,7 @@
           "actual": [
             "\"Bo Example\" <bo@example.org>, \"Anna Example\" <anna@example.com>"
           ],
-          "finding": "NEW-meeting-mail",
+          "finding": "FID-052",
           "stage": "1B"
         },
         {
@@ -781,7 +781,7 @@
           "check": "mbox.structure",
           "expected": "multipart/alternative(text/plain, text/html, text/calendar)",
           "actual": "text/html",
-          "finding": "NEW-meeting-mail",
+          "finding": "FID-052",
           "stage": "1B"
         },
         {
@@ -799,21 +799,21 @@
             }
           ],
           "actual": [],
-          "finding": "NEW-meeting-mail",
+          "finding": "FID-052",
           "stage": "1B"
         },
         {
           "check": "mbox.parts[0].content",
           "expected": "The budget meeting is cancelled.",
           "actual": "<p>The budget meeting is cancelled.</p>",
-          "finding": "NEW-meeting-mail",
+          "finding": "FID-052",
           "stage": "1B"
         },
         {
           "check": "mbox.parts[1].content",
           "expected": "<p>The budget meeting is cancelled.</p>",
           "actual": "absent",
-          "finding": "NEW-meeting-mail",
+          "finding": "FID-052",
           "stage": "1B"
         },
         {
@@ -822,21 +822,21 @@
             "valueSha256": "d9b34a5cd3bba020a4fd80052e822076dd2648de8f0abcc6a989ae00e7615db1"
           },
           "actual": "absent",
-          "finding": "NEW-meeting-mail",
+          "finding": "FID-052",
           "stage": "1B"
         },
         {
           "check": "pst.class",
           "expected": "IPM.Schedule.Meeting.Canceled",
           "actual": "IPM.Note",
-          "finding": "NEW-meeting-mail",
+          "finding": "FID-052",
           "stage": "1B"
         },
         {
           "check": "pst.0x0070",
           "expected": "Cancelled: Budget meeting",
           "actual": "Budget meeting",
-          "finding": "NEW-meeting-mail",
+          "finding": "FID-052",
           "stage": "1B"
         },
         {
@@ -854,14 +854,14 @@
           "check": "pst.0x1013",
           "expected": "<p>The budget meeting is cancelled.</p>",
           "actual": "<p>The budget meeting is cancelled.</p>\n\n",
-          "finding": "NEW-blank-line",
+          "finding": "FID-050",
           "stage": "unassigned"
         },
         {
           "check": "pst.0x0E04",
           "expected": "Bo Example",
           "actual": "Bo Example; Anna Example",
-          "finding": "NEW-meeting-mail",
+          "finding": "FID-052",
           "stage": "1B"
         },
         {
@@ -885,21 +885,21 @@
               "address": "anna@example.com"
             }
           ],
-          "finding": "NEW-meeting-mail",
+          "finding": "FID-052",
           "stage": "1B"
         },
         {
           "check": "pst.recoverable[0]",
           "expected": "uid-budget@example.com",
           "actual": "absent",
-          "finding": "NEW-meeting-mail",
+          "finding": "FID-052",
           "stage": "1B"
         },
         {
           "check": "pst.recoverable[1]",
           "expected": "Room Synthetic 7",
           "actual": "absent",
-          "finding": "NEW-meeting-mail",
+          "finding": "FID-052",
           "stage": "1B"
         }
       ]
@@ -957,7 +957,7 @@
           "check": "pst.0x1000",
           "expected": "Wrong clock.\n",
           "actual": "Wrong clock.\n\n",
-          "finding": "NEW-blank-line",
+          "finding": "FID-050",
           "stage": "unassigned"
         },
         {
@@ -1154,7 +1154,7 @@
           "check": "pst.0x1000",
           "expected": "The provider signed  this body.\n\nTwo  spaces and a blank line count.\n",
           "actual": "The provider signed  this body.\n\nTwo  spaces and a blank line count.\n\n",
-          "finding": "NEW-blank-line",
+          "finding": "FID-050",
           "stage": "unassigned"
         },
         {
@@ -1253,7 +1253,7 @@
           "check": "pst.0x1000",
           "expected": "Dear Bo, I wanted to\n",
           "actual": "Dear Bo, I wanted to\n\n",
-          "finding": "NEW-blank-line",
+          "finding": "FID-050",
           "stage": "unassigned"
         },
         {
@@ -1325,7 +1325,7 @@
           "check": "pst.0x1000",
           "expected": "Autumn.\n",
           "actual": "Autumn.\n\n",
-          "finding": "NEW-blank-line",
+          "finding": "FID-050",
           "stage": "unassigned"
         },
         {
@@ -1390,7 +1390,7 @@
           "check": "pst.0x1000",
           "expected": "Spring.\n",
           "actual": "Spring.\n\n",
-          "finding": "NEW-blank-line",
+          "finding": "FID-050",
           "stage": "unassigned"
         },
         {
@@ -1515,7 +1515,7 @@
           "check": "pst.0x1000",
           "expected": "Hello Bo, Bo and Bo.\n",
           "actual": "Hello Bo, Bo and Bo.\n\n",
-          "finding": "NEW-blank-line",
+          "finding": "FID-050",
           "stage": "unassigned"
         },
         {
@@ -1592,7 +1592,7 @@
           "check": "pst.0x1000",
           "expected": "absent",
           "actual": "\n\n",
-          "finding": "NEW-added-plain-body",
+          "finding": "FID-096",
           "stage": "1B"
         },
         {
@@ -1634,7 +1634,7 @@
           "actual": [
             ""
           ],
-          "finding": "NEW-empty-message",
+          "finding": "FID-098",
           "stage": "unassigned"
         },
         {
@@ -1652,7 +1652,7 @@
           "actual": [
             ""
           ],
-          "finding": "NEW-empty-message",
+          "finding": "FID-098",
           "stage": "unassigned"
         },
         {
@@ -1661,7 +1661,7 @@
           "actual": [
             "Tue, 22 Dec 2026 11:28:51 +0000"
           ],
-          "finding": "NEW-delivery-date",
+          "finding": "FID-103",
           "stage": "unassigned"
         },
         {
@@ -1684,7 +1684,7 @@
           "check": "pst.0x1000",
           "expected": "",
           "actual": "\n\n",
-          "finding": "NEW-empty-message",
+          "finding": "FID-098",
           "stage": "unassigned"
         },
         {
@@ -1738,7 +1738,7 @@
           "check": "mbox.parts[1].name",
           "expected": "Original offer.eml",
           "actual": "Original offer.eml (377 bytes).eml",
-          "finding": "NEW-attached-mail-name",
+          "finding": "FID-102",
           "stage": "unassigned"
         },
         {
@@ -1777,7 +1777,7 @@
           "check": "pst.0x0037.prefix",
           "expected": "Fwd: ",
           "actual": "",
-          "finding": "NEW-subject-prefix",
+          "finding": "FID-100",
           "stage": "unassigned"
         },
         {
@@ -1802,7 +1802,7 @@
           "check": "pst.attachments[0].name",
           "expected": "Original offer.eml",
           "actual": "Original offer.eml (377 bytes).eml",
-          "finding": "NEW-attached-mail-name",
+          "finding": "FID-102",
           "stage": "unassigned"
         },
         {
@@ -1881,7 +1881,7 @@
           "check": "mbox.parts[1].name",
           "expected": null,
           "actual": "Original offer (377 bytes).eml",
-          "finding": "NEW-attached-mail-name",
+          "finding": "FID-102",
           "stage": "unassigned"
         },
         {
@@ -1920,7 +1920,7 @@
           "check": "pst.0x0037.prefix",
           "expected": "Fwd: ",
           "actual": "",
-          "finding": "NEW-subject-prefix",
+          "finding": "FID-100",
           "stage": "unassigned"
         },
         {
@@ -1945,7 +1945,7 @@
           "check": "pst.attachments[0].name",
           "expected": "Original offer",
           "actual": "Original offer (377 bytes).eml",
-          "finding": "NEW-attached-mail-name",
+          "finding": "FID-102",
           "stage": "unassigned"
         },
         {
@@ -2028,7 +2028,7 @@
           "check": "pst.0x1000",
           "expected": "First line\nFrom here on, mbox needs quoting.\n>From a quoted reply\nLast line\n",
           "actual": "First line\nFrom here on, mbox needs quoting.\n>From a quoted reply\nLast line\n\n",
-          "finding": "NEW-blank-line",
+          "finding": "FID-050",
           "stage": "unassigned"
         },
         {
@@ -2079,7 +2079,7 @@
           "actual": [
             "Tue, 05 Mar 2024 10:52:05 +0000"
           ],
-          "finding": "NEW-delivery-date",
+          "finding": "FID-103",
           "stage": "unassigned"
         },
         {
@@ -2118,7 +2118,7 @@
           "check": "pst.0x1000",
           "expected": "Body after a long header.\n",
           "actual": "Body after a long header.\n\n",
-          "finding": "NEW-blank-line",
+          "finding": "FID-050",
           "stage": "unassigned"
         },
         {
@@ -2280,7 +2280,7 @@
           "check": "pst.0x1000",
           "expected": "Header test.\n",
           "actual": "Header test.\n\n",
-          "finding": "NEW-blank-line",
+          "finding": "FID-050",
           "stage": "unassigned"
         },
         {
@@ -2366,14 +2366,14 @@
           "check": "pst.0x1000",
           "expected": "absent",
           "actual": "Only HTML here",
-          "finding": "NEW-added-plain-body",
+          "finding": "FID-096",
           "stage": "1B"
         },
         {
           "check": "pst.0x1013",
           "expected": "<html><body><p>Only <i>HTML</i> here</p></body></html>\n",
           "actual": "<html><body><p>Only <i>HTML</i> here</p></body></html>\n\n",
-          "finding": "NEW-blank-line",
+          "finding": "FID-050",
           "stage": "unassigned"
         }
       ]
@@ -2431,7 +2431,7 @@
           "check": "pst.0x1000",
           "expected": "Copy.\n",
           "actual": "Copy.\n\n",
-          "finding": "NEW-blank-line",
+          "finding": "FID-050",
           "stage": "unassigned"
         },
         {
@@ -2496,7 +2496,7 @@
           "check": "pst.0x1000",
           "expected": "Copy.\n",
           "actual": "Copy.\n\n",
-          "finding": "NEW-blank-line",
+          "finding": "FID-050",
           "stage": "unassigned"
         },
         {
@@ -2595,7 +2595,7 @@
           "check": "pst.0x1000",
           "expected": "Act now.\n",
           "actual": "Act now.\n\n",
-          "finding": "NEW-blank-line",
+          "finding": "FID-050",
           "stage": "unassigned"
         },
         {
@@ -2660,7 +2660,7 @@
           "check": "pst.0x1042",
           "expected": "<q1@example.com> <q2@example.com>",
           "actual": "<q1@example.com>",
-          "finding": "NEW-in-reply-to",
+          "finding": "FID-099",
           "stage": "1A"
         },
         {
@@ -2678,7 +2678,7 @@
           "check": "pst.0x1000",
           "expected": "Both answered.\n",
           "actual": "Both answered.\n\n",
-          "finding": "NEW-blank-line",
+          "finding": "FID-050",
           "stage": "unassigned"
         },
         {
@@ -2743,21 +2743,21 @@
           "check": "pst.0x1000",
           "expected": "absent",
           "actual": "Logo: End",
-          "finding": "NEW-added-plain-body",
+          "finding": "FID-096",
           "stage": "1B"
         },
         {
           "check": "pst.attachments[0].flags",
           "expected": 5,
           "actual": 4,
-          "finding": "NEW-inline-picture-flags",
+          "finding": "FID-105",
           "stage": "unassigned"
         },
         {
           "check": "pst.attachments[0].hidden",
           "expected": "absent",
           "actual": true,
-          "finding": "NEW-inline-picture-flags",
+          "finding": "FID-105",
           "stage": "unassigned"
         }
       ]
@@ -2815,35 +2815,35 @@
           "check": "pst.0x1000",
           "expected": "absent",
           "actual": "One Two",
-          "finding": "NEW-added-plain-body",
+          "finding": "FID-096",
           "stage": "1B"
         },
         {
           "check": "pst.attachments[0].flags",
           "expected": 5,
           "actual": 4,
-          "finding": "NEW-inline-picture-flags",
+          "finding": "FID-105",
           "stage": "unassigned"
         },
         {
           "check": "pst.attachments[0].hidden",
           "expected": "absent",
           "actual": true,
-          "finding": "NEW-inline-picture-flags",
+          "finding": "FID-105",
           "stage": "unassigned"
         },
         {
           "check": "pst.attachments[1].flags",
           "expected": 5,
           "actual": 4,
-          "finding": "NEW-inline-picture-flags",
+          "finding": "FID-105",
           "stage": "unassigned"
         },
         {
           "check": "pst.attachments[1].hidden",
           "expected": "absent",
           "actual": true,
-          "finding": "NEW-inline-picture-flags",
+          "finding": "FID-105",
           "stage": "unassigned"
         }
       ]
@@ -2908,35 +2908,35 @@
           "check": "pst.0x1000",
           "expected": "absent",
           "actual": "Shown:",
-          "finding": "NEW-added-plain-body",
+          "finding": "FID-096",
           "stage": "1B"
         },
         {
           "check": "pst.attachments[0].flags",
           "expected": 5,
           "actual": 4,
-          "finding": "NEW-inline-picture-flags",
+          "finding": "FID-105",
           "stage": "unassigned"
         },
         {
           "check": "pst.attachments[0].hidden",
           "expected": "absent",
           "actual": true,
-          "finding": "NEW-inline-picture-flags",
+          "finding": "FID-105",
           "stage": "unassigned"
         },
         {
           "check": "pst.attachments[1].flags",
           "expected": 5,
           "actual": 4,
-          "finding": "NEW-unused-picture-hidden",
+          "finding": "FID-028",
           "stage": "unassigned"
         },
         {
           "check": "pst.attachments[1].hidden",
           "expected": "absent",
           "actual": true,
-          "finding": "NEW-unused-picture-hidden",
+          "finding": "FID-028",
           "stage": "unassigned"
         }
       ]
@@ -3064,7 +3064,7 @@
           "check": "pst.0x1000",
           "expected": "Buy.\n",
           "actual": "Buy.\n\n",
-          "finding": "NEW-blank-line",
+          "finding": "FID-050",
           "stage": "unassigned"
         },
         {
@@ -3129,7 +3129,7 @@
           "check": "pst.0x1000",
           "expected": "Rødgrød med fløde på ø\n",
           "actual": "Rødgrød med fløde på ø\n\n",
-          "finding": "NEW-blank-line",
+          "finding": "FID-050",
           "stage": "unassigned"
         },
         {
@@ -3287,7 +3287,7 @@
           "actual": [
             "\"Anna Example\" <anna@example.com>, \"Anna Example\" <anna@example.com>"
           ],
-          "finding": "NEW-meeting-mail",
+          "finding": "FID-052",
           "stage": "1B"
         },
         {
@@ -3328,7 +3328,7 @@
           "check": "mbox.structure",
           "expected": "multipart/alternative(text/plain, text/html, text/calendar)",
           "actual": "text/html",
-          "finding": "NEW-meeting-mail",
+          "finding": "FID-052",
           "stage": "1B"
         },
         {
@@ -3346,21 +3346,21 @@
             }
           ],
           "actual": [],
-          "finding": "NEW-meeting-mail",
+          "finding": "FID-052",
           "stage": "1B"
         },
         {
           "check": "mbox.parts[0].content",
           "expected": "Bo Example has accepted.",
           "actual": "<p>Bo Example has accepted.</p>",
-          "finding": "NEW-meeting-mail",
+          "finding": "FID-052",
           "stage": "1B"
         },
         {
           "check": "mbox.parts[1].content",
           "expected": "<p>Bo Example has accepted.</p>",
           "actual": "absent",
-          "finding": "NEW-meeting-mail",
+          "finding": "FID-052",
           "stage": "1B"
         },
         {
@@ -3369,21 +3369,21 @@
             "valueSha256": "2941b14f2c89c404d06b8b7732a0ae7d84754fc791b501619e04b67fd264a759"
           },
           "actual": "absent",
-          "finding": "NEW-meeting-mail",
+          "finding": "FID-052",
           "stage": "1B"
         },
         {
           "check": "pst.class",
           "expected": "IPM.Schedule.Meeting.Resp.Pos",
           "actual": "IPM.Note",
-          "finding": "NEW-meeting-mail",
+          "finding": "FID-052",
           "stage": "1B"
         },
         {
           "check": "pst.0x0070",
           "expected": "Accepted: Budget meeting",
           "actual": "Budget meeting",
-          "finding": "NEW-meeting-mail",
+          "finding": "FID-052",
           "stage": "1B"
         },
         {
@@ -3401,14 +3401,14 @@
           "check": "pst.0x1013",
           "expected": "<p>Bo Example has accepted.</p>",
           "actual": "<p>Bo Example has accepted.</p>\n\n",
-          "finding": "NEW-blank-line",
+          "finding": "FID-050",
           "stage": "unassigned"
         },
         {
           "check": "pst.0x0E04",
           "expected": "Anna Example",
           "actual": "Anna Example; Anna Example",
-          "finding": "NEW-meeting-mail",
+          "finding": "FID-052",
           "stage": "1B"
         },
         {
@@ -3432,21 +3432,21 @@
               "address": "anna@example.com"
             }
           ],
-          "finding": "NEW-meeting-mail",
+          "finding": "FID-052",
           "stage": "1B"
         },
         {
           "check": "pst.recoverable[0]",
           "expected": "uid-budget@example.com",
           "actual": "absent",
-          "finding": "NEW-meeting-mail",
+          "finding": "FID-052",
           "stage": "1B"
         },
         {
           "check": "pst.recoverable[1]",
           "expected": "Room Synthetic 7",
           "actual": "absent",
-          "finding": "NEW-meeting-mail",
+          "finding": "FID-052",
           "stage": "1B"
         }
       ]
@@ -3525,7 +3525,7 @@
           "check": "mbox.structure",
           "expected": "multipart/alternative(text/plain, text/html, text/calendar)",
           "actual": "text/html",
-          "finding": "NEW-meeting-mail",
+          "finding": "FID-052",
           "stage": "1B"
         },
         {
@@ -3543,21 +3543,21 @@
             }
           ],
           "actual": [],
-          "finding": "NEW-meeting-mail",
+          "finding": "FID-052",
           "stage": "1B"
         },
         {
           "check": "mbox.parts[0].content",
           "expected": "You are invited to the budget meeting.",
           "actual": "<p>You are invited to the budget meeting.</p>",
-          "finding": "NEW-meeting-mail",
+          "finding": "FID-052",
           "stage": "1B"
         },
         {
           "check": "mbox.parts[1].content",
           "expected": "<p>You are invited to the budget meeting.</p>",
           "actual": "absent",
-          "finding": "NEW-meeting-mail",
+          "finding": "FID-052",
           "stage": "1B"
         },
         {
@@ -3566,21 +3566,21 @@
             "valueSha256": "105ecbdae53b2f130da2b88b92120b740eb56775f18e7a15f2ab2b613607296b"
           },
           "actual": "absent",
-          "finding": "NEW-meeting-mail",
+          "finding": "FID-052",
           "stage": "1B"
         },
         {
           "check": "pst.class",
           "expected": "IPM.Schedule.Meeting.Request",
           "actual": "IPM.Note",
-          "finding": "NEW-meeting-mail",
+          "finding": "FID-052",
           "stage": "1B"
         },
         {
           "check": "pst.0x0070",
           "expected": "Invitation: Budget meeting",
           "actual": "Budget meeting",
-          "finding": "NEW-meeting-mail",
+          "finding": "FID-052",
           "stage": "1B"
         },
         {
@@ -3598,21 +3598,21 @@
           "check": "pst.0x1013",
           "expected": "<p>You are invited to the budget meeting.</p>",
           "actual": "<p>You are invited to the budget meeting.</p>\n\n",
-          "finding": "NEW-blank-line",
+          "finding": "FID-050",
           "stage": "unassigned"
         },
         {
           "check": "pst.recoverable[0]",
           "expected": "uid-budget@example.com",
           "actual": "absent",
-          "finding": "NEW-meeting-mail",
+          "finding": "FID-052",
           "stage": "1B"
         },
         {
           "check": "pst.recoverable[1]",
           "expected": "Room Synthetic 7",
           "actual": "absent",
-          "finding": "NEW-meeting-mail",
+          "finding": "FID-052",
           "stage": "1B"
         }
       ]
@@ -3918,7 +3918,7 @@
           "check": "pst.0x1000",
           "expected": "Written together.\n",
           "actual": "Written together.\n\n",
-          "finding": "NEW-blank-line",
+          "finding": "FID-050",
           "stage": "unassigned"
         },
         {
@@ -4034,14 +4034,14 @@
           "check": "pst.0x1000",
           "expected": "absent",
           "actual": "HTML text",
-          "finding": "NEW-added-plain-body",
+          "finding": "FID-096",
           "stage": "1B"
         },
         {
           "check": "pst.0x1013",
           "expected": "<p>HTML text</p>",
           "actual": "<p>HTML text</p>\n\n",
-          "finding": "NEW-blank-line",
+          "finding": "FID-050",
           "stage": "unassigned"
         }
       ]
@@ -4100,7 +4100,7 @@
           "check": "mbox.parts[1].name",
           "expected": null,
           "actual": "Level two (307 bytes).eml",
-          "finding": "NEW-attached-mail-name",
+          "finding": "FID-102",
           "stage": "unassigned"
         },
         {
@@ -4118,14 +4118,14 @@
           "actual": [
             "Tue, 22 Dec 2026 11:29:04 +0000"
           ],
-          "finding": "NEW-delivery-date",
+          "finding": "FID-103",
           "stage": "unassigned"
         },
         {
           "check": "mbox.parts[1].message.parts[1].name",
           "expected": null,
           "actual": "Level three (109 bytes).eml",
-          "finding": "NEW-attached-mail-name",
+          "finding": "FID-102",
           "stage": "unassigned"
         },
         {
@@ -4143,14 +4143,14 @@
           "actual": [
             "Tue, 22 Dec 2026 11:29:04 +0000"
           ],
-          "finding": "NEW-delivery-date",
+          "finding": "FID-103",
           "stage": "unassigned"
         },
         {
           "check": "mbox.parts[1].message.parts[1].message.parts[0].content",
           "expected": "Deepest text",
           "actual": "Deepest text\n",
-          "finding": "NEW-blank-line",
+          "finding": "FID-050",
           "stage": "unassigned"
         },
         {
@@ -4175,7 +4175,7 @@
           "check": "pst.attachments[0].name",
           "expected": "Level two",
           "actual": "Level two (307 bytes).eml",
-          "finding": "NEW-attached-mail-name",
+          "finding": "FID-102",
           "stage": "unassigned"
         },
         {
@@ -4341,7 +4341,7 @@
           "actual": {
             "valueSha256": "99fcb44299c3d417499afdf849de034757ec01fc6d4781b6c6e863ac7d709b21"
           },
-          "finding": "NEW-related-nesting",
+          "finding": "FID-104",
           "stage": "unassigned"
         },
         {
@@ -4359,21 +4359,21 @@
           "check": "pst.0x1000",
           "expected": "absent",
           "actual": "Rich text",
-          "finding": "NEW-added-plain-body",
+          "finding": "FID-096",
           "stage": "1B"
         },
         {
           "check": "pst.attachments[0].flags",
           "expected": 5,
           "actual": 4,
-          "finding": "NEW-inline-picture-flags",
+          "finding": "FID-105",
           "stage": "unassigned"
         },
         {
           "check": "pst.attachments[0].hidden",
           "expected": "absent",
           "actual": true,
-          "finding": "NEW-inline-picture-flags",
+          "finding": "FID-105",
           "stage": "unassigned"
         }
       ]
@@ -4404,7 +4404,7 @@
           "actual": [
             "Tue, 22 Dec 2026 11:29:05 +0000"
           ],
-          "finding": "NEW-delivery-date",
+          "finding": "FID-103",
           "stage": "unassigned"
         },
         {
@@ -4448,7 +4448,7 @@
           "check": "pst.0x1000",
           "expected": "Undated.\n",
           "actual": "Undated.\n\n",
-          "finding": "NEW-blank-line",
+          "finding": "FID-050",
           "stage": "unassigned"
         },
         {
@@ -4511,7 +4511,7 @@
           "check": "pst.0x1000",
           "expected": "Anonymous.\n",
           "actual": "Anonymous.\n\n",
-          "finding": "NEW-blank-line",
+          "finding": "FID-050",
           "stage": "unassigned"
         },
         {
@@ -4576,7 +4576,7 @@
           "check": "pst.0x1000",
           "expected": "Sent from the west.\n",
           "actual": "Sent from the west.\n\n",
-          "finding": "NEW-blank-line",
+          "finding": "FID-050",
           "stage": "unassigned"
         },
         {
@@ -4630,7 +4630,7 @@
           "check": "mbox.structure",
           "expected": "multipart/encrypted(application/pgp-encrypted, application/octet-stream)",
           "actual": "multipart/mixed(text/plain, application/pgp-encrypted, application/octet-stream)",
-          "finding": "NEW-pgp-structure",
+          "finding": "FID-051",
           "stage": "1B"
         },
         {
@@ -4661,14 +4661,14 @@
               "headers": {}
             }
           ],
-          "finding": "NEW-pgp-structure",
+          "finding": "FID-051",
           "stage": "1B"
         },
         {
           "check": "mbox.parts[0].content",
           "expected": "771a7e027f9c9914c7e60a3b59ec73cda422d88e9f2e5915b87a67fe14c81675",
           "actual": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-          "finding": "NEW-pgp-structure",
+          "finding": "FID-051",
           "stage": "1B"
         },
         {
@@ -4677,7 +4677,7 @@
           "actual": {
             "charset": "utf-8"
           },
-          "finding": "NEW-pgp-structure",
+          "finding": "FID-051",
           "stage": "1B"
         },
         {
@@ -4686,28 +4686,28 @@
             "PGP/MIME version identification"
           ],
           "actual": "absent",
-          "finding": "NEW-pgp-structure",
+          "finding": "FID-051",
           "stage": "1B"
         },
         {
           "check": "mbox.parts[1].content",
           "expected": "cfa01e020e1b1ba4cdb8bff3a7bbb95e415fb16940128207217815670294d67a",
           "actual": "771a7e027f9c9914c7e60a3b59ec73cda422d88e9f2e5915b87a67fe14c81675",
-          "finding": "NEW-pgp-structure",
+          "finding": "FID-051",
           "stage": "1B"
         },
         {
           "check": "mbox.parts[1].name",
           "expected": "encrypted.asc",
           "actual": "PGP_MIME version identification.dat",
-          "finding": "NEW-pgp-structure",
+          "finding": "FID-051",
           "stage": "1B"
         },
         {
           "check": "mbox.parts[1].disposition",
           "expected": "inline",
           "actual": "attachment",
-          "finding": "NEW-pgp-structure",
+          "finding": "FID-051",
           "stage": "1B"
         },
         {
@@ -4716,14 +4716,14 @@
             "OpenPGP encrypted message"
           ],
           "actual": "absent",
-          "finding": "NEW-pgp-structure",
+          "finding": "FID-051",
           "stage": "1B"
         },
         {
           "check": "mbox.parts[2].content",
           "expected": "absent",
           "actual": "cfa01e020e1b1ba4cdb8bff3a7bbb95e415fb16940128207217815670294d67a",
-          "finding": "NEW-pgp-structure",
+          "finding": "FID-051",
           "stage": "1B"
         },
         {
@@ -4788,7 +4788,7 @@
           "check": "pst.class",
           "expected": "IPM.Note.SMIME.MultipartSigned",
           "actual": "IPM.Note",
-          "finding": "NEW-pgp-structure",
+          "finding": "FID-051",
           "stage": "1B"
         },
         {
@@ -4813,21 +4813,21 @@
           "check": "pst.attachments[0].name",
           "expected": null,
           "actual": "signature.asc",
-          "finding": "NEW-pgp-structure",
+          "finding": "FID-051",
           "stage": "1B"
         },
         {
           "check": "pst.attachments[0].mimeType",
           "expected": "multipart/signed",
           "actual": "application/pgp-signature",
-          "finding": "NEW-pgp-structure",
+          "finding": "FID-051",
           "stage": "1B"
         },
         {
           "check": "pst.attachments[0].content",
           "expected": "f0b6a0d22c7ae5ce3168f2202ce57a01337cc6334b3ca7ec758b6bba4da46852",
           "actual": "cf5231a8ff865b59fa724659b614ad99ada9c69b3a0330a0dac34392d791b39c",
-          "finding": "NEW-pgp-structure",
+          "finding": "FID-051",
           "stage": "1B"
         }
       ]
@@ -4937,7 +4937,7 @@
           "check": "pst.0x1000",
           "expected": "Your message was displayed.",
           "actual": "Your message was displayed.\n\n",
-          "finding": "NEW-blank-line",
+          "finding": "FID-050",
           "stage": "unassigned"
         },
         {
@@ -4997,7 +4997,7 @@
           "check": "pst.0x1000",
           "expected": "Many hops.\n",
           "actual": "Many hops.\n\n",
-          "finding": "NEW-blank-line",
+          "finding": "FID-050",
           "stage": "unassigned"
         },
         {
@@ -5065,7 +5065,7 @@
           "check": "pst.0x1000",
           "expected": "No sent time.\n",
           "actual": "No sent time.\n\n",
-          "finding": "NEW-blank-line",
+          "finding": "FID-050",
           "stage": "unassigned"
         },
         {
@@ -5130,7 +5130,7 @@
           "check": "pst.0x1000",
           "expected": "Text one.\n",
           "actual": "Text one.\n\n",
-          "finding": "NEW-blank-line",
+          "finding": "FID-050",
           "stage": "unassigned"
         },
         {
@@ -5195,7 +5195,7 @@
           "check": "pst.0x1000",
           "expected": "Text two.\n",
           "actual": "Text two.\n\n",
-          "finding": "NEW-blank-line",
+          "finding": "FID-050",
           "stage": "unassigned"
         },
         {
@@ -5282,7 +5282,7 @@
           "check": "pst.0x1000",
           "expected": "Popular mail.\n",
           "actual": "Popular mail.\n\n",
-          "finding": "NEW-blank-line",
+          "finding": "FID-050",
           "stage": "unassigned"
         },
         {
@@ -5364,7 +5364,7 @@
           "check": "pst.0x1000",
           "expected": "Please answer.\n",
           "actual": "Please answer.\n\n",
-          "finding": "NEW-blank-line",
+          "finding": "FID-050",
           "stage": "unassigned"
         },
         {
@@ -5399,7 +5399,7 @@
           "actual": [
             "\"Desk Example\" <desk@example.com>, \"archive@example.com\" <archive@example.com>"
           ],
-          "finding": "NEW-address-as-name",
+          "finding": "FID-097",
           "stage": "unassigned"
         },
         {
@@ -5431,7 +5431,7 @@
           "check": "pst.0x0050",
           "expected": "Desk Example; archive@example.com",
           "actual": "Desk Example;archive@example.com",
-          "finding": "NEW-reply-to-names",
+          "finding": "FID-097",
           "stage": "unassigned"
         },
         {
@@ -5449,7 +5449,7 @@
           "check": "pst.0x1000",
           "expected": "Reply elsewhere.\n",
           "actual": "Reply elsewhere.\n\n",
-          "finding": "NEW-blank-line",
+          "finding": "FID-050",
           "stage": "unassigned"
         },
         {
@@ -5595,7 +5595,7 @@
           "check": "pst.0x1000",
           "expected": "Sent for the manager.\n",
           "actual": "Sent for the manager.\n\n",
-          "finding": "NEW-blank-line",
+          "finding": "FID-050",
           "stage": "unassigned"
         },
         {
@@ -5676,7 +5676,7 @@
           "check": "pst.0x1000",
           "expected": "Only for you.\n",
           "actual": "Only for you.\n\n",
-          "finding": "NEW-blank-line",
+          "finding": "FID-050",
           "stage": "unassigned"
         },
         {
@@ -5761,7 +5761,7 @@
           "check": "mbox.structure",
           "expected": "multipart/mixed(multipart/signed(text/plain, application/pkcs7-signature), text/plain)",
           "actual": "multipart/mixed(text/plain, application/pkcs7-signature, text/plain)",
-          "finding": "NEW-smime-structure",
+          "finding": "FID-051",
           "stage": "1B"
         },
         {
@@ -5781,7 +5781,7 @@
               "headers": {}
             }
           ],
-          "finding": "NEW-smime-structure",
+          "finding": "FID-051",
           "stage": "1B"
         },
         {
@@ -5793,14 +5793,14 @@
             ]
           ],
           "actual": [],
-          "finding": "NEW-smime-structure",
+          "finding": "FID-051",
           "stage": "1B"
         },
         {
           "check": "mbox.protected[1.1]",
           "expected": "458529f37cb7a09b8cd212ab85ed9cf543581821b120a2a96f5b6592259f69a0",
           "actual": "absent",
-          "finding": "NEW-smime-structure",
+          "finding": "FID-051",
           "stage": "1B"
         },
         {
@@ -5865,7 +5865,7 @@
           "check": "pst.class",
           "expected": "IPM.Note.SMIME",
           "actual": "IPM.Note",
-          "finding": "NEW-smime-structure",
+          "finding": "FID-051",
           "stage": "1B"
         },
         {
@@ -5930,7 +5930,7 @@
           "check": "pst.class",
           "expected": "IPM.Note.SMIME.MultipartSigned",
           "actual": "IPM.Note",
-          "finding": "NEW-smime-structure",
+          "finding": "FID-051",
           "stage": "1B"
         },
         {
@@ -5955,21 +5955,21 @@
           "check": "pst.attachments[0].name",
           "expected": null,
           "actual": "smime.p7s",
-          "finding": "NEW-smime-structure",
+          "finding": "FID-051",
           "stage": "1B"
         },
         {
           "check": "pst.attachments[0].mimeType",
           "expected": "multipart/signed",
           "actual": "application/pkcs7-signature",
-          "finding": "NEW-smime-structure",
+          "finding": "FID-051",
           "stage": "1B"
         },
         {
           "check": "pst.attachments[0].content",
           "expected": "c4dcdf70cfdb289f69d95be5433a603b7321f7d7dff3bf1150961007bfbb1c26",
           "actual": "e95c4d11d6366151f17533ec6895a57afee9529fc5237511a413665dfe25d450",
-          "finding": "NEW-smime-structure",
+          "finding": "FID-051",
           "stage": "1B"
         }
       ]
@@ -6049,7 +6049,7 @@
           "check": "pst.0x1000",
           "expected": "Doubly marked.\n",
           "actual": "Doubly marked.\n\n",
-          "finding": "NEW-blank-line",
+          "finding": "FID-050",
           "stage": "unassigned"
         },
         {
@@ -6129,7 +6129,7 @@
           "check": "pst.0x1000",
           "expected": "Starred mail.\n",
           "actual": "Starred mail.\n\n",
-          "finding": "NEW-blank-line",
+          "finding": "FID-050",
           "stage": "unassigned"
         },
         {
@@ -6216,7 +6216,7 @@
           "check": "pst.0x1000",
           "expected": "Long subject.\n",
           "actual": "Long subject.\n\n",
-          "finding": "NEW-blank-line",
+          "finding": "FID-050",
           "stage": "unassigned"
         },
         {
@@ -6314,7 +6314,7 @@
           "check": "pst.0x1000",
           "expected": "Emoji subject.\n",
           "actual": "Emoji subject.\n\n",
-          "finding": "NEW-blank-line",
+          "finding": "FID-050",
           "stage": "unassigned"
         },
         {
@@ -6373,7 +6373,7 @@
           "actual": [
             "Budget   2024 \tfinal"
           ],
-          "finding": "NEW-subject-whitespace",
+          "finding": "FID-100",
           "stage": "1A"
         },
         {
@@ -6414,14 +6414,14 @@
           "check": "pst.0x0037",
           "expected": "Budget   2024 \tfinal  ",
           "actual": "Budget   2024 final",
-          "finding": "NEW-subject-whitespace",
+          "finding": "FID-100",
           "stage": "1A"
         },
         {
           "check": "pst.0x0070",
           "expected": "Budget   2024 \tfinal  ",
           "actual": "Budget   2024 final",
-          "finding": "NEW-subject-whitespace",
+          "finding": "FID-100",
           "stage": "1A"
         },
         {
@@ -6439,7 +6439,7 @@
           "check": "pst.0x1000",
           "expected": "Whitespace subject.\n",
           "actual": "Whitespace subject.\n\n",
-          "finding": "NEW-blank-line",
+          "finding": "FID-050",
           "stage": "unassigned"
         },
         {
@@ -6453,14 +6453,14 @@
           "check": "pst.0x0E1D",
           "expected": "Budget   2024 \tfinal  ",
           "actual": "Budget   2024 final",
-          "finding": "NEW-subject-whitespace",
+          "finding": "FID-100",
           "stage": "1A"
         },
         {
           "check": "pst.recoverable[0]",
           "expected": "  Budget   2024 \tfinal  ",
           "actual": "absent",
-          "finding": "NEW-subject-whitespace",
+          "finding": "FID-100",
           "stage": "1A"
         }
       ]
@@ -6530,7 +6530,7 @@
           "check": "pst.0x1000",
           "expected": "Tagged mail.\n",
           "actual": "Tagged mail.\n\n",
-          "finding": "NEW-blank-line",
+          "finding": "FID-050",
           "stage": "unassigned"
         },
         {
@@ -6607,7 +6607,7 @@
           "check": "pst.0x1000",
           "expected": "Tagged twice.\n",
           "actual": "Tagged twice.\n\n",
-          "finding": "NEW-blank-line",
+          "finding": "FID-050",
           "stage": "unassigned"
         },
         {
@@ -6672,7 +6672,7 @@
           "check": "pst.0x1000",
           "expected": "المبلغ هو ١٢٥٠ كرونة\n",
           "actual": "المبلغ هو ١٢٥٠ كرونة\n\n",
-          "finding": "NEW-blank-line",
+          "finding": "FID-050",
           "stage": "unassigned"
         },
         {
@@ -6737,7 +6737,7 @@
           "check": "pst.0x1000",
           "expected": "Café and ñ, not café and ñ\n",
           "actual": "Café and ñ, not café and ñ\n\n",
-          "finding": "NEW-blank-line",
+          "finding": "FID-050",
           "stage": "unassigned"
         },
         {
@@ -6802,7 +6802,7 @@
           "check": "pst.0x1000",
           "expected": "Rødgrød med fløde. ÆØÅ æøå\n",
           "actual": "Rødgrød med fløde. ÆØÅ æøå\n\n",
-          "finding": "NEW-blank-line",
+          "finding": "FID-050",
           "stage": "unassigned"
         },
         {
@@ -6961,7 +6961,7 @@
           "check": "pst.0x1000",
           "expected": "金額は１２５０クローネです。\n",
           "actual": "金額は１２５０クローネです。\n\n",
-          "finding": "NEW-blank-line",
+          "finding": "FID-050",
           "stage": "unassigned"
         },
         {
@@ -7053,7 +7053,7 @@
             "group \"undisclosed-recipients\", end of group"
           ],
           "actual": "absent",
-          "finding": "NEW-address-group",
+          "finding": "FID-097",
           "stage": "unassigned"
         },
         {
@@ -7103,7 +7103,7 @@
           "check": "pst.0x1000",
           "expected": "Mass mail.\n",
           "actual": "Mass mail.\n\n",
-          "finding": "NEW-blank-line",
+          "finding": "FID-050",
           "stage": "unassigned"
         },
         {
@@ -7117,7 +7117,7 @@
           "check": "pst.recoverable[0]",
           "expected": "undisclosed-recipients",
           "actual": "absent",
-          "finding": "NEW-address-group",
+          "finding": "FID-097",
           "stage": "unassigned"
         }
       ]
@@ -7190,7 +7190,7 @@
           "check": "pst.0x1000",
           "expected": "New mail.\n",
           "actual": "New mail.\n\n",
-          "finding": "NEW-blank-line",
+          "finding": "FID-050",
           "stage": "unassigned"
         },
         {

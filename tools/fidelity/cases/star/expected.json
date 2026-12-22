@@ -83,7 +83,7 @@
       "check": "pst.0x1000",
       "expected": "Starred mail.\n",
       "actual": "Starred mail.\n\n",
-      "finding": "NEW-blank-line",
+      "finding": "FID-050",
       "stage": "unassigned"
     },
     {
@@ -131,7 +131,7 @@
       "check": "mbox.parts[0].content",
       "expected": "Starred mail.",
       "actual": "Starred mail.\n",
-      "finding": "NEW-blank-line",
+      "finding": "FID-050",
       "stage": "unassigned"
     }
   ]

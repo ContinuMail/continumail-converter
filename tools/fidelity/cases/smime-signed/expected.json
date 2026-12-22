@@ -98,7 +98,7 @@
       "check": "pst.class",
       "expected": "IPM.Note.SMIME.MultipartSigned",
       "actual": "IPM.Note",
-      "finding": "NEW-smime-structure",
+      "finding": "FID-051",
       "stage": "1B"
     },
     {
@@ -112,21 +112,21 @@
       "check": "pst.attachments[0].name",
       "expected": null,
       "actual": "smime.p7s",
-      "finding": "NEW-smime-structure",
+      "finding": "FID-051",
       "stage": "1B"
     },
     {
       "check": "pst.attachments[0].mimeType",
       "expected": "multipart/signed",
       "actual": "application/pkcs7-signature",
-      "finding": "NEW-smime-structure",
+      "finding": "FID-051",
       "stage": "1B"
     },
     {
       "check": "pst.attachments[0].content",
       "expected": "c4dcdf70cfdb289f69d95be5433a603b7321f7d7dff3bf1150961007bfbb1c26",
       "actual": "e95c4d11d6366151f17533ec6895a57afee9529fc5237511a413665dfe25d450",
-      "finding": "NEW-smime-structure",
+      "finding": "FID-051",
       "stage": "1B"
     },
     {
@@ -167,7 +167,7 @@
       "check": "mbox.structure",
       "expected": "multipart/signed(text/plain, application/pkcs7-signature)",
       "actual": "multipart/mixed(text/plain, application/pkcs7-signature)",
-      "finding": "NEW-smime-structure",
+      "finding": "FID-051",
       "stage": "1B"
     },
     {
@@ -199,7 +199,7 @@
           "headers": {}
         }
       ],
-      "finding": "NEW-smime-structure",
+      "finding": "FID-051",
       "stage": "1B"
     },
     {
@@ -211,14 +211,14 @@
         ]
       ],
       "actual": [],
-      "finding": "NEW-smime-structure",
+      "finding": "FID-051",
       "stage": "1B"
     },
     {
       "check": "mbox.protected[1]",
       "expected": "458529f37cb7a09b8cd212ab85ed9cf543581821b120a2a96f5b6592259f69a0",
       "actual": "904234301038324673f581a6871debecdfe098a1920f94911ce53d559aacd50a",
-      "finding": "NEW-smime-structure",
+      "finding": "FID-051",
       "stage": "1B"
     }
   ]

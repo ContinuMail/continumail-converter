@@ -131,7 +131,7 @@
       "check": "mbox.structure",
       "expected": "application/pkcs7-mime",
       "actual": "multipart/mixed(text/plain, application/pkcs7-mime)",
-      "finding": "NEW-smime-structure",
+      "finding": "FID-051",
       "stage": "1B"
     },
     {
@@ -149,28 +149,28 @@
           "headers": {}
         }
       ],
-      "finding": "NEW-smime-structure",
+      "finding": "FID-051",
       "stage": "1B"
     },
     {
       "check": "mbox.parts[0].content",
       "expected": "717d4b85f6ed5cb3ef7b3f1d61908e7cdc05aa6e47ae9f83d3eba217356082dd",
       "actual": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-      "finding": "NEW-smime-structure",
+      "finding": "FID-051",
       "stage": "1B"
     },
     {
       "check": "mbox.parts[0].name",
       "expected": "smime.p7m",
       "actual": null,
-      "finding": "NEW-smime-structure",
+      "finding": "FID-051",
       "stage": "1B"
     },
     {
       "check": "mbox.parts[0].disposition",
       "expected": "attachment",
       "actual": null,
-      "finding": "NEW-smime-structure",
+      "finding": "FID-051",
       "stage": "1B"
     },
     {
@@ -181,14 +181,14 @@
       "actual": {
         "charset": "utf-8"
       },
-      "finding": "NEW-smime-structure",
+      "finding": "FID-051",
       "stage": "1B"
     },
     {
       "check": "mbox.parts[1].content",
       "expected": "absent",
       "actual": "717d4b85f6ed5cb3ef7b3f1d61908e7cdc05aa6e47ae9f83d3eba217356082dd",
-      "finding": "NEW-smime-structure",
+      "finding": "FID-051",
       "stage": "1B"
     }
   ]

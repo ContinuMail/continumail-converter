@@ -80,14 +80,14 @@
       "check": "pst.message",
       "expected": "present",
       "actual": "absent",
-      "finding": "NEW-header-limit",
+      "finding": "FID-040",
       "stage": "unassigned"
     },
     {
       "check": "mbox.message",
       "expected": "present",
       "actual": "absent",
-      "finding": "NEW-header-limit",
+      "finding": "FID-040",
       "stage": "unassigned"
     }
   ]

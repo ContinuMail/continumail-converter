@@ -82,7 +82,7 @@
       "check": "pst.0x1000",
       "expected": "Popular mail.\n",
       "actual": "Popular mail.\n\n",
-      "finding": "NEW-blank-line",
+      "finding": "FID-050",
       "stage": "unassigned"
     },
     {
@@ -137,14 +137,14 @@
       "check": "mbox.parts[0].content",
       "expected": "Popular mail.",
       "actual": "Popular mail.\n",
-      "finding": "NEW-blank-line",
+      "finding": "FID-050",
       "stage": "unassigned"
     },
     {
       "check": "mbox.state.forwarded",
       "expected": true,
       "actual": false,
-      "finding": "NEW-second-action",
+      "finding": "FID-101",
       "stage": "unassigned"
     }
   ]

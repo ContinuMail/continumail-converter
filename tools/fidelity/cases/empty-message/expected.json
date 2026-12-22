@@ -81,14 +81,14 @@
         "mask": 61,
         "value": 1
       },
-      "finding": "NEW-empty-message",
+      "finding": "FID-098",
       "stage": "unassigned"
     },
     {
       "check": "pst.0x1000",
       "expected": "",
       "actual": "\n",
-      "finding": "NEW-empty-message",
+      "finding": "FID-098",
       "stage": "unassigned"
     },
     {
@@ -104,7 +104,7 @@
       "actual": [
         ""
       ],
-      "finding": "NEW-empty-message",
+      "finding": "FID-098",
       "stage": "unassigned"
     },
     {
@@ -122,14 +122,14 @@
       "actual": [
         ""
       ],
-      "finding": "NEW-empty-message",
+      "finding": "FID-098",
       "stage": "unassigned"
     },
     {
       "check": "mbox.state.read",
       "expected": false,
       "actual": true,
-      "finding": "NEW-empty-message",
+      "finding": "FID-098",
       "stage": "unassigned"
     }
   ]

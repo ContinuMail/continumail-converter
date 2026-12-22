@@ -90,7 +90,7 @@
       "check": "pst.0x1000",
       "expected": "Undated.\n",
       "actual": "Undated.\n\n",
-      "finding": "NEW-blank-line",
+      "finding": "FID-050",
       "stage": "unassigned"
     },
     {
@@ -132,7 +132,7 @@
       "check": "mbox.parts[0].content",
       "expected": "Undated.",
       "actual": "Undated.\n",
-      "finding": "NEW-blank-line",
+      "finding": "FID-050",
       "stage": "unassigned"
     }
   ]

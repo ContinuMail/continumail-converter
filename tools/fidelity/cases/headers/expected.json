@@ -102,14 +102,14 @@
       "actual": {
         "valueSha256": "3c8534f64d6e1e6c61db339103afc027ae3bec5233afd4bfb4ecd34010fa5916"
       },
-      "finding": "NEW-stored-header-order",
+      "finding": "FID-107",
       "stage": "unassigned"
     },
     {
       "check": "pst.0x1000",
       "expected": "Header test.\n",
       "actual": "Header test.\n\n",
-      "finding": "NEW-blank-line",
+      "finding": "FID-050",
       "stage": "unassigned"
     },
     {
@@ -247,7 +247,7 @@
       "check": "mbox.parts[0].content",
       "expected": "Header test.",
       "actual": "Header test.\n",
-      "finding": "NEW-blank-line",
+      "finding": "FID-050",
       "stage": "unassigned"
     }
   ]

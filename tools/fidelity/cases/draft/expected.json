@@ -76,14 +76,14 @@
       "check": "pst.0x0039",
       "expected": "absent",
       "actual": "133541055000000000",
-      "finding": "NEW-draft",
+      "finding": "FID-020",
       "stage": "1B"
     },
     {
       "check": "pst.0x0E06",
       "expected": "absent",
       "actual": "133541055000000000",
-      "finding": "NEW-draft",
+      "finding": "FID-020",
       "stage": "1B"
     },
     {
@@ -96,14 +96,14 @@
         "mask": 61,
         "value": 1
       },
-      "finding": "NEW-draft",
+      "finding": "FID-020",
       "stage": "1B"
     },
     {
       "check": "pst.0x1000",
       "expected": "Dear Bo, I wanted to\n",
       "actual": "Dear Bo, I wanted to\n\n",
-      "finding": "NEW-blank-line",
+      "finding": "FID-050",
       "stage": "unassigned"
     },
     {
@@ -158,7 +158,7 @@
       "check": "mbox.parts[0].content",
       "expected": "Dear Bo, I wanted to",
       "actual": "Dear Bo, I wanted to\n",
-      "finding": "NEW-blank-line",
+      "finding": "FID-050",
       "stage": "unassigned"
     }
   ]

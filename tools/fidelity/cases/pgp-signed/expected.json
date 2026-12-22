@@ -93,7 +93,7 @@
       "check": "pst.class",
       "expected": "IPM.Note.SMIME.MultipartSigned",
       "actual": "IPM.Note",
-      "finding": "NEW-pgp-structure",
+      "finding": "FID-051",
       "stage": "1B"
     },
     {
@@ -107,21 +107,21 @@
       "check": "pst.attachments[0].name",
       "expected": null,
       "actual": "signature.asc",
-      "finding": "NEW-pgp-structure",
+      "finding": "FID-051",
       "stage": "1B"
     },
     {
       "check": "pst.attachments[0].mimeType",
       "expected": "multipart/signed",
       "actual": "application/pgp-signature",
-      "finding": "NEW-pgp-structure",
+      "finding": "FID-051",
       "stage": "1B"
     },
     {
       "check": "pst.attachments[0].content",
       "expected": "f0b6a0d22c7ae5ce3168f2202ce57a01337cc6334b3ca7ec758b6bba4da46852",
       "actual": "cf5231a8ff865b59fa724659b614ad99ada9c69b3a0330a0dac34392d791b39c",
-      "finding": "NEW-pgp-structure",
+      "finding": "FID-051",
       "stage": "1B"
     },
     {
@@ -162,7 +162,7 @@
       "check": "mbox.structure",
       "expected": "multipart/signed(text/plain, application/pgp-signature)",
       "actual": "multipart/mixed(text/plain, application/pgp-signature)",
-      "finding": "NEW-pgp-structure",
+      "finding": "FID-051",
       "stage": "1B"
     },
     {
@@ -194,7 +194,7 @@
           "headers": {}
         }
       ],
-      "finding": "NEW-pgp-structure",
+      "finding": "FID-051",
       "stage": "1B"
     },
     {
@@ -203,14 +203,14 @@
         "OpenPGP digital signature"
       ],
       "actual": "absent",
-      "finding": "NEW-pgp-structure",
+      "finding": "FID-051",
       "stage": "1B"
     },
     {
       "check": "mbox.protected[1]",
       "expected": "458529f37cb7a09b8cd212ab85ed9cf543581821b120a2a96f5b6592259f69a0",
       "actual": "904234301038324673f581a6871debecdfe098a1920f94911ce53d559aacd50a",
-      "finding": "NEW-pgp-structure",
+      "finding": "FID-051",
       "stage": "1B"
     }
   ]

@@ -89,14 +89,14 @@
       "check": "pst.0x0050",
       "expected": "Desk Example; archive@example.com",
       "actual": "Desk Example;archive@example.com",
-      "finding": "NEW-reply-to-names",
+      "finding": "FID-097",
       "stage": "unassigned"
     },
     {
       "check": "pst.0x1000",
       "expected": "Reply elsewhere.\n",
       "actual": "Reply elsewhere.\n\n",
-      "finding": "NEW-blank-line",
+      "finding": "FID-050",
       "stage": "unassigned"
     },
     {
@@ -125,7 +125,7 @@
       "actual": [
         "\"Desk Example\" <desk@example.com>, \"archive@example.com\" <archive@example.com>"
       ],
-      "finding": "NEW-address-as-name",
+      "finding": "FID-097",
       "stage": "unassigned"
     },
     {
@@ -157,7 +157,7 @@
       "check": "mbox.parts[0].content",
       "expected": "Reply elsewhere.",
       "actual": "Reply elsewhere.\n",
-      "finding": "NEW-blank-line",
+      "finding": "FID-050",
       "stage": "unassigned"
     }
   ]

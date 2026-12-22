@@ -74,14 +74,14 @@
       "check": "pst.0x0036",
       "expected": 2,
       "actual": "absent",
-      "finding": "NEW-sensitivity-into-pst",
+      "finding": "FID-045",
       "stage": "unassigned"
     },
     {
       "check": "pst.0x1000",
       "expected": "Only for you.\n",
       "actual": "Only for you.\n\n",
-      "finding": "NEW-blank-line",
+      "finding": "FID-050",
       "stage": "unassigned"
     },
     {
@@ -138,7 +138,7 @@
       "check": "mbox.parts[0].content",
       "expected": "Only for you.",
       "actual": "Only for you.\n",
-      "finding": "NEW-blank-line",
+      "finding": "FID-050",
       "stage": "unassigned"
     }
   ]

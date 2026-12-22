@@ -158,7 +158,7 @@
       "check": "pst.0x0037.prefix",
       "expected": "Fwd: ",
       "actual": "",
-      "finding": "NEW-subject-prefix",
+      "finding": "FID-100",
       "stage": "unassigned"
     },
     {

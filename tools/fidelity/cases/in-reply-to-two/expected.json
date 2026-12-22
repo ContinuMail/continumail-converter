@@ -76,14 +76,14 @@
       "check": "pst.0x1042",
       "expected": "<q1@example.com> <q2@example.com>",
       "actual": "<q1@example.com>",
-      "finding": "NEW-in-reply-to",
+      "finding": "FID-099",
       "stage": "1A"
     },
     {
       "check": "pst.0x1000",
       "expected": "Both answered.\n",
       "actual": "Both answered.\n\n",
-      "finding": "NEW-blank-line",
+      "finding": "FID-050",
       "stage": "unassigned"
     },
     {
@@ -112,7 +112,7 @@
       "actual": [
         "<q1@example.com>"
       ],
-      "finding": "NEW-in-reply-to",
+      "finding": "FID-099",
       "stage": "1A"
     },
     {
@@ -146,7 +146,7 @@
       "check": "mbox.parts[0].content",
       "expected": "Both answered.",
       "actual": "Both answered.\n",
-      "finding": "NEW-blank-line",
+      "finding": "FID-050",
       "stage": "unassigned"
     }
   ]

@@ -94,7 +94,7 @@
       "check": "pst.class",
       "expected": "IPM.Schedule.Meeting.Request",
       "actual": "IPM.Note",
-      "finding": "NEW-meeting-mail",
+      "finding": "FID-052",
       "stage": "1B"
     },
     {
@@ -107,7 +107,7 @@
         "mask": 61,
         "value": 17
       },
-      "finding": "NEW-meeting-mail",
+      "finding": "FID-052",
       "stage": "1B"
     },
     {
@@ -118,7 +118,7 @@
         "method": 1,
         "sha256": "668a6c1b3e30db32a2490784abfff3a4d0fc43f4ced9e93a48f9b8f4479a314d"
       },
-      "finding": "NEW-meeting-mail",
+      "finding": "FID-052",
       "stage": "1B"
     },
     {
@@ -159,7 +159,7 @@
       "check": "mbox.structure",
       "expected": "multipart/alternative(text/plain, text/html, text/calendar)",
       "actual": "multipart/mixed(multipart/alternative(text/plain, text/html), text/calendar)",
-      "finding": "NEW-meeting-mail",
+      "finding": "FID-052",
       "stage": "1B"
     },
     {
@@ -179,21 +179,21 @@
       "actual": {
         "valueSha256": "8362e5b97f4d5d157787e037f390013d200f9cd17731559cb20468a47b46f6c0"
       },
-      "finding": "NEW-meeting-mail",
+      "finding": "FID-052",
       "stage": "1B"
     },
     {
       "check": "mbox.parts[2].name",
       "expected": null,
       "actual": "attachment-1.calendar",
-      "finding": "NEW-meeting-mail",
+      "finding": "FID-052",
       "stage": "1B"
     },
     {
       "check": "mbox.parts[2].disposition",
       "expected": null,
       "actual": "attachment",
-      "finding": "NEW-meeting-mail",
+      "finding": "FID-052",
       "stage": "1B"
     },
     {
@@ -202,7 +202,7 @@
         "method": "REQUEST"
       },
       "actual": {},
-      "finding": "NEW-meeting-mail",
+      "finding": "FID-052",
       "stage": "1B"
     }
   ]

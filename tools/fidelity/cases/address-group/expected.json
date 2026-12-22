@@ -86,7 +86,7 @@
       "check": "pst.0x1000",
       "expected": "Dear board.\n",
       "actual": "Dear board.\n\n",
-      "finding": "NEW-blank-line",
+      "finding": "FID-050",
       "stage": "unassigned"
     },
     {
@@ -104,7 +104,7 @@
       "actual": [
         "\"Bo Example\" <bo@example.org>, \"cara@example.org\" <cara@example.org>, \"Dan Example\" <dan@example.org>"
       ],
-      "finding": "NEW-address-group",
+      "finding": "FID-097",
       "stage": "unassigned"
     },
     {
@@ -145,7 +145,7 @@
       "check": "mbox.parts[0].content",
       "expected": "Dear board.",
       "actual": "Dear board.\n",
-      "finding": "NEW-blank-line",
+      "finding": "FID-050",
       "stage": "unassigned"
     }
   ]

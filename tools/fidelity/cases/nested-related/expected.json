@@ -106,14 +106,14 @@
       "check": "pst.attachments[0].flags",
       "expected": 5,
       "actual": 4,
-      "finding": "NEW-inline-picture-flags",
+      "finding": "FID-105",
       "stage": "unassigned"
     },
     {
       "check": "pst.attachments[0].hidden",
       "expected": "absent",
       "actual": true,
-      "finding": "NEW-inline-picture-flags",
+      "finding": "FID-105",
       "stage": "unassigned"
     },
     {
@@ -154,7 +154,7 @@
       "check": "mbox.structure",
       "expected": "multipart/mixed(multipart/alternative(text/plain, multipart/related(text/html, image/png)), application/pdf)",
       "actual": "multipart/mixed(multipart/related(multipart/alternative(text/plain, text/html), image/png), application/pdf)",
-      "finding": "NEW-related-nesting",
+      "finding": "FID-104",
       "stage": "unassigned"
     },
     {
@@ -165,7 +165,7 @@
       "actual": {
         "valueSha256": "63d550d4ab388a4582b8bec4693645aa7633b3a67ae93e8fb23d62a490f811fa"
       },
-      "finding": "NEW-related-nesting",
+      "finding": "FID-104",
       "stage": "unassigned"
     }
   ]

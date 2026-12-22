@@ -134,7 +134,7 @@
       "check": "mbox.parts[1].name",
       "expected": null,
       "actual": "attachment-1.pdf",
-      "finding": "NEW-invented-file-name",
+      "finding": "FID-102",
       "stage": "unassigned"
     }
   ]

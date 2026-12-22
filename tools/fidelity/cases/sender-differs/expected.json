@@ -91,7 +91,7 @@
       "check": "pst.0x1000",
       "expected": "Sent for the manager.\n",
       "actual": "Sent for the manager.\n\n",
-      "finding": "NEW-blank-line",
+      "finding": "FID-050",
       "stage": "unassigned"
     },
     {
@@ -148,7 +148,7 @@
       "check": "mbox.parts[0].content",
       "expected": "Sent for the manager.",
       "actual": "Sent for the manager.\n",
-      "finding": "NEW-blank-line",
+      "finding": "FID-050",
       "stage": "unassigned"
     }
   ]

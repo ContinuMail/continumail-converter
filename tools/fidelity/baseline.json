@@ -1,5 +1,5 @@
 {
-  "note": "For information only. No test compares with these numbers. null means not measured yet.",
+  "note": "For information only. No test compares with these numbers. Peaks are the median of three runs on Windows 11.",
   "commit": "22a88ab",
   "metrics": {
     "inputBytes": 165761,
@@ -11,10 +11,10 @@
     },
     "unexpectedDuplicatePayloads": 0,
     "supplementaryBytes": 0,
-    "peakTemporaryDiskBytes": null,
+    "peakTemporaryDiskBytes": 529246,
     "peakMemoryBytes": {
-      "convert": null,
-      "export": null
+      "convert": 83816448,
+      "export": 53063680
     }
   }
 }

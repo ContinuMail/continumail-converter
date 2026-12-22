@@ -74,7 +74,7 @@
       "check": "pst.0x1000",
       "expected": "Sent from the west.\n",
       "actual": "Sent from the west.\n\n",
-      "finding": "NEW-blank-line",
+      "finding": "FID-050",
       "stage": "unassigned"
     },
     {
@@ -122,7 +122,7 @@
       "check": "mbox.parts[0].content",
       "expected": "Sent from the west.",
       "actual": "Sent from the west.\n",
-      "finding": "NEW-blank-line",
+      "finding": "FID-050",
       "stage": "unassigned"
     }
   ]

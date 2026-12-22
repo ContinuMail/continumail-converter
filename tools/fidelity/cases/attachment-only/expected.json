@@ -122,7 +122,7 @@
       "check": "mbox.structure",
       "expected": "application/pdf",
       "actual": "multipart/mixed(text/plain, application/pdf)",
-      "finding": "NEW-empty-text-part",
+      "finding": "FID-096",
       "stage": "unassigned"
     },
     {
@@ -140,28 +140,28 @@
           "headers": {}
         }
       ],
-      "finding": "NEW-empty-text-part",
+      "finding": "FID-096",
       "stage": "unassigned"
     },
     {
       "check": "mbox.parts[0].content",
       "expected": "3fa4e3112ecb3402696385ad6f0c43a75dfd2eb6d95f7f1ef8d44d992bf446a8",
       "actual": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-      "finding": "NEW-empty-text-part",
+      "finding": "FID-096",
       "stage": "unassigned"
     },
     {
       "check": "mbox.parts[0].name",
       "expected": "only.pdf",
       "actual": null,
-      "finding": "NEW-empty-text-part",
+      "finding": "FID-096",
       "stage": "unassigned"
     },
     {
       "check": "mbox.parts[0].disposition",
       "expected": "attachment",
       "actual": null,
-      "finding": "NEW-empty-text-part",
+      "finding": "FID-096",
       "stage": "unassigned"
     },
     {
@@ -170,14 +170,14 @@
       "actual": {
         "charset": "utf-8"
       },
-      "finding": "NEW-empty-text-part",
+      "finding": "FID-096",
       "stage": "unassigned"
     },
     {
       "check": "mbox.parts[1].content",
       "expected": "absent",
       "actual": "3fa4e3112ecb3402696385ad6f0c43a75dfd2eb6d95f7f1ef8d44d992bf446a8",
-      "finding": "NEW-empty-text-part",
+      "finding": "FID-096",
       "stage": "unassigned"
     }
   ]

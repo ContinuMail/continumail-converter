@@ -88,7 +88,7 @@
       "check": "outcome",
       "expected": "source-damaged",
       "actual": "complete",
-      "finding": "NEW-damage-not-reported",
+      "finding": "FID-043",
       "stage": "1A"
     },
     {

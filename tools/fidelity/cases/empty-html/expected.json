@@ -69,14 +69,14 @@
       "check": "pst.0x1000",
       "expected": "absent",
       "actual": "stored without data",
-      "finding": "NEW-added-plain-body",
+      "finding": "FID-096",
       "stage": "1B"
     },
     {
       "check": "pst.0x1013",
       "expected": "",
       "actual": "\n",
-      "finding": "NEW-blank-line",
+      "finding": "FID-050",
       "stage": "unassigned"
     },
     {

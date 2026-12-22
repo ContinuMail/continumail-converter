@@ -95,7 +95,7 @@
       "check": "pst.0x1000",
       "expected": "Long subject.\n",
       "actual": "Long subject.\n\n",
-      "finding": "NEW-blank-line",
+      "finding": "FID-050",
       "stage": "unassigned"
     },
     {
@@ -165,7 +165,7 @@
       "check": "mbox.parts[0].content",
       "expected": "Long subject.",
       "actual": "Long subject.\n",
-      "finding": "NEW-blank-line",
+      "finding": "FID-050",
       "stage": "unassigned"
     }
   ]

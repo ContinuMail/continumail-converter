@@ -90,7 +90,7 @@
         "mask": 61,
         "value": 17
       },
-      "finding": "NEW-alternative-as-file",
+      "finding": "FID-042",
       "stage": "unassigned"
     },
     {
@@ -101,7 +101,7 @@
         "method": 1,
         "sha256": "a9dddb4398dab6ad402bbe6cee10cfb128fb73ceda82dc5e3c512adef57eaba2"
       },
-      "finding": "NEW-alternative-as-file",
+      "finding": "FID-042",
       "stage": "unassigned"
     },
     {
@@ -142,35 +142,35 @@
       "check": "mbox.structure",
       "expected": "multipart/alternative(text/plain, multipart/alternative(text/enriched, text/html))",
       "actual": "multipart/mixed(multipart/alternative(text/plain, text/html), text/enriched)",
-      "finding": "NEW-alternative-as-file",
+      "finding": "FID-042",
       "stage": "unassigned"
     },
     {
       "check": "mbox.parts[1].content",
       "expected": "<bold>Enriched text</bold>",
       "actual": "<p>HTML text</p>",
-      "finding": "NEW-alternative-as-file",
+      "finding": "FID-042",
       "stage": "unassigned"
     },
     {
       "check": "mbox.parts[2].content",
       "expected": "<p>HTML text</p>",
       "actual": "<bold>Enriched text</bold>",
-      "finding": "NEW-alternative-as-file",
+      "finding": "FID-042",
       "stage": "unassigned"
     },
     {
       "check": "mbox.parts[2].name",
       "expected": null,
       "actual": "attachment-1.enriched",
-      "finding": "NEW-alternative-as-file",
+      "finding": "FID-042",
       "stage": "unassigned"
     },
     {
       "check": "mbox.parts[2].disposition",
       "expected": null,
       "actual": "attachment",
-      "finding": "NEW-alternative-as-file",
+      "finding": "FID-042",
       "stage": "unassigned"
     }
   ]

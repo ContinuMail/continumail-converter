@@ -112,7 +112,7 @@
         ]
       },
       "actual": "The signed amount is 1,250.00 kr.\r\nBlåbær og trailing space  \r\n",
-      "finding": "NEW-smime-structure",
+      "finding": "FID-051",
       "stage": "1B"
     },
     {
@@ -129,7 +129,7 @@
         "_______________\nSynthetic list footer"
       ],
       "actual": "The signed amount is 1,250.00 kr.\nBlåbær og trailing space  \n",
-      "finding": "NEW-smime-structure",
+      "finding": "FID-051",
       "stage": "1B"
     },
     {
@@ -170,7 +170,7 @@
       "check": "mbox.structure",
       "expected": "multipart/mixed(multipart/signed(text/plain, application/pkcs7-signature), text/plain)",
       "actual": "multipart/mixed(text/plain, application/pkcs7-signature)",
-      "finding": "NEW-smime-structure",
+      "finding": "FID-051",
       "stage": "1B"
     },
     {
@@ -190,7 +190,7 @@
           "headers": {}
         }
       ],
-      "finding": "NEW-smime-structure",
+      "finding": "FID-051",
       "stage": "1B"
     },
     {
@@ -202,7 +202,7 @@
         ]
       ],
       "actual": [],
-      "finding": "NEW-smime-structure",
+      "finding": "FID-051",
       "stage": "1B"
     },
     {
@@ -216,7 +216,7 @@
       "check": "mbox.protected[1.1]",
       "expected": "458529f37cb7a09b8cd212ab85ed9cf543581821b120a2a96f5b6592259f69a0",
       "actual": "absent",
-      "finding": "NEW-smime-structure",
+      "finding": "FID-051",
       "stage": "1B"
     }
   ]
