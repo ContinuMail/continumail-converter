@@ -28,6 +28,9 @@ For each reported folder, the reader counts contents table rows, verifies that e
 resolves through the index to the same row, and compares the total with the declared
 folder count. These checks do not verify bodies or attachment bytes.
 
+Plain validation (`pst-validate <pst>`) reports a hierarchy, contents or associated table that
+cannot be read, and an unreadable has-subfolders flag, in `errors`, and exits 1.
+
 ## Dump
 
     pst-validate --dump <path-to.pst>
@@ -52,14 +55,15 @@ Prints one JSON object with every message property the reader can see:
   missing `class`, recipient field, or attachment `size` and `sha256`.
 - `recipients[].address` is `0x3003`, or `0x39FE` when that is absent; `props` has every
   column of the row.
-- A message with no sub-node tree is dumped with its properties and the error
-  `Missing Sub-Node Tree on message`. Converter output has such items today: the hidden
-  `IPM.Configuration.CategoryList` in Calendar, and any message with neither recipients nor
-  attachments. A message with a sub-node tree but no recipient table is also an error.
+- `notices` on a message or associated item lists what is absent but was read correctly, and is
+  not counted in `unverified`: `Missing Sub-Node Tree on message` (no recipients or attachments
+  to read) and `the message has no recipient table`. Outlook writes such messages itself. The
+  field is left out when there is nothing to note.
+- A string's one trailing NUL, if it has one, is removed.
 - Errors are also raised for: a folder table or has-subfolders flag that cannot be read; a row
   index that disagrees with the rows, or bytes left over after them; an attachment with no row
   in the attachment table; a string with data after a NUL, an odd byte length or a partial
-  multi-value element; a multi-block value shorter or longer than it declares; a repeated
+  multi-value element; a multi-block value or table cell shorter or longer than it declares; a repeated
   property ID; two named entries claiming one ID; an attachment object that was not read.
 - `associatedMessages` holds the hidden (folder associated) items, in the same shape.
 - Anything unreadable is `{"error":"..."}` or has an `error` field, and is counted in
@@ -80,10 +84,3 @@ The test against real converter output needs `MAIL2PST_CLI` (the built
   `error` only.
 - 8-bit strings outside ASCII are reported as errors: the dump does not decode code pages.
 - The crate loads each attachment whole, so memory use grows with the largest one.
-
-The remaining items are about plain validation. `--dump` reports all of them.
-
-- An unavailable contents table is accepted only for a folder declaring zero messages.
-- **A corrupt hierarchy table is read as a leaf**: validation still uses the accessors that
-  return `None` for an unreadable table, so the subtree is left out without an error. The
-  vendored crate now has `Folder::try_table`, which `--dump` uses; validation could use it too.

@@ -57,7 +57,9 @@ pub fn dump(path: &str) -> Value {
 }
 
 /// The crate indexes some corrupt structures directly, so a panic is an unreadable value too.
-fn guard<T, E: std::fmt::Display>(read: impl FnOnce() -> Result<T, E>) -> Result<T, String> {
+pub(crate) fn guard<T, E: std::fmt::Display>(
+    read: impl FnOnce() -> Result<T, E>,
+) -> Result<T, String> {
     match catch_unwind(AssertUnwindSafe(read)) {
         Ok(result) => result.map_err(|e| e.to_string()),
         Err(_) => Err("the reader panicked".into()),
@@ -323,13 +325,15 @@ impl Dumper {
         }
         let class = props.get("0x001A").cloned().unwrap_or(Value::Null);
 
-        // What is wrong with the message as a whole. The rest of it is still read.
-        let mut problems = Vec::new();
+        // Outlook itself writes messages without these: absent, not unreadable, so not counted.
+        let mut notices = Vec::new();
         if !message.has_sub_node_tree() {
-            problems.push("Missing Sub-Node Tree on message".to_string());
+            notices.push("Missing Sub-Node Tree on message");
         } else if message.recipient_table().is_none() {
-            problems.push("the message has no recipient table".to_string());
+            notices.push("the message has no recipient table");
         }
+        // What could not be read about the message as a whole. The rest of it is still read.
+        let mut problems = Vec::new();
         let tables = [
             ("recipient table", message.recipient_table()),
             ("attachment table", message.attachment_table()),
@@ -368,6 +372,9 @@ impl Dumper {
         if !problems.is_empty() {
             self.unverified += problems.len() as u64;
             result["error"] = json!(problems.join("; "));
+        }
+        if !notices.is_empty() {
+            result["notices"] = json!(notices);
         }
         result
     }
