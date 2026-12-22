@@ -1,0 +1,55 @@
+{
+  "description": "Marked as replied, but nobody knows when.",
+  "outcome": "complete",
+  "class": "IPM.Note",
+  "pst": {
+    "0x0037": "Replied to",
+    "0x0042": "Anna Example",
+    "0x0065": "anna@example.com",
+    "0x0E06": "133541048450000000",
+    "0x0039": "133541048400000000",
+    "0x1035": "<replied-no-time@example.com>",
+    "0x0E07": {
+      "mask": 1,
+      "value": 1
+    },
+    "0x1000": "Please answer.\r\n",
+    "0x1013": "absent",
+    "0x1081": 102,
+    "0x1082": "absent"
+  },
+  "visible": [
+    "Please answer."
+  ],
+  "recoverable": [],
+  "recipients": [
+    {
+      "type": 1,
+      "name": "Bo Example",
+      "address": "bo@example.org"
+    }
+  ],
+  "attachments": [],
+  "mbox": {
+    "headers": {
+      "Subject": [
+        "Replied to"
+      ]
+    },
+    "structure": "text/plain",
+    "parts": [
+      {
+        "type": "text/plain",
+        "text": "Please answer."
+      }
+    ],
+    "state": {
+      "read": true,
+      "replied": true,
+      "starred": false,
+      "forwarded": false,
+      "keywords": []
+    }
+  },
+  "knownFailures": []
+}

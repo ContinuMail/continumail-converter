@@ -1,0 +1,57 @@
+{
+  "description": "The footer a mailing list adds as its own text part.",
+  "outcome": "complete",
+  "class": "IPM.Note",
+  "pst": {
+    "0x0037": "[list] News",
+    "0x0042": "Anna Example",
+    "0x0065": "anna@example.com",
+    "0x0E06": "133541054450000000",
+    "0x0039": "133541054400000000",
+    "0x1035": "<list-footer@example.com>",
+    "0x0E07": {
+      "mask": 1,
+      "value": 1
+    }
+  },
+  "visible": [
+    "The news itself.",
+    "_______________________________________________\nSynthetic mailing list\nhttps://example.com/list"
+  ],
+  "recoverable": [],
+  "recipients": [
+    {
+      "type": 1,
+      "name": "Bo Example",
+      "address": "bo@example.org"
+    }
+  ],
+  "attachments": [],
+  "mbox": {
+    "headers": {
+      "Subject": [
+        "[list] News"
+      ]
+    },
+    "structure": "multipart/mixed(text/plain, text/plain)",
+    "parts": [
+      {
+        "type": "text/plain",
+        "text": "The news itself."
+      },
+      {
+        "type": "text/plain",
+        "text": "_______________________________________________\nSynthetic mailing list\nhttps://example.com/list",
+        "disposition": "inline"
+      }
+    ],
+    "state": {
+      "read": true,
+      "replied": false,
+      "starred": false,
+      "forwarded": false,
+      "keywords": []
+    }
+  },
+  "knownFailures": []
+}

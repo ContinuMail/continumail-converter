@@ -1,0 +1,114 @@
+{
+  "description": "A forwarded message marked as attachment with a file name.",
+  "outcome": "complete",
+  "class": "IPM.Note",
+  "pst": {
+    "0x0037": "Fwd: Original offer, attached",
+    "0x0042": "Anna Example",
+    "0x0065": "anna@example.com",
+    "0x0E06": "133541043050000000",
+    "0x0039": "133541043000000000",
+    "0x1035": "<forward-marked@example.com>",
+    "0x0E07": {
+      "mask": 1,
+      "value": 1
+    }
+  },
+  "visible": [
+    "See attached."
+  ],
+  "recoverable": [],
+  "recipients": [
+    {
+      "type": 1,
+      "name": "Bo Example",
+      "address": "bo@example.org"
+    }
+  ],
+  "attachments": [
+    {
+      "name": {
+        "value": "Original offer.eml",
+        "pendingNative": true
+      },
+      "visible": true,
+      "message": {
+        "class": "IPM.Note",
+        "pst": {
+          "0x0037": "Original offer",
+          "0x1035": "<offer@example.net>",
+          "0x0042": "Carl Example",
+          "0x0065": "carl@example.net",
+          "0x0039": "133540236000000000"
+        },
+        "visible": [
+          "The offer is 9,000 kr."
+        ],
+        "recipients": [
+          {
+            "type": 1,
+            "name": "Anna Example",
+            "address": "anna@example.com"
+          }
+        ],
+        "attachments": [
+          {
+            "name": "offer.csv",
+            "visible": true,
+            "sha256": "a4635f48e2a43c414adb3ca69d94b2693385e9e4a8be21d3fdeea0312f3f7649"
+          }
+        ]
+      }
+    }
+  ],
+  "mbox": {
+    "headers": {
+      "Subject": [
+        "Fwd: Original offer, attached"
+      ]
+    },
+    "structure": "multipart/mixed(text/plain, message/rfc822)",
+    "parts": [
+      {
+        "type": "text/plain",
+        "text": "See attached."
+      },
+      {
+        "type": "message/rfc822",
+        "name": "Original offer.eml",
+        "disposition": "attachment",
+        "message": {
+          "headers": {
+            "Subject": [
+              "Original offer"
+            ],
+            "From": [
+              "Carl Example <carl@example.net>"
+            ]
+          },
+          "structure": "multipart/mixed(text/plain, text/csv)",
+          "parts": [
+            {
+              "type": "text/plain",
+              "text": "The offer is 9,000 kr."
+            },
+            {
+              "type": "text/csv",
+              "text": "amount;1250,00\nvat;312,50\n",
+              "name": "offer.csv",
+              "disposition": "attachment"
+            }
+          ]
+        }
+      }
+    ],
+    "state": {
+      "read": true,
+      "replied": false,
+      "starred": false,
+      "forwarded": false,
+      "keywords": []
+    }
+  },
+  "knownFailures": []
+}

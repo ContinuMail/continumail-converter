@@ -1,0 +1,54 @@
+{
+  "description": "No Date header, only a receipt time.",
+  "outcome": "complete",
+  "class": "IPM.Note",
+  "pst": {
+    "0x0037": "Received only",
+    "0x0042": "Anna Example",
+    "0x0065": "anna@example.com",
+    "0x0E06": "133541068250000000",
+    "0x1035": "<received-only@example.com>",
+    "0x0E07": {
+      "mask": 1,
+      "value": 1
+    },
+    "0x1000": "No sent time.\r\n",
+    "0x1013": "absent",
+    "0x0039": "absent"
+  },
+  "visible": [
+    "No sent time."
+  ],
+  "recoverable": [],
+  "recipients": [
+    {
+      "type": 1,
+      "name": "Bo Example",
+      "address": "bo@example.org"
+    }
+  ],
+  "attachments": [],
+  "mbox": {
+    "headers": {
+      "Subject": [
+        "Received only"
+      ],
+      "Date": "absent"
+    },
+    "structure": "text/plain",
+    "parts": [
+      {
+        "type": "text/plain",
+        "text": "No sent time."
+      }
+    ],
+    "state": {
+      "read": true,
+      "replied": false,
+      "starred": false,
+      "forwarded": false,
+      "keywords": []
+    }
+  },
+  "knownFailures": []
+}

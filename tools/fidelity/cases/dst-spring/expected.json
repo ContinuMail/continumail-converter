@@ -1,0 +1,53 @@
+{
+  "description": "Sent one second before and received one second after summer time begins.",
+  "outcome": "complete",
+  "class": "IPM.Note",
+  "pst": {
+    "0x0037": "Clocks forward",
+    "0x0042": "Anna Example",
+    "0x0065": "anna@example.com",
+    "0x0E06": "133563204010000000",
+    "0x0039": "133563203990000000",
+    "0x1035": "<dst-spring@example.com>",
+    "0x0E07": {
+      "mask": 1,
+      "value": 1
+    },
+    "0x1000": "Spring.\r\n",
+    "0x1013": "absent"
+  },
+  "visible": [
+    "Spring."
+  ],
+  "recoverable": [],
+  "recipients": [
+    {
+      "type": 1,
+      "name": "Bo Example",
+      "address": "bo@example.org"
+    }
+  ],
+  "attachments": [],
+  "mbox": {
+    "headers": {
+      "Subject": [
+        "Clocks forward"
+      ]
+    },
+    "structure": "text/plain",
+    "parts": [
+      {
+        "type": "text/plain",
+        "text": "Spring."
+      }
+    ],
+    "state": {
+      "read": true,
+      "replied": false,
+      "starred": false,
+      "forwarded": false,
+      "keywords": []
+    }
+  },
+  "knownFailures": []
+}

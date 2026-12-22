@@ -1,0 +1,56 @@
+{
+  "description": "A Received chain of 26 KB, as in a real report.",
+  "outcome": "complete",
+  "class": "IPM.Note",
+  "pst": {
+    "0x0037": "Long way",
+    "0x0042": "Anna Example",
+    "0x0065": "anna@example.com",
+    "0x0039": "133541097000000000",
+    "0x1035": "<received-26kb@example.com>",
+    "0x0E07": {
+      "mask": 1,
+      "value": 1
+    },
+    "0x1000": "Many hops.\r\n",
+    "0x1013": "absent",
+    "0x0E06": "133541027990000000"
+  },
+  "visible": [
+    "Many hops."
+  ],
+  "recoverable": [
+    "hop000.example.net",
+    "hop195.example.net"
+  ],
+  "recipients": [
+    {
+      "type": 1,
+      "name": "Bo Example",
+      "address": "bo@example.org"
+    }
+  ],
+  "attachments": [],
+  "mbox": {
+    "headers": {
+      "Subject": [
+        "Long way"
+      ]
+    },
+    "structure": "text/plain",
+    "parts": [
+      {
+        "type": "text/plain",
+        "text": "Many hops."
+      }
+    ],
+    "state": {
+      "read": true,
+      "replied": false,
+      "starred": false,
+      "forwarded": false,
+      "keywords": []
+    }
+  },
+  "knownFailures": []
+}

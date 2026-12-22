@@ -1,0 +1,83 @@
+{
+  "description": "Two different images claim the same Content-ID.",
+  "outcome": "complete",
+  "class": "IPM.Note",
+  "pst": {
+    "0x0037": "Repeated Content-ID",
+    "0x0042": "Anna Example",
+    "0x0065": "anna@example.com",
+    "0x0E06": "133541059250000000",
+    "0x0039": "133541059200000000",
+    "0x1035": "<inline-repeated-content-id@example.com>",
+    "0x0E07": {
+      "mask": 1,
+      "value": 1
+    }
+  },
+  "visible": [
+    "One",
+    "[cid:pic@example.com]",
+    "Two",
+    "[cid:pic@example.com]"
+  ],
+  "recoverable": [],
+  "recipients": [
+    {
+      "type": 1,
+      "name": "Bo Example",
+      "address": "bo@example.org"
+    }
+  ],
+  "attachments": [
+    {
+      "name": "one.png",
+      "visible": {
+        "value": false,
+        "pendingNative": true
+      },
+      "sha256": "b1ff9c8ea3a780bad09b346c423d2d0e46815926879b18e841d928376a946640"
+    },
+    {
+      "name": "two.png",
+      "visible": {
+        "value": false,
+        "pendingNative": true
+      },
+      "sha256": "fce481932ea5d07a91c7991c09fdadb4bf78f9b4cc8f927188384231f9d12679"
+    }
+  ],
+  "mbox": {
+    "headers": {
+      "Subject": [
+        "Repeated Content-ID"
+      ]
+    },
+    "structure": "multipart/related(text/html, image/png, image/png)",
+    "parts": [
+      {
+        "type": "text/html",
+        "text": "<p>One</p><img src=\"cid:pic@example.com\"><p>Two</p><img src=\"cid:pic@example.com\">"
+      },
+      {
+        "type": "image/png",
+        "sha256": "b1ff9c8ea3a780bad09b346c423d2d0e46815926879b18e841d928376a946640",
+        "name": "one.png",
+        "disposition": "inline"
+      },
+      {
+        "type": "image/png",
+        "sha256": "fce481932ea5d07a91c7991c09fdadb4bf78f9b4cc8f927188384231f9d12679",
+        "name": "two.png",
+        "disposition": "inline"
+      }
+    ],
+    "state": {
+      "read": true,
+      "replied": false,
+      "starred": false,
+      "forwarded": false,
+      "keywords": []
+    }
+  },
+  "knownFailures": []
+}

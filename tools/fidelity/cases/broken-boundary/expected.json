@@ -1,0 +1,57 @@
+{
+  "description": "The header names another boundary than the body uses.",
+  "outcome": "source-damaged",
+  "class": "IPM.Note",
+  "pst": {
+    "0x0037": "Wrong boundary",
+    "0x0042": "Anna Example",
+    "0x0065": "anna@example.com",
+    "0x0E06": "133541063450000000",
+    "0x0039": "133541063400000000",
+    "0x1035": "<broken-boundary@example.com>",
+    "0x0E07": {
+      "mask": 1,
+      "value": 1
+    }
+  },
+  "visible": [
+    {
+      "value": "Text behind a wrong boundary",
+      "pendingNative": true
+    }
+  ],
+  "recoverable": [
+    "Text behind a wrong boundary"
+  ],
+  "recipients": [
+    {
+      "type": 1,
+      "name": "Bo Example",
+      "address": "bo@example.org"
+    }
+  ],
+  "attachments": [],
+  "mbox": {
+    "headers": {
+      "Subject": [
+        "Wrong boundary"
+      ]
+    },
+    "structure": "multipart/mixed",
+    "parts": [
+      {
+        "type": "multipart/mixed",
+        "sha256": "da213e693b681448f20a4a7769badf62c3125870fad64b501088b5e877549b54",
+        "damaged": true
+      }
+    ],
+    "state": {
+      "read": true,
+      "replied": false,
+      "starred": false,
+      "forwarded": false,
+      "keywords": []
+    }
+  },
+  "knownFailures": []
+}

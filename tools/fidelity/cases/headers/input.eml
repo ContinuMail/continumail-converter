@@ -1,0 +1,30 @@
+X-Mozilla-Status: 0001
+X-Mozilla-Status2: 00000000
+Return-Path: <bounces@example.com>
+Received: from relay.example.net by mx.example.org with ESMTPS id c3;
+	Tue, 05 Mar 2024 09:00:09 +0100
+Received: from mail.example.com by relay.example.net with ESMTP id b2;
+	Tue, 05 Mar 2024 09:00:06 +0100
+Received: from laptop.example.com by mail.example.com with ESMTPSA id a1;
+	Tue, 05 Mar 2024 09:00:03 +0100
+Authentication-Results: mx.example.org; spf=pass smtp.mailfrom=example.com;
+	dmarc=pass header.from=example.com
+List-Id: Synthetic list <list.example.com>
+List-Unsubscribe: <https://example.com/u?id=1>, <mailto:leave@example.com>
+From: Anna Example <anna@example.com>
+To: Bo Example <bo@example.org>
+Subject: Many headers
+Date: Tue, 05 Mar 2024 10:19:00 +0100
+Message-ID: <headers@example.com>
+References: <first@example.com> <second@example.com>
+In-Reply-To: <second@example.com>
+Organization: =?iso-8859-1?Q?Bl=E5b=E6r_ApS?=
+X-CuStOm-Case:  two leading spaces, tail
+X-Repeated: one
+X-Repeated: two
+User-Agent: Synthetic Mailer 1.0
+Content-Language: da-DK
+MIME-Version: 1.0
+Content-Type: text/plain; charset=utf-8
+
+Header test.

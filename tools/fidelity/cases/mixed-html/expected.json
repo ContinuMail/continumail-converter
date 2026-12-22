@@ -1,0 +1,61 @@
+{
+  "description": "Plain text before and after an HTML part, with characters that HTML would swallow.",
+  "outcome": "complete",
+  "class": "IPM.Note",
+  "pst": {
+    "0x0037": "Plain around HTML",
+    "0x0042": "Anna Example",
+    "0x0065": "anna@example.com",
+    "0x0E06": "133541040650000000",
+    "0x0039": "133541040600000000",
+    "0x1035": "<mixed-html@example.com>",
+    "0x0E07": {
+      "mask": 1,
+      "value": 1
+    }
+  },
+  "visible": [
+    "Before: a < b & c > d",
+    "Middle bold",
+    "After: <not a tag>"
+  ],
+  "recoverable": [],
+  "recipients": [
+    {
+      "type": 1,
+      "name": "Bo Example",
+      "address": "bo@example.org"
+    }
+  ],
+  "attachments": [],
+  "mbox": {
+    "headers": {
+      "Subject": [
+        "Plain around HTML"
+      ]
+    },
+    "structure": "multipart/mixed(text/plain, text/html, text/plain)",
+    "parts": [
+      {
+        "type": "text/plain",
+        "text": "Before: a < b & c > d"
+      },
+      {
+        "type": "text/html",
+        "text": "<p>Middle <b>bold</b></p>"
+      },
+      {
+        "type": "text/plain",
+        "text": "After: <not a tag>"
+      }
+    ],
+    "state": {
+      "read": true,
+      "replied": false,
+      "starred": false,
+      "forwarded": false,
+      "keywords": []
+    }
+  },
+  "knownFailures": []
+}

@@ -1,0 +1,56 @@
+{
+  "description": "Decomposed letters must not be composed.",
+  "outcome": "complete",
+  "class": "IPM.Note",
+  "pst": {
+    "0x0037": "Résumé Å",
+    "0x0042": "Zoë Example",
+    "0x0065": "anna@example.com",
+    "0x0E06": "133541066450000000",
+    "0x0039": "133541066400000000",
+    "0x1035": "<text-combining@example.com>",
+    "0x0E07": {
+      "mask": 1,
+      "value": 1
+    },
+    "0x1000": "Café and ñ, not café and ñ\r\n",
+    "0x1013": "absent"
+  },
+  "visible": [
+    "Café and ñ, not café and ñ"
+  ],
+  "recoverable": [],
+  "recipients": [
+    {
+      "type": 1,
+      "name": "Bo Example",
+      "address": "bo@example.org"
+    }
+  ],
+  "attachments": [],
+  "mbox": {
+    "headers": {
+      "Subject": [
+        "Résumé Å"
+      ],
+      "From": [
+        "\"Zoë Example\" <anna@example.com>"
+      ]
+    },
+    "structure": "text/plain",
+    "parts": [
+      {
+        "type": "text/plain",
+        "text": "Café and ñ, not café and ñ"
+      }
+    ],
+    "state": {
+      "read": true,
+      "replied": false,
+      "starred": false,
+      "forwarded": false,
+      "keywords": []
+    }
+  },
+  "knownFailures": []
+}

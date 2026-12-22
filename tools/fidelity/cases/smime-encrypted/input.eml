@@ -1,0 +1,25 @@
+X-Mozilla-Status: 0001
+X-Mozilla-Status2: 00000000
+Received: from mail.example.com by mx.example.org with ESMTPS id p1;
+	Tue, 05 Mar 2024 10:13:05 +0100
+From: Anna Example <anna@example.com>
+To: Bo Example <bo@example.org>
+Subject: S/MIME encrypted
+Date: Tue, 05 Mar 2024 10:13:00 +0100
+Message-ID: <smime-encrypted@example.com>
+MIME-Version: 1.0
+Content-Type: application/pkcs7-mime; smime-type=enveloped-data; name="smime.p7m"
+Content-Disposition: attachment; filename="smime.p7m"
+Content-Transfer-Encoding: base64
+
+MIICBgYJKoZIhvcNAQcDoIIB9zCCAfMCAQAxggFuMIIBagIBADBSMDoxFzAVBgNV
+BAMMDlN5bnRoZXRpYyBUZXN0MR8wHQYJKoZIhvcNAQkBFhBhbm5hQGV4YW1wbGUu
+Y29tAhRdq6Du2rPNN5wvxlFxXlgqYJX0czANBgkqhkiG9w0BAQEFAASCAQCDQ8fj
+sY4KfK3g7HlWZWGUJoQoMf0mIQRf91A3LYWxJDXtfDx4SSRHJyGwcYbQRadfIV0c
+zkuhkso7xR9KNbe57r49B+4JT+Y3yl2ZDOubwdL/3Q4IdYLS2FNVS1sjJEMVTs8K
+DYG3312s/Q9S0ZHcqz0ghrKbS1es8wj1a7+EdVLkPfOXeFexHoniP+sD9Du5amrV
+YNsegxND92adTIvKXnkpgtujDlkEX9+o2+9QIBsBd+V8D+3KRE08Fd4SX7NFMTfC
+tTT9eZw5XnFfbVdBl3GiiIdaXpFr6+7Q3ZZuGm8YBbaW3QzLGlSPoUH1UTYI60pZ
+pI6m9bHzBjZ+LVlIMHwGCSqGSIb3DQEHATAdBglghkgBZQMEASoEEL+hFfJPgLZt
+ZC8/1y+oCYmAUG/tDU1iBt409zzrGaemX+KUzDm8TkoZnshxC2YzjgMOY+x7qKYA
+/XxJqOkWM2XcfH3ppQPh70rk0oWhX2sirQRzQ6lazHzyM9NvIdl8HOed

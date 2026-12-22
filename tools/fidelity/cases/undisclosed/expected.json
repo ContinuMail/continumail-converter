@@ -1,0 +1,52 @@
+{
+  "description": "An empty group instead of recipients: nobody may be invented.",
+  "outcome": "complete",
+  "class": "IPM.Note",
+  "pst": {
+    "0x0037": "To nobody named",
+    "0x0042": "Anna Example",
+    "0x0065": "anna@example.com",
+    "0x0E06": "133541070650000000",
+    "0x0039": "133541070600000000",
+    "0x1035": "<undisclosed@example.com>",
+    "0x0E07": {
+      "mask": 1,
+      "value": 1
+    },
+    "0x1000": "Mass mail.\r\n",
+    "0x1013": "absent"
+  },
+  "visible": [
+    "Mass mail."
+  ],
+  "recoverable": [
+    "undisclosed-recipients"
+  ],
+  "recipients": [],
+  "attachments": [],
+  "mbox": {
+    "headers": {
+      "Subject": [
+        "To nobody named"
+      ],
+      "To": [
+        "undisclosed-recipients:;"
+      ]
+    },
+    "structure": "text/plain",
+    "parts": [
+      {
+        "type": "text/plain",
+        "text": "Mass mail."
+      }
+    ],
+    "state": {
+      "read": true,
+      "replied": false,
+      "starred": false,
+      "forwarded": false,
+      "keywords": []
+    }
+  },
+  "knownFailures": []
+}

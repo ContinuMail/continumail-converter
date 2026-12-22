@@ -1,0 +1,55 @@
+{
+  "description": "Leading, double, tab and trailing whitespace in a subject.",
+  "outcome": "complete",
+  "class": "IPM.Note",
+  "pst": {
+    "0x0037": "  Budget   2024 \tfinal  ",
+    "0x0042": "Anna Example",
+    "0x0065": "anna@example.com",
+    "0x0E06": "133541047250000000",
+    "0x0039": "133541047200000000",
+    "0x1035": "<subject-whitespace@example.com>",
+    "0x0E07": {
+      "mask": 1,
+      "value": 1
+    },
+    "0x1000": "Whitespace subject.\r\n",
+    "0x1013": "absent"
+  },
+  "visible": [
+    "Whitespace subject."
+  ],
+  "recoverable": [
+    "  Budget   2024 \tfinal  "
+  ],
+  "recipients": [
+    {
+      "type": 1,
+      "name": "Bo Example",
+      "address": "bo@example.org"
+    }
+  ],
+  "attachments": [],
+  "mbox": {
+    "headers": {
+      "Subject": [
+        "  Budget   2024 \tfinal  "
+      ]
+    },
+    "structure": "text/plain",
+    "parts": [
+      {
+        "type": "text/plain",
+        "text": "Whitespace subject."
+      }
+    ],
+    "state": {
+      "read": true,
+      "replied": false,
+      "starred": false,
+      "forwarded": false,
+      "keywords": []
+    }
+  },
+  "knownFailures": []
+}

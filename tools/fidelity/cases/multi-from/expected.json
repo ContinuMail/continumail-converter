@@ -1,0 +1,70 @@
+{
+  "description": "Two authors in From, with the required Sender.",
+  "outcome": "complete",
+  "class": "IPM.Note",
+  "pst": {
+    "0x0037": "Two authors",
+    "0x0042": {
+      "value": "Anna Example",
+      "pendingNative": true
+    },
+    "0x0065": {
+      "value": "anna@example.com",
+      "pendingNative": true
+    },
+    "0x0E06": "133541044250000000",
+    "0x0039": "133541044200000000",
+    "0x1035": "<multi-from@example.com>",
+    "0x0E07": {
+      "mask": 1,
+      "value": 1
+    },
+    "0x1000": "Written together.\r\n",
+    "0x1013": "absent",
+    "0x0C1A": "Anna Example",
+    "0x0C1F": "anna@example.com"
+  },
+  "visible": [
+    "Written together."
+  ],
+  "recoverable": [
+    "dora@example.com",
+    "Dora Example"
+  ],
+  "recipients": [
+    {
+      "type": 1,
+      "name": "Bo Example",
+      "address": "bo@example.org"
+    }
+  ],
+  "attachments": [],
+  "mbox": {
+    "headers": {
+      "Subject": [
+        "Two authors"
+      ],
+      "From": [
+        "Anna Example <anna@example.com>, Dora Example <dora@example.com>"
+      ],
+      "Sender": [
+        "Anna Example <anna@example.com>"
+      ]
+    },
+    "structure": "text/plain",
+    "parts": [
+      {
+        "type": "text/plain",
+        "text": "Written together."
+      }
+    ],
+    "state": {
+      "read": true,
+      "replied": false,
+      "starred": false,
+      "forwarded": false,
+      "keywords": []
+    }
+  },
+  "knownFailures": []
+}

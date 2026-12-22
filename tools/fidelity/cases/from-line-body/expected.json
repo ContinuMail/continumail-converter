@@ -1,0 +1,53 @@
+{
+  "description": "Body lines that look like an mbox separator.",
+  "outcome": "complete",
+  "class": "IPM.Note",
+  "pst": {
+    "0x0037": "From lines",
+    "0x0042": "Anna Example",
+    "0x0065": "anna@example.com",
+    "0x0E06": "133541096450000000",
+    "0x0039": "133541096400000000",
+    "0x1035": "<from-line-body@example.com>",
+    "0x0E07": {
+      "mask": 1,
+      "value": 1
+    },
+    "0x1000": "First line\r\nFrom here on, mbox needs quoting.\r\n>From a quoted reply\r\nLast line\r\n",
+    "0x1013": "absent"
+  },
+  "visible": [
+    "First line\nFrom here on, mbox needs quoting.\n>From a quoted reply\nLast line"
+  ],
+  "recoverable": [],
+  "recipients": [
+    {
+      "type": 1,
+      "name": "Bo Example",
+      "address": "bo@example.org"
+    }
+  ],
+  "attachments": [],
+  "mbox": {
+    "headers": {
+      "Subject": [
+        "From lines"
+      ]
+    },
+    "structure": "text/plain",
+    "parts": [
+      {
+        "type": "text/plain",
+        "text": "First line\nFrom here on, mbox needs quoting.\n>From a quoted reply\nLast line"
+      }
+    ],
+    "state": {
+      "read": true,
+      "replied": false,
+      "starred": false,
+      "forwarded": false,
+      "keywords": []
+    }
+  },
+  "knownFailures": []
+}

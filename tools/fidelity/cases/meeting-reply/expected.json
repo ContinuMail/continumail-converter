@@ -1,0 +1,68 @@
+{
+  "description": "An attendee accepts.",
+  "outcome": "complete",
+  "class": {
+    "value": "IPM.Schedule.Meeting.Resp.Pos",
+    "pendingNative": true
+  },
+  "pst": {
+    "0x0037": "Accepted: Budget meeting",
+    "0x0042": "Bo Example",
+    "0x0065": "bo@example.org",
+    "0x0E06": "133541094650000000",
+    "0x0039": "133541094600000000",
+    "0x1035": "<meeting-reply@example.com>",
+    "0x0E07": {
+      "mask": 1,
+      "value": 1
+    }
+  },
+  "visible": [
+    "Bo Example has accepted."
+  ],
+  "recoverable": [
+    "uid-budget@example.com",
+    "Room Synthetic 7"
+  ],
+  "recipients": [
+    {
+      "type": 1,
+      "name": "Anna Example",
+      "address": "anna@example.com"
+    }
+  ],
+  "attachments": {
+    "value": [],
+    "pendingNative": true
+  },
+  "mbox": {
+    "headers": {
+      "Subject": [
+        "Accepted: Budget meeting"
+      ]
+    },
+    "structure": "multipart/alternative(text/plain, text/html, text/calendar)",
+    "parts": [
+      {
+        "type": "text/plain",
+        "text": "Bo Example has accepted."
+      },
+      {
+        "type": "text/html",
+        "text": "<p>Bo Example has accepted.</p>"
+      },
+      {
+        "type": "text/calendar",
+        "text": "BEGIN:VCALENDAR\nPRODID:-//Example//Synthetic//EN\nVERSION:2.0\nMETHOD:REPLY\nBEGIN:VEVENT\nUID:uid-budget@example.com\nDTSTAMP:20240305T090000Z\nDTSTART:20240312T130000Z\nDTEND:20240312T140000Z\nSEQUENCE:0\nSUMMARY:Budget meeting\nLOCATION:Room Synthetic 7\nORGANIZER;CN=Anna Example:mailto:anna@example.com\nATTENDEE;PARTSTAT=ACCEPTED:mailto:bo@example.org\nEND:VEVENT\nEND:VCALENDAR\n"
+      }
+    ],
+    "state": {
+      "read": true,
+      "replied": false,
+      "starred": false,
+      "forwarded": false,
+      "keywords": []
+    }
+  },
+  "knownFailures": []
+}

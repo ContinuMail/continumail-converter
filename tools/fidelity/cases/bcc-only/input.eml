@@ -1,0 +1,11 @@
+X-Mozilla-Status: 0001
+X-Mozilla-Status2: 00000000
+From: Anna Example <anna@example.com>
+Bcc: Bo Example <bo@example.org>
+Subject: Hidden copy
+Date: Tue, 05 Mar 2024 11:10:00 +0100
+Message-ID: <bcc-only@example.com>
+MIME-Version: 1.0
+Content-Type: text/plain; charset=utf-8
+
+Secretly.

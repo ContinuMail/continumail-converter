@@ -1,0 +1,71 @@
+{
+  "description": "An inline picture between two texts, as Apple Mail sends it.",
+  "outcome": "complete",
+  "class": "IPM.Note",
+  "pst": {
+    "0x0037": "Picture between texts",
+    "0x0042": "Anna Example",
+    "0x0065": "anna@example.com",
+    "0x0E06": "133541041250000000",
+    "0x0039": "133541041200000000",
+    "0x1035": "<text-image-text@example.com>",
+    "0x0E07": {
+      "mask": 1,
+      "value": 1
+    }
+  },
+  "visible": [
+    "Text above the picture",
+    "Text below the picture"
+  ],
+  "recoverable": [],
+  "recipients": [
+    {
+      "type": 1,
+      "name": "Bo Example",
+      "address": "bo@example.org"
+    }
+  ],
+  "attachments": [
+    {
+      "name": "red.png",
+      "visible": {
+        "value": false,
+        "pendingNative": true
+      },
+      "sha256": "b1ff9c8ea3a780bad09b346c423d2d0e46815926879b18e841d928376a946640"
+    }
+  ],
+  "mbox": {
+    "headers": {
+      "Subject": [
+        "Picture between texts"
+      ]
+    },
+    "structure": "multipart/mixed(text/plain, image/png, text/plain)",
+    "parts": [
+      {
+        "type": "text/plain",
+        "text": "Text above the picture"
+      },
+      {
+        "type": "image/png",
+        "sha256": "b1ff9c8ea3a780bad09b346c423d2d0e46815926879b18e841d928376a946640",
+        "name": "red.png",
+        "disposition": "inline"
+      },
+      {
+        "type": "text/plain",
+        "text": "Text below the picture"
+      }
+    ],
+    "state": {
+      "read": true,
+      "replied": false,
+      "starred": false,
+      "forwarded": false,
+      "keywords": []
+    }
+  },
+  "knownFailures": []
+}

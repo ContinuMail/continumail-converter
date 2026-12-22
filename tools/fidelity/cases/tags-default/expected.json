@@ -1,0 +1,63 @@
+{
+  "description": "A standard Thunderbird tag and a user's own tag.",
+  "outcome": "complete",
+  "class": "IPM.Note",
+  "pst": {
+    "0x0037": "Two tags",
+    "0x0042": "Anna Example",
+    "0x0065": "anna@example.com",
+    "0x0E06": "133541092250000000",
+    "0x0039": "133541092200000000",
+    "0x1035": "<tags-default@example.com>",
+    "0x0E07": {
+      "mask": 1,
+      "value": 1
+    },
+    "0x1000": "Tagged twice.\r\n",
+    "0x1013": "absent",
+    "{00020329-0000-0000-C000-000000000046}:Keywords": {
+      "value": [
+        "Important",
+        "project-x"
+      ],
+      "pendingNative": true
+    }
+  },
+  "visible": [
+    "Tagged twice."
+  ],
+  "recoverable": [],
+  "recipients": [
+    {
+      "type": 1,
+      "name": "Bo Example",
+      "address": "bo@example.org"
+    }
+  ],
+  "attachments": [],
+  "mbox": {
+    "headers": {
+      "Subject": [
+        "Two tags"
+      ]
+    },
+    "structure": "text/plain",
+    "parts": [
+      {
+        "type": "text/plain",
+        "text": "Tagged twice."
+      }
+    ],
+    "state": {
+      "read": true,
+      "replied": false,
+      "starred": false,
+      "forwarded": false,
+      "keywords": [
+        "$label1",
+        "project-x"
+      ]
+    }
+  },
+  "knownFailures": []
+}

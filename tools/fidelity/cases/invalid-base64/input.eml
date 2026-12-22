@@ -1,0 +1,23 @@
+X-Mozilla-Status: 0001
+X-Mozilla-Status2: 00000000
+Received: from mail.example.com by mx.example.org with ESMTPS id q57;
+	Tue, 05 Mar 2024 10:57:05 +0100
+From: Anna Example <anna@example.com>
+To: Bo Example <bo@example.org>
+Subject: Damaged Base64
+Date: Tue, 05 Mar 2024 10:57:00 +0100
+Message-ID: <invalid-base64@example.com>
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary="m1"
+
+--m1
+Content-Type: text/plain; charset=utf-8
+
+Damaged file.
+--m1
+Content-Type: application/octet-stream; name="damaged.bin"
+Content-Disposition: attachment; filename="damaged.bin"
+Content-Transfer-Encoding: base64
+
+U3ludGhldGljIGRhdGEs*IGZvcnR5LWVpZ2h0IGJ5!dGVzIGxvbmcsIG5vIG1vcmUu
+--m1--

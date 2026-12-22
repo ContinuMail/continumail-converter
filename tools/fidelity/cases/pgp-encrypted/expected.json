@@ -1,0 +1,75 @@
+{
+  "description": "PGP/MIME encrypted: both parts stay exact and in this structure.",
+  "outcome": "complete",
+  "class": {
+    "value": "IPM.Note",
+    "pendingNative": true
+  },
+  "pst": {
+    "0x0037": "PGP encrypted",
+    "0x0042": "Anna Example",
+    "0x0065": "anna@example.com",
+    "0x1035": "<pgp-encrypted@example.com>",
+    "0x0E07": {
+      "mask": 1,
+      "value": 1
+    },
+    "0x0039": "133541038200000000",
+    "0x0E06": "133541038250000000"
+  },
+  "visible": [],
+  "recoverable": [],
+  "recipients": [
+    {
+      "type": 1,
+      "name": "Bo Example",
+      "address": "bo@example.org"
+    }
+  ],
+  "attachments": [
+    {
+      "name": {
+        "value": null,
+        "pendingNative": true
+      },
+      "visible": {
+        "value": true,
+        "pendingNative": true
+      },
+      "sha256": "771a7e027f9c9914c7e60a3b59ec73cda422d88e9f2e5915b87a67fe14c81675"
+    },
+    {
+      "name": "encrypted.asc",
+      "visible": true,
+      "sha256": "cfa01e020e1b1ba4cdb8bff3a7bbb95e415fb16940128207217815670294d67a"
+    }
+  ],
+  "mbox": {
+    "headers": {
+      "Subject": [
+        "PGP encrypted"
+      ]
+    },
+    "structure": "multipart/encrypted(application/pgp-encrypted, application/octet-stream)",
+    "parts": [
+      {
+        "type": "application/pgp-encrypted",
+        "sha256": "771a7e027f9c9914c7e60a3b59ec73cda422d88e9f2e5915b87a67fe14c81675"
+      },
+      {
+        "type": "application/octet-stream",
+        "sha256": "cfa01e020e1b1ba4cdb8bff3a7bbb95e415fb16940128207217815670294d67a",
+        "name": "encrypted.asc",
+        "disposition": "inline"
+      }
+    ],
+    "state": {
+      "read": true,
+      "replied": false,
+      "starred": false,
+      "forwarded": false,
+      "keywords": []
+    }
+  },
+  "knownFailures": []
+}

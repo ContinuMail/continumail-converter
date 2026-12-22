@@ -1,0 +1,94 @@
+{
+  "description": "A non-delivery report with diagnostics and the returned message.",
+  "outcome": "complete",
+  "class": {
+    "value": "REPORT.IPM.Note.NDR",
+    "pendingNative": true
+  },
+  "pst": {
+    "0x0037": "Undelivered Mail Returned to Sender",
+    "0x0042": "Mail Delivery System",
+    "0x0065": "mailer-daemon@example.org",
+    "0x0E06": "133541041850000000",
+    "0x0039": "133541041800000000",
+    "0x1035": "<bounce@example.com>",
+    "0x0E07": {
+      "mask": 1,
+      "value": 1
+    }
+  },
+  "visible": [
+    "Your message could not be delivered to gone@example.org."
+  ],
+  "recoverable": [
+    "550 5.1.1 No such mailbox",
+    "Returned subject",
+    "Returned message text"
+  ],
+  "recipients": [
+    {
+      "type": 1,
+      "name": "Anna Example",
+      "address": "anna@example.com"
+    }
+  ],
+  "attachments": {
+    "value": [
+      {
+        "visible": true,
+        "message": {
+          "pst": {
+            "0x0037": "Returned subject"
+          }
+        }
+      }
+    ],
+    "pendingNative": true
+  },
+  "mbox": {
+    "headers": {
+      "Subject": [
+        "Undelivered Mail Returned to Sender"
+      ]
+    },
+    "structure": "multipart/report(text/plain, message/delivery-status, message/rfc822)",
+    "parts": [
+      {
+        "type": "text/plain",
+        "text": "Your message could not be delivered to gone@example.org."
+      },
+      {
+        "type": "message/delivery-status",
+        "text": "Reporting-MTA: dns; mx.example.org\nArrival-Date: Tue, 05 Mar 2024 08:00:05 +0100\n\nFinal-Recipient: rfc822; gone@example.org\nAction: failed\nStatus: 5.1.1\nDiagnostic-Code: smtp; 550 5.1.1 No such mailbox\n"
+      },
+      {
+        "type": "message/rfc822",
+        "message": {
+          "headers": {
+            "Subject": [
+              "Returned subject"
+            ],
+            "Message-ID": [
+              "<returned@example.com>"
+            ]
+          },
+          "structure": "text/plain",
+          "parts": [
+            {
+              "type": "text/plain",
+              "text": "Returned message text"
+            }
+          ]
+        }
+      }
+    ],
+    "state": {
+      "read": true,
+      "replied": false,
+      "starred": false,
+      "forwarded": false,
+      "keywords": []
+    }
+  },
+  "knownFailures": []
+}

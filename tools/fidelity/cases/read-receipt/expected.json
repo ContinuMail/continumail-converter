@@ -1,0 +1,64 @@
+{
+  "description": "A read receipt.",
+  "outcome": "complete",
+  "class": {
+    "value": "REPORT.IPM.Note.IPNRN",
+    "pendingNative": true
+  },
+  "pst": {
+    "0x0037": "Read: Offer",
+    "0x0042": "Bo Example",
+    "0x0065": "bo@example.org",
+    "0x0E06": "133541092850000000",
+    "0x0039": "133541092800000000",
+    "0x1035": "<read-receipt@example.com>",
+    "0x0E07": {
+      "mask": 1,
+      "value": 1
+    }
+  },
+  "visible": [
+    "Your message was displayed."
+  ],
+  "recoverable": [
+    "<asked@example.com>",
+    "manual-action/MDN-sent-manually"
+  ],
+  "recipients": [
+    {
+      "type": 1,
+      "name": "Anna Example",
+      "address": "anna@example.com"
+    }
+  ],
+  "attachments": {
+    "value": [],
+    "pendingNative": true
+  },
+  "mbox": {
+    "headers": {
+      "Subject": [
+        "Read: Offer"
+      ]
+    },
+    "structure": "multipart/report(text/plain, message/disposition-notification)",
+    "parts": [
+      {
+        "type": "text/plain",
+        "text": "Your message was displayed."
+      },
+      {
+        "type": "message/disposition-notification",
+        "text": "Reporting-UA: mail.example.org; Synthetic Mailer\nFinal-Recipient: rfc822;bo@example.org\nOriginal-Message-ID: <asked@example.com>\nDisposition: manual-action/MDN-sent-manually; displayed\n"
+      }
+    ],
+    "state": {
+      "read": true,
+      "replied": false,
+      "starred": false,
+      "forwarded": false,
+      "keywords": []
+    }
+  },
+  "knownFailures": []
+}

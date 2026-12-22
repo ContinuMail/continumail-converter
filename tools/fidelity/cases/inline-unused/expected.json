@@ -1,0 +1,78 @@
+{
+  "description": "An inline image that the HTML never uses must stay reachable.",
+  "outcome": "complete",
+  "class": "IPM.Note",
+  "pst": {
+    "0x0037": "Unused image",
+    "0x0042": "Anna Example",
+    "0x0065": "anna@example.com",
+    "0x0E06": "133541059850000000",
+    "0x0039": "133541059800000000",
+    "0x1035": "<inline-unused@example.com>",
+    "0x0E07": {
+      "mask": 1,
+      "value": 1
+    }
+  },
+  "visible": [
+    "Shown:",
+    "[cid:used@example.com]"
+  ],
+  "recoverable": [],
+  "recipients": [
+    {
+      "type": 1,
+      "name": "Bo Example",
+      "address": "bo@example.org"
+    }
+  ],
+  "attachments": [
+    {
+      "name": "used.png",
+      "visible": false,
+      "sha256": "b1ff9c8ea3a780bad09b346c423d2d0e46815926879b18e841d928376a946640"
+    },
+    {
+      "name": "unused.png",
+      "visible": {
+        "value": true,
+        "pendingNative": true
+      },
+      "sha256": "64abf93fb4c16b4258aa6eff5660a6b97b013a1b9c0cc877fcceb14c6764680f"
+    }
+  ],
+  "mbox": {
+    "headers": {
+      "Subject": [
+        "Unused image"
+      ]
+    },
+    "structure": "multipart/related(text/html, image/png, image/png)",
+    "parts": [
+      {
+        "type": "text/html",
+        "text": "<p>Shown: <img src=\"cid:used@example.com\"></p>"
+      },
+      {
+        "type": "image/png",
+        "sha256": "b1ff9c8ea3a780bad09b346c423d2d0e46815926879b18e841d928376a946640",
+        "name": "used.png",
+        "disposition": "inline"
+      },
+      {
+        "type": "image/png",
+        "sha256": "64abf93fb4c16b4258aa6eff5660a6b97b013a1b9c0cc877fcceb14c6764680f",
+        "name": "unused.png",
+        "disposition": "inline"
+      }
+    ],
+    "state": {
+      "read": true,
+      "replied": false,
+      "starred": false,
+      "forwarded": false,
+      "keywords": []
+    }
+  },
+  "knownFailures": []
+}

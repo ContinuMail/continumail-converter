@@ -1,0 +1,75 @@
+{
+  "description": "PGP/MIME signed: the signed bytes and the signature stay exact.",
+  "outcome": "complete",
+  "class": {
+    "value": "IPM.Note",
+    "pendingNative": true
+  },
+  "pst": {
+    "0x0037": "PGP signed",
+    "0x0042": "Anna Example",
+    "0x0065": "anna@example.com",
+    "0x1035": "<pgp-signed@example.com>",
+    "0x0E07": {
+      "mask": 1,
+      "value": 1
+    },
+    "0x0039": "133541037600000000",
+    "0x0E06": "133541037650000000"
+  },
+  "visible": [
+    "The signed amount is 1,250.00 kr."
+  ],
+  "recoverable": [],
+  "recipients": [
+    {
+      "type": 1,
+      "name": "Bo Example",
+      "address": "bo@example.org"
+    }
+  ],
+  "attachments": [
+    {
+      "name": "signature.asc",
+      "visible": {
+        "value": true,
+        "pendingNative": true
+      },
+      "sha256": "cf5231a8ff865b59fa724659b614ad99ada9c69b3a0330a0dac34392d791b39c"
+    }
+  ],
+  "mbox": {
+    "headers": {
+      "Subject": [
+        "PGP signed"
+      ]
+    },
+    "structure": "multipart/signed(text/plain, application/pgp-signature)",
+    "parts": [
+      {
+        "type": "text/plain",
+        "text": "The signed amount is 1,250.00 kr.\nBlåbær og trailing space  \n"
+      },
+      {
+        "type": "application/pgp-signature",
+        "sha256": "cf5231a8ff865b59fa724659b614ad99ada9c69b3a0330a0dac34392d791b39c",
+        "name": "signature.asc",
+        "disposition": "attachment"
+      }
+    ],
+    "protected": [
+      {
+        "part": "1",
+        "sha256": "458529f37cb7a09b8cd212ab85ed9cf543581821b120a2a96f5b6592259f69a0"
+      }
+    ],
+    "state": {
+      "read": true,
+      "replied": false,
+      "starred": false,
+      "forwarded": false,
+      "keywords": []
+    }
+  },
+  "knownFailures": []
+}

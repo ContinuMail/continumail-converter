@@ -1,0 +1,13 @@
+X-Mozilla-Status: 0001
+X-Mozilla-Status2: 00000000
+Received: from mail.example.com by mx.example.org with ESMTPS id q66;
+	Sun, 27 Oct 2024 02:00:01 +0100
+From: Anna Example <anna@example.com>
+To: Bo Example <bo@example.org>
+Subject: Clocks back
+Date: Sun, 27 Oct 2024 02:59:59 +0200
+Message-ID: <dst-autumn@example.com>
+MIME-Version: 1.0
+Content-Type: text/plain; charset=utf-8
+
+Autumn.

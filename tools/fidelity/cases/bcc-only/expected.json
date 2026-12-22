@@ -1,0 +1,56 @@
+{
+  "description": "A sent message with only a Bcc recipient.",
+  "outcome": "complete",
+  "class": "IPM.Note",
+  "pst": {
+    "0x0037": "Hidden copy",
+    "0x0042": "Anna Example",
+    "0x0065": "anna@example.com",
+    "0x0039": "133541070000000000",
+    "0x1035": "<bcc-only@example.com>",
+    "0x0E07": {
+      "mask": 1,
+      "value": 1
+    },
+    "0x1000": "Secretly.\r\n",
+    "0x1013": "absent"
+  },
+  "visible": [
+    "Secretly."
+  ],
+  "recoverable": [],
+  "recipients": [
+    {
+      "type": 3,
+      "name": "Bo Example",
+      "address": "bo@example.org"
+    }
+  ],
+  "attachments": [],
+  "mbox": {
+    "headers": {
+      "Subject": [
+        "Hidden copy"
+      ],
+      "To": "absent",
+      "Bcc": [
+        "Bo Example <bo@example.org>"
+      ]
+    },
+    "structure": "text/plain",
+    "parts": [
+      {
+        "type": "text/plain",
+        "text": "Secretly."
+      }
+    ],
+    "state": {
+      "read": true,
+      "replied": false,
+      "starred": false,
+      "forwarded": false,
+      "keywords": []
+    }
+  },
+  "knownFailures": []
+}

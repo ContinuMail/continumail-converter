@@ -42,3 +42,7 @@ todo.md
 graphify-out/
 .graphifyignore
 .claude/
+
+# Fidelity corpus: results of the last run (tools/fidelity/run.py) and Python caches
+/tools/fidelity/out/
+__pycache__/

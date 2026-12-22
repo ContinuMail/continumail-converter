@@ -1,0 +1,63 @@
+{
+  "description": "A reply to two messages at once.",
+  "outcome": "complete",
+  "class": "IPM.Note",
+  "pst": {
+    "0x0037": "Answer to both",
+    "0x0042": "Anna Example",
+    "0x0065": "anna@example.com",
+    "0x0E06": "133541045450000000",
+    "0x0039": "133541045400000000",
+    "0x1035": "<in-reply-to-two@example.com>",
+    "0x0E07": {
+      "mask": 1,
+      "value": 1
+    },
+    "0x1000": "Both answered.\r\n",
+    "0x1013": "absent",
+    "0x1042": {
+      "value": "<q1@example.com> <q2@example.com>",
+      "pendingNative": true
+    },
+    "0x1039": "<root@example.com> <q1@example.com> <q2@example.com>"
+  },
+  "visible": [
+    "Both answered."
+  ],
+  "recoverable": [
+    "<q1@example.com> <q2@example.com>"
+  ],
+  "recipients": [
+    {
+      "type": 1,
+      "name": "Bo Example",
+      "address": "bo@example.org"
+    }
+  ],
+  "attachments": [],
+  "mbox": {
+    "headers": {
+      "Subject": [
+        "Answer to both"
+      ],
+      "In-Reply-To": [
+        "<q1@example.com> <q2@example.com>"
+      ]
+    },
+    "structure": "text/plain",
+    "parts": [
+      {
+        "type": "text/plain",
+        "text": "Both answered."
+      }
+    ],
+    "state": {
+      "read": true,
+      "replied": false,
+      "starred": false,
+      "forwarded": false,
+      "keywords": []
+    }
+  },
+  "knownFailures": []
+}

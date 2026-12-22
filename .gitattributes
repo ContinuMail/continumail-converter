@@ -13,3 +13,8 @@
 *.webp  binary
 *.woff  binary
 *.woff2 binary
+
+# Fidelity corpus: mail is compared byte for byte, so Git must never touch its line endings.
+tools/fidelity/cases/**/input.eml -text
+tools/fidelity/native/**          -text
+tools/fidelity/keys/**            -text

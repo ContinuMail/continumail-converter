@@ -1,0 +1,33 @@
+X-Mozilla-Status: 0001
+X-Mozilla-Status2: 00000000
+Received: from mail.example.com by mx.example.org with ESMTPS id q53;
+	Tue, 05 Mar 2024 10:53:05 +0100
+From: Anna Example <anna@example.com>
+To: Bo Example <bo@example.org>
+Subject: Unused image
+Date: Tue, 05 Mar 2024 10:53:00 +0100
+Message-ID: <inline-unused@example.com>
+MIME-Version: 1.0
+Content-Type: multipart/related; boundary="r1"; type="text/html"
+
+--r1
+Content-Type: text/html; charset=utf-8
+
+<p>Shown: <img src="cid:used@example.com"></p>
+--r1
+Content-Type: image/png; name="used.png"
+Content-Disposition: inline; filename="used.png"
+Content-Transfer-Encoding: base64
+Content-ID: <used@example.com>
+
+iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLv
+AAAAAElFTkSuQmCC
+--r1
+Content-Type: image/png; name="unused.png"
+Content-Disposition: inline; filename="unused.png"
+Content-Transfer-Encoding: base64
+Content-ID: <unused@example.com>
+
+iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGNg+M8AAAICAQB7CYF4
+AAAAAElFTkSuQmCC
+--r1--

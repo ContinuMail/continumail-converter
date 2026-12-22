@@ -1,0 +1,80 @@
+{
+  "description": "A signed part inside a list message with its own footer.",
+  "outcome": "complete",
+  "class": {
+    "value": "IPM.Note",
+    "pendingNative": true
+  },
+  "pst": {
+    "0x0037": "S/MIME signed on a list",
+    "0x0042": "Anna Example",
+    "0x0065": "anna@example.com",
+    "0x1035": "<smime-in-list@example.com>",
+    "0x0E07": {
+      "mask": 1,
+      "value": 1
+    },
+    "0x0039": "133541034600000000",
+    "0x0E06": "133541034650000000"
+  },
+  "visible": [
+    "The signed amount is 1,250.00 kr.",
+    "_______________\nSynthetic list footer"
+  ],
+  "recoverable": [],
+  "recipients": [
+    {
+      "type": 1,
+      "name": "Bo Example",
+      "address": "bo@example.org"
+    }
+  ],
+  "attachments": {
+    "value": [
+      {
+        "name": "smime.p7s",
+        "visible": true
+      }
+    ],
+    "pendingNative": true
+  },
+  "mbox": {
+    "headers": {
+      "Subject": [
+        "S/MIME signed on a list"
+      ]
+    },
+    "structure": "multipart/mixed(multipart/signed(text/plain, application/pkcs7-signature), text/plain)",
+    "parts": [
+      {
+        "type": "text/plain",
+        "text": "The signed amount is 1,250.00 kr.\nBlåbær og trailing space  \n"
+      },
+      {
+        "type": "application/pkcs7-signature",
+        "sha256": "e95c4d11d6366151f17533ec6895a57afee9529fc5237511a413665dfe25d450",
+        "name": "smime.p7s",
+        "disposition": "attachment"
+      },
+      {
+        "type": "text/plain",
+        "text": "_______________\nSynthetic list footer",
+        "disposition": "inline"
+      }
+    ],
+    "protected": [
+      {
+        "part": "1.1",
+        "sha256": "458529f37cb7a09b8cd212ab85ed9cf543581821b120a2a96f5b6592259f69a0"
+      }
+    ],
+    "state": {
+      "read": true,
+      "replied": false,
+      "starred": false,
+      "forwarded": false,
+      "keywords": []
+    }
+  },
+  "knownFailures": []
+}

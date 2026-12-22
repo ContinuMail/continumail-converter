@@ -1,0 +1,61 @@
+{
+  "description": "A DKIM signature over the exact body and five headers.",
+  "outcome": "complete",
+  "class": "IPM.Note",
+  "pst": {
+    "0x0037": "DKIM signed",
+    "0x0042": "Anna Example",
+    "0x0065": "anna@example.com",
+    "0x1035": "<dkim@example.com>",
+    "0x0E07": {
+      "mask": 1,
+      "value": 1
+    },
+    "0x0039": "133541037000000000",
+    "0x0E06": "133541037050000000",
+    "0x1000": "The provider signed  this body.\r\n\r\nTwo  spaces and a blank line count.\r\n",
+    "0x1013": "absent"
+  },
+  "visible": [
+    "The provider signed  this body.\n\nTwo  spaces and a blank line count."
+  ],
+  "recoverable": [
+    "v=1; a=rsa-sha256; c=relaxed/simple"
+  ],
+  "recipients": [
+    {
+      "type": 1,
+      "name": "Bo Example",
+      "address": "bo@example.org"
+    }
+  ],
+  "attachments": [],
+  "mbox": {
+    "headers": {
+      "Subject": [
+        "DKIM signed"
+      ]
+    },
+    "structure": "text/plain",
+    "parts": [
+      {
+        "type": "text/plain",
+        "text": "The provider signed  this body.\n\nTwo  spaces and a blank line count."
+      }
+    ],
+    "protected": [
+      {
+        "part": "",
+        "sha256": "3d3ec1f8e18831a3130a6ff09a23c0c2e3d917890f56604ed202e02386ff17e0"
+      }
+    ],
+    "state": {
+      "read": true,
+      "replied": false,
+      "starred": false,
+      "forwarded": false,
+      "keywords": []
+    }
+  },
+  "knownFailures": []
+}

@@ -1,0 +1,38 @@
+X-Mozilla-Status: 0001
+X-Mozilla-Status2: 00000000
+Received: from mail.example.com by mx.example.org with ESMTPS id p1;
+	Tue, 05 Mar 2024 10:16:05 +0100
+From: Anna Example <anna@example.com>
+To: Bo Example <bo@example.org>
+Subject: PGP signed
+Date: Tue, 05 Mar 2024 10:16:00 +0100
+Message-ID: <pgp-signed@example.com>
+MIME-Version: 1.0
+Content-Type: multipart/signed; micalg=pgp-sha256;
+ protocol="application/pgp-signature"; boundary="pgp1"
+
+--pgp1
+Content-Type: text/plain; charset=utf-8
+Content-Transfer-Encoding: quoted-printable
+
+The signed amount is 1,250.00 kr.
+Bl=C3=A5b=C3=A6r og trailing space =20
+
+--pgp1
+Content-Type: application/pgp-signature; name="signature.asc"
+Content-Description: OpenPGP digital signature
+Content-Disposition: attachment; filename="signature.asc"
+
+-----BEGIN PGP SIGNATURE-----
+
+iQEzBAABCAAdFiEEP5Fv9Z4FmV+GVHMS3lVIL4eLxrIFAmsqWGcACgkQ3lVIL4eL
+xrLLQQgAvQ2B15mDNOBRvXQK3bSYnjsa0gpZzFxVcD2+Fsc9qtB69GWYOkHgT0he
+a9xdUIkMmUfSzRAw1BN9+deT0yhOX9VTw65g0XuiSw6VOVy4nRQKZhB+xY8/i8Da
+ubP5FkF0s924iIdn666UkTdhMIzP6qahYRnDSDmsGBlj7C66ekmhWqyDAe/jhw9Q
+PPOL0uzDihLG+umMDgCmMQcS60kJTOjDsxAw14jQ7IyaI9WZ+DtoFRWGCrPY1kNs
+jCBEAnDk7Vwa7tzsGBIUGcKn/bR7XSJ8XfyKV4uZrUsijBrddfF4fzZEj5HYfv5W
+HMGWyJlc9rfstwwpJEuw5DWsP9T0SQ==
+=2Jz6
+-----END PGP SIGNATURE-----
+
+--pgp1--

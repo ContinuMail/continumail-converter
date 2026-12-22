@@ -1,0 +1,36 @@
+{
+  "description": "An mbox entry with nothing in it, not even headers.",
+  "outcome": "complete",
+  "class": "IPM.Note",
+  "pst": {
+    "0x0037": {
+      "value": "absent",
+      "pendingNative": true
+    },
+    "0x0039": "absent",
+    "0x0E06": "absent",
+    "0x1035": "absent"
+  },
+  "visible": [],
+  "recoverable": [],
+  "recipients": [],
+  "attachments": [],
+  "mbox": {
+    "headers": {},
+    "structure": "text/plain",
+    "parts": [
+      {
+        "type": "text/plain",
+        "text": ""
+      }
+    ],
+    "state": {
+      "read": false,
+      "replied": false,
+      "starred": false,
+      "forwarded": false,
+      "keywords": []
+    }
+  },
+  "knownFailures": []
+}

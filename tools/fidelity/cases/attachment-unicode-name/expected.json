@@ -1,0 +1,63 @@
+{
+  "description": "A file name in Danish and Japanese (RFC 2231).",
+  "outcome": "complete",
+  "class": "IPM.Note",
+  "pst": {
+    "0x0037": "Unicode file name",
+    "0x0042": "Anna Example",
+    "0x0065": "anna@example.com",
+    "0x0E06": "133541056850000000",
+    "0x0039": "133541056800000000",
+    "0x1035": "<attachment-unicode-name@example.com>",
+    "0x0E07": {
+      "mask": 1,
+      "value": 1
+    }
+  },
+  "visible": [
+    "See the invoice."
+  ],
+  "recoverable": [],
+  "recipients": [
+    {
+      "type": 1,
+      "name": "Bo Example",
+      "address": "bo@example.org"
+    }
+  ],
+  "attachments": [
+    {
+      "name": "Blåbær 請求書.pdf",
+      "visible": true,
+      "sha256": "3fa4e3112ecb3402696385ad6f0c43a75dfd2eb6d95f7f1ef8d44d992bf446a8"
+    }
+  ],
+  "mbox": {
+    "headers": {
+      "Subject": [
+        "Unicode file name"
+      ]
+    },
+    "structure": "multipart/mixed(text/plain, application/pdf)",
+    "parts": [
+      {
+        "type": "text/plain",
+        "text": "See the invoice."
+      },
+      {
+        "type": "application/pdf",
+        "sha256": "3fa4e3112ecb3402696385ad6f0c43a75dfd2eb6d95f7f1ef8d44d992bf446a8",
+        "name": "Blåbær 請求書.pdf",
+        "disposition": "attachment"
+      }
+    ],
+    "state": {
+      "read": true,
+      "replied": false,
+      "starred": false,
+      "forwarded": false,
+      "keywords": []
+    }
+  },
+  "knownFailures": []
+}

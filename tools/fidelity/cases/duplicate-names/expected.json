@@ -1,0 +1,74 @@
+{
+  "description": "Two different files with the same name.",
+  "outcome": "complete",
+  "class": "IPM.Note",
+  "pst": {
+    "0x0037": "Same name twice",
+    "0x0042": "Anna Example",
+    "0x0065": "anna@example.com",
+    "0x0E06": "133541055650000000",
+    "0x0039": "133541055600000000",
+    "0x1035": "<duplicate-names@example.com>",
+    "0x0E07": {
+      "mask": 1,
+      "value": 1
+    }
+  },
+  "visible": [
+    "Two scans."
+  ],
+  "recoverable": [],
+  "recipients": [
+    {
+      "type": 1,
+      "name": "Bo Example",
+      "address": "bo@example.org"
+    }
+  ],
+  "attachments": [
+    {
+      "name": "scan.pdf",
+      "visible": true,
+      "sha256": "3fa4e3112ecb3402696385ad6f0c43a75dfd2eb6d95f7f1ef8d44d992bf446a8"
+    },
+    {
+      "name": "scan.pdf",
+      "visible": true,
+      "sha256": "0c1eb21112782bfa1d84ee43822158ae9d7868f4c823bb7c39a1f3345e03e105"
+    }
+  ],
+  "mbox": {
+    "headers": {
+      "Subject": [
+        "Same name twice"
+      ]
+    },
+    "structure": "multipart/mixed(text/plain, application/pdf, application/pdf)",
+    "parts": [
+      {
+        "type": "text/plain",
+        "text": "Two scans."
+      },
+      {
+        "type": "application/pdf",
+        "sha256": "3fa4e3112ecb3402696385ad6f0c43a75dfd2eb6d95f7f1ef8d44d992bf446a8",
+        "name": "scan.pdf",
+        "disposition": "attachment"
+      },
+      {
+        "type": "application/pdf",
+        "sha256": "0c1eb21112782bfa1d84ee43822158ae9d7868f4c823bb7c39a1f3345e03e105",
+        "name": "scan.pdf",
+        "disposition": "attachment"
+      }
+    ],
+    "state": {
+      "read": true,
+      "replied": false,
+      "starred": false,
+      "forwarded": false,
+      "keywords": []
+    }
+  },
+  "knownFailures": []
+}

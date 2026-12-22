@@ -1,0 +1,66 @@
+{
+  "description": "An attachment without any name: no name may be invented.",
+  "outcome": "complete",
+  "class": "IPM.Note",
+  "pst": {
+    "0x0037": "Nameless file",
+    "0x0042": "Anna Example",
+    "0x0065": "anna@example.com",
+    "0x0E06": "133541056250000000",
+    "0x0039": "133541056200000000",
+    "0x1035": "<attachment-no-name@example.com>",
+    "0x0E07": {
+      "mask": 1,
+      "value": 1
+    }
+  },
+  "visible": [
+    "No name."
+  ],
+  "recoverable": [],
+  "recipients": [
+    {
+      "type": 1,
+      "name": "Bo Example",
+      "address": "bo@example.org"
+    }
+  ],
+  "attachments": [
+    {
+      "name": {
+        "value": null,
+        "pendingNative": true
+      },
+      "visible": true,
+      "sha256": "3fa4e3112ecb3402696385ad6f0c43a75dfd2eb6d95f7f1ef8d44d992bf446a8"
+    }
+  ],
+  "mbox": {
+    "headers": {
+      "Subject": [
+        "Nameless file"
+      ]
+    },
+    "structure": "multipart/mixed(text/plain, application/pdf)",
+    "parts": [
+      {
+        "type": "text/plain",
+        "text": "No name."
+      },
+      {
+        "type": "application/pdf",
+        "sha256": "3fa4e3112ecb3402696385ad6f0c43a75dfd2eb6d95f7f1ef8d44d992bf446a8",
+        "name": null,
+        "disposition": "attachment"
+      }
+    ],
+    "state": {
+      "read": true,
+      "replied": false,
+      "starred": false,
+      "forwarded": false,
+      "keywords": []
+    }
+  },
+  "knownFailures": []
+}

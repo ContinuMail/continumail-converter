@@ -1,0 +1,61 @@
+{
+  "description": "A secretary sends on behalf of the manager.",
+  "outcome": "complete",
+  "class": "IPM.Note",
+  "pst": {
+    "0x0037": "On behalf of",
+    "0x0042": "Mona Manager",
+    "0x0065": "mona@example.com",
+    "0x0E06": "133541044850000000",
+    "0x0039": "133541044800000000",
+    "0x1035": "<sender-differs@example.com>",
+    "0x0E07": {
+      "mask": 1,
+      "value": 1
+    },
+    "0x1000": "Sent for the manager.\r\n",
+    "0x1013": "absent",
+    "0x0C1A": "Sam Secretary",
+    "0x0C1F": "sam@example.com"
+  },
+  "visible": [
+    "Sent for the manager."
+  ],
+  "recoverable": [],
+  "recipients": [
+    {
+      "type": 1,
+      "name": "Bo Example",
+      "address": "bo@example.org"
+    }
+  ],
+  "attachments": [],
+  "mbox": {
+    "headers": {
+      "Subject": [
+        "On behalf of"
+      ],
+      "From": [
+        "Mona Manager <mona@example.com>"
+      ],
+      "Sender": [
+        "Sam Secretary <sam@example.com>"
+      ]
+    },
+    "structure": "text/plain",
+    "parts": [
+      {
+        "type": "text/plain",
+        "text": "Sent for the manager."
+      }
+    ],
+    "state": {
+      "read": true,
+      "replied": false,
+      "starred": false,
+      "forwarded": false,
+      "keywords": []
+    }
+  },
+  "knownFailures": []
+}

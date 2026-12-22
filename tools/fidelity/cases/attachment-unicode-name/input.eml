@@ -1,0 +1,24 @@
+X-Mozilla-Status: 0001
+X-Mozilla-Status2: 00000000
+Received: from mail.example.com by mx.example.org with ESMTPS id q48;
+	Tue, 05 Mar 2024 10:48:05 +0100
+From: Anna Example <anna@example.com>
+To: Bo Example <bo@example.org>
+Subject: Unicode file name
+Date: Tue, 05 Mar 2024 10:48:00 +0100
+Message-ID: <attachment-unicode-name@example.com>
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary="m1"
+
+--m1
+Content-Type: text/plain; charset=utf-8
+
+See the invoice.
+--m1
+Content-Type: application/pdf
+Content-Disposition: attachment;
+ filename*=UTF-8''Bl%C3%A5b%C3%A6r%20%E8%AB%8B%E6%B1%82%E6%9B%B8.pdf
+Content-Transfer-Encoding: base64
+
+JVBERi0xLjQgc3ludGhldGljDQoA/4AgZW5k
+--m1--

@@ -1,0 +1,114 @@
+{
+  "description": "A message attached to a message attached to a message.",
+  "outcome": "complete",
+  "class": "IPM.Note",
+  "pst": {
+    "0x0037": "Level one",
+    "0x0042": "Anna Example",
+    "0x0065": "anna@example.com",
+    "0x0E06": "133541061650000000",
+    "0x0039": "133541061600000000",
+    "0x1035": "<nested-forward@example.com>",
+    "0x0E07": {
+      "mask": 1,
+      "value": 1
+    }
+  },
+  "visible": [
+    "Top text"
+  ],
+  "recoverable": [],
+  "recipients": [
+    {
+      "type": 1,
+      "name": "Bo Example",
+      "address": "bo@example.org"
+    }
+  ],
+  "attachments": [
+    {
+      "visible": true,
+      "message": {
+        "pst": {
+          "0x0037": "Level two"
+        },
+        "visible": [
+          "Middle text"
+        ],
+        "recipients": [],
+        "attachments": [
+          {
+            "visible": true,
+            "message": {
+              "pst": {
+                "0x0037": "Level three",
+                "0x1035": "<l3@example.net>"
+              },
+              "visible": [
+                "Deepest text"
+              ],
+              "recipients": [],
+              "attachments": []
+            }
+          }
+        ]
+      }
+    }
+  ],
+  "mbox": {
+    "headers": {
+      "Subject": [
+        "Level one"
+      ]
+    },
+    "structure": "multipart/mixed(text/plain, message/rfc822)",
+    "parts": [
+      {
+        "type": "text/plain",
+        "text": "Top text"
+      },
+      {
+        "type": "message/rfc822",
+        "message": {
+          "headers": {
+            "Subject": [
+              "Level two"
+            ]
+          },
+          "structure": "multipart/mixed(text/plain, message/rfc822)",
+          "parts": [
+            {
+              "type": "text/plain",
+              "text": "Middle text"
+            },
+            {
+              "type": "message/rfc822",
+              "message": {
+                "headers": {
+                  "Subject": [
+                    "Level three"
+                  ]
+                },
+                "structure": "text/plain",
+                "parts": [
+                  {
+                    "type": "text/plain",
+                    "text": "Deepest text"
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    ],
+    "state": {
+      "read": true,
+      "replied": false,
+      "starred": false,
+      "forwarded": false,
+      "keywords": []
+    }
+  },
+  "knownFailures": []
+}

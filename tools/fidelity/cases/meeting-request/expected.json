@@ -1,0 +1,68 @@
+{
+  "description": "An invitation that Outlook can answer.",
+  "outcome": "complete",
+  "class": {
+    "value": "IPM.Schedule.Meeting.Request",
+    "pendingNative": true
+  },
+  "pst": {
+    "0x0037": "Invitation: Budget meeting",
+    "0x0042": "Anna Example",
+    "0x0065": "anna@example.com",
+    "0x0E06": "133541043650000000",
+    "0x0039": "133541043600000000",
+    "0x1035": "<meeting-request@example.com>",
+    "0x0E07": {
+      "mask": 1,
+      "value": 1
+    }
+  },
+  "visible": [
+    "You are invited to the budget meeting."
+  ],
+  "recoverable": [
+    "uid-budget@example.com",
+    "Room Synthetic 7"
+  ],
+  "recipients": [
+    {
+      "type": 1,
+      "name": "Bo Example",
+      "address": "bo@example.org"
+    }
+  ],
+  "attachments": {
+    "value": [],
+    "pendingNative": true
+  },
+  "mbox": {
+    "headers": {
+      "Subject": [
+        "Invitation: Budget meeting"
+      ]
+    },
+    "structure": "multipart/alternative(text/plain, text/html, text/calendar)",
+    "parts": [
+      {
+        "type": "text/plain",
+        "text": "You are invited to the budget meeting."
+      },
+      {
+        "type": "text/html",
+        "text": "<p>You are invited to the budget meeting.</p>"
+      },
+      {
+        "type": "text/calendar",
+        "text": "BEGIN:VCALENDAR\nPRODID:-//Example//Synthetic//EN\nVERSION:2.0\nMETHOD:REQUEST\nBEGIN:VEVENT\nUID:uid-budget@example.com\nDTSTAMP:20240305T090000Z\nDTSTART:20240312T130000Z\nDTEND:20240312T140000Z\nSEQUENCE:0\nSUMMARY:Budget meeting\nLOCATION:Room Synthetic 7\nORGANIZER;CN=Anna Example:mailto:anna@example.com\nATTENDEE;PARTSTAT=NEEDS-ACTION;RSVP=TRUE:mailto:bo@example.org\nEND:VEVENT\nEND:VCALENDAR\n"
+      }
+    ],
+    "state": {
+      "read": true,
+      "replied": false,
+      "starred": false,
+      "forwarded": false,
+      "keywords": []
+    }
+  },
+  "knownFailures": []
+}

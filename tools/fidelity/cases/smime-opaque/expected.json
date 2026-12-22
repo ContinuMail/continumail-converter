@@ -1,0 +1,63 @@
+{
+  "description": "S/MIME with the text inside the signature.",
+  "outcome": "complete",
+  "class": {
+    "value": "IPM.Note.SMIME",
+    "pendingNative": true
+  },
+  "pst": {
+    "0x0037": "S/MIME opaque-signed",
+    "0x0042": "Anna Example",
+    "0x0065": "anna@example.com",
+    "0x1035": "<smime-opaque@example.com>",
+    "0x0E07": {
+      "mask": 1,
+      "value": 1
+    },
+    "0x0039": "133541035200000000",
+    "0x0E06": "133541035250000000"
+  },
+  "visible": [],
+  "recoverable": [],
+  "recipients": [
+    {
+      "type": 1,
+      "name": "Bo Example",
+      "address": "bo@example.org"
+    }
+  ],
+  "attachments": [
+    {
+      "name": "smime.p7m",
+      "visible": {
+        "value": true,
+        "pendingNative": true
+      },
+      "sha256": "03b254addf8e5ad9fedd7e40be920dd31b6c2a98f26fd046121a7a9182b793da"
+    }
+  ],
+  "mbox": {
+    "headers": {
+      "Subject": [
+        "S/MIME opaque-signed"
+      ]
+    },
+    "structure": "application/pkcs7-mime",
+    "parts": [
+      {
+        "type": "application/pkcs7-mime",
+        "sha256": "03b254addf8e5ad9fedd7e40be920dd31b6c2a98f26fd046121a7a9182b793da",
+        "name": "smime.p7m",
+        "disposition": "attachment"
+      }
+    ],
+    "state": {
+      "read": true,
+      "replied": false,
+      "starred": false,
+      "forwarded": false,
+      "keywords": []
+    }
+  },
+  "knownFailures": []
+}

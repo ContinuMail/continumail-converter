@@ -1,0 +1,82 @@
+{
+  "description": "Trace, list, authentication and custom headers survive in order.",
+  "outcome": "complete",
+  "class": "IPM.Note",
+  "pst": {
+    "0x0037": "Many headers",
+    "0x0042": "Anna Example",
+    "0x0065": "anna@example.com",
+    "0x0039": "133541039400000000",
+    "0x1035": "<headers@example.com>",
+    "0x0E07": {
+      "mask": 1,
+      "value": 1
+    },
+    "0x1000": "Header test.\r\n",
+    "0x1013": "absent",
+    "0x0E06": "133540992090000000",
+    "0x1039": "<first@example.com> <second@example.com>",
+    "0x1042": "<second@example.com>"
+  },
+  "visible": [
+    "Header test."
+  ],
+  "recoverable": [
+    "laptop.example.com",
+    "dmarc=pass",
+    "leave@example.com",
+    "Blåbær ApS"
+  ],
+  "recipients": [
+    {
+      "type": 1,
+      "name": "Bo Example",
+      "address": "bo@example.org"
+    }
+  ],
+  "attachments": [],
+  "mbox": {
+    "headers": {
+      "Subject": [
+        "Many headers"
+      ],
+      "Organization": [
+        "Blåbær ApS"
+      ],
+      "X-Custom-Case": [
+        " two leading spaces, tail"
+      ],
+      "X-Repeated": [
+        "one",
+        "two"
+      ],
+      "Content-Language": [
+        "da-DK"
+      ],
+      "References": [
+        "<first@example.com> <second@example.com>"
+      ],
+      "In-Reply-To": [
+        "<second@example.com>"
+      ],
+      "Return-Path": [
+        "<bounces@example.com>"
+      ]
+    },
+    "structure": "text/plain",
+    "parts": [
+      {
+        "type": "text/plain",
+        "text": "Header test."
+      }
+    ],
+    "state": {
+      "read": true,
+      "replied": false,
+      "starred": false,
+      "forwarded": false,
+      "keywords": []
+    }
+  },
+  "knownFailures": []
+}

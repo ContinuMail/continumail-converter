@@ -1,0 +1,497 @@
+# SPDX-FileCopyrightText: 2026 Aksel Visby (ContinuMail)
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Converts the fidelity corpus once and judges every message with compare.py. See README.md.
+
+Exit code: 0 nothing unexpected, 1 differences, 2 the run could not start.
+"""
+
+import argparse
+import ctypes
+import hashlib
+import json
+import os
+import re
+import subprocess
+import sys
+import tempfile
+import threading
+from collections import Counter, namedtuple
+from pathlib import Path
+
+import compare
+
+HERE = Path(__file__).resolve().parent
+TIMEOUT_SECONDS = 600
+OUTCOMES = ["complete", "complete-with-limitations", "source-damaged", "incomplete"]  # Worst last.
+EXIT_CODES = {"complete": 0, "complete-with-limitations": 0, "source-damaged": 3, "incomplete": 4}
+ORIGINS = {"notice": 0, "destination": 1, "source": 2, "converter": 3}
+
+Case = namedtuple("Case", "name original expected key")
+Key = namedtuple("Key", "message_id subject text same")
+Run = namedtuple("Run", "exit events report stdout peak_memory peak_disk")
+
+
+class SetupError(Exception):
+    pass
+
+
+# --- Corpus ---------------------------------------------------------------------------------------
+
+def _clean(text):
+    return " ".join(text.split()) if isinstance(text, str) and text.strip() else None
+
+
+def _first_visible(expected):
+    first = next(iter(expected.get("visible", [])), "")
+    return first["value"] if isinstance(first, dict) else first
+
+
+def load_cases(folder, only):
+    cases = []
+    for path in sorted(p for p in folder.iterdir() if p.is_dir()):
+        if only and path.name != only:
+            continue
+        original = (path / "input.eml").read_bytes()
+        expected = json.loads((path / "expected.json").read_text("utf-8"))
+        compare.validate(expected)
+        if expected.get("outcome") not in OUTCOMES:
+            raise SetupError(f"{path.name}: outcome must be one of {', '.join(OUTCOMES)}")
+        entity = compare.Entity(original)
+        key = Key(_clean(entity.header("message-id")), _clean(compare.decode_words(entity.header("subject") or "")),
+                  _first_visible(expected), original)
+        cases.append(Case(path.name, original, expected, key))
+    if not cases:
+        raise SetupError(f"no case {only or ''} in {folder}")
+    return cases
+
+
+def load_native(folder):
+    """Fixtures made by Outlook (input.pst) or Thunderbird (input.mbox): [(source file, expectation, cases)]."""
+    fixtures = []
+    for path in sorted(p for p in folder.iterdir() if p.is_dir()) if folder.is_dir() else []:
+        sources = [path / name for name in ("input.pst", "input.mbox") if (path / name).is_file()]
+        if len(sources) != 1 or not (path / "expected.json").is_file():
+            raise SetupError(f"native/{path.name} needs expected.json and one input.pst or input.mbox")
+        fixture = json.loads((path / "expected.json").read_text("utf-8"))
+        cases = []
+        for i, expected in enumerate(fixture["messages"]):
+            compare.validate(expected)
+            wanted = expected.get("match", {})
+            key = Key(_clean(wanted.get("messageId")), _clean(wanted.get("subject")), _first_visible(expected), None)
+            cases.append(Case(f"native/{path.name}[{i}]", None, expected, key))
+        fixtures.append((sources[0], fixture, cases))
+    return fixtures
+
+
+def match(wanted, found):
+    """{index in wanted: index in found}. Certain keys first; anything ambiguous stays unmatched."""
+    pairs = {}
+
+    def group(items, used, key):
+        groups = {}
+        for i, item in enumerate(items):
+            value = key(item) if i not in used else None
+            if value is not None:
+                groups.setdefault(value, []).append(i)
+        return groups
+
+    def pair(key):
+        candidates = group(found, set(pairs.values()), key)
+        for value, mine in group(wanted, pairs, key).items():
+            theirs = candidates.get(value, [])
+            copies = len({wanted[i].same for i in mine}) == 1 and wanted[mine[0]].same is not None
+            if len(mine) == len(theirs) == 1 or copies:
+                pairs.update(zip(mine, theirs))
+
+    def pair_by_text(key):
+        """Within messages that share a key, the first visible string decides."""
+        used = set(pairs.values())
+        for i, item in enumerate(wanted):
+            if i in pairs or not item.text:
+                continue
+            hits = [j for j, other in enumerate(found)
+                    if j not in used and key(other) == key(item) and item.text in other.text]
+            rivals = [k for k, other in enumerate(wanted)
+                      if k != i and k not in pairs and key(other) == key(item) and other.text == item.text]
+            if len(hits) == 1 and not rivals:
+                pairs[i] = hits[0]
+                used.add(hits[0])
+
+    def both(item):
+        return (item.message_id, item.subject) if item.message_id and item.subject else None
+
+    pair(both)
+    pair_by_text(lambda item: (item.message_id, item.subject))
+    pair(lambda item: item.message_id)
+    pair(lambda item: item.subject)
+    pair_by_text(lambda item: None)
+    pair(lambda item: None if item.message_id or item.subject else "nothing")
+    return pairs
+
+
+def mbox_key(message):
+    entity = compare.Entity(message)
+    texts = [leaf.content()[0] for leaf in entity.leaves() if leaf.is_text()]
+    return Key(_clean(entity.header("message-id")), _clean(compare.decode_words(entity.header("subject") or "")),
+               "\n".join(texts), None)
+
+
+def pst_key(message):
+    props = {k.upper(): v for k, v in message.get("props", {}).items()}
+    subject = props.get("0X0037")
+    subject = re.sub(r"\A\x01.", "", subject, flags=re.S) if isinstance(subject, str) else None
+    return Key(_clean(props.get("0X1035")), _clean(subject), "\n".join(compare.searchable(message)), None)
+
+
+# --- Tools ----------------------------------------------------------------------------------------
+
+def tool(path):
+    path = Path(path).resolve()
+    if not path.is_file():
+        raise SetupError(f"tool not found: {path}")
+    return {".py": [sys.executable], ".dll": ["dotnet"]}.get(path.suffix.lower(), []) + [str(path)]
+
+
+def _tree_size(folder):
+    total = 0
+    for base, _, files in os.walk(folder):
+        for name in files:
+            try:
+                total += os.path.getsize(os.path.join(base, name))
+            except OSError:
+                pass  # Deleted while we were looking.
+    return total
+
+
+def _peak_memory(process):
+    """Peak working set of a finished child on Windows, or None. Elsewhere see execute()."""
+    class Counters(ctypes.Structure):
+        _fields_ = [("cb", ctypes.c_uint32), ("faults", ctypes.c_uint32)] + [
+            (name, ctypes.c_size_t) for name in ("peak", "now", "a", "b", "c", "d", "e", "f")]
+    counters = Counters(cb=ctypes.sizeof(Counters))
+    query = ctypes.windll.psapi.GetProcessMemoryInfo
+    query.argtypes = [ctypes.c_void_p, ctypes.c_void_p, ctypes.c_uint32]
+    return counters.peak if query(int(process._handle), ctypes.byref(counters), counters.cb) else None
+
+
+def execute(command, work):
+    """Runs one tool with its temporary files inside `work`, and measures it."""
+    temp = work / "temp"
+    temp.mkdir(exist_ok=True)
+    environment = dict(os.environ, TEMP=str(temp), TMP=str(temp), TMPDIR=str(temp))
+    before, peak_disk, finished = _tree_size(work), 0, threading.Event()
+
+    def watch():
+        nonlocal peak_disk
+        while True:
+            last = finished.is_set()
+            peak_disk = max(peak_disk, _tree_size(work) - before)
+            if last:
+                return
+            finished.wait(0.05)
+
+    with open(work / "stdout", "w+b") as out, open(work / "stderr", "w+b") as err:
+        process = subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=out, stderr=err, env=environment)
+        watcher = threading.Thread(target=watch)
+        watcher.start()
+        killer = threading.Timer(TIMEOUT_SECONDS, process.kill)
+        killer.start()
+        try:
+            if os.name == "nt":
+                code = process.wait()
+                memory = _peak_memory(process)
+            else:
+                _, status, usage = os.wait4(process.pid, 0)
+                code = process.returncode = os.waitstatus_to_exitcode(status)
+                memory = usage.ru_maxrss * (1 if sys.platform == "darwin" else 1024)
+        finally:
+            killer.cancel()
+            finished.set()
+            watcher.join()
+        out.seek(0)
+        stdout = out.read().decode("utf-8", "replace")
+    events = []
+    for line in stdout.splitlines():
+        try:
+            event = json.loads(line)
+        except ValueError:
+            continue
+        if isinstance(event, dict):
+            events.append(event)
+    report = {}
+    path = next((e["report"] for e in reversed(events) if isinstance(e.get("report"), str)), None)
+    if path and os.path.isfile(path):
+        report = json.loads(Path(path).read_text("utf-8-sig"))
+    return Run(code, events, report, stdout, memory, peak_disk)
+
+
+class Pipeline:
+    """Runs the tools in numbered folders under one temporary folder and keeps their measurements."""
+
+    def __init__(self, cli, validator, work):
+        self.cli, self.validator, self.work = cli, validator, work
+        self.count, self.problems = 0, []
+
+    def _folder(self):
+        self.count += 1
+        folder = self.work / str(self.count)
+        folder.mkdir()
+        return folder
+
+    def convert(self, mbox):
+        folder = self._folder()
+        config = {"outputs": [{"name": "Fidelity", "sources": [{"path": str(mbox), "type": "mbox"}]}]}
+        (folder / "config.json").write_text(json.dumps(config), "utf-8")
+        run = execute([*self.cli, "convert", "--config", str(folder / "config.json"), "--output",
+                       str(folder / "out")], folder)
+        # An incomplete run may leave its PST in a "partial" folder, which is judged all the same.
+        found = sorted((folder / "out").rglob("*.pst"))
+        if len(found) != 1:
+            self.problems.append(f"run.convert: exit {run.exit} with {len(found)} PST files. {self._message(run)}")
+        return run, found[0] if len(found) == 1 else None
+
+    def dump(self, pst):
+        """(messages, number of unreadable values), or (None, 0) when there is no usable dump."""
+        if pst is None:
+            return None, 0
+        run = execute([*self.validator, "--dump", str(pst)], self._folder())
+        try:
+            data = json.loads(run.stdout)
+            if run.exit != 0 or data["schemaVersion"] != 1:
+                raise ValueError
+            return data["messages"], int(data["unverified"])
+        except (ValueError, KeyError, TypeError):
+            self.problems.append(f"run.dump: exit {run.exit}, no usable JSON")
+            return None, 0
+
+    def export(self, pst):
+        """(run, messages), with None for the messages when there is no usable export."""
+        if pst is None:
+            return None, None
+        folder = self._folder()
+        run = execute([*self.cli, "export", "--input", str(pst), "--output", str(folder / "out")], folder)
+        files = [p for p in sorted((folder / "out").rglob("*")) if p.is_file() and p.stat().st_size]
+        try:
+            messages = [m for path in files for m in compare.split_mbox(path.read_bytes())]
+        except ValueError as error:
+            self.problems.append(f"run.export: {error}")
+            return run, None
+        if not files or run.exit not in EXIT_CODES.values():
+            self.problems.append(f"run.export: exit {run.exit} with {len(files)} mbox files. {self._message(run)}")
+        return run, messages if files else None
+
+    @staticmethod
+    def _message(run):
+        return next((str(e.get("message")) for e in reversed(run.events) if e.get("type") == "error"), "")
+
+
+# --- Judging --------------------------------------------------------------------------------------
+
+def outcomes(run, count):
+    """([outcome claimed for each message], [problems]) from the final event and the report."""
+    final = run.events[-1] if run.events else {}
+    claimed = final.get("outcome")
+    if claimed is None:
+        # Before outcomes existed, exit code 0 was the claim that everything went well.
+        return ["complete" if run.exit == 0 else "failed"] * count, []
+    problems, levels, unattributed = [], [0] * count, False
+    if run.exit != EXIT_CODES.get(claimed):
+        problems.append(f"run.convert-exit: outcome {claimed} with exit code {run.exit}")
+    for issue in run.report.get("issues", []):
+        number = re.fullmatch(r"message #?(\d+)", str(issue.get("itemReference", "")))
+        level = ORIGINS.get(str(issue.get("origin")).lower(), 3)
+        if number and 0 < int(number[1]) <= count:
+            levels[int(number[1]) - 1] = max(levels[int(number[1]) - 1], level)
+        elif level:
+            unattributed = True
+    if unattributed:
+        problems.append("run.outcome: an issue names no message")
+    if OUTCOMES[max(levels, default=0)] != claimed:
+        problems.append(f"run.outcome: the run claims {claimed}, its issues add up to {OUTCOMES[max(levels, default=0)]}")
+    return [OUTCOMES[level] for level in levels], problems
+
+
+class Judge:
+    def __init__(self, mode, verbose):
+        self.mode, self.verbose = mode, verbose
+        self.failures, self.known, self.pending = [], [], []
+        self.checks, self.passed = {}, 0
+
+    def problem(self, text):
+        self.failures.append(text)
+
+    def add(self, case, checks):
+        self.checks.setdefault(case.name, []).extend(checks)
+
+    def add_side(self, side, cases, results, key, check):
+        """Matches one list of results to the cases. results is None when the tool gave nothing to read."""
+        pairs = match([c.key for c in cases], [key(r) for r in results]) if results is not None else {}
+        for i, case in enumerate(cases):
+            if results is None:
+                self.add(case, [compare.Check(f"{side}.message", "unverified", "present", "no output to read")])
+            else:
+                self.add(case, check(case, results[pairs[i]] if i in pairs else None))
+        for j in range(len(results or [])):
+            if j not in pairs.values():
+                found = key(results[j])
+                self.problem(f"run.unmatched-{side}: message {j + 1} belongs to no case "
+                             f"({found.message_id or found.subject or 'no ID or subject'})")
+
+    def add_pst(self, cases, messages):
+        self.add_side("pst", cases, messages, pst_key, lambda case, m: compare.check_pst(m, case.expected))
+
+    def add_mbox(self, cases, messages):
+        self.add_side("mbox", cases, messages, mbox_key,
+                      lambda case, m: compare.check_mbox(case.original, m, case.expected))
+
+    def finish(self, cases):
+        for case in cases:
+            entries = {entry["check"]: entry for entry in case.expected.get("knownFailures", [])}
+            verdict = compare.judge(self.checks.get(case.name, []), list(entries.values()), self.mode)
+            self.failures += [f"{case.name}: {error}" for error in verdict.errors]
+            self.known += [(entries[name]["finding"], case.name, name) for name in verdict.known]
+            self.pending += [f"{case.name}: {name}" for name in verdict.pending]
+            self.passed += verdict.passed
+            if self.verbose:
+                print(f"{case.name}: {verdict.passed} passed, {len(verdict.errors)} failed")
+
+
+def same_outcome(claimed, expected):
+    return compare.Check("outcome", "pass" if claimed == expected else "fail", expected, claimed)
+
+
+def _attachments(messages):
+    for message in messages:
+        for item in message.get("attachments") if isinstance(message.get("attachments"), list) else []:
+            yield item
+            if isinstance(item.get("message"), dict):
+                yield from _attachments([item["message"]])
+
+
+def metrics(cases, mbox, pst, runs, messages):
+    source, attached, attached_bytes = Counter(), 0, 0
+
+    def visit(entity):
+        nonlocal attached, attached_bytes
+        for leaf in entity.leaves():
+            if leaf.message:
+                attached += 1
+                visit(leaf.message)
+                continue
+            data = leaf.decoded()[0]
+            source[hashlib.sha256(data).hexdigest()] += 1
+            if not leaf.is_text() or leaf.name or leaf.disposition == "attachment":
+                attached += 1
+                attached_bytes += len(data)
+    for case in cases:
+        visit(compare.Entity(case.original))
+    stored = [a for a in _attachments(messages or [])]
+    copies = Counter(a["sha256"] for a in stored if isinstance(a.get("sha256"), str))
+    own = [v for m in messages or [] for k, v in m.get("props", {}).items() if ":ContinuMail" in k]
+    return {
+        "inputBytes": mbox.stat().st_size,
+        "outputBytes": pst.stat().st_size if pst else None,
+        "decodedAttachmentBytes": attached_bytes,
+        "attachmentOccurrences": {"source": attached, "pst": len(stored) if messages is not None else None},
+        "unexpectedDuplicatePayloads": sum(n - source[h] for h, n in copies.items() if 0 < source[h] < n)
+        if messages is not None else None,
+        # Only properties we named ourselves can be told apart from Outlook's own.
+        "supplementaryBytes": sum(v.get("size", 0) if isinstance(v, dict) else 2 * len(str(v)) for v in own)
+        if messages is not None else None,
+        "peakTemporaryDiskBytes": max((r.peak_disk for r in runs.values() if r), default=None),
+        "peakMemoryBytes": {name: r.peak_memory for name, r in runs.items() if r},
+    }
+
+
+def run_synthetic(cases, pipeline, judge, work):
+    mbox = work / "Fidelity"
+    mbox.write_bytes(compare.join_mbox([case.original for case in cases]))
+    converted, pst = pipeline.convert(mbox)
+    claims, problems = outcomes(converted, len(cases))
+    for problem in problems:
+        judge.problem(problem)
+    messages, unreadable = pipeline.dump(pst)
+    exported, results = pipeline.export(pst)
+    judge.add_pst(cases, messages)
+    judge.add_mbox(cases, results)
+    for case, claim in zip(cases, claims):
+        judge.add(case, [same_outcome(claim, case.expected["outcome"])])
+    return metrics(cases, mbox, pst, {"convert": converted, "export": exported}, messages), unreadable
+
+
+def run_native(source, fixture, cases, pipeline, judge):
+    if source.suffix == ".pst":
+        run, exported = pipeline.export(source)
+        judge.add_mbox(cases, exported)
+        if exported is None:
+            judge.add_pst(cases, None)
+            return 0
+        again = pipeline.work / f"{source.parent.name}-again"
+        again.write_bytes(compare.join_mbox(exported))
+        messages, unreadable = pipeline.dump(pipeline.convert(again)[1])
+    else:
+        run, pst = pipeline.convert(source)
+        messages, unreadable = pipeline.dump(pst)
+    judge.add_pst(cases, messages)
+    claim = (run.events[-1] if run.events else {}).get("outcome") or ("complete" if run.exit == 0 else "failed")
+    if claim != fixture["outcome"]:
+        judge.problem(f"native/{source.parent.name}: outcome {claim}, expected {fixture['outcome']}")
+    return unreadable
+
+
+def main(argv=None):
+    options = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    options.add_argument("--cli", required=True, help="the converter: .exe, .dll or a file without extension")
+    options.add_argument("--validator", required=True, help="pst-validate with --dump")
+    options.add_argument("--case", help="run one synthetic case (native fixtures always run)")
+    options.add_argument("--mode", choices=["development", "release"], default="development")
+    options.add_argument("--output", type=Path, default=HERE / "out", help="folder for metrics.json and results.json")
+    options.add_argument("--cases", type=Path, default=HERE / "cases", help=argparse.SUPPRESS)
+    options.add_argument("--native", type=Path, default=HERE / "native", help=argparse.SUPPRESS)
+    options.add_argument("--verbose", action="store_true", help="one line for every message")
+    args = options.parse_args(argv)
+    try:
+        cli, validator = tool(args.cli), tool(args.validator)
+        cases, native = load_cases(args.cases, args.case), load_native(args.native)
+    except (SetupError, OSError, ValueError, KeyError) as error:
+        print(f"Cannot start: {error}")
+        return 2
+
+    judge = Judge(args.mode, args.verbose)
+    with tempfile.TemporaryDirectory(prefix="fidelity-") as folder:
+        work = Path(folder)
+        pipeline = Pipeline(cli, validator, work)
+        measured, unreadable = run_synthetic(cases, pipeline, judge, work)
+        for source, fixture, members in native:
+            unreadable += run_native(source, fixture, members, pipeline, judge)
+        judge.failures = pipeline.problems + judge.failures
+    if not native:
+        print(f"No Outlook- or Thunderbird-created fixtures in {args.native}: those three paths did not run.")
+        if args.mode == "release":
+            judge.problem("run.native: a release needs Outlook- and Thunderbird-created fixtures")
+    if unreadable:
+        print(f"The PST reader could not read {unreadable} values.")
+        if args.mode == "release":
+            judge.problem("run.unreadable: the PST reader could not read every value")
+    everyone = cases + [case for _, _, members in native for case in members]
+    judge.finish(everyone)
+
+    args.output.mkdir(parents=True, exist_ok=True)
+    (args.output / "metrics.json").write_text(json.dumps(measured, indent=2) + "\n", "utf-8")
+    details = {name: [vars(check) for check in checks if check.status != "pass"]
+               for name, checks in judge.checks.items()}
+    (args.output / "results.json").write_text(json.dumps(details, indent=2, ensure_ascii=False) + "\n", "utf-8")
+
+    for title, lines in (("Waiting for native evidence (not verified)", judge.pending),
+                         ("Known failures", [f"{fid} {name}: {check}" for fid, name, check in sorted(judge.known)]),
+                         ("Failed", judge.failures)):
+        if lines:
+            print(f"\n{title}: {len(lines)}")
+            print("\n".join("  " + line for line in lines))
+    print(f"\n{len(everyone)} messages, {judge.passed} checks passed, {len(judge.known)} known failures, "
+          f"{len(judge.pending)} waiting for native evidence, {len(judge.failures)} failed. Details: {args.output}")
+    return 1 if judge.failures else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

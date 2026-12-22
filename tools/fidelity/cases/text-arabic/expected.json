@@ -1,0 +1,56 @@
+{
+  "description": "Right-to-left text in subject, name and body.",
+  "outcome": "complete",
+  "class": "IPM.Note",
+  "pst": {
+    "0x0037": "فاتورة شهر مارس",
+    "0x0042": "ليلى المثال",
+    "0x0065": "anna@example.com",
+    "0x0E06": "133541065250000000",
+    "0x0039": "133541065200000000",
+    "0x1035": "<text-arabic@example.com>",
+    "0x0E07": {
+      "mask": 1,
+      "value": 1
+    },
+    "0x1000": "المبلغ هو ١٢٥٠ كرونة\r\n",
+    "0x1013": "absent"
+  },
+  "visible": [
+    "المبلغ هو ١٢٥٠ كرونة"
+  ],
+  "recoverable": [],
+  "recipients": [
+    {
+      "type": 1,
+      "name": "Bo Example",
+      "address": "bo@example.org"
+    }
+  ],
+  "attachments": [],
+  "mbox": {
+    "headers": {
+      "Subject": [
+        "فاتورة شهر مارس"
+      ],
+      "From": [
+        "\"ليلى المثال\" <anna@example.com>"
+      ]
+    },
+    "structure": "text/plain",
+    "parts": [
+      {
+        "type": "text/plain",
+        "text": "المبلغ هو ١٢٥٠ كرونة"
+      }
+    ],
+    "state": {
+      "read": true,
+      "replied": false,
+      "starred": false,
+      "forwarded": false,
+      "keywords": []
+    }
+  },
+  "knownFailures": []
+}

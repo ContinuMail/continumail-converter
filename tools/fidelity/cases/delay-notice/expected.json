@@ -1,0 +1,69 @@
+{
+  "description": "Delivery is delayed, not failed. Only the headers are returned.",
+  "outcome": "complete",
+  "class": {
+    "value": "REPORT.IPM.Note.Delayed",
+    "pendingNative": true
+  },
+  "pst": {
+    "0x0037": "Delivery delayed",
+    "0x0042": "Mail Delivery System",
+    "0x0065": "mailer-daemon@example.org",
+    "0x0E06": "133541093450000000",
+    "0x0039": "133541093400000000",
+    "0x1035": "<delay-notice@example.com>",
+    "0x0E07": {
+      "mask": 1,
+      "value": 1
+    }
+  },
+  "visible": [
+    "Still trying. No action is needed."
+  ],
+  "recoverable": [
+    "4.4.1",
+    "Fri, 08 Mar 2024 08:00:05 +0100",
+    "Delayed subject"
+  ],
+  "recipients": [
+    {
+      "type": 1,
+      "name": "Anna Example",
+      "address": "anna@example.com"
+    }
+  ],
+  "attachments": {
+    "value": [],
+    "pendingNative": true
+  },
+  "mbox": {
+    "headers": {
+      "Subject": [
+        "Delivery delayed"
+      ]
+    },
+    "structure": "multipart/report(text/plain, message/delivery-status, text/rfc822-headers)",
+    "parts": [
+      {
+        "type": "text/plain",
+        "text": "Still trying. No action is needed."
+      },
+      {
+        "type": "message/delivery-status",
+        "text": "Reporting-MTA: dns; mx.example.org\n\nFinal-Recipient: rfc822; slow@example.org\nAction: delayed\nStatus: 4.4.1\nWill-Retry-Until: Fri, 08 Mar 2024 08:00:05 +0100\n"
+      },
+      {
+        "type": "text/rfc822-headers",
+        "text": "From: Anna Example <anna@example.com>\nTo: Slow Example <slow@example.org>\nSubject: Delayed subject\nMessage-ID: <slow@example.com>\n"
+      }
+    ],
+    "state": {
+      "read": true,
+      "replied": false,
+      "starred": false,
+      "forwarded": false,
+      "keywords": []
+    }
+  },
+  "knownFailures": []
+}

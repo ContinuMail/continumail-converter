@@ -1,0 +1,63 @@
+{
+  "description": "The same person twice in To and once in Cc.",
+  "outcome": "complete",
+  "class": "IPM.Note",
+  "pst": {
+    "0x0037": "Named three times",
+    "0x0042": "Anna Example",
+    "0x0065": "anna@example.com",
+    "0x0E06": "133541069450000000",
+    "0x0039": "133541069400000000",
+    "0x1035": "<duplicate-recipients@example.com>",
+    "0x0E07": {
+      "mask": 1,
+      "value": 1
+    },
+    "0x1000": "Hello Bo, Bo and Bo.\r\n",
+    "0x1013": "absent"
+  },
+  "visible": [
+    "Hello Bo, Bo and Bo."
+  ],
+  "recoverable": [],
+  "recipients": [
+    {
+      "type": 1,
+      "name": "Bo Example",
+      "address": "bo@example.org"
+    },
+    {
+      "type": 1,
+      "name": "Bo Example",
+      "address": "bo@example.org"
+    },
+    {
+      "type": 2,
+      "name": "Bo Example",
+      "address": "bo@example.org"
+    }
+  ],
+  "attachments": [],
+  "mbox": {
+    "headers": {
+      "Subject": [
+        "Named three times"
+      ]
+    },
+    "structure": "text/plain",
+    "parts": [
+      {
+        "type": "text/plain",
+        "text": "Hello Bo, Bo and Bo."
+      }
+    ],
+    "state": {
+      "read": true,
+      "replied": false,
+      "starred": false,
+      "forwarded": false,
+      "keywords": []
+    }
+  },
+  "knownFailures": []
+}

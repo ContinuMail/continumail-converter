@@ -1,0 +1,60 @@
+{
+  "description": "Answers go to two other addresses.",
+  "outcome": "complete",
+  "class": "IPM.Note",
+  "pst": {
+    "0x0037": "Answer them",
+    "0x0042": "Anna Example",
+    "0x0065": "anna@example.com",
+    "0x0E06": "133541071250000000",
+    "0x0039": "133541071200000000",
+    "0x1035": "<reply-to-several@example.com>",
+    "0x0E07": {
+      "mask": 1,
+      "value": 1
+    },
+    "0x1000": "Reply elsewhere.\r\n",
+    "0x1013": "absent"
+  },
+  "visible": [
+    "Reply elsewhere."
+  ],
+  "recoverable": [
+    "desk@example.com",
+    "archive@example.com",
+    "Desk Example"
+  ],
+  "recipients": [
+    {
+      "type": 1,
+      "name": "Bo Example",
+      "address": "bo@example.org"
+    }
+  ],
+  "attachments": [],
+  "mbox": {
+    "headers": {
+      "Subject": [
+        "Answer them"
+      ],
+      "Reply-To": [
+        "Desk Example <desk@example.com>, archive@example.com"
+      ]
+    },
+    "structure": "text/plain",
+    "parts": [
+      {
+        "type": "text/plain",
+        "text": "Reply elsewhere."
+      }
+    ],
+    "state": {
+      "read": true,
+      "replied": false,
+      "starred": false,
+      "forwarded": false,
+      "keywords": []
+    }
+  },
+  "knownFailures": []
+}

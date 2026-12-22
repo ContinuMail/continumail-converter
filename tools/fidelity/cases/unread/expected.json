@@ -1,0 +1,53 @@
+{
+  "description": "Not read yet.",
+  "outcome": "complete",
+  "class": "IPM.Note",
+  "pst": {
+    "0x0037": "Unread",
+    "0x0042": "Anna Example",
+    "0x0065": "anna@example.com",
+    "0x0E06": "133541089850000000",
+    "0x0039": "133541089800000000",
+    "0x1035": "<unread@example.com>",
+    "0x0E07": {
+      "mask": 1,
+      "value": 0
+    },
+    "0x1000": "New mail.\r\n",
+    "0x1013": "absent"
+  },
+  "visible": [
+    "New mail."
+  ],
+  "recoverable": [],
+  "recipients": [
+    {
+      "type": 1,
+      "name": "Bo Example",
+      "address": "bo@example.org"
+    }
+  ],
+  "attachments": [],
+  "mbox": {
+    "headers": {
+      "Subject": [
+        "Unread"
+      ]
+    },
+    "structure": "text/plain",
+    "parts": [
+      {
+        "type": "text/plain",
+        "text": "New mail."
+      }
+    ],
+    "state": {
+      "read": false,
+      "replied": false,
+      "starred": false,
+      "forwarded": false,
+      "keywords": []
+    }
+  },
+  "knownFailures": []
+}

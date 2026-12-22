@@ -1,0 +1,56 @@
+{
+  "description": "A sender in another time zone, with a comment in the date.",
+  "outcome": "complete",
+  "class": "IPM.Note",
+  "pst": {
+    "0x0037": "Other time zone",
+    "0x0042": "Anna Example",
+    "0x0065": "anna@example.com",
+    "0x0E06": "133521129200000000",
+    "0x0039": "133521129100000000",
+    "0x1035": "<offset-date@example.com>",
+    "0x0E07": {
+      "mask": 1,
+      "value": 1
+    },
+    "0x1000": "Sent from the west.\r\n",
+    "0x1013": "absent"
+  },
+  "visible": [
+    "Sent from the west."
+  ],
+  "recoverable": [],
+  "recipients": [
+    {
+      "type": 1,
+      "name": "Bo Example",
+      "address": "bo@example.org"
+    }
+  ],
+  "attachments": [],
+  "mbox": {
+    "headers": {
+      "Subject": [
+        "Other time zone"
+      ],
+      "Date": [
+        "Sat, 10 Feb 2024 23:45:10 -0830 (synthetic zone)"
+      ]
+    },
+    "structure": "text/plain",
+    "parts": [
+      {
+        "type": "text/plain",
+        "text": "Sent from the west."
+      }
+    ],
+    "state": {
+      "read": true,
+      "replied": false,
+      "starred": false,
+      "forwarded": false,
+      "keywords": []
+    }
+  },
+  "knownFailures": []
+}

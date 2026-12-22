@@ -1,0 +1,55 @@
+{
+  "description": "HTML without a plain text alternative: none may be added.",
+  "outcome": "complete",
+  "class": "IPM.Note",
+  "pst": {
+    "0x0037": "Only HTML",
+    "0x0042": "Anna Example",
+    "0x0065": "anna@example.com",
+    "0x0E06": "133541095850000000",
+    "0x0039": "133541095800000000",
+    "0x1035": "<html-only@example.com>",
+    "0x0E07": {
+      "mask": 1,
+      "value": 1
+    },
+    "0x1000": {
+      "value": "absent",
+      "pendingNative": true
+    }
+  },
+  "visible": [
+    "Only HTML here"
+  ],
+  "recoverable": [],
+  "recipients": [
+    {
+      "type": 1,
+      "name": "Bo Example",
+      "address": "bo@example.org"
+    }
+  ],
+  "attachments": [],
+  "mbox": {
+    "headers": {
+      "Subject": [
+        "Only HTML"
+      ]
+    },
+    "structure": "text/html",
+    "parts": [
+      {
+        "type": "text/html",
+        "text": "<html><body><p>Only <i>HTML</i> here</p></body></html>"
+      }
+    ],
+    "state": {
+      "read": true,
+      "replied": false,
+      "starred": false,
+      "forwarded": false,
+      "keywords": []
+    }
+  },
+  "knownFailures": []
+}

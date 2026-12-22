@@ -1,0 +1,63 @@
+{
+  "description": "An attached file with no content is still a file.",
+  "outcome": "complete",
+  "class": "IPM.Note",
+  "pst": {
+    "0x0037": "Empty file",
+    "0x0042": "Anna Example",
+    "0x0065": "anna@example.com",
+    "0x0E06": "133541053850000000",
+    "0x0039": "133541053800000000",
+    "0x1035": "<zero-byte-attachment@example.com>",
+    "0x0E07": {
+      "mask": 1,
+      "value": 1
+    }
+  },
+  "visible": [
+    "The file is empty."
+  ],
+  "recoverable": [],
+  "recipients": [
+    {
+      "type": 1,
+      "name": "Bo Example",
+      "address": "bo@example.org"
+    }
+  ],
+  "attachments": [
+    {
+      "name": "empty.dat",
+      "visible": true,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    }
+  ],
+  "mbox": {
+    "headers": {
+      "Subject": [
+        "Empty file"
+      ]
+    },
+    "structure": "multipart/mixed(text/plain, application/octet-stream)",
+    "parts": [
+      {
+        "type": "text/plain",
+        "text": "The file is empty."
+      },
+      {
+        "type": "application/octet-stream",
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "name": "empty.dat",
+        "disposition": "attachment"
+      }
+    ],
+    "state": {
+      "read": true,
+      "replied": false,
+      "starred": false,
+      "forwarded": false,
+      "keywords": []
+    }
+  },
+  "knownFailures": []
+}

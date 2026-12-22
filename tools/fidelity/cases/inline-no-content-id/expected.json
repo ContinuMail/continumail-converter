@@ -1,0 +1,68 @@
+{
+  "description": "The HTML points at an image by its Content-Location; there is no Content-ID.",
+  "outcome": "complete",
+  "class": "IPM.Note",
+  "pst": {
+    "0x0037": "Image by location",
+    "0x0042": "Anna Example",
+    "0x0065": "anna@example.com",
+    "0x0E06": "133541058650000000",
+    "0x0039": "133541058600000000",
+    "0x1035": "<inline-no-content-id@example.com>",
+    "0x0E07": {
+      "mask": 1,
+      "value": 1
+    }
+  },
+  "visible": [
+    "Logo:",
+    "[logo.png]",
+    "End"
+  ],
+  "recoverable": [],
+  "recipients": [
+    {
+      "type": 1,
+      "name": "Bo Example",
+      "address": "bo@example.org"
+    }
+  ],
+  "attachments": [
+    {
+      "name": "logo.png",
+      "visible": {
+        "value": false,
+        "pendingNative": true
+      },
+      "sha256": "b1ff9c8ea3a780bad09b346c423d2d0e46815926879b18e841d928376a946640"
+    }
+  ],
+  "mbox": {
+    "headers": {
+      "Subject": [
+        "Image by location"
+      ]
+    },
+    "structure": "multipart/related(text/html, image/png)",
+    "parts": [
+      {
+        "type": "text/html",
+        "text": "<p>Logo:</p><img src=\"logo.png\"><p>End</p>"
+      },
+      {
+        "type": "image/png",
+        "sha256": "b1ff9c8ea3a780bad09b346c423d2d0e46815926879b18e841d928376a946640",
+        "name": "logo.png",
+        "disposition": "inline"
+      }
+    ],
+    "state": {
+      "read": true,
+      "replied": false,
+      "starred": false,
+      "forwarded": false,
+      "keywords": []
+    }
+  },
+  "knownFailures": []
+}

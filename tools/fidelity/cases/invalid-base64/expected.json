@@ -1,0 +1,64 @@
+{
+  "description": "Two illegal characters inside Base64; every real byte can still be read.",
+  "outcome": "source-damaged",
+  "class": "IPM.Note",
+  "pst": {
+    "0x0037": "Damaged Base64",
+    "0x0042": "Anna Example",
+    "0x0065": "anna@example.com",
+    "0x0E06": "133541062250000000",
+    "0x0039": "133541062200000000",
+    "0x1035": "<invalid-base64@example.com>",
+    "0x0E07": {
+      "mask": 1,
+      "value": 1
+    }
+  },
+  "visible": [
+    "Damaged file."
+  ],
+  "recoverable": [],
+  "recipients": [
+    {
+      "type": 1,
+      "name": "Bo Example",
+      "address": "bo@example.org"
+    }
+  ],
+  "attachments": [
+    {
+      "name": "damaged.bin",
+      "visible": true,
+      "sha256": "f8b8ab42fc8e042bf5c8a924d87e1878bb179c9d9177d2d33fead3b75d347392"
+    }
+  ],
+  "mbox": {
+    "headers": {
+      "Subject": [
+        "Damaged Base64"
+      ]
+    },
+    "structure": "multipart/mixed(text/plain, application/octet-stream)",
+    "parts": [
+      {
+        "type": "text/plain",
+        "text": "Damaged file."
+      },
+      {
+        "type": "application/octet-stream",
+        "sha256": "f8b8ab42fc8e042bf5c8a924d87e1878bb179c9d9177d2d33fead3b75d347392",
+        "name": "damaged.bin",
+        "disposition": "attachment",
+        "damaged": true
+      }
+    ],
+    "state": {
+      "read": true,
+      "replied": false,
+      "starred": false,
+      "forwarded": false,
+      "keywords": []
+    }
+  },
+  "knownFailures": []
+}

@@ -1,0 +1,59 @@
+{
+  "description": "An unsent draft that must open for editing.",
+  "outcome": "complete",
+  "class": "IPM.Note",
+  "pst": {
+    "0x0037": "Unfinished",
+    "0x0042": "Anna Example",
+    "0x0065": "anna@example.com",
+    "0x0039": "133541055000000000",
+    "0x1035": "<draft@example.com>",
+    "0x0E07": {
+      "value": {
+        "mask": 8,
+        "value": 8
+      },
+      "pendingNative": true
+    },
+    "0x1000": "Dear Bo, I wanted to\r\n",
+    "0x1013": "absent",
+    "0x0E06": "absent"
+  },
+  "visible": [
+    "Dear Bo, I wanted to"
+  ],
+  "recoverable": [],
+  "recipients": [
+    {
+      "type": 1,
+      "name": "Bo Example",
+      "address": "bo@example.org"
+    }
+  ],
+  "attachments": [],
+  "mbox": {
+    "headers": {
+      "Subject": [
+        "Unfinished"
+      ],
+      "X-Mozilla-Draft-Info": [
+        "internal/draft; vcard=0; receipt=0; DSN=0; uuencode=0; attachmentreminder=0; deliveryformat=4"
+      ]
+    },
+    "structure": "text/plain",
+    "parts": [
+      {
+        "type": "text/plain",
+        "text": "Dear Bo, I wanted to"
+      }
+    ],
+    "state": {
+      "read": true,
+      "replied": false,
+      "starred": false,
+      "forwarded": false,
+      "keywords": []
+    }
+  },
+  "knownFailures": []
+}

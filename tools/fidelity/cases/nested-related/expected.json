@@ -1,0 +1,80 @@
+{
+  "description": "Text and HTML with a picture, and a file beside them.",
+  "outcome": "complete",
+  "class": "IPM.Note",
+  "pst": {
+    "0x0037": "Nested related",
+    "0x0042": "Anna Example",
+    "0x0065": "anna@example.com",
+    "0x0E06": "133541061050000000",
+    "0x0039": "133541061000000000",
+    "0x1035": "<nested-related@example.com>",
+    "0x0E07": {
+      "mask": 1,
+      "value": 1
+    },
+    "0x1000": "Plain text"
+  },
+  "visible": [
+    "Rich text",
+    "[cid:in@example.com]"
+  ],
+  "recoverable": [],
+  "recipients": [
+    {
+      "type": 1,
+      "name": "Bo Example",
+      "address": "bo@example.org"
+    }
+  ],
+  "attachments": [
+    {
+      "name": "in.png",
+      "visible": false,
+      "sha256": "fce481932ea5d07a91c7991c09fdadb4bf78f9b4cc8f927188384231f9d12679"
+    },
+    {
+      "name": "side.pdf",
+      "visible": true,
+      "sha256": "3fa4e3112ecb3402696385ad6f0c43a75dfd2eb6d95f7f1ef8d44d992bf446a8"
+    }
+  ],
+  "mbox": {
+    "headers": {
+      "Subject": [
+        "Nested related"
+      ]
+    },
+    "structure": "multipart/mixed(multipart/alternative(text/plain, multipart/related(text/html, image/png)), application/pdf)",
+    "parts": [
+      {
+        "type": "text/plain",
+        "text": "Plain text"
+      },
+      {
+        "type": "text/html",
+        "text": "<p>Rich text <img src=\"cid:in@example.com\"></p>"
+      },
+      {
+        "type": "image/png",
+        "sha256": "fce481932ea5d07a91c7991c09fdadb4bf78f9b4cc8f927188384231f9d12679",
+        "name": "in.png",
+        "disposition": "inline"
+      },
+      {
+        "type": "application/pdf",
+        "sha256": "3fa4e3112ecb3402696385ad6f0c43a75dfd2eb6d95f7f1ef8d44d992bf446a8",
+        "name": "side.pdf",
+        "disposition": "attachment"
+      }
+    ],
+    "state": {
+      "read": true,
+      "replied": false,
+      "starred": false,
+      "forwarded": false,
+      "keywords": []
+    }
+  },
+  "knownFailures": []
+}

@@ -1,0 +1,56 @@
+{
+  "description": "Two text parts in different charsets are both body text.",
+  "outcome": "complete",
+  "class": "IPM.Note",
+  "pst": {
+    "0x0037": "Two text parts",
+    "0x0042": "Anna Example",
+    "0x0065": "anna@example.com",
+    "0x0E06": "133541040050000000",
+    "0x0039": "133541040000000000",
+    "0x1035": "<mixed-text@example.com>",
+    "0x0E07": {
+      "mask": 1,
+      "value": 1
+    }
+  },
+  "visible": [
+    "First: 1,250.00 kr.",
+    "Second: blåbær"
+  ],
+  "recoverable": [],
+  "recipients": [
+    {
+      "type": 1,
+      "name": "Bo Example",
+      "address": "bo@example.org"
+    }
+  ],
+  "attachments": [],
+  "mbox": {
+    "headers": {
+      "Subject": [
+        "Two text parts"
+      ]
+    },
+    "structure": "multipart/mixed(text/plain, text/plain)",
+    "parts": [
+      {
+        "type": "text/plain",
+        "text": "First: 1,250.00 kr."
+      },
+      {
+        "type": "text/plain",
+        "text": "Second: blåbær"
+      }
+    ],
+    "state": {
+      "read": true,
+      "replied": false,
+      "starred": false,
+      "forwarded": false,
+      "keywords": []
+    }
+  },
+  "knownFailures": []
+}

@@ -1,0 +1,68 @@
+{
+  "description": "A named group in To, and a plain address after it.",
+  "outcome": "complete",
+  "class": "IPM.Note",
+  "pst": {
+    "0x0037": "To the board",
+    "0x0042": "Anna Example",
+    "0x0065": "anna@example.com",
+    "0x0E06": "133541052650000000",
+    "0x0039": "133541052600000000",
+    "0x1035": "<address-group@example.com>",
+    "0x0E07": {
+      "mask": 1,
+      "value": 1
+    },
+    "0x1000": "Dear board.\r\n",
+    "0x1013": "absent"
+  },
+  "visible": [
+    "Dear board."
+  ],
+  "recoverable": [
+    "The Board"
+  ],
+  "recipients": [
+    {
+      "type": 1,
+      "name": "Bo Example",
+      "address": "bo@example.org"
+    },
+    {
+      "type": 1,
+      "name": "",
+      "address": "cara@example.org"
+    },
+    {
+      "type": 1,
+      "name": "Dan Example",
+      "address": "dan@example.org"
+    }
+  ],
+  "attachments": [],
+  "mbox": {
+    "headers": {
+      "Subject": [
+        "To the board"
+      ],
+      "To": [
+        "The Board: Bo Example <bo@example.org>, cara@example.org;, Dan Example <dan@example.org>"
+      ]
+    },
+    "structure": "text/plain",
+    "parts": [
+      {
+        "type": "text/plain",
+        "text": "Dear board."
+      }
+    ],
+    "state": {
+      "read": true,
+      "replied": false,
+      "starred": false,
+      "forwarded": false,
+      "keywords": []
+    }
+  },
+  "knownFailures": []
+}
