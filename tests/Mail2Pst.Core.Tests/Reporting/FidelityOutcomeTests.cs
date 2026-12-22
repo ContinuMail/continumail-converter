@@ -1,0 +1,77 @@
+// SPDX-FileCopyrightText: 2026 Aksel Visby (ContinuMail)
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+using Mail2Pst.Core.Reporting;
+using Mail2Pst.Core.Reverse;
+using Xunit;
+
+namespace Mail2Pst.Core.Tests.Reporting;
+
+public class FidelityOutcomeTests
+{
+    [Theory]
+    [InlineData(RunOutcome.Complete, 0)]
+    [InlineData(RunOutcome.Complete, 0, IssueOrigin.Notice)]
+    [InlineData(RunOutcome.CompleteWithLimitations, 0, IssueOrigin.Destination, IssueOrigin.Notice)]
+    [InlineData(RunOutcome.SourceDamaged, 3, IssueOrigin.Source, IssueOrigin.Destination)]
+    [InlineData(RunOutcome.Incomplete, 4, IssueOrigin.Converter, IssueOrigin.Source, IssueOrigin.Notice)]
+    [InlineData(RunOutcome.Incomplete, 4, IssueOrigin.Source, IssueOrigin.Converter)]
+    public void Outcome_IsWorstIssue(RunOutcome expected, int exit, params IssueOrigin[] origins)
+    {
+        var forward = new ConversionReport();
+        var reverse = new ExportReport("out");
+        foreach (var origin in origins)
+        {
+            var issue = new FidelityIssue("example", origin, "1", "detail");
+            forward.RecordIssue(issue);
+            reverse.RecordIssue(issue);
+        }
+        Assert.Equal((expected, exit), (forward.Outcome, forward.ExitCode));
+        Assert.Equal((expected, exit), (reverse.Outcome, reverse.ExitCode));
+    }
+
+    [Fact]
+    public void UnclassifiedWarning_IsIncomplete()
+    {
+        var report = new ConversionReport();
+        report.RecordTaskWarning("unknown");
+        Assert.Equal("unclassified", Assert.Single(report.Issues).Code);
+        Assert.Equal(RunOutcome.Incomplete, report.Outcome);
+    }
+
+    [Fact]
+    public void SkippedMessage_WithConfirmedCorruption_IsSourceDamaged()
+    {
+        var report = new ExportReport("out");
+        report.RecordSkipped(new("Inbox", 1, "checksum"), "checksum-failed", IssueOrigin.Source);
+        Assert.Equal(RunOutcome.SourceDamaged, report.Outcome);
+    }
+
+    [Fact]
+    public void ParseFailure_OfUnknownCause_IsIncomplete()
+    {
+        var report = new ExportReport("out");
+        report.RecordSkipped(new("Inbox", 1, "checksum"));
+        Assert.Equal(RunOutcome.Incomplete, report.Outcome);
+    }
+
+    [Fact]
+    public void OwnSizeLimit_IsIncomplete()
+    {
+        var report = new ConversionReport();
+        report.RecordSkipped(new(), "too large", "header-limit");
+        Assert.Equal(RunOutcome.Incomplete, report.Outcome);
+    }
+
+    [Fact]
+    public void IssueJson_HasNoSubjectOrAddress()
+    {
+        var report = new ConversionReport();
+        for (int i = 0; i < 2; i++)
+            report.RecordIssue(new("parse-error", IssueOrigin.Converter, "user@example.com", "private subject"));
+        Assert.Equal(new IssueCount("parse-error", "converter", 2), Assert.Single(report.IssueSummary));
+        Assert.Contains("parse-error", report.ToJson());
+        Assert.DoesNotContain("private subject", report.ToJson());
+        Assert.DoesNotContain("@", report.ToJson());
+    }
+}

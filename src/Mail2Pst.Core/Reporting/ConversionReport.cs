@@ -12,9 +12,8 @@ using Mail2Pst.Core.Msf;
 
 namespace Mail2Pst.Core.Reporting;
 
-public class ConversionReport
+public class ConversionReport : FidelityReport
 {
-    private readonly object _lock = new();
     private int _convertedCount;
     private int _contactsConverted;
     private int _contactsSkipped;
@@ -58,70 +57,88 @@ public class ConversionReport
 
     // Cheap, lock-protected counts for the hot path (progress ticks) that don't
     // need to copy the whole list.
-    public int SkippedCount { get { lock (_lock) return _skipped.Count; } }
-    public int WarningCount { get { lock (_lock) return _warnings.Count; } }
+    public int SkippedCount { get { lock (ReportLock) return _skipped.Count; } }
+    public int WarningCount { get { lock (ReportLock) return _warnings.Count; } }
 
     // Snapshots: each access returns an immutable copy taken under the lock, so
     // callers can safely enumerate while the producer/consumer threads keep
     // recording. Never hand out the live backing list.
-    public IReadOnlyList<SkippedMessage> Skipped { get { lock (_lock) return _skipped.ToArray(); } }
-    public IReadOnlyList<SkippedMessage> Warnings { get { lock (_lock) return _warnings.ToArray(); } }
-    public IReadOnlyList<string> OutputFiles { get { lock (_lock) return _outputFiles.ToArray(); } }
-    public IReadOnlyList<string> CalendarCategoryNames { get { lock (_lock) return _calendarCategoryNames.ToArray(); } }
+    public IReadOnlyList<SkippedMessage> Skipped { get { lock (ReportLock) return _skipped.ToArray(); } }
+    public IReadOnlyList<SkippedMessage> Warnings { get { lock (ReportLock) return _warnings.ToArray(); } }
+    public IReadOnlyList<string> OutputFiles { get { lock (ReportLock) return _outputFiles.ToArray(); } }
+    public IReadOnlyList<string> CalendarCategoryNames { get { lock (ReportLock) return _calendarCategoryNames.ToArray(); } }
 
     public void AddOutputFiles(IEnumerable<string> files)
     {
-        lock (_lock) _outputFiles.AddRange(files);
+        lock (ReportLock) _outputFiles.AddRange(files);
     }
 
     public bool Cancelled => _cancelled;
 
-    public IReadOnlyList<string> DeletedFiles { get { lock (_lock) return _deletedFiles.ToArray(); } }
+    public IReadOnlyList<string> DeletedFiles { get { lock (ReportLock) return _deletedFiles.ToArray(); } }
 
     public void MarkCancelled() => _cancelled = true;
 
     public void RecordDeletedFile(string path)
     {
-        lock (_lock) _deletedFiles.Add(path);
+        lock (ReportLock) _deletedFiles.Add(path);
     }
 
     public void RecordConverted() => Interlocked.Increment(ref _convertedCount);
 
     public void RecordContactConverted() => Interlocked.Increment(ref _contactsConverted);
 
-    public void RecordContactSkipped(string source, string error)
+    public void RecordContactSkipped(string source, string error) =>
+        RecordContactSkipped(source, error, "unclassified");
+
+    public void RecordContactSkipped(string source, string error, string code, IssueOrigin origin = IssueOrigin.Converter)
     {
         Interlocked.Increment(ref _contactsSkipped);
-        AddWarning($"Contact skipped [{source}]: {error}");
+        AddWarning($"Contact skipped [{source}]: {error}", code, origin);
     }
 
-    public void RecordContactWarning(string message)
+    public void RecordContactWarning(string message) =>
+        RecordContactWarning(message, "unclassified");
+
+    public void RecordContactWarning(string message, string code, IssueOrigin origin = IssueOrigin.Converter)
     {
         Interlocked.Increment(ref _contactWarningCount);
-        AddWarning(message);
+        AddWarning(message, code, origin);
     }
 
     public void RecordAppointmentConverted() => Interlocked.Increment(ref _appointmentsConverted);
-    public void RecordAppointmentSkipped(string source, string error)
+    public void RecordAppointmentSkipped(string source, string error) =>
+        RecordAppointmentSkipped(source, error, "unclassified");
+
+    public void RecordAppointmentSkipped(string source, string error, string code, IssueOrigin origin = IssueOrigin.Converter)
     {
         Interlocked.Increment(ref _appointmentsSkipped);
-        AddWarning($"Appointment skipped [{source}]: {error}");
+        AddWarning($"Appointment skipped [{source}]: {error}", code, origin);
     }
-    public void RecordAppointmentWarning(string message)
+    public void RecordAppointmentWarning(string message) =>
+        RecordAppointmentWarning(message, "unclassified");
+
+    public void RecordAppointmentWarning(string message, string code, IssueOrigin origin = IssueOrigin.Converter)
     {
         Interlocked.Increment(ref _appointmentWarningCount);
-        AddWarning(message);
+        AddWarning(message, code, origin);
     }
     public void RecordTaskConverted() => Interlocked.Increment(ref _tasksConverted);
-    public void RecordTaskSkipped(string source, string error)
+    public void RecordTaskSkipped(string source, string error) =>
+        RecordTaskSkipped(source, error, "unclassified");
+
+    public void RecordTaskSkipped(string source, string error, string code, IssueOrigin origin = IssueOrigin.Converter)
     {
         Interlocked.Increment(ref _tasksSkipped);
-        AddWarning($"Task skipped [{source}]: {error}");
+        AddWarning($"Task skipped [{source}]: {error}", code, origin);
     }
-    public void RecordTaskWarning(string message)
+    public void RecordTaskWarning(string message) =>
+        RecordTaskWarning(message, "unclassified");
+
+    public void RecordTaskWarning(string message, string code, IssueOrigin origin = IssueOrigin.Converter)
     {
         Interlocked.Increment(ref _taskWarningCount);
-        AddWarning(message);
+        AddWarning(message, code, origin);
     }
 
     /// <summary>Records category names written to appointments/tasks (global for the whole conversion;
@@ -130,7 +147,7 @@ public class ConversionReport
     public void RecordCalendarCategories(IEnumerable<string> names)
     {
         if (names is null) return;
-        lock (_lock)
+        lock (ReportLock)
         {
             foreach (string n in names)
             {
@@ -140,27 +157,45 @@ public class ConversionReport
         }
     }
 
-    private void AddWarning(string message)
+    private void AddWarning(string message, string code, IssueOrigin origin)
     {
         var entry = new SkippedMessage { SourcePath = string.Empty, Identifier = string.Empty, Reason = message };
-        lock (_lock) _warnings.Add(entry);
+        lock (ReportLock)
+        {
+            _warnings.Add(entry);
+            RecordIssue(new(code, origin, "", message));
+        }
     }
 
-    public void RecordSkipped(SourceReference source, string reason)
+    public void RecordSkipped(SourceReference source, string reason) =>
+        RecordSkipped(source, reason, "unclassified");
+
+    public void RecordSkipped(SourceReference source, string reason, string code, IssueOrigin origin = IssueOrigin.Converter)
     {
         var entry = new SkippedMessage { SourcePath = source.SourcePath, Identifier = source.Identifier, Reason = reason };
-        lock (_lock) _skipped.Add(entry);
+        lock (ReportLock)
+        {
+            _skipped.Add(entry);
+            RecordIssue(new(code, origin, source.Identifier, reason));
+        }
     }
 
-    public void RecordWarning(SourceReference source, string reason)
+    public void RecordWarning(SourceReference source, string reason) =>
+        RecordWarning(source, reason, "unclassified");
+
+    public void RecordWarning(SourceReference source, string reason, string code, IssueOrigin origin = IssueOrigin.Converter)
     {
         var entry = new SkippedMessage { SourcePath = source.SourcePath, Identifier = source.Identifier, Reason = reason };
-        lock (_lock) _warnings.Add(entry);
+        lock (ReportLock)
+        {
+            _warnings.Add(entry);
+            RecordIssue(new(code, origin, source.Identifier, reason));
+        }
     }
 
     public void RecordEnrichmentSource(bool attempted, bool enriched, bool degraded)
     {
-        lock (_lock)
+        lock (ReportLock)
         {
             if (attempted) _srcAttempted++;
             if (enriched) _srcEnriched++;
@@ -170,7 +205,7 @@ public class ConversionReport
 
     public void RecordEnrichmentCounts(MsfEnrichmentResult result)
     {
-        lock (_lock)
+        lock (ReportLock)
         {
             _enrMatched += result.Matched;
             _enrMissing += result.SkippedMissingId;
@@ -189,7 +224,7 @@ public class ConversionReport
     {
         get
         {
-            lock (_lock)
+            lock (ReportLock)
                 return new MsfEnrichmentSummary(
                     _enrMatched, _enrMissing, _enrDup, _enrNoMatch, _enrExpunged,
                     _enrDropped,
@@ -200,10 +235,14 @@ public class ConversionReport
 
     public string ToJson()
     {
+        string outcome;
+        object[] issues;
         // Single consistent snapshot under the lock, then serialize outside it.
         SkippedMessage[] skipped, warnings;
-        lock (_lock)
+        lock (ReportLock)
         {
+            outcome = OutcomeName;
+            issues = SerializedIssues();
             skipped = _skipped.ToArray();
             warnings = _warnings.ToArray();
         }
@@ -215,6 +254,8 @@ public class ConversionReport
         };
         return JsonSerializer.Serialize(new
         {
+            outcome,
+            issues,
             converted = ConvertedCount,
             contactsConverted = ContactsConverted,
             contactsSkipped = ContactsSkipped,
@@ -234,7 +275,7 @@ public class ConversionReport
     public string ToSummary()
     {
         SkippedMessage[] skipped, warnings;
-        lock (_lock)
+        lock (ReportLock)
         {
             skipped = _skipped.ToArray();
             warnings = _warnings.ToArray();

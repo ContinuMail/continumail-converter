@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #nullable enable
 using System;
+using Mail2Pst.Core.Reporting;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text;
@@ -21,9 +22,8 @@ public sealed record ExportSkip(string FolderPath, int? MessageIndex, string Rea
 /// writer. Skips (a message that could not be read) are kept SEPARATE from warnings (lossy-but-recovered
 /// reconstruction decisions), mirroring the forward report's Skipped/Warnings split.
 /// </summary>
-public sealed class ExportReport
+public sealed class ExportReport : FidelityReport
 {
-    private readonly object _lock = new();
     private readonly List<string> _warnings = new();
     private readonly List<ExportSkip> _skipped = new();
 
@@ -35,21 +35,35 @@ public sealed class ExportReport
     public IReadOnlyList<string> MboxFiles { get; private set; } = Array.Empty<string>();
     public TimeSpan Elapsed { get; private set; }
 
-    public IReadOnlyList<string> Warnings { get { lock (_lock) return _warnings.ToArray(); } }
-    public int WarningCount { get { lock (_lock) return _warnings.Count; } }
-    public IReadOnlyList<ExportSkip> Skipped { get { lock (_lock) return _skipped.ToArray(); } }
-    public int SkippedCount { get { lock (_lock) return _skipped.Count; } }
+    public IReadOnlyList<string> Warnings { get { lock (ReportLock) return _warnings.ToArray(); } }
+    public int WarningCount { get { lock (ReportLock) return _warnings.Count; } }
+    public IReadOnlyList<ExportSkip> Skipped { get { lock (ReportLock) return _skipped.ToArray(); } }
+    public int SkippedCount { get { lock (ReportLock) return _skipped.Count; } }
 
     /// <summary>The shared warning sink the runner injects into the reader, reconstructor, and writer.</summary>
-    public void RecordWarning(string message)
+    public void RecordWarning(string message) =>
+        RecordWarning(message, "unclassified");
+
+    public void RecordWarning(string message, string code, IssueOrigin origin = IssueOrigin.Converter)
     {
-        lock (_lock) _warnings.Add(message);
+        lock (ReportLock)
+        {
+            _warnings.Add(message);
+            RecordIssue(new(code, origin, "", message));
+        }
     }
 
     /// <summary>The structured skip sink the runner injects into the reader (per-message read failure).</summary>
-    public void RecordSkipped(ExportSkip skip)
+    public void RecordSkipped(ExportSkip skip) =>
+        RecordSkipped(skip, "unclassified");
+
+    public void RecordSkipped(ExportSkip skip, string code, IssueOrigin origin = IssueOrigin.Converter)
     {
-        lock (_lock) _skipped.Add(skip);
+        lock (ReportLock)
+        {
+            _skipped.Add(skip);
+            RecordIssue(new(code, origin, skip.MessageIndex is int idx ? $"message #{idx + 1}" : "", skip.Reason));
+        }
     }
 
     /// <summary>Folds the writer's result and the run duration into the report. Called once by the runner.</summary>
@@ -63,9 +77,11 @@ public sealed class ExportReport
 
     public string ToJson()
     {
+        string outcome;
+        object[] issues;
         string[] warnings;
         ExportSkip[] skipped;
-        lock (_lock) { warnings = _warnings.ToArray(); skipped = _skipped.ToArray(); }
+        lock (ReportLock) { outcome = OutcomeName; issues = SerializedIssues(); warnings = _warnings.ToArray(); skipped = _skipped.ToArray(); }
 
         var options = new JsonSerializerOptions
         {
@@ -74,6 +90,8 @@ public sealed class ExportReport
         };
         return JsonSerializer.Serialize(new
         {
+            outcome,
+            issues,
             outputRoot = OutputRoot,
             messagesExported = MessagesExported,
             foldersWritten = FoldersWritten,
@@ -90,7 +108,7 @@ public sealed class ExportReport
     {
         string[] warnings;
         ExportSkip[] skipped;
-        lock (_lock) { warnings = _warnings.ToArray(); skipped = _skipped.ToArray(); }
+        lock (ReportLock) { warnings = _warnings.ToArray(); skipped = _skipped.ToArray(); }
 
         var builder = new StringBuilder();
         builder.AppendLine($"Output root: {OutputRoot}");
