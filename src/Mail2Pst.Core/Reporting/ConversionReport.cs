@@ -84,6 +84,19 @@ public class ConversionReport : FidelityReport
         lock (ReportLock) _deletedFiles.Add(path);
     }
 
+    private int _sourcesSkipped;
+    public int SourcesSkipped => Volatile.Read(ref _sourcesSkipped);
+
+    // A failed source may contain any number of items. Count the source once.
+    public void RecordSourceSkipped(string path, string reason, string code)
+    {
+        lock (ReportLock)
+        {
+            _sourcesSkipped++;
+            RecordWarning(new SourceReference { SourcePath = path, Identifier = "(source)" }, reason, code);
+        }
+    }
+
     public void RecordConverted() => Interlocked.Increment(ref _convertedCount);
 
     public void RecordContactConverted() => Interlocked.Increment(ref _contactsConverted);
@@ -256,6 +269,7 @@ public class ConversionReport : FidelityReport
         {
             outcome,
             issues,
+            sourcesSkipped = SourcesSkipped,
             converted = ConvertedCount,
             contactsConverted = ContactsConverted,
             contactsSkipped = ContactsSkipped,
@@ -285,6 +299,7 @@ public class ConversionReport : FidelityReport
 
         var builder = new StringBuilder();
         builder.AppendLine($"Outcome: {outcome}");
+        builder.AppendLine($"Sources skipped: {SourcesSkipped}");
         builder.AppendLine($"Converted: {ConvertedCount}");
         builder.AppendLine($"Appointments: {AppointmentsConverted}");
         builder.AppendLine($"Tasks: {TasksConverted}");
