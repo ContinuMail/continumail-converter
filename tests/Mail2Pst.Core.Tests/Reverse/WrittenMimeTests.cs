@@ -233,4 +233,64 @@ public class WrittenMimeTests
         var inner = Assert.IsType<MessagePart>(Assert.Single(w.Mime.Attachments)).Message;
         Assert.DoesNotContain(inner.Headers, h => h.Id == HeaderId.MessageId);
     }
+
+    [Theory]
+    [InlineData("From: a@example.com\r\nSubject: in\r\n\r\nno newline")]
+    [InlineData("From: a@example.com\r\nSubject: in\r\nContent-Transfer-Encoding: base64\r\n\r\naGVsbG8=")]
+    [InlineData("From: a@example.com\r\nSubject: in\r\nContent-Type: multipart/mixed; boundary=q\r\n\r\n--q\r\n\r\nhi\r\n--q--")]
+    [InlineData("From: a@example.com\r\nSubject: in\r\nContent-Type: multipart/signed; boundary=q\r\n\r\n--q\r\n\r\nhi\r\n--q\r\nContent-Type: application/pkcs7-signature\r\n\r\nx\r\n--q--")]
+    public void CompleteEmailWithoutAFinalLineBreak_StaysAnAttachedEmail(string eml)
+    {
+        var w = Write(Mail(attachments: new[] { File("x.eml", "message/rfc822", B(eml)), File("sentinel.pdf", "application/pdf", B("important")) }));
+        Assert.Equal("in", Assert.Single(w.Mime.Attachments.OfType<MessagePart>()).Message.Subject);
+        AssertSentinel(w, eml);
+        Assert.Empty(w.Warnings);
+    }
+
+    [Fact]
+    public void InlineAttachedEmail_KeepsItsContentId()
+    {
+        var w = Write(Mail(null, "<a href=\"cid:mail@example.com\">see</a>",
+            File("x.eml", "message/rfc822", B("From: a@example.com\r\nSubject: in\r\n\r\nbody\r\n"), true, "<mail@example.com>")));
+        Assert.Equal("mail@example.com", Assert.IsType<MessagePart>(Assert.Single(w.Mime.Attachments)).ContentId);
+    }
+
+    // ContentInfo ::= SEQUENCE { contentType OID, content [0] ... } with a definite length.
+    private static byte[] Cms(byte[] oid, int size)
+    {
+        static byte[] Tlv(byte tag, byte[] value)
+        {
+            byte[] length = value.Length < 0x80 ? new[] { (byte)value.Length }
+                : value.Length <= 0xFFFF ? new byte[] { 0x82, (byte)(value.Length >> 8), (byte)value.Length }
+                : new byte[] { 0x83, (byte)(value.Length >> 16), (byte)(value.Length >> 8), (byte)value.Length };
+            return new[] { tag }.Concat(length).Concat(value).ToArray();
+        }
+        return Tlv(0x30, Tlv(0x06, oid).Concat(Tlv(0xA0, new byte[size])).ToArray());
+    }
+
+    private static readonly byte[] Pkcs = { 0x2A, 0x86, 0x48, 0x86, 0xF7, 0x0D, 0x01 };
+
+    [Theory]
+    [InlineData(20, new byte[] { 7, 3 })]
+    [InlineData(300, new byte[] { 7, 2 })]
+    [InlineData(300, new byte[] { 9, 16, 1, 23 })]
+    [InlineData(70_000, new byte[] { 7, 3 })]
+    [InlineData(70_000, new byte[] { 9, 16, 1, 9 })]
+    public void CompleteCmsObject_IsUsedAsTheMessageBody(int size, byte[] kind)
+    {
+        byte[] cms = Cms(Pkcs.Concat(kind).ToArray(), size);
+        var w = Write(Mail("IPM.Note.SMIME", null, File("smime.p7m", "application/pkcs7-mime", cms)));
+        Assert.Equal("application/pkcs7-mime", w.Mime.Body.ContentType.MimeType);
+        Assert.Equal(cms, Bytes(w.Mime.Body));
+        Assert.Empty(w.Warnings);
+    }
+
+    [Fact]
+    public void WellFormedDerThatIsNotCms_KeepsTheReadableCopy()
+    {
+        byte[] other = Cms(new byte[] { 0x2B, 6, 1, 4, 1, 0x82, 0x37, 2, 1, 4 }, 300);
+        var w = Write(Mail("IPM.Note.SMIME", null, File("smime.p7m", "application/pkcs7-mime", other)));
+        Assert.Contains("Outlook copy", w.Mime.TextBody);
+        Assert.Contains(w.Warnings, x => x.Contains("S/MIME"));
+    }
 }

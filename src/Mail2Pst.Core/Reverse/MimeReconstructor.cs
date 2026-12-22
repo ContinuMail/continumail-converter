@@ -395,6 +395,7 @@ public sealed class MimeReconstructor : IMimeReconstructor
     private T? TryBuild<T>(PstAttachment a, Func<T> build) where T : MimeEntity
     {
         try { return build(); }
+        catch (PstMailReader.SharedContentLimitException) { return null; }   // already reported
         catch (Exception ex) when (IsDamage(ex))
         {
             _onWarning?.Invoke($"Omitted {a.Location ?? "attachment"} ('{a.FileName}'): unreadable data ({ex.GetType().Name}).");
@@ -428,7 +429,7 @@ public sealed class MimeReconstructor : IMimeReconstructor
         if (a.EmbeddedMessage is { } embedded)
         {
             MimeMessage message = Reconstruct(embedded);
-            if (EndsWithLineBreak(message)) return AttachedEmail(a.FileName, message);
+            if (AttachedEmail(a, message) is { } part) return part;
             using (message)
             {
                 var bytes = new MemoryStream();
@@ -445,7 +446,7 @@ public sealed class MimeReconstructor : IMimeReconstructor
             try
             {
                 MimeMessage message = MimeMessage.Load(content);
-                if (message.Headers.Count > 0 && EndsWithLineBreak(message)) return AttachedEmail(a.FileName, message);
+                if (message.Headers.Count > 0 && AttachedEmail(a, message) is { } part) return part;
                 message.Dispose();
             }
             catch (FormatException) { }
@@ -454,18 +455,21 @@ public sealed class MimeReconstructor : IMimeReconstructor
         return BuildPart(a with { ContentType = "application/octet-stream" }, inlinePart: false);
     }
 
-    // MimeKit writes the outer boundary straight after an attached email. If a cut-off email does not
-    // end its last line, the boundary joins that line and readers miss every attachment after it.
-    private static bool EndsWithLineBreak(MimeMessage message)
+    // After some cut-off emails MimeKit writes the outer boundary on the email's last line, and readers
+    // then miss every attachment that follows. Write the part inside a multipart to see where it lands.
+    private static bool EndsBeforeTheBoundary(MessagePart part)
     {
-        using var tail = new LastByteStream();
-        message.WriteTo(tail);
-        return tail.Last == '\n';
+        var outer = new Multipart("mixed") { part };
+        using var tail = new TailStream();
+        outer.WriteTo(tail);
+        outer.Clear();
+        return Encoding.UTF8.GetString(tail.Bytes).TrimEnd('\r', '\n').EndsWith("\n--" + outer.Boundary + "--", StringComparison.Ordinal);
     }
 
-    private sealed class LastByteStream : Stream
+    // Keeps only the end of what is written: an attached email can be very large.
+    private sealed class TailStream : Stream
     {
-        public int Last { get; private set; } = -1;
+        public byte[] Bytes { get; private set; } = Array.Empty<byte>();
         public override bool CanRead => false;
         public override bool CanSeek => false;
         public override bool CanWrite => true;
@@ -475,7 +479,13 @@ public sealed class MimeReconstructor : IMimeReconstructor
         public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException();
         public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
         public override void SetLength(long value) => throw new NotSupportedException();
-        public override void Write(byte[] buffer, int offset, int count) { if (count > 0) Last = buffer[offset + count - 1]; }
+        public override void Write(byte[] buffer, int offset, int count)
+        {
+            const int kept = 256;
+            ReadOnlySpan<byte> added = buffer.AsSpan(offset, count);
+            Bytes = added.Length >= kept ? added[^kept..].ToArray()
+                : [.. Bytes.AsSpan(Math.Max(0, Bytes.Length + added.Length - kept)), .. added];
+        }
     }
 
     private static string EmailFileName(string fileName)
@@ -486,11 +496,38 @@ public sealed class MimeReconstructor : IMimeReconstructor
         return name;
     }
 
-    private static MessagePart AttachedEmail(string fileName, MimeMessage message) => new("rfc822")
+    // Null when the email is cut off in a way that would hide the attachments after it.
+    private MessagePart? AttachedEmail(PstAttachment a, MimeMessage message)
     {
-        Message = message,
-        ContentDisposition = new ContentDisposition(ContentDisposition.Attachment) { FileName = EmailFileName(fileName) },
-    };
+        var part = new MessagePart("rfc822")
+        {
+            Message = message,
+            ContentDisposition = new ContentDisposition(ContentDisposition.Attachment) { FileName = EmailFileName(a.FileName) },
+        };
+        if (!EndsBeforeTheBoundary(part)) return null;
+        AddReferences(part, a);
+        return part;
+    }
+
+    // The names that a body can use to link to an attachment.
+    private void AddReferences(MimeEntity part, PstAttachment a)
+    {
+        if (!string.IsNullOrWhiteSpace(a.ContentId))
+        {
+            try { part.ContentId = StripAngle(a.ContentId); }
+            catch (Exception ex) when (ex is ArgumentException or FormatException or ParseException)
+            {
+                _onWarning?.Invoke("Omitted invalid attachment Content-ID. Kept the attachment data.");
+            }
+        }
+        if (!string.IsNullOrWhiteSpace(a.ContentLocation))
+        {
+            if (Uri.TryCreate(a.ContentLocation, UriKind.RelativeOrAbsolute, out Uri? location))
+                part.ContentLocation = location;
+            else
+                _onWarning?.Invoke($"attachment '{a.FileName}' has an invalid Content-Location '{a.ContentLocation}'; omitting it.");
+        }
+    }
 
     // Classic Outlook can omit PR_ATTACH_MIME_TAG on inline images.
     private static string? InferImageType(MemoryStream content)
@@ -540,21 +577,7 @@ public sealed class MimeReconstructor : IMimeReconstructor
                 ContentDisposition = new ContentDisposition(inlinePart ? ContentDisposition.Inline : ContentDisposition.Attachment) { FileName = a.FileName },
             };
             part.ContentType.Name = a.FileName;
-            if (!string.IsNullOrWhiteSpace(a.ContentId))
-            {
-                try { part.ContentId = StripAngle(a.ContentId); }
-                catch (Exception ex) when (ex is ArgumentException or FormatException or ParseException)
-                {
-                    _onWarning?.Invoke("Omitted invalid attachment Content-ID. Kept the attachment data.");
-                }
-            }
-            if (!string.IsNullOrWhiteSpace(a.ContentLocation))
-            {
-                if (Uri.TryCreate(a.ContentLocation, UriKind.RelativeOrAbsolute, out Uri? location))
-                    part.ContentLocation = location;
-                else
-                    _onWarning?.Invoke($"attachment '{a.FileName}' has an invalid Content-Location '{a.ContentLocation}'; omitting it.");
-            }
+            AddReferences(part, a);
             return part;
         }
         catch { content.Dispose(); throw; }

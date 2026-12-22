@@ -56,6 +56,12 @@ namespace PSTFileFormat
         {
             long offset = (long)blockRef.ib;
             int totalLength = GetTotalBlockLength(dataLength);
+            // ContinuMail modification: seeking to a negative offset throws IOException, which would
+            // make a damaged file look like a failing disk.
+            if (offset < 0)
+            {
+                throw new System.IO.InvalidDataException("Invalid block offset");
+            }
             stream.Seek(offset, SeekOrigin.Begin);
             byte[] buffer = new byte[totalLength];
             stream.Read(buffer, 0, totalLength);

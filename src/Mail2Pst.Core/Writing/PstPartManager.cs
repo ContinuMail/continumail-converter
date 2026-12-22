@@ -358,7 +358,7 @@ internal sealed class PstPartManager
                 // a failed split leaves no stray blank part. _currentPath stays "" so the
                 // completed parts already on disk are preserved by the caller's fatal cleanup.
                 try { nextFile?.CloseFile(); }
-                catch (IOException) { /* The failure that stopped the split is already propagating. */ }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { /* The failure that stopped the split is already propagating. */ }
                 if (nextPath.Length > 0) TryDeletePart(nextPath);
             }
         }

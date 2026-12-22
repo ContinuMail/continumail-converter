@@ -28,9 +28,10 @@ public sealed record ExportProgress(int MessagesExported, string CurrentFolder);
 /// throwable operation; a mid-export failure removes the staging dir and leaves <paramref name="outputRoot"/>
 /// untouched. A non-empty existing destination (or an existing file at that path) is rejected up front.
 ///
-/// Failure policy: PST message-read failures AND corrupt PST subtrees are reported+skipped inside
-/// <see cref="PstMailReader"/>; lossy-but-recovered reconstruction decisions are warnings. UNEXPECTED
-/// reconstruction / attachment-read / MIME-serialization / filesystem-write failures are FATAL and propagate
+/// Failure policy: damaged PST messages, attachments and subtrees are reported+skipped inside
+/// <see cref="PstMailReader"/> and <see cref="MimeReconstructor"/>; lossy-but-recovered reconstruction
+/// decisions are warnings. A failing source disk and UNEXPECTED reconstruction / MIME-serialization /
+/// filesystem-write failures are FATAL and propagate
 /// (the writer does not catch them) — the CLI turns a propagated failure into a fatal error event.
 /// A fatal PST-open / root-walk failure likewise propagates.
 /// </summary>
@@ -83,7 +84,9 @@ public sealed class PstExportRunner
         // Pass 1 (structure authority) also performs the fatal PST-open — a bad/missing/corrupt store throws
         // here and propagates out of Run (before any staging dir is created).
         token.ThrowIfCancellationRequested();
-        var inventory = PstMailReader.InspectFolders(pstPath, Collect, countMessages: false, token);
+        // Both passes walk the folders, so report a damaged folder only the first time.
+        var folderWarnings = new HashSet<string>();
+        var inventory = PstMailReader.InspectFolders(pstPath, w => { folderWarnings.Add(w); Collect(w); }, countMessages: false, token);
         var folders = inventory.Where(f => selected == null || selected.Contains(f.Id)).Select(f => f.Path).ToList();
         if (selected != null && (selected.Count == 0 || folders.Count != selected.Count))
             throw new ArgumentException("Folder selection is empty or out of date. Preview the PST again.");
@@ -106,7 +109,7 @@ public sealed class PstExportRunner
             // Pass 2: lazy stream straight into the writer (attachment OpenRead fires while the item is current;
             // no .ToList()). Skips flow to CollectSkip, warnings to Collect.
             MboxTreeWriteResult staged = writer.Write(
-                PstMailReader.EnumerateMessages(pstPath, Collect, CollectSkip, selected, token),
+                PstMailReader.EnumerateMessages(pstPath, w => { if (!folderWarnings.Remove(w)) Collect(w); }, CollectSkip, selected, token),
                 folders, staging, includeEmpty, Collect, written, token);
 
             // Build the published result BEFORE the move, so the move is the final throwable op.

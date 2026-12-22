@@ -20,6 +20,7 @@ public class DamagedPstExportTests
     {
         private readonly HashSet<Note> _saved = new(ReferenceEqualityComparer.Instance);
         public PSTFolder Folder => folder;
+        public PSTFile File => file;
 
         public Note New(string subject, string cls = "IPM.Note", string? body = null)
         {
@@ -340,5 +341,323 @@ public class DamagedPstExportTests
         r.Get("RTF");
         Assert.Contains(r.Report.Warnings, w => w.Contains("RTF"));
         Assert.Empty(r.Report.Skipped);
+    }
+
+    // ---- Crafted or damaged structures. Checksums are valid, so only the content itself is wrong. ----
+
+    private static T Read<T>(string pst, string subject, Func<PSTFile, Note, T> pick)
+    {
+        var file = new PSTFile(pst, FileAccess.Read);
+        try
+        {
+            var inbox = (MailFolder)file.TopOfPersonalFolders.FindChildFolder("Inbox");
+            for (int i = 0; i < inbox.MessageCount; i++)
+                if (inbox.GetNote(i) is var note && note.Subject == subject) return pick(file, note);
+            throw new InvalidOperationException("Message not found.");
+        }
+        finally { file.CloseFile(); }
+    }
+
+    private static BlockBTreeEntry Entry(PSTFile file, ulong bid) => file.FindBlockEntryByBlockID(new BlockID(bid).LookupValue);
+
+    private static ulong DataBlockOf(Note note)
+    {
+        AttachmentObject att = note.GetAttachmentObject(0);
+        return att.SubnodeBTree.GetSubnode(att.PC.GetRecordByPropertyID(PropertyID.PidTagAttachData).HeapOrNodeID.NodeID).DataTree.RootBlock.BlockID.Value;
+    }
+
+    private static ulong PropertyBlockOf(Note note, PropertyID id) =>
+        note.SubnodeBTree.GetSubnode(note.PC.GetRecordByPropertyID(id).HeapOrNodeID.NodeID).DataTree.RootBlock.BlockID.Value;
+
+    private static ulong TableBlockOf(Note note, InternalNodeName table) =>
+        note.SubnodeBTree.GetSubnode((uint)table).DataTree.RootBlock.BlockID.Value;
+
+    // Sets the declared total length of a multi-block value and repairs the checksum.
+    private static void SetTotalLength(string pst, Func<Note, ulong> pick, uint length)
+    {
+        var (offset, size) = Read(pst, "Bad", (f, n) => { var e = Entry(f, pick(n)); return ((int)e.BREF.ib, (int)e.cb); });
+        byte[] bytes = File.ReadAllBytes(pst);
+        BitConverter.GetBytes(length).CopyTo(bytes, offset + 4);
+        BitConverter.GetBytes(PSTCRCCalculation.ComputeCRC(bytes[offset..(offset + size)], size))
+            .CopyTo(bytes, offset + Block.GetTotalBlockLength(size) - 12);
+        File.WriteAllBytes(pst, bytes);
+    }
+
+    // Points a block somewhere else in every block index page and repairs the page checksums.
+    private static void SetOffset(string pst, Func<Note, ulong> pick, ulong offset)
+    {
+        ulong bid = Read(pst, "Bad", (_, n) => pick(n)) & ~1UL;
+        byte[] b = File.ReadAllBytes(pst);
+        int changed = 0;
+        for (int page = 0; page + 512 <= b.Length; page += 512)
+        {
+            if (b[page + 496] != 0x80 || b[page + 497] != 0x80 || b[page + 491] != 0) continue;
+            for (int e = 0; e < b[page + 488]; e++)
+                if ((BitConverter.ToUInt64(b, page + e * 24) & ~1UL) == bid)
+                {
+                    BitConverter.GetBytes(offset).CopyTo(b, page + e * 24 + 8);
+                    changed++;
+                }
+            BitConverter.GetBytes(PSTCRCCalculation.ComputeCRC(b[page..(page + 512)], 496)).CopyTo(b, page + 500);
+        }
+        Assert.NotEqual(0, changed);
+        File.WriteAllBytes(pst, b);
+    }
+
+    private static void GoodAndBad(Store s, int size)
+    {
+        s.Add(s.New("Good", body: "good body"));
+        Note bad = s.New("Bad", body: "kept body");
+        s.Attach(bad, "lost.pdf", new byte[size]);
+        s.Attach(bad, "kept.pdf", new byte[] { 1, 2, 3 });
+        s.Add(bad);
+    }
+
+    private static void AssertOnlyTheAttachmentIsLost(Result r)
+    {
+        Assert.Empty(r.Report.Skipped);
+        Assert.Equal("good body", r.Get("Good").TextBody.Trim());
+        Assert.Equal("kept body", r.Get("Bad").TextBody.Trim());
+        Assert.Equal("kept.pdf", Assert.Single(r.Get("Bad").Attachments.Cast<MimePart>()).FileName);
+        Assert.Single(r.Report.Warnings);
+    }
+
+    [Theory]
+    [InlineData(0x7FFFFFFFu)]
+    [InlineData(0xFFFFFFFFu)]
+    [InlineData(0x10000000u)]
+    [InlineData(60100u)]
+    [InlineData(100u)]
+    public void FalseAttachmentLength_LosesOnlyThatAttachment(uint length) =>
+        AssertOnlyTheAttachmentIsLost(Export(s => GoodAndBad(s, 60000), pst => SetTotalLength(pst, DataBlockOf, length)));
+
+    [Theory]
+    [InlineData(1UL << 63)]
+    [InlineData(1UL << 62)]
+    [InlineData(1UL << 45)]
+    public void FalseBlockOffset_LosesOnlyThatAttachment(ulong offset) =>
+        AssertOnlyTheAttachmentIsLost(Export(s => GoodAndBad(s, 5000), pst => SetOffset(pst, DataBlockOf, offset)));
+
+    [Fact]
+    public void FalseBodyLength_KeepsTheMessage()
+    {
+        var r = Export(s =>
+        {
+            Note bad = s.New("Bad", body: "kept body");
+            bad.PC.SetBytesProperty(PropertyID.PidTagHtml, new byte[20000]);
+            s.Add(bad);
+        }, pst => SetTotalLength(pst, n => PropertyBlockOf(n, PropertyID.PidTagHtml), 0x7FFFFFFF));
+        Assert.Equal("kept body", r.Get("Bad").TextBody.Trim());
+        Assert.Contains("HTML", Assert.Single(r.Report.Warnings));
+    }
+
+    [Theory]
+    [InlineData("html", "HTML")]
+    [InlineData("plain", "text body")]
+    [InlineData("transport", "headers")]
+    [InlineData("recipients", "recipients")]
+    [InlineData("attachments", "attachments")]
+    public void DamagedPart_KeepsTheRestOfTheMessage(string part, string named)
+    {
+        var r = Export(s =>
+        {
+            Note bad = s.New("Bad", body: new string('p', 5000));
+            bad.PC.SetBytesProperty(PropertyID.PidTagHtml, Encoding.UTF8.GetBytes("<p>" + new string('h', 6000)));
+            bad.PC.SetStringProperty(PropertyID.PidTagTransportMessageHeaders, "X-Test: " + new string('t', 4000));
+            bad.AddRecipient(new MessageRecipient("R", "r@example.com", false));
+            s.Attach(bad, "a.pdf", new byte[10]);
+            s.Add(bad);
+        }, pst =>
+        {
+            int offset = Read(pst, "Bad", (f, n) => (int)Entry(f, part switch
+            {
+                "html" => PropertyBlockOf(n, PropertyID.PidTagHtml),
+                "plain" => PropertyBlockOf(n, PropertyID.PidTagBody),
+                "transport" => PropertyBlockOf(n, PropertyID.PidTagTransportMessageHeaders),
+                "attachments" => TableBlockOf(n, InternalNodeName.NID_ATTACHMENT_TABLE),
+                _ => TableBlockOf(n, InternalNodeName.NID_RECIPIENT_TABLE),
+            }).BREF.ib);
+            byte[] bytes = File.ReadAllBytes(pst);
+            bytes[offset + 20] ^= 0x55;
+            File.WriteAllBytes(pst, bytes);
+        });
+        Assert.Empty(r.Report.Skipped);
+        MimeMessage m = r.Get("Bad");
+        Assert.Contains(named, Assert.Single(r.Report.Warnings));
+        Assert.Equal(part != "html", m.HtmlBody is not null);
+        Assert.Equal(part != "plain", m.TextBody is not null);
+        Assert.Equal(part != "recipients", m.To.Count > 0);
+        Assert.Equal(part != "attachments", m.Attachments.Any());
+    }
+
+    [Theory]
+    [InlineData(PropertyID.PidTagInternetCodepage)]
+    [InlineData(PropertyID.PidTagTransportMessageHeaders)]
+    [InlineData(PropertyID.PidTagLastVerbExecuted)]
+    [InlineData(PropertyID.PidTagMessageClass)]
+    [InlineData(PropertyID.PidTagInReplyToId)]
+    public void MistypedMessageProperty_KeepsTheMessage(PropertyID id)
+    {
+        var r = Export(s =>
+        {
+            // Adding the message reads its properties for the table row, so damage them afterwards.
+            Note bad = s.New("Bad", body: "kept body");
+            s.Add(bad);
+            bad.PC.RemoveProperty(id);
+            if (id is PropertyID.PidTagInternetCodepage or PropertyID.PidTagLastVerbExecuted) bad.PC.SetStringProperty(id, "x");
+            else bad.PC.SetInt32Property(id, 5);
+            bad.SaveChanges();
+        });
+        Assert.Equal("kept body", r.Get("Bad").TextBody.Trim());
+        Assert.NotEmpty(r.Report.Warnings);
+        Assert.Empty(r.Report.Skipped);
+    }
+
+    [Fact]
+    public void HtmlStoredAsText_IsExported()
+    {
+        var r = Export(s =>
+        {
+            Note note = s.New("Bad");
+            note.PC.RemoveProperty(PropertyID.PidTagHtml);
+            note.PC.SetStringProperty(PropertyID.PidTagHtml, "<p>bl\u00e5b\u00e6r</p>");
+            s.Add(note);
+        });
+        Assert.Contains("bl\u00e5b\u00e6r", r.Get("Bad").HtmlBody);
+        Assert.Empty(r.Report.Warnings);
+    }
+
+    [Theory]
+    [InlineData(PropertyID.PidTagContainerClass, false)]
+    [InlineData(PropertyID.PidTagContainerClass, true)]
+    [InlineData(PropertyID.PidTagDisplayName, false)]
+    [InlineData(PropertyID.PidTagDisplayName, true)]
+    public void MistypedFolderProperty_LosesNoMail(PropertyID id, bool nested)
+    {
+        var r = Export(s =>
+        {
+            s.Add(s.New("In inbox"));
+            PSTFolder parent = nested ? s.Folder : s.File.TopOfPersonalFolders;
+            foreach (string name in new[] { "One", "Two" })
+            {
+                PSTFolder child = parent.CreateChildFolder(name, FolderItemTypeName.Note);
+                new Store(s.File, child).Add(new Store(s.File, child).New("In " + name));
+                if (name == "One") { child.PC.RemoveProperty(id); child.PC.SetInt32Property(id, 1); }
+                child.SaveChanges();
+            }
+        });
+        Assert.Equal(new[] { "In One", "In Two", "In inbox" }, r.Messages.Select(m => m.Subject).Order(StringComparer.Ordinal));
+        Assert.Single(r.Report.Warnings, w => w.Contains("older", StringComparison.OrdinalIgnoreCase) && w.Contains("unreadable"));
+    }
+
+    [Fact]
+    public void FolderListedInsideItself_IsVisitedOnce()
+    {
+        var r = Export(s =>
+        {
+            s.Add(s.New("A"));
+            TableContext children = s.Folder.GetHierarchyTable();
+            children.AddRow(s.Folder.NodeID.Value);
+            children.SaveChanges(s.Folder.GetHierarchyTableNodeID());
+        });
+        r.Get("A");
+        Assert.Single(r.Report.Warnings);
+    }
+
+    [Fact]
+    public void AttachmentSharedByAttachedEmails_IsKeptInEach()
+    {
+        var data = new byte[1_000_000];
+        new Random(1).NextBytes(data);
+        var r = Export(s =>
+        {
+            Note inner = s.New("inner", body: "x");
+            s.Attach(inner, "big.pdf", data);
+            Note top = s.New("top");
+            for (int i = 0; i < 4; i++) s.Embed(top, inner, "i" + i);
+            s.Add(top);
+        });
+        Assert.Empty(r.Report.Warnings);
+        var copies = r.Get("top").Attachments.Cast<MessagePart>().Select(p => (MimePart)Assert.Single(p.Message.Attachments)).ToList();
+        Assert.Equal(4, copies.Count);
+        foreach (MimePart copy in copies)
+        {
+            using var ms = new MemoryStream();
+            copy.Content.DecodeTo(ms);
+            Assert.Equal(data, ms.ToArray());
+        }
+    }
+
+    [Theory]
+    [InlineData("attachment")]
+    [InlineData("header")]
+    [InlineData("rows")]
+    public void ContentSharedByManyAttachedEmails_StopsAtALimit(string kind)
+    {
+        long before = GC.GetTotalAllocatedBytes();
+        var timer = System.Diagnostics.Stopwatch.StartNew();
+        var r = Export(s =>
+        {
+            Note inner = s.New("inner", body: "x");
+            if (kind == "attachment") s.Attach(inner, "big.pdf", new byte[500_000]);
+            if (kind == "header") inner.PC.SetStringProperty(PropertyID.PidTagTransportMessageHeaders, "X-A: " + new string('t', 400_000));
+            if (kind == "rows")
+                for (int i = 0; i < 300; i++) s.Attach(inner, "a", new byte[] { 1 }, pc => pc.RemoveProperty(PropertyID.PidTagAttachData));
+            Note mid = s.New("mid"), top = s.New("top");
+            for (int i = 0; i < 50; i++) s.Embed(mid, inner, "i");
+            for (int i = 0; i < 20; i++) s.Embed(top, mid, "m");
+            s.Add(top);
+            s.Add(s.New("Next"));
+        });
+        r.Get("top");
+        r.Get("Next");
+        Assert.Single(r.Report.Warnings, w => w.Contains("limit"));
+        Assert.DoesNotContain(r.Report.Warnings, w => w.Contains("unreadable data"));
+        Assert.True(r.Report.Warnings.Count < 1100, $"{r.Report.Warnings.Count} warnings.");
+        if (kind == "rows") Assert.Contains(r.Report.Warnings, w => w.Contains("more warnings"));
+        Assert.True(timer.Elapsed < TimeSpan.FromSeconds(20), $"Took {timer.Elapsed}.");
+        Assert.True(GC.GetTotalAllocatedBytes() - before < 6L << 30);
+    }
+
+    [Fact]
+    public void ReadErrorInABody_StopsTheExport()
+    {
+        if (!OperatingSystem.IsWindows()) return;   // byte-range locks do not block reads elsewhere
+        FileStream? held = null;
+        try
+        {
+            Assert.ThrowsAny<IOException>(() => Export(s =>
+            {
+                Note bad = s.New("Bad", body: "x");
+                bad.PC.SetBytesProperty(PropertyID.PidTagHtml, new byte[60000]);
+                s.Add(bad);
+            }, pst =>
+            {
+                // Another program's byte-range lock makes Windows fail the read, like a failing drive.
+                long offset = Read(pst, "Bad", (f, n) => (long)Entry(f, PropertyBlockOf(n, PropertyID.PidTagHtml)).BREF.ib);
+                held = new FileStream(pst, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+                held.Lock(offset, 8);
+            }));
+        }
+        finally { held?.Dispose(); }
+    }
+
+    [Theory]
+    [InlineData(@"{\rtf1\ansi\pard {\pict\pngblip 89504e47}}")]
+    [InlineData(@"{\rtf1\ansi\fromhtml1 {\*\htmltag64 <v:imagedata src=""a.png"">}}")]
+    [InlineData(@"{\rtf1\ansi\fromhtml1 {\*\htmltag64 <input value=""Yes"">}}")]
+    public void BlankPlainBodyNextToAPicture_IsNotDroppedSilently(string rtf)
+    {
+        var r = Rtf(UncompressedRtf(rtf), " \r\n");
+        Assert.True(r.Get("RTF").HtmlBody is not null || r.Report.Warnings.Count > 0);
+    }
+
+    [Fact]
+    public void ManyUnclosedStyleTags_DoNotStallTheExport()
+    {
+        var timer = System.Diagnostics.Stopwatch.StartNew();
+        string tags = string.Concat(Enumerable.Repeat("<style>", 80_000));
+        Rtf(UncompressedRtf(@"{\rtf1\ansi\fromhtml1 {\*\htmltag64 " + tags + "}}"), " \r\n").Get("RTF");
+        Assert.True(timer.Elapsed < TimeSpan.FromSeconds(10), $"Took {timer.Elapsed}.");
     }
 }

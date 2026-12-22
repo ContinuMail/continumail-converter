@@ -31,12 +31,12 @@ public class PstWriterCloseFailureTests
         }
     }
 
-    private sealed class Writer(Action<int> onWrite) : PstWriter
+    private sealed class Writer(Action<int> onWrite, int failingPartFrom = 1) : PstWriter
     {
         private int _count;
         internal override void WriteMessageCore(PSTFile file, PSTFolder folder, MailMessage message)
         {
-            if (++_count == 1)
+            if (++_count == failingPartFrom)
             {
                 FieldInfo field = typeof(PSTFile).GetField("m_stream", BindingFlags.NonPublic | BindingFlags.Instance)!;
                 var stream = (FileStream)field.GetValue(file)!;
@@ -88,6 +88,39 @@ public class PstWriterCloseFailureTests
             Assert.Equal(outcome == "cancel" ? 1 : 0, report.DeletedFiles.Count);
             // Messages the parser never reached still own no temp file, so count only queued ones.
             Assert.True(temps.Count(File.Exists) == 0, "Temporary attachments were left behind.");
+        }
+        finally { dir.Delete(true); }
+    }
+
+    // The third message is in part 1 and the ninth in part 2.
+    [Theory]
+    [InlineData(3, new string[0])]
+    [InlineData(9, new[] { "Out-1.pst" })]
+    public void FailedCloseWhileSplitting_KeepsOnlyCompletedParts(int failingPartFrom, string[] kept)
+    {
+        var dir = Directory.CreateTempSubdirectory();
+        try
+        {
+            IEnumerable<PlannedMessage> Messages() => Enumerable.Range(0, 20).Select(i =>
+            {
+                string temp = Path.Combine(dir.FullName, $"{i}.tmp");
+                File.WriteAllBytes(temp, new byte[200_000]);
+                return new PlannedMessage
+                {
+                    TargetFolderPath = new[] { "Inbox" },
+                    Message = new MailMessage
+                    {
+                        MessageId = $"<{i}@example.com>", Subject = "s", TextBody = "b",
+                        Attachments = new List<MailAttachment> { new() { FileName = "a", MimeType = "a/b", Content = AttachmentContent.FromTempFile(temp, 200_000) } },
+                        Source = new SourceReference { SourcePath = "x", Identifier = $"{i}" },
+                    },
+                };
+            });
+            Exception? error = Record.Exception(() => new Writer(_ => { }, failingPartFrom).WritePlan(
+                new PstOutputPlan { Name = "Out", MaxSizeBytes = 1_300_000 }, Messages(), dir.FullName, new ConversionReport()));
+            Assert.Equal("disk full at close", error?.Message);
+            Assert.Equal(kept, Directory.GetFiles(dir.FullName, "*.pst").Select(Path.GetFileName));
+            Assert.Empty(Directory.GetFiles(dir.FullName, "*.tmp"));
         }
         finally { dir.Delete(true); }
     }

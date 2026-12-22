@@ -14,7 +14,8 @@ namespace Mail2Pst.Core.Reverse;
 /// <param name="Html">The HTML body.</param>
 /// <param name="Plain">Plain text rendered from the RTF; null when the original HTML was recovered.</param>
 /// <param name="Encapsulated">True when the RTF wrapped the original HTML ([MS-OXRTFEX]) and it was recovered.</param>
-internal sealed record RtfBody(string Html, string? Plain, bool Encapsulated);
+/// <param name="HasPicture">True when the RTF holds a picture or object that the conversion may drop.</param>
+internal sealed record RtfBody(string Html, string? Plain, bool Encapsulated, bool HasPicture = false);
 
 /// <summary>
 /// Converts Outlook's compressed RTF body ([MS-OXRTFCP]) for messages that have no plain or HTML body.
@@ -58,17 +59,45 @@ internal static class RtfBodyConverter
 
         var plain = new StringWriter();
         new RtfToText().Convert(new StringReader(rtf), plain);
-        return new RtfBody(htmlText.ToString(), plain.ToString(), false);
+        return new RtfBody(htmlText.ToString(), plain.ToString(), false, Regex.IsMatch(rtf, @"\\(pict|object)(?![a-z])"));
     }
 
-    /// <summary>True when the body shows anything: text, or an image in recovered HTML.</summary>
+    private static readonly string[] VisibleTags = { "<img", "<v:imagedata", "<input", "<object", "background=" };
+
+    /// <summary>True when the body shows anything: text, a picture or a form field.</summary>
     public static bool HasContent(RtfBody body)
     {
-        if (body.Plain is not null) return !string.IsNullOrWhiteSpace(body.Plain);
-        if (body.Html.Contains("<img", StringComparison.OrdinalIgnoreCase)) return true;
-        string text = Regex.Replace(body.Html, @"<style\b.*?</style\s*>|<script\b.*?</script\s*>|<title\b.*?</title\s*>|<!--.*?-->|<[^>]*>", "",
-            RegexOptions.IgnoreCase | RegexOptions.Singleline | RegexOptions.NonBacktracking);
-        return !string.IsNullOrWhiteSpace(WebUtility.HtmlDecode(text));
+        if (body.Plain is not null) return body.HasPicture || !string.IsNullOrWhiteSpace(body.Plain);
+        if (VisibleTags.Any(t => body.Html.Contains(t, StringComparison.OrdinalIgnoreCase))) return true;
+        return !string.IsNullOrWhiteSpace(WebUtility.HtmlDecode(TextOf(body.Html)));
+    }
+
+    // Removes tags, comments and the content of hidden elements in one pass. A regular expression
+    // rescans to the end for every unclosed <style>, which takes minutes on crafted input.
+    private static string TextOf(string html)
+    {
+        var hidden = new List<(string Open, string Close)>
+            { ("<!--", "-->"), ("<style", "</style"), ("<script", "</script"), ("<title", "</title") };
+        var text = new StringBuilder();
+        int at = 0;
+        while (at < html.Length)
+        {
+            int tag = html.IndexOf('<', at);
+            if (tag < 0) break;
+            text.Append(html, at, tag - at);
+            int from = tag;
+            int kind = hidden.FindIndex(h => string.Compare(html, tag, h.Open, 0, h.Open.Length, StringComparison.OrdinalIgnoreCase) == 0);
+            if (kind >= 0)
+            {
+                int close = html.IndexOf(hidden[kind].Close, tag, StringComparison.OrdinalIgnoreCase);
+                if (close >= 0) from = close;
+                else hidden.RemoveAt(kind);   // never closed: no later one is either
+            }
+            int end = html.IndexOf('>', from);
+            if (end < 0) { at = tag; break; }
+            at = end + 1;
+        }
+        return text.Append(html, at, html.Length - at).ToString();
     }
 
     // [MS-OXRTFEX] 2.2.3.1: \fromhtml1 appears in the document header, before any text.

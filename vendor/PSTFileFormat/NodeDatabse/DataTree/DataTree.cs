@@ -436,13 +436,30 @@ namespace PSTFileFormat
         /// </summary>
         public byte[] GetData()
         {
-            byte[] result = new byte[TotalDataLength];
+            // ContinuMail modification: the declared length comes from the file. Check it before allocating,
+            // and never return a buffer padded with bytes that no block supplied.
+            int length = TotalDataLength;
+            int blockCount = DataBlockCount;
+            if (length > (long)blockCount * DataBlock.MaximumDataLength ||
+                (!File.BaseStream.CanWrite && length > File.BaseStream.Length))
+            {
+                throw new System.IO.InvalidDataException("Invalid data tree length");
+            }
+            byte[] result = new byte[length];
             int bytesCopied = 0;
-            for (int blockIndex = 0; blockIndex < DataBlockCount; blockIndex++)
+            for (int blockIndex = 0; blockIndex < blockCount; blockIndex++)
             {
                 byte[] blockData = GetDataBlock(blockIndex).Data;
+                if (blockData.Length > length - bytesCopied)
+                {
+                    throw new System.IO.InvalidDataException("Invalid data tree length");
+                }
                 Array.Copy(blockData, 0, result, bytesCopied, blockData.Length);
                 bytesCopied += blockData.Length;
+            }
+            if (bytesCopied != length)
+            {
+                throw new System.IO.InvalidDataException("Invalid data tree length");
             }
             return result;
         }

@@ -68,6 +68,12 @@ namespace PSTFileFormat
         public static BTreePage ReadFromStream(Stream stream, BlockRef blockRef)
         {
             long offset = (long)blockRef.ib;
+            // ContinuMail modification: seeking to a negative offset throws IOException, which would
+            // make a damaged file look like a failing disk.
+            if (offset < 0)
+            {
+                throw new System.IO.InvalidDataException("Invalid page offset");
+            }
             stream.Seek(offset, SeekOrigin.Begin);
             byte[] buffer = new byte[Length];
             stream.Read(buffer, 0, Length);

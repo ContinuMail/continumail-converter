@@ -16,8 +16,9 @@ public sealed record PstFolderInfo(uint Id, IReadOnlyList<string> Path, int? Cou
 /// <summary>
 /// Streams mail messages from a PST for the reverse (PST→Thunderbird) export — one message alive at a
 /// time, so a large PST is never fully materialized. Based on the Integration.Tests PstReader.
-/// Failure policy: a non-mail folder with messages, or a per-message read failure, is reported via
-/// onWarning and skipped; OutOfMemory/process failures and a fatal open/root-walk failure propagate.
+/// Failure policy: damage costs only the part that is damaged, and is reported via onWarning or onSkipped.
+/// Failures that are not damage (a failing disk, out of memory, cancellation; see
+/// <see cref="MimeReconstructor.IsDamage"/>) and a fatal open/root-walk failure propagate.
 /// </summary>
 public static class PstMailReader
 {
@@ -30,9 +31,11 @@ public static class PstMailReader
         try
         {
             ValidateStore(pst);
-            ushort? keywordsId = PropertyNameToIDMap.ResolveStringNamedProperty(pst, 2, "Keywords");
-            foreach (var (child, rootName) in TopFolders(pst, onWarning))
-                foreach (PstMailItem item in EnumerateFolder(child, new List<string>(), keywordsId, onWarning, onSkipped, selected, token, rootName))
+            ushort? keywordsId = Optional(() => PropertyNameToIDMap.ResolveStringNamedProperty(pst, 2, "Keywords"), "the list of category names", onWarning);
+            var walk = new FolderWalk(onWarning);
+            var allowance = new SharedAllowance();
+            foreach (var (child, rootName) in TopFolders(pst, walk, onWarning))
+                foreach (PstMailItem item in EnumerateFolder(child, new List<string>(), keywordsId, onWarning, onSkipped, selected, walk, allowance, token, rootName))
                     yield return item;
         }
         finally { pst.CloseFile(); }
@@ -57,8 +60,9 @@ public static class PstMailReader
         {
             ValidateStore(pst);
             var result = new List<PstFolderInfo>();
-            foreach (var (child, rootName) in TopFolders(pst, onWarning))
-                CollectFolders(child, new List<string>(), result, onWarning, countMessages, token, rootName);
+            var walk = new FolderWalk(onWarning);
+            foreach (var (child, rootName) in TopFolders(pst, walk, onWarning))
+                CollectFolders(child, new List<string>(), result, onWarning, countMessages, walk, token, rootName);
             return result;
         }
         finally { pst.CloseFile(); }
@@ -72,27 +76,102 @@ public static class PstMailReader
 
     // The IPM root can contain messages as well as folders. Give only those
     // messages a separate name, without adding a level to every existing path.
-    private static IEnumerable<(PSTFolder Folder, string? RootName)> TopFolders(PSTFile pst, Action<string>? warn)
+    private static IEnumerable<(PSTFolder Folder, string? RootName)> TopFolders(PSTFile pst, FolderWalk walk, Action<string>? warn)
     {
         var root = pst.TopOfPersonalFolders;
-        var children = root.GetChildFolders();
+        var children = walk.Children(root, new List<string>());
         if (RowCount(root, warn) > 0)
         {
             string name = "Root Mail";
             int suffix = 2;
-            while (children.Any(f => string.Equals(f.DisplayName, name, StringComparison.OrdinalIgnoreCase)))
+            while (children.Any(f => string.Equals(FolderName(f), name, StringComparison.OrdinalIgnoreCase)))
                 name = $"Root Mail ({suffix++})";
             yield return (root, name);
         }
         foreach (var child in children) yield return (child, null);
     }
 
+    // Opens subfolders one at a time, so an unreadable folder does not cost its neighbours. A damaged
+    // hierarchy can also list a folder inside itself, which would otherwise never end.
+    private sealed class FolderWalk(Action<string>? warn)
+    {
+        private const int MaxDepth = 256;
+        private readonly HashSet<uint> _seen = new();
+
+        public List<PSTFolder> Children(PSTFolder folder, IReadOnlyList<string> path)
+        {
+            _seen.Add(folder.NodeID.Value);
+            string where = path.Count == 0 ? "the top level" : $"'{FolderPathDisplay.Join(path)}'";
+            var result = new List<PSTFolder>();
+            TableContext? table;
+            int rows;
+            try
+            {
+                table = folder.GetHierarchyTable();
+                rows = table?.RowCount ?? 0;
+            }
+            catch (Exception ex) when (path.Count > 0 && MimeReconstructor.IsDamage(ex))
+            {
+                warn?.Invoke($"could not read subfolders of {where}: {ex.GetType().Name}: {ex.Message}");
+                return result;
+            }
+            if (rows > 0 && path.Count >= MaxDepth)
+            {
+                warn?.Invoke($"Skipped the subfolders of {where}: nested more than {MaxDepth} levels deep.");
+                return result;
+            }
+            for (int i = 0; i < rows; i++)
+            {
+                try
+                {
+                    var id = new NodeID(table!.GetRowID(i));
+                    if (id.nidType != NodeTypeName.NID_TYPE_NORMAL_FOLDER) continue;
+                    if (!_seen.Add(id.Value))
+                    {
+                        warn?.Invoke($"Skipped a folder in {where}: the PST lists it more than once.");
+                        continue;
+                    }
+                    result.Add(Open(folder.File, id));
+                }
+                catch (Exception ex) when (MimeReconstructor.IsDamage(ex))
+                {
+                    warn?.Invoke($"Skipped unreadable folder {i + 1} in {where} and everything in it ({ex.GetType().Name}).");
+                }
+            }
+            return result;
+        }
+
+        private PSTFolder Open(PSTFile file, NodeID id)
+        {
+            PSTNode node = file.GetNode(id) ?? throw new InvalidDataException("missing folder node");
+            PSTFolder folder;
+            try { folder = PSTFolder.GetFolder(node); }
+            catch (InvalidPropertyException)
+            {
+                folder = new PSTFolder(node);
+                warn?.Invoke($"Folder '{FolderName(folder)}' has an unreadable folder type. Its emails are still exported.");
+            }
+            try { _ = folder.DisplayName; }
+            catch (InvalidPropertyException) { warn?.Invoke($"A folder has an unreadable name. Using '{FolderName(folder)}'."); }
+            return folder;
+        }
+    }
+
+    private static string FolderName(PSTFolder folder)
+    {
+        try { return folder.DisplayName; }
+        catch (Exception ex) when (MimeReconstructor.IsDamage(ex)) { return $"Folder {folder.NodeID.Value}"; }
+    }
+
+    private static string? ContainerClass(PSTFolder folder) =>
+        Optional(() => folder.PC.GetStringProperty(PropertyID.PidTagContainerClass), "", null);
+
     private static int? RowCount(PSTFolder folder, Action<string>? warn)
     {
         try { return folder.GetContentsTable()?.RowCount ?? 0; }
-        catch (Exception ex) when (ex is not OutOfMemoryException)
+        catch (Exception ex) when (MimeReconstructor.IsDamage(ex))
         {
-            warn?.Invoke($"Cannot read contents count for '{folder.DisplayName}' ({ex.GetType().Name}).");
+            warn?.Invoke($"Cannot read contents count for '{FolderName(folder)}' ({ex.GetType().Name}).");
             return null;
         }
     }
@@ -100,7 +179,7 @@ public static class PstMailReader
     private static bool CanContainMail(PSTFolder folder, string? rootName)
     {
         if (rootName != null || folder is MailFolder) return true;
-        var type = folder.PC.GetStringProperty(PropertyID.PidTagContainerClass);
+        var type = ContainerClass(folder);
         if (string.IsNullOrWhiteSpace(type)) return RowCount(folder, null) > 0;
         return IsImapFolder(folder) || type.Equals("IPF.Note", StringComparison.OrdinalIgnoreCase)
             || type.StartsWith("IPF.Note.", StringComparison.OrdinalIgnoreCase);
@@ -108,14 +187,14 @@ public static class PstMailReader
 
     // Outlook's IMAP accounts can store their mail folders under this class.
     private static bool IsImapFolder(PSTFolder folder) =>
-        string.Equals(folder.PC.GetStringProperty(PropertyID.PidTagContainerClass), "IPF.Imap", StringComparison.OrdinalIgnoreCase);
+        string.Equals(ContainerClass(folder), "IPF.Imap", StringComparison.OrdinalIgnoreCase);
 
     private static void CollectFolders(
         PSTFolder folder, List<string> parentPath, List<PstFolderInfo> acc, Action<string>? onWarning,
-        bool countMessages, CancellationToken token, string? rootName = null)
+        bool countMessages, FolderWalk walk, CancellationToken token, string? rootName = null)
     {
         token.ThrowIfCancellationRequested();
-        var path = new List<string>(parentPath) { rootName ?? folder.DisplayName };
+        var path = new List<string>(parentPath) { rootName ?? FolderName(folder) };
         if (CanContainMail(folder, rootName))
         {
             int? count = countMessages ? RowCount(folder, onWarning) : null;
@@ -126,16 +205,8 @@ public static class PstMailReader
             onWarning?.Invoke($"Folder '{FolderPathDisplay.Join(path)}' contains {other} non-mail item(s) excluded from mail export.");
         if (rootName != null) return;
 
-        List<PSTFolder> children;
-        try { children = folder.GetChildFolders(); }
-        catch (Exception ex) when (ex is not OutOfMemoryException) // corrupt subtree: warn + stop this branch
-        {
-            onWarning?.Invoke(
-                $"could not read subfolders of '{FolderPathDisplay.Join(path)}': {ex.GetType().Name}: {ex.Message}");
-            return;
-        }
-        foreach (PSTFolder c in children)
-            CollectFolders(c, path, acc, onWarning, countMessages, token);
+        foreach (PSTFolder c in walk.Children(folder, path))
+            CollectFolders(c, path, acc, onWarning, countMessages, walk, token);
     }
 
     /// <summary>
@@ -175,17 +246,18 @@ public static class PstMailReader
         if (warn == null) return;
         int? cached;
         try { cached = folder.PC.GetInt32Property(PropertyID.PidTagContentCount); }
-        catch (InvalidPropertyException) { cached = null; }
+        catch (Exception ex) when (MimeReconstructor.IsDamage(ex)) { cached = null; }
         if (cached != rows)
-            warn($"Folder '{folder.DisplayName}' has a missing or stale message count. Using {rows} contents rows.");
+            warn($"Folder '{FolderName(folder)}' has a missing or stale message count. Using {rows} contents rows.");
     }
 
     private static IEnumerable<PstMailItem> EnumerateFolder(
         PSTFolder folder, List<string> parentPath, ushort? keywordsId, Action<string>? onWarning,
-        Action<ExportSkip>? onSkipped, IReadOnlySet<uint>? selected, CancellationToken token, string? rootName = null)
+        Action<ExportSkip>? onSkipped, IReadOnlySet<uint>? selected, FolderWalk walk, SharedAllowance allowance,
+        CancellationToken token, string? rootName = null)
     {
         token.ThrowIfCancellationRequested();
-        var path = new List<string>(parentPath) { rootName ?? folder.DisplayName };
+        var path = new List<string>(parentPath) { rootName ?? FolderName(folder) };
 
         bool mail = CanContainMail(folder, rootName);
         if (mail && (selected == null || selected.Contains(folder.NodeID.Value)))
@@ -198,70 +270,117 @@ public static class PstMailReader
             {
                 token.ThrowIfCancellationRequested();
                 PstMailMessage? msg = null;
+                var budget = new ReadBudget(folder.File.BaseStream.Length, allowance, onWarning, token);
                 try
                 {
                     var note = mf.GetNote(i);
-                    if (note.MessageClass is { Length: > 0 } cls &&
+                    if (Optional(() => note.MessageClass, "", null) is { Length: > 0 } cls &&
                         IsUnsupportedClass(cls, mailFolder))
                         throw new InvalidDataException("Unsupported item class in a mixed folder.");
-                    msg = ReadNote(note, mf, keywordsId, onWarning, new ReadBudget(note.File.BaseStream.Length));
+                    msg = ReadNote(note, mf, keywordsId, budget.Warn, budget);
                 }
-                catch (Exception ex) when (ex is not OutOfMemoryException)   // bad message: structured skip or legacy warn
+                catch (Exception ex) when (MimeReconstructor.IsDamage(ex))   // bad message: structured skip or legacy warn
                 {
                     ReportMessageReadFailure(path, i, ex, onWarning, onSkipped);
                 }
                 if (msg is not null)
                     yield return new PstMailItem(path, msg);                  // yield OUTSIDE the try/catch
+                budget.ReportOmittedWarnings();
             }
         }
         else if (!mail && selected == null && RowCount(folder, onWarning) is int other && other > 0)
             onWarning?.Invoke($"Folder '{FolderPathDisplay.Join(path)}' is not a mail folder. Skipping {other} item(s).");
         if (rootName != null) yield break;
 
-        // NOTE: C# iterators forbid `yield` inside a catch clause, so this must NOT `yield break` in the
-        // catch. On a corrupt child-walk we warn and fall through with an empty child list (skips subtree).
-        List<PSTFolder> children;
-        try { children = folder.GetChildFolders(); }
-        catch (Exception ex) when (ex is not OutOfMemoryException)           // corrupt subtree: warn + skip
-        {
-            onWarning?.Invoke(
-                $"could not read subfolders of '{string.Join(" / ", path)}': {ex.GetType().Name}: {ex.Message}");
-            children = new List<PSTFolder>();
-        }
-        foreach (PSTFolder c in children)
-            foreach (PstMailItem item in EnumerateFolder(c, path, keywordsId, onWarning, onSkipped, selected, token))
+        foreach (PSTFolder c in walk.Children(folder, path))
+            foreach (PstMailItem item in EnumerateFolder(c, path, keywordsId, onWarning, onSkipped, selected, walk, allowance, token))
                 yield return item;
     }
 
     // Outlook nests forwarded-as-attachment chains; stop at a depth no real mail reaches.
     private const int MaxEmbeddedDepth = 16;
 
-    // Several attachments can point at the same stored email, so a tiny crafted PST can describe
-    // billions of nested emails. Real content is stored once and cannot exceed the size of the file.
-    private sealed class ReadBudget(long fileLength)
-    {
-        private const int MaxEmbedded = 10_000;
-        private int _embedded;
-        private long _bodyBytes, _attachmentBytes;
-        private bool _warned;
+    /// <summary>One attachment too many: the budget has already reported it, once for the message.</summary>
+    internal sealed class SharedContentLimitException() : Exception("Limit for shared content reached.");
 
-        public bool TryEnterEmbedded(string where, Action<string>? warn)
+    // What an export may read beyond the per-message limit below. Shared by all messages, so that many
+    // crafted messages cannot each use it in full.
+    private sealed class SharedAllowance { public long Left = 64L << 20; }
+
+    // Several attachments can point at the same stored content, so a tiny crafted PST can describe
+    // billions of nested emails. Outlook may share a little; allow four times the size of the file,
+    // which content stored once can never reach, and then the allowance.
+    private sealed class ReadBudget(long fileLength, SharedAllowance allowance, Action<string>? sink, CancellationToken token)
+    {
+        private const int MaxEmbedded = 10_000, MaxWarnings = 1_000;
+        private int _embedded, _warnings;
+        private long _content, _attachmentBytes;
+        private bool _limitReported;
+
+        public void Warn(string message)
         {
-            if (++_embedded <= MaxEmbedded && _bodyBytes <= fileLength) return true;
-            if (!_warned) warn?.Invoke($"Omitted {where} and any further attached emails in this message: limit for nested emails reached.");
-            _warned = true;
+            if (++_warnings <= MaxWarnings) sink?.Invoke(message);
+        }
+
+        public void ReportOmittedWarnings()
+        {
+            if (_warnings > MaxWarnings) sink?.Invoke($"The previous message has {_warnings - MaxWarnings} more warnings, not listed.");
+        }
+
+        public bool TryEnterEmbedded(string where)
+        {
+            token.ThrowIfCancellationRequested();
+            if (++_embedded <= MaxEmbedded && !Exceeded(_content)) return true;
+            ReportLimit(where);
             return false;
         }
 
-        public void AddBody(long bytes) => _bodyBytes += bytes;
-
-        public byte[] ReadAttachment(Func<byte[]> read, ref bool counted)
+        // Rows cost time and memory even when they hold nothing.
+        public void AddRow(int cost)
         {
-            if (_attachmentBytes > fileLength) throw new InvalidDataException("Attachments exceed the size of the PST.");
+            token.ThrowIfCancellationRequested();
+            Add(ref _content, cost);
+        }
+
+        public string? Add(string? text)
+        {
+            Add(ref _content, 2L * (text?.Length ?? 0));
+            return text;
+        }
+
+        public byte[]? Add(byte[]? data)
+        {
+            Add(ref _content, data?.LongLength ?? 0);
+            return data;
+        }
+
+        public byte[] ReadAttachment(Func<byte[]> read, string where, ref bool counted)
+        {
+            token.ThrowIfCancellationRequested();
+            if (!counted && Exceeded(_attachmentBytes))
+            {
+                ReportLimit(where);
+                throw new SharedContentLimitException();
+            }
             byte[] data = read();
-            if (!counted) _attachmentBytes += data.Length;
+            if (!counted) Add(ref _attachmentBytes, data.LongLength);
             counted = true;
             return data;
+        }
+
+        private void Add(ref long used, long amount)
+        {
+            long free = Math.Max(0, 4 * fileLength - used);
+            used += amount;
+            allowance.Left -= Math.Max(0, amount - free);
+        }
+
+        private bool Exceeded(long used) => used > 4 * fileLength && allowance.Left < 0;
+
+        private void ReportLimit(string where)
+        {
+            if (!_limitReported) sink?.Invoke($"Omitted {where} and more attachments of this message: limit for shared content reached.");
+            _limitReported = true;
         }
     }
 
@@ -271,22 +390,32 @@ public static class PstMailReader
         try { return read(); }
         catch (Exception ex) when (MimeReconstructor.IsDamage(ex))
         {
-            warn?.Invoke($"Ignored an unreadable property of {what} ({ex.GetType().Name}).");
+            warn?.Invoke($"Could not read {what} ({ex.GetType().Name}). Continued without it.");
             return default;
         }
     }
 
     private static PstMailMessage ReadNote(MessageObject note, MailFolder folder, ushort? keywordsId, Action<string>? onWarning, ReadBudget budget, int depth = 0)
     {
+        // Without its property list the message itself is unreadable. Every later read is optional.
+        note.PC.GetRecordByPropertyID(PropertyID.PidTagMessageClass);
+        string message = $"message {note.NodeID.Value} in '{FolderName(folder)}'";
+        string? Text(PropertyID id, string what) =>
+            budget.Add(Optional(() => note.PC.GetStringProperty(id), $"the {what} of {message}", onWarning));
+        int? Number(PropertyID id, string what) =>
+            Optional(() => note.PC.GetInt32Property(id), $"the {what} of {message}", onWarning);
+
         var recipients = new List<PstRecipient>();
-        for (int i = 0; i < note.RecipientCount; i++)
+        int recipientCount = Optional<int?>(() => note.RecipientCount, $"the recipients of {message}", onWarning) ?? 0;
+        for (int i = 0; i < recipientCount; i++)
         {
+            budget.AddRow(512);
             var table = note.RecipientsTable!;
             try
             {
                 // Meeting flags and tracking status can be absent on individual mail rows.
                 string? Column(PropertyID id) => table.ContainsPropertyColumn(id, PropertyTypeName.PtypString)
-                    ? table.GetStringProperty(i, id) : null;
+                    ? budget.Add(table.GetStringProperty(i, id)) : null;
                 int? raw = table.ContainsPropertyColumn(PropertyID.PidTagRecipientType, PropertyTypeName.PtypInteger32)
                     ? table.GetInt32Property(i, PropertyID.PidTagRecipientType) : null;
                 if (MapKind(raw, onWarning) is not { } kind) continue;
@@ -308,16 +437,18 @@ public static class PstMailReader
                 }
                 recipients.Add(new PstRecipient(address ?? string.Empty, name, kind));
             }
-            catch (Exception ex) when (ex is InvalidPropertyException or ArgumentException or IndexOutOfRangeException)
+            catch (Exception ex) when (MimeReconstructor.IsDamage(ex))
             {
                 onWarning?.Invoke($"Omitted unreadable recipient row {i + 1}.");
             }
         }
 
         var attachments = new List<PstAttachment>();
-        for (int i = 0; i < note.AttachmentCount; i++)
+        int attachmentCount = Optional<int?>(() => note.AttachmentCount, $"the attachments of {message}", onWarning) ?? 0;
+        for (int i = 0; i < attachmentCount; i++)
         {
-            string where = $"attachment {i + 1} in '{folder.DisplayName}', message {note.NodeID.Value}";
+            budget.AddRow(4096);
+            string where = $"attachment {i + 1} in '{FolderName(folder)}', message {note.NodeID.Value}";
             try
             {
                 if (ReadAttachment(note, i, where, folder, keywordsId, onWarning, budget, depth) is { } attachment)
@@ -329,17 +460,23 @@ public static class PstMailReader
             }
         }
 
-        byte[]? html = note.PC.GetBytesProperty(PropertyID.PidTagHtml);
-        string? plain = note.Body;
-        int? htmlCodepage = note.PC.GetInt32Property(PropertyID.PidTagInternetCodepage);
-        if (depth > 0) budget.AddBody((html?.LongLength ?? 0) + 2L * (plain?.Length ?? 0));
+        int? htmlCodepage = Number(PropertyID.PidTagInternetCodepage, "code page");
+        byte[]? html = budget.Add(Optional(() =>
+        {
+            // The same property ID also exists as text (PidTagBodyHtml).
+            if (note.PC.GetRecordByPropertyID(PropertyID.PidTagHtml)?.wPropType != PropertyTypeName.PtypString)
+                return note.PC.GetBytesProperty(PropertyID.PidTagHtml);
+            htmlCodepage = 65001;
+            return Encoding.UTF8.GetBytes(note.PC.GetStringProperty(PropertyID.PidTagHtml));
+        }, $"the HTML body of {message}", onWarning));
+        string? plain = Text(PropertyID.PidTagBody, "text body");
         if (string.IsNullOrWhiteSpace(plain) && html is not { Length: > 0 } &&
             note.PC.GetRecordByPropertyID(PropertyID.PidTagRtfCompressed) is not null)
         {
             byte[] compressed = Optional(() => note.PC.GetBytesProperty(PropertyID.PidTagRtfCompressed),
-                $"message {note.NodeID.Value}", onWarning) ?? Array.Empty<byte>();
-            if (depth > 0) budget.AddBody(compressed.LongLength);
+                $"the RTF body of {message}", onWarning) ?? Array.Empty<byte>();
             RtfBody? rtf = RtfBodyConverter.Convert(compressed, onWarning);
+            budget.Add(rtf?.Html);
             // A blank plain body next to blank RTF is simply an empty message.
             if (!string.IsNullOrEmpty(plain) && rtf is not null && !RtfBodyConverter.HasContent(rtf)) { }
             else if (rtf is null)
@@ -354,55 +491,47 @@ public static class PstMailReader
             }
         }
         DateTimeOffset? date = null;
-        DateTime? submit = note.PC.GetDateTimeProperty(PropertyID.PidTagClientSubmitTime);
+        DateTime? submit = Optional(() => note.PC.GetDateTimeProperty(PropertyID.PidTagClientSubmitTime), $"the sent date of {message}", onWarning);
         if (submit.HasValue)
             date = new DateTimeOffset(DateTime.SpecifyKind(submit.Value, DateTimeKind.Utc));
 
-        int msgFlags = note.PC.GetInt32Property(PropertyID.PidTagMessageFlags) ?? 0;
-        int? lastVerb = note.PC.GetInt32Property(PropertyID.PidTagLastVerbExecuted);
+        int msgFlags = Number(PropertyID.PidTagMessageFlags, "read status") ?? 0;
+        int? lastVerb = Number(PropertyID.PidTagLastVerbExecuted, "reply status");
 
         IReadOnlyList<string> categories = Array.Empty<string>();
         if (keywordsId is ushort kid)
         {
-            var rec = note.PC.GetRecordByPropertyID((PropertyID)kid);
-            if (rec != null)
-                categories = PropertyContext.DeserializeMultiString(note.PC.GetExternalRecordData(rec));
+            categories = Optional(() => note.PC.GetRecordByPropertyID((PropertyID)kid) is { } rec
+                ? PropertyContext.DeserializeMultiString(budget.Add(note.PC.GetExternalRecordData(rec))) : null,
+                $"the categories of {message}", onWarning) ?? categories;
         }
 
-        string? from = note.PC.GetStringProperty(PropertyID.PidTagSentRepresentingEmailAddress);
-        if (!IsMailbox(from))
-        {
-            try { from = note.PC.GetStringProperty((PropertyID)0x5D02) ?? from; } // PidTagSentRepresentingSmtpAddress
-            catch (InvalidPropertyException) { onWarning?.Invoke("Invalid represented SMTP address property."); }
-        }
+        string? from = Text(PropertyID.PidTagSentRepresentingEmailAddress, "sender");
+        if (!IsMailbox(from)) from = Text((PropertyID)0x5D02, "sender") ?? from; // PidTagSentRepresentingSmtpAddress
 
-        string? fromName = note.PC.GetStringProperty(PropertyID.PidTagSentRepresentingName);
+        string? fromName = Text(PropertyID.PidTagSentRepresentingName, "sender name");
         string? sender = null, senderName = null;
         // A delegate is not necessarily the author. Use Sender only as a last
         // resort when neither represented identity nor transport From is present.
         if (string.IsNullOrWhiteSpace(from) && string.IsNullOrWhiteSpace(fromName))
         {
-            try
-            {
-                sender = note.PC.GetStringProperty((PropertyID)0x5D01); // PidTagSenderSmtpAddress
-                if (!IsMailbox(sender)) sender = note.PC.GetStringProperty(PropertyID.PidTagSenderEmailAddress);
-                senderName = note.PC.GetStringProperty(PropertyID.PidTagSenderName);
-            }
-            catch (InvalidPropertyException) { onWarning?.Invoke("Invalid sender property."); }
+            sender = Text((PropertyID)0x5D01, "sender"); // PidTagSenderSmtpAddress
+            if (!IsMailbox(sender)) sender = Text(PropertyID.PidTagSenderEmailAddress, "sender");
+            senderName = Text(PropertyID.PidTagSenderName, "sender name");
         }
 
         return new PstMailMessage(
-            Subject: note.Subject,
+            Subject: budget.Add(Optional(() => note.Subject, $"the subject of {message}", onWarning)),
             FromAddress: from,
             Recipients: recipients,
             Date: date,
-            MessageId: note.PC.GetStringProperty(PropertyID.PidTagInternetMessageId),
-            InReplyTo: note.PC.GetStringProperty(PropertyID.PidTagInReplyToId),
-            References: note.PC.GetStringProperty(PropertyID.PidTagInternetReferences),
+            MessageId: Text(PropertyID.PidTagInternetMessageId, "Message-ID"),
+            InReplyTo: Text(PropertyID.PidTagInReplyToId, "In-Reply-To ID"),
+            References: Text(PropertyID.PidTagInternetReferences, "References"),
             PlainBody: plain,
             HtmlBody: html is { Length: > 0 } ? html : null,
             InternetCodepage: htmlCodepage,
-            TransportHeaders: note.PC.GetStringProperty(PropertyID.PidTagTransportMessageHeaders),
+            TransportHeaders: Text(PropertyID.PidTagTransportMessageHeaders, "internet headers"),
             IsRead: (msgFlags & 0x0001) != 0,
             IsReplied: lastVerb is 102 or 103,
             IsForwarded: lastVerb is 104,
@@ -415,7 +544,7 @@ public static class PstMailReader
             DeliveryTime = ReadDeliveryTime(note, onWarning),
             MessageCodepage = ReadMessageCodepage(note, folder, onWarning),
             ReplyRecipientEntries = ReadReplyEntries(note, onWarning),
-            MessageClass = note.MessageClass,
+            MessageClass = Text(PropertyID.PidTagMessageClass, "message class"),
         };
     }
 
@@ -423,8 +552,8 @@ public static class PstMailReader
         ushort? keywordsId, Action<string>? onWarning, ReadBudget budget, int depth)
     {
         AttachmentObject att = note.GetAttachmentObject(index);
-        string? Text(PropertyID id) => Optional(() => att.PC.GetStringProperty(id), where, onWarning);
-        int? Number(PropertyID id) => Optional(() => att.PC.GetInt32Property(id), where, onWarning);
+        string? Text(PropertyID id) => budget.Add(Optional(() => att.PC.GetStringProperty(id), $"a property of {where}", onWarning));
+        int? Number(PropertyID id) => Optional(() => att.PC.GetInt32Property(id), $"a property of {where}", onWarning);
 
         // A missing property is distinct from a present zero-length binary.
         // Linked attachments have no exportable file payload here.
@@ -438,7 +567,7 @@ public static class PstMailReader
             onWarning?.Invoke($"Omitted {where}: {reason}.");
             return null;
         }
-        bool hidden = Optional(() => att.PC.GetBooleanProperty(PropertyID.PidTagAttachmentHidden), where, onWarning) ?? false;
+        bool hidden = Optional(() => att.PC.GetBooleanProperty(PropertyID.PidTagAttachmentHidden), $"a property of {where}", onWarning) ?? false;
         const int mhtmlReference = 4;
         bool referenced = ((Number(PropertyID.PidTagAttachFlags) ?? 0) & mhtmlReference) != 0;
         string name = Text(PropertyID.PidTagAttachLongFilename)
@@ -448,7 +577,7 @@ public static class PstMailReader
         return new PstAttachment(
             name, Text(PropertyID.PidTagAttachMimeTag), Text(PropertyID.PidTagAttachContentId),
             IsInline: hidden || referenced,
-            OpenRead: () => new MemoryStream(budget.ReadAttachment(() => att.PC.GetExternalRecordData(data), ref counted)),
+            OpenRead: () => new MemoryStream(budget.ReadAttachment(() => att.PC.GetExternalRecordData(data), where, ref counted)),
             Length: null)
         {
             ContentLocation = Text(PropertyID.PidTagAttachContentLocation),
@@ -465,7 +594,7 @@ public static class PstMailReader
             onWarning?.Invoke($"Omitted {where}: attached emails nested more than {MaxEmbeddedDepth} levels deep.");
             return null;
         }
-        if (!budget.TryEnterEmbedded(where, onWarning)) return null;
+        if (!budget.TryEnterEmbedded(where)) return null;
         PstMailMessage message;
         try
         {
@@ -473,7 +602,7 @@ public static class PstMailReader
             var inner = new MessageObject(new PSTNode(note.File, node.SubnodeID, node.DataTree, node.SubnodeBTree));
             // A recurring meeting's exceptions are hidden parts of the meeting, not attached emails. Trust only
             // their own class: the exception flag alone could hide a real email.
-            string? cls = inner.MessageClass;
+            string? cls = Optional(() => inner.MessageClass, "", null);
             if (string.Equals(cls, ModifiedAppointmentInstance.RecurringAppointmentExceptionMessageClass, StringComparison.OrdinalIgnoreCase))
                 return null;
             message = ReadNote(inner, folder, keywordsId, onWarning, budget, depth + 1);
@@ -500,7 +629,7 @@ public static class PstMailReader
             // GetDateTimeProperty decodes FILETIME in UTC.
             return note.PC.GetDateTimeProperty(PropertyID.PidTagMessageDeliveryTime);
         }
-        catch (Exception ex) when (ex is InvalidPropertyException or ArgumentException or IndexOutOfRangeException)
+        catch (Exception ex) when (MimeReconstructor.IsDamage(ex))
         {
             warn?.Invoke("Invalid PST delivery time. Ignoring the delivery property.");
             return null;
@@ -516,7 +645,7 @@ public static class PstMailReader
             int? page = note.PC.GetInt32Property(codepage);
             return page == 0 ? folder.PC.GetInt32Property(codepage) : page;
         }
-        catch (InvalidPropertyException)
+        catch (Exception ex) when (MimeReconstructor.IsDamage(ex))
         {
             warn?.Invoke("Unexpected message code page property type.");
             return null;
@@ -526,7 +655,7 @@ public static class PstMailReader
     private static byte[]? ReadReplyEntries(MessageObject note, Action<string>? warn)
     {
         try { return note.PC.GetBytesProperty((PropertyID)0x004F); }
-        catch (InvalidPropertyException)
+        catch (Exception ex) when (MimeReconstructor.IsDamage(ex))
         {
             warn?.Invoke("Unexpected Reply-To property type. Checking transport headers.");
             return null;
