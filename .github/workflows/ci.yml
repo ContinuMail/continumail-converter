@@ -265,6 +265,7 @@ jobs:
     env:
       MAIL2PST_FIDELITY_REQUIRED: '1'
       MAIL2PST_CLI: ${{ github.workspace }}\src\Mail2Pst.Cli\bin\Release\net8.0\Mail2Pst.Cli.exe
+      MAIL2PST_VALIDATOR: ${{ github.workspace }}\tools\pst-validate\target\release\pst-validate.exe
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -287,9 +288,6 @@ jobs:
         with:
           workspaces: tools/pst-validate
 
-      - name: Test the comparison (fails when no test is found)
-        run: python -m unittest discover tools/fidelity
-
       - name: Build the converter
         run: dotnet build src/Mail2Pst.Cli -c Release
 
@@ -299,5 +297,16 @@ jobs:
       - name: Build the PST reader
         run: cargo build --locked --release --manifest-path tools/pst-validate/Cargo.toml
 
+      - name: Test the comparison, also with damaged converter output (fails when no test is found)
+        run: python -m unittest discover tools/fidelity
+
       - name: Compare the corpus with the converter's output
-        run: python tools/fidelity/run.py --cli $env:MAIL2PST_CLI --validator tools/pst-validate/target/release/pst-validate.exe
+        run: python tools/fidelity/run.py --cli $env:MAIL2PST_CLI --validator $env:MAIL2PST_VALIDATOR
+
+      - name: Upload the comparison results
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: fidelity-results
+          path: tools/fidelity/out/results.json
+          if-no-files-found: warn

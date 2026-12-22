@@ -1,14 +1,20 @@
 {
+  "note": "For information only. No test compares with these numbers. null means not measured yet.",
   "commit": "22a88ab",
   "metrics": {
-    "inputBytes": 163494,
+    "inputBytes": 165761,
     "outputBytes": 525312,
-    "decodedAttachmentBytes": 10552,
+    "decodedAttachmentBytes": 10730,
     "attachmentOccurrences": {
-      "source": 34,
-      "pst": 31
+      "source": 37,
+      "pst": 34
     },
     "unexpectedDuplicatePayloads": 0,
-    "supplementaryBytes": 0
+    "supplementaryBytes": 0,
+    "peakTemporaryDiskBytes": null,
+    "peakMemoryBytes": {
+      "convert": null,
+      "export": null
+    }
   }
 }

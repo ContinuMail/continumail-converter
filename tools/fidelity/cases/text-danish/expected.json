@@ -4,17 +4,33 @@
   "class": "IPM.Note",
   "pst": {
     "0x0037": "Æblegrød på Ærø",
+    "0x0070": "Æblegrød på Ærø",
     "0x0042": "Åse Ødegård",
     "0x0065": "anna@example.com",
-    "0x0E06": "133541064650000000",
+    "0x0C1A": "Åse Ødegård",
+    "0x0C1F": "anna@example.com",
     "0x0039": "133541064600000000",
-    "0x1035": "<text-danish@example.com>",
+    "0x0E06": "133541064650000000",
     "0x0E07": {
-      "mask": 1,
+      "mask": 9,
       "value": 1
     },
-    "0x1000": "Rødgrød med fløde. ÆØÅ æøå\r\n",
-    "0x1013": "absent"
+    "0x0017": 1,
+    "0x0036": "absent",
+    "0x1035": "<text-danish@example.com>",
+    "0x1039": "absent",
+    "0x1042": "absent",
+    "0x004F": "absent",
+    "0x0050": "absent",
+    "0x007D": {
+      "headersSha256": "e3fb1461f4c0589bbf2c74f50b9f4d18d2672fe08b14b87dbae1a8167cf8d4d3"
+    },
+    "0x1000": "Rødgrød med fløde. ÆØÅ æøå\n",
+    "0x1013": "absent",
+    "0x1081": "absent",
+    "0x1082": "absent",
+    "0x1090": "absent",
+    "{00020329-0000-0000-C000-000000000046}:Keywords": "absent"
   },
   "visible": [
     "Rødgrød med fløde. ÆØÅ æøå"
@@ -72,7 +88,8 @@
         "to",
         "subject",
         "date",
-        "message-id"
+        "message-id",
+        "mime-version"
       ],
       "actual": [
         "from",
@@ -80,7 +97,8 @@
         "subject",
         "to",
         "message-id",
-        "received"
+        "received",
+        "mime-version"
       ],
       "finding": "FID-012",
       "stage": "1A"

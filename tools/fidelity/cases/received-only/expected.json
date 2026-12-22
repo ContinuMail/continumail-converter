@@ -4,17 +4,33 @@
   "class": "IPM.Note",
   "pst": {
     "0x0037": "Received only",
+    "0x0070": "Received only",
     "0x0042": "Anna Example",
     "0x0065": "anna@example.com",
+    "0x0C1A": "Anna Example",
+    "0x0C1F": "anna@example.com",
+    "0x0039": "absent",
     "0x0E06": "133541068250000000",
-    "0x1035": "<received-only@example.com>",
     "0x0E07": {
-      "mask": 1,
+      "mask": 9,
       "value": 1
     },
-    "0x1000": "No sent time.\r\n",
+    "0x0017": 1,
+    "0x0036": "absent",
+    "0x1035": "<received-only@example.com>",
+    "0x1039": "absent",
+    "0x1042": "absent",
+    "0x004F": "absent",
+    "0x0050": "absent",
+    "0x007D": {
+      "headersSha256": "2dcd0457295c9aa9e4a38d161a1c19b6b0c315057f22163f60b5f6987aed54f0"
+    },
+    "0x1000": "No sent time.\n",
     "0x1013": "absent",
-    "0x0039": "absent"
+    "0x1081": "absent",
+    "0x1082": "absent",
+    "0x1090": "absent",
+    "{00020329-0000-0000-C000-000000000046}:Keywords": "absent"
   },
   "visible": [
     "No sent time."
@@ -52,18 +68,18 @@
   },
   "knownFailures": [
     {
-      "check": "pst.0x1000",
-      "expected": "No sent time.\n",
-      "actual": "No sent time.\n\n",
-      "finding": "NEW-blank-line",
-      "stage": "unassigned"
-    },
-    {
       "check": "pst.0x0039",
       "expected": "absent",
       "actual": "133541068250000000",
       "finding": "FID-010",
       "stage": "1A"
+    },
+    {
+      "check": "pst.0x1000",
+      "expected": "No sent time.\n",
+      "actual": "No sent time.\n\n",
+      "finding": "NEW-blank-line",
+      "stage": "unassigned"
     },
     {
       "check": "mbox.header[date]",
@@ -81,14 +97,16 @@
         "from",
         "to",
         "subject",
-        "message-id"
+        "message-id",
+        "mime-version"
       ],
       "actual": [
         "from",
         "subject",
         "to",
         "message-id",
-        "received"
+        "received",
+        "mime-version"
       ],
       "finding": "FID-012",
       "stage": "1A"

@@ -4,19 +4,33 @@
   "class": "IPM.Note",
   "pst": {
     "0x0037": "On behalf of",
+    "0x0070": "On behalf of",
     "0x0042": "Mona Manager",
     "0x0065": "mona@example.com",
-    "0x0E06": "133541044850000000",
+    "0x0C1A": "Sam Secretary",
+    "0x0C1F": "sam@example.com",
     "0x0039": "133541044800000000",
-    "0x1035": "<sender-differs@example.com>",
+    "0x0E06": "133541044850000000",
     "0x0E07": {
-      "mask": 1,
+      "mask": 9,
       "value": 1
     },
-    "0x1000": "Sent for the manager.\r\n",
+    "0x0017": 1,
+    "0x0036": "absent",
+    "0x1035": "<sender-differs@example.com>",
+    "0x1039": "absent",
+    "0x1042": "absent",
+    "0x004F": "absent",
+    "0x0050": "absent",
+    "0x007D": {
+      "headersSha256": "c64b6a156f8f3d7087872e4fca484171195ce8b30a70b9c32e6260902091925c"
+    },
+    "0x1000": "Sent for the manager.\n",
     "0x1013": "absent",
-    "0x0C1A": "Sam Secretary",
-    "0x0C1F": "sam@example.com"
+    "0x1081": "absent",
+    "0x1082": "absent",
+    "0x1090": "absent",
+    "{00020329-0000-0000-C000-000000000046}:Keywords": "absent"
   },
   "visible": [
     "Sent for the manager."
@@ -59,13 +73,6 @@
   },
   "knownFailures": [
     {
-      "check": "pst.0x1000",
-      "expected": "Sent for the manager.\n",
-      "actual": "Sent for the manager.\n\n",
-      "finding": "NEW-blank-line",
-      "stage": "unassigned"
-    },
-    {
       "check": "pst.0x0C1A",
       "expected": "Sam Secretary",
       "actual": "Mona Manager",
@@ -78,6 +85,13 @@
       "actual": "mona@example.com",
       "finding": "FID-011",
       "stage": "1A"
+    },
+    {
+      "check": "pst.0x1000",
+      "expected": "Sent for the manager.\n",
+      "actual": "Sent for the manager.\n\n",
+      "finding": "NEW-blank-line",
+      "stage": "unassigned"
     },
     {
       "check": "mbox.header[sender]",
@@ -107,7 +121,8 @@
         "to",
         "subject",
         "date",
-        "message-id"
+        "message-id",
+        "mime-version"
       ],
       "actual": [
         "from",
@@ -115,7 +130,8 @@
         "subject",
         "to",
         "message-id",
-        "received"
+        "received",
+        "mime-version"
       ],
       "finding": "FID-012",
       "stage": "1A"

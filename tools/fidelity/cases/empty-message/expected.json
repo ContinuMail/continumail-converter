@@ -3,13 +3,32 @@
   "outcome": "complete",
   "class": "IPM.Note",
   "pst": {
-    "0x0037": {
-      "value": "absent",
-      "pendingNative": true
-    },
+    "0x0037": "",
+    "0x0070": "",
+    "0x0042": "absent",
+    "0x0065": "absent",
+    "0x0C1A": "absent",
+    "0x0C1F": "absent",
     "0x0039": "absent",
     "0x0E06": "absent",
-    "0x1035": "absent"
+    "0x0E07": {
+      "mask": 9,
+      "value": 0
+    },
+    "0x0017": 1,
+    "0x0036": "absent",
+    "0x1035": "absent",
+    "0x1039": "absent",
+    "0x1042": "absent",
+    "0x004F": "absent",
+    "0x0050": "absent",
+    "0x007D": "absent",
+    "0x1000": "",
+    "0x1013": "absent",
+    "0x1081": "absent",
+    "0x1082": "absent",
+    "0x1090": "absent",
+    "{00020329-0000-0000-C000-000000000046}:Keywords": "absent"
   },
   "visible": [],
   "recoverable": [],
@@ -50,6 +69,26 @@
       },
       "finding": "FID-010",
       "stage": "1A"
+    },
+    {
+      "check": "pst.0x0E07",
+      "expected": {
+        "mask": 9,
+        "value": 0
+      },
+      "actual": {
+        "mask": 9,
+        "value": 1
+      },
+      "finding": "NEW-empty-message",
+      "stage": "unassigned"
+    },
+    {
+      "check": "pst.0x1000",
+      "expected": "",
+      "actual": "\n",
+      "finding": "NEW-empty-message",
+      "stage": "unassigned"
     },
     {
       "check": "mbox.header[from]",

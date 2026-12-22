@@ -4,17 +4,33 @@
   "class": "IPM.Note",
   "pst": {
     "0x0037": "Very long header",
+    "0x0070": "Very long header",
     "0x0042": "Anna Example",
     "0x0065": "anna@example.com",
-    "0x0E06": "133541095250000000",
+    "0x0C1A": "Anna Example",
+    "0x0C1F": "anna@example.com",
     "0x0039": "133541095200000000",
-    "0x1035": "<header-70000@example.com>",
+    "0x0E06": "133541095250000000",
     "0x0E07": {
-      "mask": 1,
+      "mask": 9,
       "value": 1
     },
-    "0x1000": "Body after a long header.\r\n",
-    "0x1013": "absent"
+    "0x0017": 1,
+    "0x0036": "absent",
+    "0x1035": "<header-70000@example.com>",
+    "0x1039": "absent",
+    "0x1042": "absent",
+    "0x004F": "absent",
+    "0x0050": "absent",
+    "0x007D": {
+      "headersSha256": "b09a5478296b032755ca9421ec2d78254fe63350e53d64d06f94b7c172e0783e"
+    },
+    "0x1000": "Body after a long header.\n",
+    "0x1013": "absent",
+    "0x1081": "absent",
+    "0x1082": "absent",
+    "0x1090": "absent",
+    "{00020329-0000-0000-C000-000000000046}:Keywords": "absent"
   },
   "visible": [
     "Body after a long header."
@@ -53,6 +69,13 @@
   },
   "knownFailures": [
     {
+      "check": "outcome",
+      "expected": "incomplete",
+      "actual": "complete",
+      "finding": "FID-002",
+      "stage": "1A"
+    },
+    {
       "check": "pst.message",
       "expected": "present",
       "actual": "absent",
@@ -65,13 +88,6 @@
       "actual": "absent",
       "finding": "NEW-header-limit",
       "stage": "unassigned"
-    },
-    {
-      "check": "outcome",
-      "expected": "incomplete",
-      "actual": "complete",
-      "finding": "FID-002",
-      "stage": "1A"
     }
   ]
 }

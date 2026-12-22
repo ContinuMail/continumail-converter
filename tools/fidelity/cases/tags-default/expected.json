@@ -4,17 +4,32 @@
   "class": "IPM.Note",
   "pst": {
     "0x0037": "Two tags",
+    "0x0070": "Two tags",
     "0x0042": "Anna Example",
     "0x0065": "anna@example.com",
-    "0x0E06": "133541092250000000",
+    "0x0C1A": "Anna Example",
+    "0x0C1F": "anna@example.com",
     "0x0039": "133541092200000000",
-    "0x1035": "<tags-default@example.com>",
+    "0x0E06": "133541092250000000",
     "0x0E07": {
-      "mask": 1,
+      "mask": 9,
       "value": 1
     },
-    "0x1000": "Tagged twice.\r\n",
+    "0x0017": 1,
+    "0x0036": "absent",
+    "0x1035": "<tags-default@example.com>",
+    "0x1039": "absent",
+    "0x1042": "absent",
+    "0x004F": "absent",
+    "0x0050": "absent",
+    "0x007D": {
+      "headersSha256": "89d6ff2950ac86e1cd2ace7bfbc0b4dd33f43ed0058b25457b8719fcb49d936f"
+    },
+    "0x1000": "Tagged twice.\n",
     "0x1013": "absent",
+    "0x1081": "absent",
+    "0x1082": "absent",
+    "0x1090": "absent",
     "{00020329-0000-0000-C000-000000000046}:Keywords": {
       "value": [
         "Important",
@@ -59,6 +74,12 @@
       ]
     }
   },
+  "pendingActual": {
+    "pst.{00020329-0000-0000-C000-000000000046}:Keywords": [
+      "Important",
+      "project-x"
+    ]
+  },
   "knownFailures": [
     {
       "check": "pst.0x1000",
@@ -86,7 +107,8 @@
         "to",
         "subject",
         "date",
-        "message-id"
+        "message-id",
+        "mime-version"
       ],
       "actual": [
         "from",
@@ -94,7 +116,8 @@
         "subject",
         "to",
         "message-id",
-        "received"
+        "received",
+        "mime-version"
       ],
       "finding": "FID-012",
       "stage": "1A"

@@ -4,22 +4,33 @@
   "class": "IPM.Note",
   "pst": {
     "0x0037": "Answer to both",
+    "0x0070": "Answer to both",
     "0x0042": "Anna Example",
     "0x0065": "anna@example.com",
-    "0x0E06": "133541045450000000",
+    "0x0C1A": "Anna Example",
+    "0x0C1F": "anna@example.com",
     "0x0039": "133541045400000000",
-    "0x1035": "<in-reply-to-two@example.com>",
+    "0x0E06": "133541045450000000",
     "0x0E07": {
-      "mask": 1,
+      "mask": 9,
       "value": 1
     },
-    "0x1000": "Both answered.\r\n",
-    "0x1013": "absent",
-    "0x1042": {
-      "value": "<q1@example.com> <q2@example.com>",
-      "pendingNative": true
+    "0x0017": 1,
+    "0x0036": "absent",
+    "0x1035": "<in-reply-to-two@example.com>",
+    "0x1039": "<root@example.com> <q1@example.com> <q2@example.com>",
+    "0x1042": "<q1@example.com> <q2@example.com>",
+    "0x004F": "absent",
+    "0x0050": "absent",
+    "0x007D": {
+      "headersSha256": "372bec0c6d79650b8535ce8c3f728f7673e21abcdaaf390811f7a665620a09c6"
     },
-    "0x1039": "<root@example.com> <q1@example.com> <q2@example.com>"
+    "0x1000": "Both answered.\n",
+    "0x1013": "absent",
+    "0x1081": "absent",
+    "0x1082": "absent",
+    "0x1090": "absent",
+    "{00020329-0000-0000-C000-000000000046}:Keywords": "absent"
   },
   "visible": [
     "Both answered."
@@ -61,6 +72,13 @@
   },
   "knownFailures": [
     {
+      "check": "pst.0x1042",
+      "expected": "<q1@example.com> <q2@example.com>",
+      "actual": "<q1@example.com>",
+      "finding": "NEW-in-reply-to",
+      "stage": "1A"
+    },
+    {
       "check": "pst.0x1000",
       "expected": "Both answered.\n",
       "actual": "Both answered.\n\n",
@@ -99,7 +117,8 @@
         "date",
         "message-id",
         "in-reply-to",
-        "references"
+        "references",
+        "mime-version"
       ],
       "actual": [
         "from",
@@ -109,7 +128,8 @@
         "in-reply-to",
         "references",
         "message-id",
-        "received"
+        "received",
+        "mime-version"
       ],
       "finding": "FID-012",
       "stage": "1A"

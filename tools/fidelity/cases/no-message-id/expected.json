@@ -4,17 +4,33 @@
   "class": "IPM.Note",
   "pst": {
     "0x0037": "No Message-ID",
+    "0x0070": "No Message-ID",
     "0x0042": "Anna Example",
     "0x0065": "anna@example.com",
-    "0x0E06": "133541073050000000",
+    "0x0C1A": "Anna Example",
+    "0x0C1F": "anna@example.com",
     "0x0039": "133541073000000000",
+    "0x0E06": "133541073050000000",
     "0x0E07": {
-      "mask": 1,
+      "mask": 9,
       "value": 1
     },
-    "0x1000": "Anonymous.\r\n",
+    "0x0017": 1,
+    "0x0036": "absent",
+    "0x1035": "absent",
+    "0x1039": "absent",
+    "0x1042": "absent",
+    "0x004F": "absent",
+    "0x0050": "absent",
+    "0x007D": {
+      "headersSha256": "d878dab320b2bf130f70217e848d63ee29881716f9c80c30a8044d99d488013a"
+    },
+    "0x1000": "Anonymous.\n",
     "0x1013": "absent",
-    "0x1035": "absent"
+    "0x1081": "absent",
+    "0x1082": "absent",
+    "0x1090": "absent",
+    "{00020329-0000-0000-C000-000000000046}:Keywords": "absent"
   },
   "visible": [
     "Anonymous."
@@ -76,14 +92,16 @@
         "from",
         "to",
         "subject",
-        "date"
+        "date",
+        "mime-version"
       ],
       "actual": [
         "from",
         "date",
         "subject",
         "to",
-        "received"
+        "received",
+        "mime-version"
       ],
       "finding": "FID-012",
       "stage": "1A"

@@ -4,17 +4,31 @@
   "class": "IPM.Note",
   "pst": {
     "0x0037": "Star twice",
+    "0x0070": "Star twice",
     "0x0042": "Anna Example",
     "0x0065": "anna@example.com",
-    "0x0E06": "133541091650000000",
+    "0x0C1A": "Anna Example",
+    "0x0C1F": "anna@example.com",
     "0x0039": "133541091600000000",
-    "0x1035": "<star-and-tag-star@example.com>",
+    "0x0E06": "133541091650000000",
     "0x0E07": {
-      "mask": 1,
+      "mask": 9,
       "value": 1
     },
-    "0x1000": "Doubly marked.\r\n",
+    "0x0017": 1,
+    "0x0036": "absent",
+    "0x1035": "<star-and-tag-star@example.com>",
+    "0x1039": "absent",
+    "0x1042": "absent",
+    "0x004F": "absent",
+    "0x0050": "absent",
+    "0x007D": {
+      "headersSha256": "0f931d5b977992c1133ad78a1b0f6f148e7f5163b7d1c7a3160c76d1e78ebbea"
+    },
+    "0x1000": "Doubly marked.\n",
     "0x1013": "absent",
+    "0x1081": "absent",
+    "0x1082": "absent",
     "0x1090": {
       "value": 2,
       "pendingNative": true
@@ -61,6 +75,12 @@
       ]
     }
   },
+  "pendingActual": {
+    "pst.0x1090": "absent",
+    "pst.{00020329-0000-0000-C000-000000000046}:Keywords": [
+      "star"
+    ]
+  },
   "knownFailures": [
     {
       "check": "pst.0x1000",
@@ -88,7 +108,8 @@
         "to",
         "subject",
         "date",
-        "message-id"
+        "message-id",
+        "mime-version"
       ],
       "actual": [
         "from",
@@ -96,7 +117,8 @@
         "subject",
         "to",
         "message-id",
-        "received"
+        "received",
+        "mime-version"
       ],
       "finding": "FID-012",
       "stage": "1A"

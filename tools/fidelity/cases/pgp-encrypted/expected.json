@@ -1,21 +1,36 @@
 {
   "description": "PGP/MIME encrypted: both parts stay exact and in this structure.",
   "outcome": "complete",
-  "class": {
-    "value": "IPM.Note",
-    "pendingNative": true
-  },
+  "class": "IPM.Note",
   "pst": {
     "0x0037": "PGP encrypted",
+    "0x0070": "PGP encrypted",
     "0x0042": "Anna Example",
     "0x0065": "anna@example.com",
-    "0x1035": "<pgp-encrypted@example.com>",
+    "0x0C1A": "Anna Example",
+    "0x0C1F": "anna@example.com",
+    "0x0039": "133541038200000000",
+    "0x0E06": "133541038250000000",
     "0x0E07": {
-      "mask": 1,
+      "mask": 9,
       "value": 1
     },
-    "0x0039": "133541038200000000",
-    "0x0E06": "133541038250000000"
+    "0x0017": 1,
+    "0x0036": "absent",
+    "0x1035": "<pgp-encrypted@example.com>",
+    "0x1039": "absent",
+    "0x1042": "absent",
+    "0x004F": "absent",
+    "0x0050": "absent",
+    "0x007D": {
+      "headersSha256": "2e4d903c4d53ca94f1453e48470c31fe0c5f1c498b02003aa867079eec5ae2b3"
+    },
+    "0x1000": "",
+    "0x1013": "absent",
+    "0x1081": "absent",
+    "0x1082": "absent",
+    "0x1090": "absent",
+    "{00020329-0000-0000-C000-000000000046}:Keywords": "absent"
   },
   "visible": [],
   "recoverable": [],
@@ -28,19 +43,21 @@
   ],
   "attachments": [
     {
-      "name": {
-        "value": null,
-        "pendingNative": true
-      },
-      "visible": {
-        "value": true,
-        "pendingNative": true
-      },
+      "name": "PGP_MIME version identification.dat",
+      "mimeType": "application/pgp-encrypted",
+      "contentId": "absent",
+      "location": "absent",
+      "flags": "absent",
+      "hidden": "absent",
       "sha256": "771a7e027f9c9914c7e60a3b59ec73cda422d88e9f2e5915b87a67fe14c81675"
     },
     {
       "name": "encrypted.asc",
-      "visible": true,
+      "mimeType": "application/octet-stream",
+      "contentId": "absent",
+      "location": "absent",
+      "flags": "absent",
+      "hidden": "absent",
       "sha256": "cfa01e020e1b1ba4cdb8bff3a7bbb95e415fb16940128207217815670294d67a"
     }
   ],
@@ -73,9 +90,23 @@
   },
   "knownFailures": [
     {
-      "check": "pst.attachments[1].visible",
-      "expected": true,
-      "actual": false,
+      "check": "pst.attachments[0].name",
+      "expected": "PGP_MIME version identification.dat",
+      "actual": "attachment-1",
+      "finding": "NEW-pgp-structure",
+      "stage": "1B"
+    },
+    {
+      "check": "pst.attachments[1].flags",
+      "expected": "absent",
+      "actual": 4,
+      "finding": "FID-028",
+      "stage": "unassigned"
+    },
+    {
+      "check": "pst.attachments[1].hidden",
+      "expected": "absent",
+      "actual": true,
       "finding": "FID-028",
       "stage": "unassigned"
     },
@@ -98,7 +129,8 @@
         "to",
         "subject",
         "date",
-        "message-id"
+        "message-id",
+        "mime-version"
       ],
       "actual": [
         "from",
@@ -106,7 +138,8 @@
         "subject",
         "to",
         "message-id",
-        "received"
+        "received",
+        "mime-version"
       ],
       "finding": "FID-012",
       "stage": "1A"
@@ -121,25 +154,22 @@
     {
       "check": "mbox.containers",
       "expected": [
-        [
-          {
+        {
+          "parameters": {
             "protocol": "application/pgp-encrypted"
           },
-          {}
-        ]
+          "disposition": [
+            "",
+            null,
+            {}
+          ],
+          "encoding": null,
+          "headers": {}
+        }
       ],
-      "actual": [
-        [
-          {},
-          {}
-        ],
-        [
-          {
-            "type": "text/plain"
-          },
-          {}
-        ]
-      ],
+      "actual": {
+        "valueSha256": "206696ac452de2a730cfef7dbb5f3020560968eaebf6a235b42797464820dda8"
+      },
       "finding": "NEW-pgp-structure",
       "stage": "1B"
     },
@@ -147,6 +177,15 @@
       "check": "mbox.parts[0].content",
       "expected": "771a7e027f9c9914c7e60a3b59ec73cda422d88e9f2e5915b87a67fe14c81675",
       "actual": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "finding": "NEW-pgp-structure",
+      "stage": "1B"
+    },
+    {
+      "check": "mbox.parts[0].parameters",
+      "expected": {},
+      "actual": {
+        "charset": "utf-8"
+      },
       "finding": "NEW-pgp-structure",
       "stage": "1B"
     },

@@ -4,17 +4,33 @@
   "class": "IPM.Note",
   "pst": {
     "0x0037": "Unfinished",
+    "0x0070": "Unfinished",
     "0x0042": "Anna Example",
     "0x0065": "anna@example.com",
+    "0x0C1A": "Anna Example",
+    "0x0C1F": "anna@example.com",
     "0x0039": "absent",
-    "0x1035": "<draft@example.com>",
+    "0x0E06": "absent",
     "0x0E07": {
-      "mask": 8,
-      "value": 8
+      "mask": 9,
+      "value": 9
     },
-    "0x1000": "Dear Bo, I wanted to\r\n",
+    "0x0017": 1,
+    "0x0036": "absent",
+    "0x1035": "<draft@example.com>",
+    "0x1039": "absent",
+    "0x1042": "absent",
+    "0x004F": "absent",
+    "0x0050": "absent",
+    "0x007D": {
+      "headersSha256": "4decdb753b212f96aed078803bbe7037eca540ceab5cb2080176b35222e98b33"
+    },
+    "0x1000": "Dear Bo, I wanted to\n",
     "0x1013": "absent",
-    "0x0E06": "absent"
+    "0x1081": "absent",
+    "0x1082": "absent",
+    "0x1090": "absent",
+    "{00020329-0000-0000-C000-000000000046}:Keywords": "absent"
   },
   "visible": [
     "Dear Bo, I wanted to"
@@ -63,14 +79,21 @@
       "stage": "1B"
     },
     {
+      "check": "pst.0x0E06",
+      "expected": "absent",
+      "actual": "133541055000000000",
+      "finding": "NEW-draft",
+      "stage": "1B"
+    },
+    {
       "check": "pst.0x0E07",
       "expected": {
-        "mask": 8,
-        "value": 8
+        "mask": 9,
+        "value": 9
       },
       "actual": {
-        "mask": 8,
-        "value": 0
+        "mask": 9,
+        "value": 1
       },
       "finding": "NEW-draft",
       "stage": "1B"
@@ -81,13 +104,6 @@
       "actual": "Dear Bo, I wanted to\n\n",
       "finding": "NEW-blank-line",
       "stage": "unassigned"
-    },
-    {
-      "check": "pst.0x0E06",
-      "expected": "absent",
-      "actual": "133541055000000000",
-      "finding": "NEW-draft",
-      "stage": "1B"
     },
     {
       "check": "mbox.header[date]",
@@ -116,14 +132,16 @@
         "to",
         "subject",
         "date",
-        "message-id"
+        "message-id",
+        "mime-version"
       ],
       "actual": [
         "from",
         "date",
         "subject",
         "to",
-        "message-id"
+        "message-id",
+        "mime-version"
       ],
       "finding": "FID-012",
       "stage": "1A"

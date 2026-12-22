@@ -4,19 +4,33 @@
   "class": "IPM.Note",
   "pst": {
     "0x0037": "Empty HTML",
+    "0x0070": "Empty HTML",
     "0x0042": "Anna Example",
     "0x0065": "anna@example.com",
-    "0x0E06": "133541049650000000",
+    "0x0C1A": "Anna Example",
+    "0x0C1F": "anna@example.com",
     "0x0039": "133541049600000000",
-    "0x1035": "<empty-html@example.com>",
+    "0x0E06": "133541049650000000",
     "0x0E07": {
-      "mask": 1,
+      "mask": 9,
       "value": 1
     },
-    "0x1013": {
-      "size": 0,
-      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
-    }
+    "0x0017": 1,
+    "0x0036": "absent",
+    "0x1035": "<empty-html@example.com>",
+    "0x1039": "absent",
+    "0x1042": "absent",
+    "0x004F": "absent",
+    "0x0050": "absent",
+    "0x007D": {
+      "headersSha256": "4238994e6e39381476691d6276275e2699f9aef9883ea604fc0336a60cf8d2a7"
+    },
+    "0x1000": "absent",
+    "0x1013": "",
+    "0x1081": "absent",
+    "0x1082": "absent",
+    "0x1090": "absent",
+    "{00020329-0000-0000-C000-000000000046}:Keywords": "absent"
   },
   "visible": [],
   "recoverable": [],
@@ -51,15 +65,16 @@
   },
   "knownFailures": [
     {
+      "check": "pst.0x1000",
+      "expected": "absent",
+      "actual": "stored without data",
+      "finding": "NEW-added-plain-body",
+      "stage": "1B"
+    },
+    {
       "check": "pst.0x1013",
-      "expected": {
-        "size": 0,
-        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
-      },
-      "actual": {
-        "size": 2,
-        "sha256": "7eb70257593da06f682a3ddda54a9d260d4fc514f645237f5ca74b08f8da61a6"
-      },
+      "expected": "",
+      "actual": "\n",
       "finding": "NEW-blank-line",
       "stage": "unassigned"
     },
@@ -82,7 +97,8 @@
         "to",
         "subject",
         "date",
-        "message-id"
+        "message-id",
+        "mime-version"
       ],
       "actual": [
         "from",
@@ -90,7 +106,8 @@
         "subject",
         "to",
         "message-id",
-        "received"
+        "received",
+        "mime-version"
       ],
       "finding": "FID-012",
       "stage": "1A"
@@ -106,10 +123,16 @@
       "check": "mbox.containers",
       "expected": [],
       "actual": [
-        [
-          {},
-          {}
-        ]
+        {
+          "parameters": {},
+          "disposition": [
+            "",
+            null,
+            {}
+          ],
+          "encoding": null,
+          "headers": {}
+        }
       ],
       "finding": "FID-009",
       "stage": "1A"

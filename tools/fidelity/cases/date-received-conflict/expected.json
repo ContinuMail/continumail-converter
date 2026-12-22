@@ -4,17 +4,33 @@
   "class": "IPM.Note",
   "pst": {
     "0x0037": "Conflicting times",
+    "0x0070": "Conflicting times",
     "0x0042": "Anna Example",
     "0x0065": "anna@example.com",
-    "0x0E06": "132539760000000000",
+    "0x0C1A": "Anna Example",
+    "0x0C1F": "anna@example.com",
     "0x0039": "133541068800000000",
-    "0x1035": "<date-received-conflict@example.com>",
+    "0x0E06": "132539760000000000",
     "0x0E07": {
-      "mask": 1,
+      "mask": 9,
       "value": 1
     },
-    "0x1000": "Wrong clock.\r\n",
-    "0x1013": "absent"
+    "0x0017": 1,
+    "0x0036": "absent",
+    "0x1035": "<date-received-conflict@example.com>",
+    "0x1039": "absent",
+    "0x1042": "absent",
+    "0x004F": "absent",
+    "0x0050": "absent",
+    "0x007D": {
+      "headersSha256": "a2b74c0a89f667e9dc094d7ac2987f7475c57eec34a4b1236a6a9a0f84cd53c8"
+    },
+    "0x1000": "Wrong clock.\n",
+    "0x1013": "absent",
+    "0x1081": "absent",
+    "0x1082": "absent",
+    "0x1090": "absent",
+    "{00020329-0000-0000-C000-000000000046}:Keywords": "absent"
   },
   "visible": [
     "Wrong clock."
@@ -76,7 +92,8 @@
         "to",
         "subject",
         "date",
-        "message-id"
+        "message-id",
+        "mime-version"
       ],
       "actual": [
         "from",
@@ -84,7 +101,8 @@
         "subject",
         "to",
         "message-id",
-        "received"
+        "received",
+        "mime-version"
       ],
       "finding": "FID-012",
       "stage": "1A"

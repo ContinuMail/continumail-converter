@@ -1,21 +1,36 @@
 {
   "description": "An invitation that Outlook can answer.",
   "outcome": "complete",
-  "class": {
-    "value": "IPM.Schedule.Meeting.Request",
-    "pendingNative": true
-  },
+  "class": "IPM.Schedule.Meeting.Request",
   "pst": {
     "0x0037": "Invitation: Budget meeting",
+    "0x0070": "Invitation: Budget meeting",
     "0x0042": "Anna Example",
     "0x0065": "anna@example.com",
-    "0x0E06": "133541043650000000",
+    "0x0C1A": "Anna Example",
+    "0x0C1F": "anna@example.com",
     "0x0039": "133541043600000000",
-    "0x1035": "<meeting-request@example.com>",
+    "0x0E06": "133541043650000000",
     "0x0E07": {
-      "mask": 1,
+      "mask": 9,
       "value": 1
-    }
+    },
+    "0x0017": 1,
+    "0x0036": "absent",
+    "0x1035": "<meeting-request@example.com>",
+    "0x1039": "absent",
+    "0x1042": "absent",
+    "0x004F": "absent",
+    "0x0050": "absent",
+    "0x007D": {
+      "headersSha256": "b4760a226f18ab775cbd1289558b9d3df168aeb633fb2dd113a19d5b316d8639"
+    },
+    "0x1000": "You are invited to the budget meeting.",
+    "0x1013": "<p>You are invited to the budget meeting.</p>",
+    "0x1081": "absent",
+    "0x1082": "absent",
+    "0x1090": "absent",
+    "{00020329-0000-0000-C000-000000000046}:Keywords": "absent"
   },
   "visible": [
     "You are invited to the budget meeting."
@@ -37,10 +52,7 @@
       "address": "bo@example.org"
     }
   ],
-  "attachments": {
-    "value": [],
-    "pendingNative": true
-  },
+  "attachments": [],
   "mbox": {
     "headers": {
       "Subject": [
@@ -72,6 +84,24 @@
   },
   "knownFailures": [
     {
+      "check": "pst.class",
+      "expected": "IPM.Schedule.Meeting.Request",
+      "actual": "IPM.Note",
+      "finding": "NEW-meeting-mail",
+      "stage": "1B"
+    },
+    {
+      "check": "pst.attachments[0]",
+      "expected": "absent",
+      "actual": {
+        "name": "attachment-1.calendar",
+        "method": 1,
+        "sha256": "668a6c1b3e30db32a2490784abfff3a4d0fc43f4ced9e93a48f9b8f4479a314d"
+      },
+      "finding": "NEW-meeting-mail",
+      "stage": "1B"
+    },
+    {
       "check": "mbox.header[date]",
       "expected": [
         "Tue, 05 Mar 2024 10:26:00 +0100"
@@ -90,7 +120,8 @@
         "to",
         "subject",
         "date",
-        "message-id"
+        "message-id",
+        "mime-version"
       ],
       "actual": [
         "from",
@@ -98,7 +129,8 @@
         "subject",
         "to",
         "message-id",
-        "received"
+        "received",
+        "mime-version"
       ],
       "finding": "FID-012",
       "stage": "1A"
@@ -113,21 +145,20 @@
     {
       "check": "mbox.containers",
       "expected": [
-        [
-          {},
-          {}
-        ]
+        {
+          "parameters": {},
+          "disposition": [
+            "",
+            null,
+            {}
+          ],
+          "encoding": null,
+          "headers": {}
+        }
       ],
-      "actual": [
-        [
-          {},
-          {}
-        ],
-        [
-          {},
-          {}
-        ]
-      ],
+      "actual": {
+        "valueSha256": "8362e5b97f4d5d157787e037f390013d200f9cd17731559cb20468a47b46f6c0"
+      },
       "finding": "NEW-meeting-mail",
       "stage": "1B"
     },

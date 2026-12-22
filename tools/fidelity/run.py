@@ -25,6 +25,9 @@ HERE = Path(__file__).resolve().parent
 TIMEOUT_SECONDS = 600
 OUTCOMES = ["complete", "complete-with-limitations", "source-damaged", "incomplete"]  # Worst last.
 EXIT_CODES = {"complete": 0, "complete-with-limitations": 0, "source-damaged": 3, "incomplete": 4}
+FOLDER = "Fidelity"
+# Outlook keeps the names and colours of its categories in this hidden item (MS-OXOCFG 2.2.5). Nothing else is hidden.
+HIDDEN_ITEMS = ["Calendar/IPM.Configuration.CategoryList"]
 ORIGINS = {"notice": 0, "destination": 1, "source": 2, "converter": 3}
 
 Case = namedtuple("Case", "name original expected key")
@@ -43,8 +46,18 @@ def _clean(text):
 
 
 def _first_visible(expected):
-    first = next(iter(expected.get("visible", [])), "")
-    return first["value"] if isinstance(first, dict) else first
+    visible = expected.get("visible", [])
+    return next(iter(visible["value"] if isinstance(visible, dict) else visible), "")
+
+
+def _check_expectation(name, expected):
+    try:
+        compare.validate(expected)
+        compare.require_complete(expected)
+    except ValueError as error:
+        raise SetupError(f"{name}: {error}")
+    if expected["outcome"] not in OUTCOMES:
+        raise SetupError(f"{name}: outcome must be one of {', '.join(OUTCOMES)}")
 
 
 def load_cases(folder, only):
@@ -54,9 +67,7 @@ def load_cases(folder, only):
             continue
         original = (path / "input.eml").read_bytes()
         expected = json.loads((path / "expected.json").read_text("utf-8"))
-        compare.validate(expected)
-        if expected.get("outcome") not in OUTCOMES:
-            raise SetupError(f"{path.name}: outcome must be one of {', '.join(OUTCOMES)}")
+        _check_expectation(path.name, expected)
         entity = compare.Entity(original)
         key = Key(_clean(entity.header("message-id")), _clean(compare.decode_words(entity.header("subject") or "")),
                   _first_visible(expected), original)
@@ -75,8 +86,11 @@ def load_native(folder):
             raise SetupError(f"native/{path.name} needs expected.json and one input.pst or input.mbox")
         fixture = json.loads((path / "expected.json").read_text("utf-8"))
         cases = []
+        missing = {"description", "folder", "hiddenItems", "messages"} - set(fixture)
+        if missing or not fixture["messages"]:
+            raise SetupError(f"native/{path.name} does not state {', '.join(sorted(missing)) or 'any message'}")
         for i, expected in enumerate(fixture["messages"]):
-            compare.validate(expected)
+            _check_expectation(f"native/{path.name}[{i}]", expected)
             wanted = expected.get("match", {})
             key = Key(_clean(wanted.get("messageId")), _clean(wanted.get("subject")), _first_visible(expected), None)
             cases.append(Case(f"native/{path.name}[{i}]", None, expected, key))
@@ -252,7 +266,7 @@ class Pipeline:
 
     def __init__(self, cli, validator, work):
         self.cli, self.validator, self.work = cli, validator, work
-        self.count, self.problems, self.notices = 0, [], []
+        self.count, self.problems = 0, []
 
     def _folder(self):
         self.count += 1
@@ -273,7 +287,7 @@ class Pipeline:
         return run, found[0] if len(found) == 1 else None
 
     def dump(self, pst):
-        """The messages, or None when there is no usable dump. Notes every error the reader reports."""
+        """The whole dump, or None when there is no usable one."""
         if pst is None:
             return None
         run = execute([*self.validator, "--dump", str(pst)], self._folder())
@@ -281,40 +295,25 @@ class Pipeline:
             data = json.loads(run.stdout)
             if run.exit != 0 or data["schemaVersion"] != 1:
                 raise ValueError
-            messages, hidden, count = data["messages"], data["associatedMessages"], data["unverified"]
-            for error in data["errors"]:
-                self.problems.append(f"run.dump-error: {error['stage']}: {error['error']}")
+            for key, kind in (("messages", list), ("associatedMessages", list), ("errors", list), ("unverified", int)):
+                if not isinstance(data[key], kind):
+                    raise TypeError
+            return data
         except (ValueError, KeyError, TypeError):
             self.problems.append(f"run.dump: exit {run.exit}, no usable JSON")
             return None
-        self.notices += reader_notices(data)
-        found = len(data["errors"])
-        for item in hidden:
-            for path, text in reader_errors(item):
-                found += 1
-                self.problems.append(f"run.hidden-item: {'/'.join([*item['folder'], str(item['class'])])}: "
-                                     + (f"{path}: " if path else "") + text)
-        found += sum(1 for message in messages for _ in reader_errors(message))
-        # One error text can stand for several counted errors, but none may be counted and not shown.
-        if found > count or (count and not found):
-            self.problems.append(f"run.unreadable-count: the dump counts {count} errors and shows {found}")
-        return messages
 
     def export(self, pst):
-        """(run, messages), with None for the messages when there is no usable export."""
+        """(run, {file name inside the output: bytes}), or (None, None) without a PST."""
         if pst is None:
             return None, None
         folder = self._folder()
         run = execute([*self.cli, "export", "--input", str(pst), "--output", str(folder / "out")], folder)
-        files = [p for p in sorted((folder / "out").rglob("*")) if p.is_file() and p.stat().st_size]
-        try:
-            messages = [m for path in files for m in compare.split_mbox(path.read_bytes())]
-        except ValueError as error:
-            self.problems.append(f"run.export: {error}")
-            return run, None
-        if not files or run.exit not in EXIT_CODES.values():
-            self.problems.append(f"run.export: exit {run.exit} with {len(files)} mbox files. {self._message(run)}")
-        return run, messages if files else None
+        files = {p.relative_to(folder / "out").as_posix(): p.read_bytes()
+                 for p in sorted((folder / "out").rglob("*")) if p.is_file() and p.stat().st_size}
+        if not files:
+            self.problems.append(f"run.export: exit {run.exit} without any mail. {self._message(run)}")
+        return run, files
 
     @staticmethod
     def _message(run):
@@ -342,19 +341,68 @@ def outcomes(run, count):
             unattributed = True
     if unattributed:
         problems.append("run.outcome: an issue names no message")
-    if OUTCOMES[max(levels, default=0)] != claimed:
-        problems.append(f"run.outcome: the run claims {claimed}, its issues add up to {OUTCOMES[max(levels, default=0)]}")
+    total = OUTCOMES[max(levels, default=0)]
+    if total != claimed:
+        problems.append(f"run.outcome: the run claims {claimed}, its issues add up to {total}")
     return [OUTCOMES[level] for level in levels], problems
 
 
 class Judge:
     def __init__(self, mode, verbose):
         self.mode, self.verbose = mode, verbose
-        self.failures, self.known, self.pending = [], [], []
-        self.checks, self.passed, self.unreadable, self.window = {}, 0, [], None
+        self.failures, self.known, self.pending, self.notices = [], [], [], []
+        self.checks, self.passed, self.window = {}, 0, None
 
     def problem(self, text):
         self.failures.append(text)
+
+    def read_dump(self, data, hidden_items=()):
+        """The messages of a dump, or None. Everything the reader could not read is a failure, asked for or not."""
+        if data is None:
+            return None
+        messages, found = data["messages"], len(data["errors"])
+        self.notices += reader_notices(data)
+        for error in data["errors"]:
+            self.problem(f"run.dump-error: {error['stage']}: {error['error']}")
+        names = []
+        for item in data["associatedMessages"]:
+            name = "/".join([*item["folder"], str(item["class"])])
+            names.append(name)
+            for path, text in reader_errors(item):
+                found += 1
+                self.problem(f"run.hidden-item: {name}: " + (f"{path}: " if path else "") + text)
+            for key in compare.unknown_hidden_properties(item):
+                self.problem(f"run.hidden-item: {name}: {key} is not explained")
+        if sorted(names) != sorted(hidden_items):
+            self.problem(f"run.hidden-items: expected {sorted(hidden_items)}, found {sorted(names)}")
+        for i, message in enumerate(messages):
+            for path, text in reader_errors(message):
+                found += 1
+                key = pst_key(message)
+                self.problem(f"run.unreadable: message {i + 1} ({key.message_id or key.subject}): "
+                             + (f"{path}: " if path else "") + text)
+        # One error text can stand for several counted errors, but none may be counted and not shown.
+        count = data["unverified"]
+        if found > count or (count and not found):
+            self.problem(f"run.unreadable-count: the dump counts {count} errors and shows {found}")
+        return messages
+
+    def read_export(self, run, files, folder):
+        """The messages of an export, or None. An export that is not complete fails, even with all mail in it."""
+        if run is None:
+            return None
+        claimed = (run.events[-1] if run.events else {}).get("outcome", "complete" if run.exit == 0 else None)
+        if run.exit != 0 or claimed != "complete":
+            self.problem(f"run.export-outcome: exit code {run.exit}, outcome {claimed}. Expected 0, complete")
+        if not files:
+            return None
+        if list(files) != [folder]:
+            self.problem(f"run.export-files: expected {[folder]}, found {list(files)}")
+        try:
+            return [message for data in files.values() for message in compare.split_mbox(data)]
+        except ValueError as error:
+            self.problem(f"run.export: {error}")
+            return None
 
     def add(self, case, checks):
         self.checks.setdefault(case.name, []).extend(checks)
@@ -367,17 +415,22 @@ class Judge:
                 self.add(case, [compare.Check(f"{side}.message", "unverified", "present", "no output to read")])
             else:
                 self.add(case, check(case, results[pairs[i]] if i in pairs else None))
+        positions = [pairs[i] for i in sorted(pairs)]
+        if positions != sorted(positions):
+            late = next(a for a, b in zip(sorted(pairs), sorted(pairs)[1:]) if pairs[a] > pairs[b])
+            self.problem(f"run.order-{side}: the messages are not in source order, first after {cases[late].name}")
         for j in range(len(results or [])):
             if j not in pairs.values():
                 found = key(results[j])
                 self.problem(f"run.unmatched-{side}: message {j + 1} belongs to no case "
                              f"({found.message_id or found.subject or 'no ID or subject'})")
 
-    def add_pst(self, cases, messages):
+    def add_pst(self, cases, messages, folder):
         def check(case, message):
-            # An error of the message itself is a check. Others matter here when no check asked for the value.
-            self.unreadable += [f"{case.name}: {path}: {text}" for path, text in reader_errors(message) if path]
-            return compare.check_pst(message, case.expected)
+            checks = compare.check_pst(message, case.expected)
+            if message is not None:
+                checks.append(same("pst.folder", folder, message.get("folder")))
+            return checks
         self.add_side("pst", cases, messages, pst_key, check)
 
     def add_mbox(self, cases, messages):
@@ -388,18 +441,28 @@ class Judge:
         """Judges everything collected. Known failures may hold {"runTime": true} for a time within the run."""
         for case in cases:
             entries = {entry["check"]: entry for entry in case.expected.get("knownFailures", [])}
-            verdict = compare.judge(self.checks.get(case.name, []), list(entries.values()), self.mode,
-                                    self.window)
-            self.failures += [f"{case.name}: {error}" for error in verdict.errors]
+            checks = self.checks.get(case.name, [])
+            verdict = compare.judge(checks, list(entries.values()), self.mode, self.window,
+                                    case.expected.get("pendingActual"))
+            values = {c.id: f"expected {_brief(c.expected)}, found {_brief(c.actual)}" for c in checks
+                      if c.status == "pending" and c.expected != c.actual}
+            self.failures += [f"{case.name}: {error}" + (f": {values[name]}" if (name := error.partition(":")[2])
+                                                         in values else "") for error in verdict.errors]
             self.known += [(entries[name]["finding"], case.name, name) for name in verdict.known]
-            self.pending += [f"{case.name}: {name}" for name in verdict.pending]
+            self.pending += [f"{case.name}: {name}" + (f": {values[name]}" if name in values else "")
+                             for name in verdict.pending]
             self.passed += verdict.passed
             if self.verbose:
                 print(f"{case.name}: {verdict.passed} passed, {len(verdict.errors)} failed")
 
 
-def same_outcome(claimed, expected):
-    return compare.Check("outcome", "pass" if claimed == expected else "fail", expected, claimed)
+def _brief(value):
+    text = json.dumps(value, ensure_ascii=False)
+    return text if len(text) <= 200 else text[:200] + "..."
+
+
+def same(name, expected, actual):
+    return compare.Check(name, "pass" if actual == expected else "fail", expected, actual)
 
 
 def _attachments(messages):
@@ -446,38 +509,44 @@ def metrics(cases, mbox, pst, runs, messages):
 
 
 def run_synthetic(cases, pipeline, judge, work):
-    mbox = work / "Fidelity"
+    mbox = work / FOLDER
     mbox.write_bytes(compare.join_mbox([case.original for case in cases]))
     converted, pst = pipeline.convert(mbox)
-    claims, problems = outcomes(converted, len(cases))
+    dump = pipeline.dump(pst)
+    exported, files = pipeline.export(pst)
+    judge_synthetic(cases, judge, converted, dump, exported, files)
+    return metrics(cases, mbox, pst, {"convert": converted, "export": exported}, dump and dump["messages"])
+
+
+def judge_synthetic(cases, judge, converted, dump, exported, files):
+    judge_outcomes(cases, judge, converted, "outcome")
+    judge.add_pst(cases, judge.read_dump(dump, HIDDEN_ITEMS), [FOLDER])
+    judge.add_mbox(cases, judge.read_export(exported, files, FOLDER))
+
+
+def judge_outcomes(cases, judge, run, name):
+    claims, problems = outcomes(run, len(cases))
     for problem in problems:
         judge.problem(problem)
-    messages = pipeline.dump(pst)
-    exported, results = pipeline.export(pst)
-    judge.add_pst(cases, messages)
-    judge.add_mbox(cases, results)
     for case, claim in zip(cases, claims):
-        judge.add(case, [same_outcome(claim, case.expected["outcome"])])
-    return metrics(cases, mbox, pst, {"convert": converted, "export": exported}, messages)
+        judge.add(case, [same(name, case.expected["outcome"], claim)])
 
 
 def run_native(source, fixture, cases, pipeline, judge):
+    folder = fixture["folder"]
     if source.suffix == ".pst":
-        run, exported = pipeline.export(source)
+        run, files = pipeline.export(source)
+        exported = judge.read_export(run, files, folder)
         judge.add_mbox(cases, exported)
         if exported is None:
-            judge.add_pst(cases, None)
+            judge.add_pst(cases, None, [folder])
             return
-        again = pipeline.work / f"{source.parent.name}-again"
-        again.write_bytes(compare.join_mbox(exported))
-        messages = pipeline.dump(pipeline.convert(again)[1])
-    else:
-        run, pst = pipeline.convert(source)
-        messages = pipeline.dump(pst)
-    judge.add_pst(cases, messages)
-    claim = (run.events[-1] if run.events else {}).get("outcome") or ("complete" if run.exit == 0 else "failed")
-    if claim != fixture["outcome"]:
-        judge.problem(f"native/{source.parent.name}: outcome {claim}, expected {fixture['outcome']}")
+        source = pipeline.work / f"{source.parent.name}-again" / folder
+        source.parent.mkdir()
+        source.write_bytes(compare.join_mbox(exported))
+    converted, pst = pipeline.convert(source)
+    judge_outcomes(cases, judge, converted, "outcome")
+    judge.add_pst(cases, judge.read_dump(pipeline.dump(pst), fixture["hiddenItems"]), [folder])
 
 
 def main(argv=None):
@@ -515,8 +584,6 @@ def main(argv=None):
         print(f"No Outlook- or Thunderbird-created fixtures in {args.native}: those three paths did not run.")
         if args.mode == "release":
             judge.problem("run.native: a release needs Outlook- and Thunderbird-created fixtures")
-    if judge.unreadable and args.mode == "release":
-        judge.problem("run.unreadable: the PST reader could not read every value")
     everyone = cases + [case for _, _, members in native for case in members]
     judge.finish(everyone)
 
@@ -526,10 +593,9 @@ def main(argv=None):
                for name, checks in judge.checks.items()}
     (args.output / "results.json").write_text(json.dumps(details, indent=2, ensure_ascii=False) + "\n", "utf-8")
 
-    notices = Counter(n if isinstance(n, str) else json.dumps(n, ensure_ascii=False) for n in pipeline.notices)
+    notices = Counter(n if isinstance(n, str) else json.dumps(n, ensure_ascii=False) for n in judge.notices)
     for title, lines in (("Notices from the PST reader (not failures)",
                           [f"{count} x {text}" for text, count in notices.items()]),
-                         ("Values the PST reader could not read", judge.unreadable),
                          ("Waiting for native evidence (not verified)", judge.pending),
                          ("Known failures", [f"{fid} {name}: {check}" for fid, name, check in sorted(judge.known)]),
                          ("Failed", judge.failures)):

@@ -4,20 +4,36 @@
   "class": "IPM.Note",
   "pst": {
     "0x0037": "Nested related",
+    "0x0070": "Nested related",
     "0x0042": "Anna Example",
     "0x0065": "anna@example.com",
-    "0x0E06": "133541061050000000",
+    "0x0C1A": "Anna Example",
+    "0x0C1F": "anna@example.com",
     "0x0039": "133541061000000000",
-    "0x1035": "<nested-related@example.com>",
+    "0x0E06": "133541061050000000",
     "0x0E07": {
-      "mask": 1,
+      "mask": 9,
       "value": 1
     },
-    "0x1000": "Plain text"
+    "0x0017": 1,
+    "0x0036": "absent",
+    "0x1035": "<nested-related@example.com>",
+    "0x1039": "absent",
+    "0x1042": "absent",
+    "0x004F": "absent",
+    "0x0050": "absent",
+    "0x007D": {
+      "headersSha256": "3ab7bda8037b77349c45e62dd57ab3c75d6b92c380ec2b574ae160832b6a4028"
+    },
+    "0x1000": "Plain text",
+    "0x1013": "<p>Rich text <img src=\"cid:in@example.com\"></p>",
+    "0x1081": "absent",
+    "0x1082": "absent",
+    "0x1090": "absent",
+    "{00020329-0000-0000-C000-000000000046}:Keywords": "absent"
   },
   "visible": [
-    "Rich text",
-    "[cid:in@example.com]"
+    "Rich text [cid:in@example.com]"
   ],
   "recoverable": [],
   "recipients": [
@@ -30,12 +46,20 @@
   "attachments": [
     {
       "name": "in.png",
-      "visible": false,
+      "mimeType": "image/png",
+      "contentId": "in@example.com",
+      "location": "absent",
+      "flags": 5,
+      "hidden": "absent",
       "sha256": "fce481932ea5d07a91c7991c09fdadb4bf78f9b4cc8f927188384231f9d12679"
     },
     {
       "name": "side.pdf",
-      "visible": true,
+      "mimeType": "application/pdf",
+      "contentId": "absent",
+      "location": "absent",
+      "flags": "absent",
+      "hidden": "absent",
       "sha256": "3fa4e3112ecb3402696385ad6f0c43a75dfd2eb6d95f7f1ef8d44d992bf446a8"
     }
   ],
@@ -78,6 +102,20 @@
   },
   "knownFailures": [
     {
+      "check": "pst.attachments[0].flags",
+      "expected": 5,
+      "actual": 4,
+      "finding": "NEW-inline-picture-flags",
+      "stage": "unassigned"
+    },
+    {
+      "check": "pst.attachments[0].hidden",
+      "expected": "absent",
+      "actual": true,
+      "finding": "NEW-inline-picture-flags",
+      "stage": "unassigned"
+    },
+    {
       "check": "mbox.header[date]",
       "expected": [
         "Tue, 05 Mar 2024 10:55:00 +0100"
@@ -96,7 +134,8 @@
         "to",
         "subject",
         "date",
-        "message-id"
+        "message-id",
+        "mime-version"
       ],
       "actual": [
         "from",
@@ -104,7 +143,8 @@
         "subject",
         "to",
         "message-id",
-        "received"
+        "received",
+        "mime-version"
       ],
       "finding": "FID-012",
       "stage": "1A"
@@ -118,36 +158,12 @@
     },
     {
       "check": "mbox.containers",
-      "expected": [
-        [
-          {},
-          {}
-        ],
-        [
-          {},
-          {}
-        ],
-        [
-          {},
-          {}
-        ]
-      ],
-      "actual": [
-        [
-          {},
-          {}
-        ],
-        [
-          {
-            "type": "multipart/alternative"
-          },
-          {}
-        ],
-        [
-          {},
-          {}
-        ]
-      ],
+      "expected": {
+        "valueSha256": "f381af4215c7a9b43fecff5a91e19dc5a3fc28b3402d95b5b6cb7e13650fbbc6"
+      },
+      "actual": {
+        "valueSha256": "63d550d4ab388a4582b8bec4693645aa7633b3a67ae93e8fb23d62a490f811fa"
+      },
       "finding": "NEW-related-nesting",
       "stage": "unassigned"
     }

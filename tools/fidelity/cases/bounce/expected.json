@@ -4,22 +4,42 @@
   "class": "REPORT.IPM.Note.NDR",
   "pst": {
     "0x0037": "Undelivered Mail Returned to Sender",
+    "0x0070": "Undelivered Mail Returned to Sender",
     "0x0042": "Mail Delivery System",
     "0x0065": "mailer-daemon@example.org",
-    "0x0E06": "133541041850000000",
+    "0x0C1A": "Mail Delivery System",
+    "0x0C1F": "mailer-daemon@example.org",
     "0x0039": "133541041800000000",
-    "0x1035": "<bounce@example.com>",
+    "0x0E06": "133541041850000000",
     "0x0E07": {
-      "mask": 1,
+      "mask": 9,
       "value": 1
     },
-    "0x1001": "Your message could not be delivered to gone@example.org."
+    "0x0017": 1,
+    "0x0036": "absent",
+    "0x1035": "<bounce@example.com>",
+    "0x1039": "absent",
+    "0x1042": "absent",
+    "0x004F": "absent",
+    "0x0050": "absent",
+    "0x007D": {
+      "headersSha256": "b48347af5f23df73e16544ad3f116ae2b50456d7b28e83a1e636047f012974ac"
+    },
+    "0x1000": "Your message could not be delivered to gone@example.org.",
+    "0x1013": "absent",
+    "0x1081": "absent",
+    "0x1082": "absent",
+    "0x1090": "absent",
+    "{00020329-0000-0000-C000-000000000046}:Keywords": "absent"
   },
   "visible": [
     "Your message could not be delivered to gone@example.org."
   ],
   "recoverable": [
-    "550 5.1.1 No such mailbox",
+    {
+      "text": "550 5.1.1 No such mailbox",
+      "orFile": "1c0fc5d06fe6e78a0363be46f4e75a2e1e3ed5c875288ee3f94129814a328572"
+    },
     "Returned subject",
     "Returned message text"
   ],
@@ -32,12 +52,50 @@
   ],
   "attachments": [
     {
-      "visible": true,
+      "name": "details.txt",
+      "mimeType": "message/delivery-status",
+      "contentId": "absent",
+      "location": "absent",
+      "flags": "absent",
+      "hidden": "absent",
+      "sha256": "1c0fc5d06fe6e78a0363be46f4e75a2e1e3ed5c875288ee3f94129814a328572",
+      "inReport": true
+    },
+    {
+      "name": "Returned subject",
+      "flags": "absent",
+      "hidden": "absent",
       "message": {
         "class": "IPM.Note",
         "pst": {
           "0x0037": "Returned subject",
-          "0x1035": "<returned@example.com>"
+          "0x0070": "Returned subject",
+          "0x0042": "Anna Example",
+          "0x0065": "anna@example.com",
+          "0x0C1A": "Anna Example",
+          "0x0C1F": "anna@example.com",
+          "0x0039": "133540956000000000",
+          "0x0E06": "133540956000000000",
+          "0x0E07": {
+            "mask": 9,
+            "value": 1
+          },
+          "0x0017": 1,
+          "0x0036": "absent",
+          "0x1035": "<returned@example.com>",
+          "0x1039": "absent",
+          "0x1042": "absent",
+          "0x004F": "absent",
+          "0x0050": "absent",
+          "0x007D": {
+            "headersSha256": "049ed0a63dae0159872add694bcd66292e3422c5979fdd77657088ee76972e6c"
+          },
+          "0x1000": "Returned message text",
+          "0x1013": "absent",
+          "0x1081": "absent",
+          "0x1082": "absent",
+          "0x1090": "absent",
+          "{00020329-0000-0000-C000-000000000046}:Keywords": "absent"
         },
         "visible": [
           "Returned message text"
@@ -100,21 +158,14 @@
   },
   "knownFailures": [
     {
-      "check": "pst.class",
-      "expected": "REPORT.IPM.Note.NDR",
-      "actual": "IPM.Note",
-      "finding": "FID-011",
-      "stage": "1B"
-    },
-    {
-      "check": "pst.0x1001",
-      "expected": "Your message could not be delivered to gone@example.org.",
+      "check": "pst.attachments[0]",
+      "expected": "present",
       "actual": "absent",
       "finding": "FID-011",
       "stage": "1B"
     },
     {
-      "check": "pst.attachments[0]",
+      "check": "pst.attachments[1]",
       "expected": "present",
       "actual": "absent",
       "finding": "FID-011",
@@ -160,7 +211,8 @@
         "to",
         "subject",
         "date",
-        "message-id"
+        "message-id",
+        "mime-version"
       ],
       "actual": [
         "from",
@@ -168,7 +220,8 @@
         "subject",
         "to",
         "message-id",
-        "received"
+        "received",
+        "mime-version"
       ],
       "finding": "FID-012",
       "stage": "1A"
@@ -183,12 +236,18 @@
     {
       "check": "mbox.containers",
       "expected": [
-        [
-          {
+        {
+          "parameters": {
             "report-type": "delivery-status"
           },
-          {}
-        ]
+          "disposition": [
+            "",
+            null,
+            {}
+          ],
+          "encoding": null,
+          "headers": {}
+        }
       ],
       "actual": [],
       "finding": "FID-011",

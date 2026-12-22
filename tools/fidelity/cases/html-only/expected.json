@@ -4,19 +4,33 @@
   "class": "IPM.Note",
   "pst": {
     "0x0037": "Only HTML",
+    "0x0070": "Only HTML",
     "0x0042": "Anna Example",
     "0x0065": "anna@example.com",
-    "0x0E06": "133541095850000000",
+    "0x0C1A": "Anna Example",
+    "0x0C1F": "anna@example.com",
     "0x0039": "133541095800000000",
-    "0x1035": "<html-only@example.com>",
+    "0x0E06": "133541095850000000",
     "0x0E07": {
-      "mask": 1,
+      "mask": 9,
       "value": 1
     },
-    "0x1000": {
-      "value": "absent",
-      "pendingNative": true
-    }
+    "0x0017": 1,
+    "0x0036": "absent",
+    "0x1035": "<html-only@example.com>",
+    "0x1039": "absent",
+    "0x1042": "absent",
+    "0x004F": "absent",
+    "0x0050": "absent",
+    "0x007D": {
+      "headersSha256": "32aa58c03110f51be722e66953ffdbfe80a95c17eaa93165022bbeaa66fefcb4"
+    },
+    "0x1000": "absent",
+    "0x1013": "<html><body><p>Only <i>HTML</i> here</p></body></html>\n",
+    "0x1081": "absent",
+    "0x1082": "absent",
+    "0x1090": "absent",
+    "{00020329-0000-0000-C000-000000000046}:Keywords": "absent"
   },
   "visible": [
     "Only HTML here"
@@ -53,6 +67,20 @@
   },
   "knownFailures": [
     {
+      "check": "pst.0x1000",
+      "expected": "absent",
+      "actual": "Only HTML here",
+      "finding": "NEW-added-plain-body",
+      "stage": "1B"
+    },
+    {
+      "check": "pst.0x1013",
+      "expected": "<html><body><p>Only <i>HTML</i> here</p></body></html>\n",
+      "actual": "<html><body><p>Only <i>HTML</i> here</p></body></html>\n\n",
+      "finding": "NEW-blank-line",
+      "stage": "unassigned"
+    },
+    {
       "check": "mbox.header[date]",
       "expected": [
         "Tue, 05 Mar 2024 11:53:00 +0100"
@@ -71,7 +99,8 @@
         "to",
         "subject",
         "date",
-        "message-id"
+        "message-id",
+        "mime-version"
       ],
       "actual": [
         "from",
@@ -79,7 +108,8 @@
         "subject",
         "to",
         "message-id",
-        "received"
+        "received",
+        "mime-version"
       ],
       "finding": "FID-012",
       "stage": "1A"
@@ -95,10 +125,16 @@
       "check": "mbox.containers",
       "expected": [],
       "actual": [
-        [
-          {},
-          {}
-        ]
+        {
+          "parameters": {},
+          "disposition": [
+            "",
+            null,
+            {}
+          ],
+          "encoding": null,
+          "headers": {}
+        }
       ],
       "finding": "NEW-added-plain-body",
       "stage": "1B"

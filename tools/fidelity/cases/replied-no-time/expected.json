@@ -4,19 +4,37 @@
   "class": "IPM.Note",
   "pst": {
     "0x0037": "Replied to",
+    "0x0070": "Replied to",
     "0x0042": "Anna Example",
     "0x0065": "anna@example.com",
-    "0x0E06": "133541048450000000",
+    "0x0C1A": "Anna Example",
+    "0x0C1F": "anna@example.com",
     "0x0039": "133541048400000000",
-    "0x1035": "<replied-no-time@example.com>",
+    "0x0E06": "133541048450000000",
     "0x0E07": {
-      "mask": 1,
+      "mask": 9,
       "value": 1
     },
-    "0x1000": "Please answer.\r\n",
+    "0x0017": 1,
+    "0x0036": "absent",
+    "0x1035": "<replied-no-time@example.com>",
+    "0x1039": "absent",
+    "0x1042": "absent",
+    "0x004F": "absent",
+    "0x0050": "absent",
+    "0x007D": {
+      "headersSha256": "0357b5b24ea1bbcd30797d502ea9370673f911414df4530dd45570b98b0a01c3"
+    },
+    "0x1000": "Please answer.\n",
     "0x1013": "absent",
     "0x1081": 102,
-    "0x1082": "absent"
+    "0x1082": "absent",
+    "0x1090": "absent",
+    "{00020329-0000-0000-C000-000000000046}:Keywords": "absent",
+    "0x1080": {
+      "value": 261,
+      "pendingNative": true
+    }
   },
   "visible": [
     "Please answer."
@@ -50,6 +68,9 @@
       "forwarded": false,
       "keywords": []
     }
+  },
+  "pendingActual": {
+    "pst.0x1080": -1
   },
   "knownFailures": [
     {
@@ -85,7 +106,8 @@
         "to",
         "subject",
         "date",
-        "message-id"
+        "message-id",
+        "mime-version"
       ],
       "actual": [
         "from",
@@ -93,7 +115,8 @@
         "subject",
         "to",
         "message-id",
-        "received"
+        "received",
+        "mime-version"
       ],
       "finding": "FID-012",
       "stage": "1A"

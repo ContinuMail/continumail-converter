@@ -4,19 +4,33 @@
   "class": "IPM.Note",
   "pst": {
     "0x0037": "Many headers",
+    "0x0070": "Many headers",
     "0x0042": "Anna Example",
     "0x0065": "anna@example.com",
+    "0x0C1A": "Anna Example",
+    "0x0C1F": "anna@example.com",
     "0x0039": "133541039400000000",
-    "0x1035": "<headers@example.com>",
+    "0x0E06": "133540992090000000",
     "0x0E07": {
-      "mask": 1,
+      "mask": 9,
       "value": 1
     },
-    "0x1000": "Header test.\r\n",
-    "0x1013": "absent",
-    "0x0E06": "133540992090000000",
+    "0x0017": 1,
+    "0x0036": "absent",
+    "0x1035": "<headers@example.com>",
     "0x1039": "<first@example.com> <second@example.com>",
-    "0x1042": "<second@example.com>"
+    "0x1042": "<second@example.com>",
+    "0x004F": "absent",
+    "0x0050": "absent",
+    "0x007D": {
+      "headersSha256": "7715e3893dc3ef0c51c0287cc2ccac16a4ca262900582b588d5a0cab1d723f32"
+    },
+    "0x1000": "Header test.\n",
+    "0x1013": "absent",
+    "0x1081": "absent",
+    "0x1082": "absent",
+    "0x1090": "absent",
+    "{00020329-0000-0000-C000-000000000046}:Keywords": "absent"
   },
   "visible": [
     "Header test."
@@ -79,6 +93,17 @@
     }
   },
   "knownFailures": [
+    {
+      "check": "pst.0x007D",
+      "expected": {
+        "headersSha256": "7715e3893dc3ef0c51c0287cc2ccac16a4ca262900582b588d5a0cab1d723f32"
+      },
+      "actual": {
+        "valueSha256": "3c8534f64d6e1e6c61db339103afc027ae3bec5233afd4bfb4ecd34010fa5916"
+      },
+      "finding": "NEW-stored-header-order",
+      "stage": "unassigned"
+    },
     {
       "check": "pst.0x1000",
       "expected": "Header test.\n",
@@ -191,7 +216,8 @@
         "date",
         "message-id",
         "references",
-        "in-reply-to"
+        "in-reply-to",
+        "mime-version"
       ],
       "actual": [
         "from",
@@ -203,7 +229,8 @@
         "message-id",
         "received",
         "received",
-        "received"
+        "received",
+        "mime-version"
       ],
       "finding": "FID-012",
       "stage": "1A"

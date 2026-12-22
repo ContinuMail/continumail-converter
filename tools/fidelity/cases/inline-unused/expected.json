@@ -4,19 +4,36 @@
   "class": "IPM.Note",
   "pst": {
     "0x0037": "Unused image",
+    "0x0070": "Unused image",
     "0x0042": "Anna Example",
     "0x0065": "anna@example.com",
-    "0x0E06": "133541059850000000",
+    "0x0C1A": "Anna Example",
+    "0x0C1F": "anna@example.com",
     "0x0039": "133541059800000000",
-    "0x1035": "<inline-unused@example.com>",
+    "0x0E06": "133541059850000000",
     "0x0E07": {
-      "mask": 1,
+      "mask": 9,
       "value": 1
-    }
+    },
+    "0x0017": 1,
+    "0x0036": "absent",
+    "0x1035": "<inline-unused@example.com>",
+    "0x1039": "absent",
+    "0x1042": "absent",
+    "0x004F": "absent",
+    "0x0050": "absent",
+    "0x007D": {
+      "headersSha256": "6fac1aacd2f3fb77bae7c280582bcdbc16851e2cea0b4309ab479980b336b6ac"
+    },
+    "0x1000": "absent",
+    "0x1013": "<p>Shown: <img src=\"cid:used@example.com\"></p>",
+    "0x1081": "absent",
+    "0x1082": "absent",
+    "0x1090": "absent",
+    "{00020329-0000-0000-C000-000000000046}:Keywords": "absent"
   },
   "visible": [
-    "Shown:",
-    "[cid:used@example.com]"
+    "Shown: [cid:used@example.com]"
   ],
   "recoverable": [],
   "recipients": [
@@ -29,15 +46,20 @@
   "attachments": [
     {
       "name": "used.png",
-      "visible": false,
+      "mimeType": "image/png",
+      "contentId": "used@example.com",
+      "location": "absent",
+      "flags": 5,
+      "hidden": "absent",
       "sha256": "b1ff9c8ea3a780bad09b346c423d2d0e46815926879b18e841d928376a946640"
     },
     {
       "name": "unused.png",
-      "visible": {
-        "value": true,
-        "pendingNative": true
-      },
+      "mimeType": "image/png",
+      "contentId": "unused@example.com",
+      "location": "absent",
+      "flags": "absent",
+      "hidden": "absent",
       "sha256": "64abf93fb4c16b4258aa6eff5660a6b97b013a1b9c0cc877fcceb14c6764680f"
     }
   ],
@@ -76,6 +98,41 @@
   },
   "knownFailures": [
     {
+      "check": "pst.0x1000",
+      "expected": "absent",
+      "actual": "Shown:",
+      "finding": "NEW-added-plain-body",
+      "stage": "1B"
+    },
+    {
+      "check": "pst.attachments[0].flags",
+      "expected": 5,
+      "actual": 4,
+      "finding": "NEW-inline-picture-flags",
+      "stage": "unassigned"
+    },
+    {
+      "check": "pst.attachments[0].hidden",
+      "expected": "absent",
+      "actual": true,
+      "finding": "NEW-inline-picture-flags",
+      "stage": "unassigned"
+    },
+    {
+      "check": "pst.attachments[1].flags",
+      "expected": "absent",
+      "actual": 4,
+      "finding": "NEW-unused-picture-hidden",
+      "stage": "unassigned"
+    },
+    {
+      "check": "pst.attachments[1].hidden",
+      "expected": "absent",
+      "actual": true,
+      "finding": "NEW-unused-picture-hidden",
+      "stage": "unassigned"
+    },
+    {
       "check": "mbox.header[date]",
       "expected": [
         "Tue, 05 Mar 2024 10:53:00 +0100"
@@ -94,7 +151,8 @@
         "to",
         "subject",
         "date",
-        "message-id"
+        "message-id",
+        "mime-version"
       ],
       "actual": [
         "from",
@@ -102,7 +160,8 @@
         "subject",
         "to",
         "message-id",
-        "received"
+        "received",
+        "mime-version"
       ],
       "finding": "FID-012",
       "stage": "1A"
@@ -117,25 +176,22 @@
     {
       "check": "mbox.containers",
       "expected": [
-        [
-          {
+        {
+          "parameters": {
             "type": "text/html"
           },
-          {}
-        ]
+          "disposition": [
+            "",
+            null,
+            {}
+          ],
+          "encoding": null,
+          "headers": {}
+        }
       ],
-      "actual": [
-        [
-          {
-            "type": "multipart/alternative"
-          },
-          {}
-        ],
-        [
-          {},
-          {}
-        ]
-      ],
+      "actual": {
+        "valueSha256": "b00ed5a19bc150c491efcd7efa8cceb1a928641050a812f81d066fe86c859342"
+      },
       "finding": "NEW-added-plain-body",
       "stage": "1B"
     },
@@ -164,6 +220,15 @@
       "check": "mbox.parts[1].disposition",
       "expected": "inline",
       "actual": null,
+      "finding": "NEW-added-plain-body",
+      "stage": "1B"
+    },
+    {
+      "check": "mbox.parts[1].parameters",
+      "expected": {},
+      "actual": {
+        "charset": "utf-8"
+      },
       "finding": "NEW-added-plain-body",
       "stage": "1B"
     },

@@ -10,6 +10,8 @@ failure nobody has recorded. Prefixes:
   not-run:         a recorded failure names a check that did not run
   known:           a recorded failure, not accepted in release mode
   pending-native:  Outlook's own form is not proven yet, not accepted in release mode
+  changed-pending: a pending check no longer has the recorded value
+  unrecorded-pending: a pending check has no recorded value in pendingActual
   unverified:      a reader could not read the value, which is never a pass
   corpus:          the hand-written expectation contradicts the original message
 """
@@ -19,7 +21,9 @@ import email.utils
 import hashlib
 import html.parser
 import json
+import ntpath
 import re
+import struct
 from dataclasses import dataclass, field
 
 # Every difference that is ignored on purpose. Each has a test named test_rule_<name>.
@@ -36,7 +40,22 @@ RULES = {
     "mbox-final-line-break": "Mbox cannot record whether a body without closing boundary ended in a line break.",
     "mbox-from-quoting": "Mbox writes '>From ' for a body line that starts with 'From '.",
     "implicit-mime-defaults": "No MIME headers means 7bit us-ascii text/plain (RFC 2045), so stating it adds nothing.",
-    "subject-prefix-marker": "MS-PST stores two marker characters before a subject that has a prefix such as 'RE: '.",
+    "boundary-repair": "A result may close a multipart that the original left open. That adds only the closing line.",
+    "container-transfer-encoding": "A multipart may only say 7bit, 8bit or binary, which follows from its parts.",
+    "blank-lines-outside-parts": "Line breaks before the first and after the last boundary hold no text.",
+    "repeated-file-name": "name and filename are the same fact when they are equal. A different name is compared.",
+    "subject-prefix-marker": "MS-PST stores two characters before the subject. The prefix length in them is "
+                             "its own check.",
+    "empty-text-property": "A text of no characters is the same whether absent, stored empty or without data.",
+    "class-case": "MS-OXCMSG compares message classes without regard to case.",
+    "report-class": "Outlook's own import keeps a delivery report as IPM.Note with every part attached. A REPORT "
+                    "class holds the text in 0x1001 and may hold a part marked inReport as properties, which "
+                    "recoverable then checks.",
+    "attached-mail-name": "Outlook names attached mail in 0x3001 and adds its size, such as ' (377 bytes)'.",
+    "html-whitespace": "HTML shows a run of spaces, tabs and line breaks as one space. A no-break space, a <br>, a "
+                       "new paragraph and text in <pre> count.",
+    "shown-text-parts": "Line breaks between two text parts, and after the last text, hold no text. 0x1000 and 0x1013 "
+                        "are compared with them.",
     "recipient-name-defaults-to-address": "MS-OXCMAIL uses the address as display name when the source has none.",
     "recipient-type-grouping": "Order counts within To, Cc and Bcc. Outlook keeps no order between them.",
 }
@@ -46,9 +65,61 @@ EMPTY = "stored without data"
 ADDRESS_HEADERS = {"from", "sender", "reply-to", "to", "cc", "bcc", "resent-from", "resent-sender", "resent-to",
                    "resent-cc", "resent-bcc", "disposition-notification-to", "return-receipt-to"}
 # Compared as MIME parts or as state instead of as headers.
-OTHER_HEADERS = {"mime-version", "content-type", "content-transfer-encoding", "content-disposition",
+OTHER_HEADERS = {"content-type", "content-transfer-encoding", "content-disposition",
                  "x-mozilla-status", "x-mozilla-status2", "x-mozilla-keys"}
 STATE_BITS = {"read": 0x0001, "replied": 0x0002, "starred": 0x0004, "expunged": 0x0008, "forwarded": 0x1000}
+
+# What every expectation must state about a message and an attachment, absence included.
+KEYWORDS = "{00020329-0000-0000-C000-000000000046}:Keywords"
+CORE_PROPERTIES = ["0x0017", "0x0036", "0x0037", "0x0039", "0x0042", "0x0065", "0x004F", "0x0050", "0x0070", "0x007D",
+                   "0x0C1A", "0x0C1F", "0x0E06", "0x0E07", "0x1000", "0x1013", "0x1035", "0x1039", "0x1042",
+                   "0x1081", "0x1082", "0x1090", KEYWORDS]
+CORE_MASK = 0x0009  # Bits of 0x0E07 that must be stated: read and unsent.
+CORE_ATTACHMENT = ["name", "mimeType", "contentId", "location", "flags", "hidden"]
+ATTACHMENT_FIELDS = {"mimeType": "0x370E", "contentId": "0x3712", "location": "0x3713", "flags": "0x3714",
+                     "hidden": "0x7FFE"}
+
+# Properties that may differ from message to message without a check. Any other one must be stated in the
+# expectation or have a fixed value in _derived, _derived_recipient or _derived_attachment, or it fails.
+UNCHECKED_PROPERTIES = {
+    "message": {
+        "0x0071": "Conversation index: made from the time and a random number by the program that stores the message.",
+        "0x0E08": "Size of the message in this PST.",
+        "0x3007": "When this PST item was created.",
+        "0x3008": "When this PST item was changed.",
+        "0x300B": "Random search key of this PST item.",
+        "0x3FDE": "Code page of the HTML bytes. They are decoded with it, so a wrong one changes 0x1013.",
+        "0x6604": "Size of the attachments in this PST. Their content is compared.",
+        "{00062008-0000-0000-C000-000000000046}:0x8510": "Which windows Outlook opens for actions on this class.",
+    },
+    "hidden": {
+        "0x001A": "The class, which is compared.",
+        "0x0037": "Outlook repeats the class here.",
+        "0x0039": "When this item was made.",
+        "0x0071": "Conversation index.",
+        "0x0E06": "When this item was made.",
+        "0x0E07": "The flag that makes the item hidden.",
+        "0x0E08": "Size of the item in this PST.",
+        "0x0E17": "Status, unused.",
+        "0x0E1D": "Outlook repeats the class here.",
+        "0x3007": "When this item was made.",
+        "0x3008": "When this item was made.",
+        "0x300B": "Random search key of this item.",
+        "0x7C08": "The settings themselves. For IPM.Configuration.CategoryList: names and colours of the categories.",
+    },
+    "recipient": {
+        "0x300B": "Search key made from the address, which is compared.",
+        "0x5FFD": "Whether a meeting recipient is an organiser. Stored for all mail.",
+        "0x67F2": "Row number in this PST.",
+        "0x67F3": "Row version in this PST.",
+    },
+    "attachment": {
+        "0x0E20": "Size of the attachment in this PST. The content is compared.",
+        "0x3701": "The content, which is compared by its hash or as a message.",
+        "0x3704": "The name in 8.3 form. The full name in 0x3707 is compared.",
+        "0x370B": "Position in an RTF body. This check cannot read those.",
+    },
+}
 CODE_PAGES = {65001: "utf-8", 20127: "ascii", 28591: "iso-8859-1", 28605: "iso-8859-15", 50220: "iso-2022-jp"}
 
 
@@ -57,7 +128,7 @@ CODE_PAGES = {65001: "utf-8", 20127: "ascii", 28591: "iso-8859-1", 28605: "iso-8
 @dataclass
 class Check:
     id: str
-    status: str  # pass, fail, unverified, pending, corpus
+    status: str  # pass, fail, unverified, pending, native, corpus
     expected: object = None
     actual: object = None
 
@@ -96,18 +167,25 @@ def _same(recorded, value, window=None):
     return recorded == value
 
 
-def judge(checks, known_failures, mode="development", window=None):
-    """window: start and end of the run as FILETIMEs, for known failures recorded as {"runTime": true}."""
+def judge(checks, known_failures, mode="development", window=None, pending_actual=None):
+    """window: start and end of the run as FILETIMEs, for values recorded as {"runTime": true}.
+    pending_actual: {check ID: value the converter gives today}. A pending check is not accepted with another one."""
     if mode not in ("development", "release"):
         raise ValueError(f"unknown mode {mode}")
     verdict, recorded, seen = Verdict(), {k["check"]: k for k in known_failures}, set()
+    pending_actual = pending_actual or {}
     for check in checks:
         seen.add(check.id)
         entry = recorded.get(check.id)
         if check.status in ("unverified", "corpus"):
             verdict.errors.append(f"{check.status}:{check.id}")
-        elif check.status == "pending":
+        elif check.status in ("pending", "native"):  # native: no dump can show it, so there is no value to record
             verdict.pending.append(check.id)
+            if check.status == "pending":
+                if check.id not in pending_actual:
+                    verdict.errors.append("unrecorded-pending:" + check.id)
+                elif not _same(pending_actual[check.id], check.actual, window):
+                    verdict.errors.append("changed-pending:" + check.id)
             if mode == "release":
                 verdict.errors.append("pending-native:" + check.id)
             if entry:
@@ -125,12 +203,15 @@ def judge(checks, known_failures, mode="development", window=None):
             if mode == "release":
                 verdict.errors.append("known:" + check.id)
     verdict.errors += ["not-run:" + name for name in recorded if name not in seen]
+    pending = {check.id for check in checks if check.status == "pending"}
+    verdict.errors += ["not-run:" + name for name in pending_actual if name not in pending]
     return verdict
 
 
 def _verdict_ids(checks, expected, prefix, mode):
     known = [k for k in expected.get("knownFailures", []) if k["check"].startswith(prefix + ".")]
-    return judge(checks, known, mode).errors
+    current = {k: v for k, v in expected.get("pendingActual", {}).items() if k.startswith(prefix + ".")}
+    return judge(checks, known, mode, None, current).errors
 
 
 def compare_mbox(original, result, expected, mode="development"):
@@ -145,10 +226,10 @@ def compare_pst(dump, expected, mode="development"):
 
 _KEYS = {
     "": {"description", "class", "pst", "visible", "recoverable", "recipients", "attachments", "mbox", "outcome",
-         "knownFailures", "match", "native"},
+         "knownFailures", "pendingActual", "match", "native"},
     "mbox": {"headers", "structure", "parts", "protected", "state"},
     "part": {"type", "text", "sha256", "name", "disposition", "damaged", "message"},
-    "attachment": {"name", "visible", "sha256", "message", "mimeType"},
+    "attachment": {*CORE_ATTACHMENT, "sha256", "message", "inReport"},
     "known": {"check", "expected", "actual", "finding", "stage"},
     "protected": {"part", "sha256"},
 }
@@ -168,23 +249,51 @@ def validate(expected):
             mbox(part.get("message", {}))
         for item in value.get("protected", []):
             keys("protected", item)
-        if set(value.get("state", {})) - set(STATE_BITS) - {"keywords", "status2"}:
+        if set(value.get("state", {})) - set(STATE_BITS) - {"keywords", "status2", "otherBits"}:
             raise ValueError("unknown state in expectation")
 
     keys("", expected)
-    if '"runTime"' in json.dumps([{k: v for k, v in expected.items() if k != "knownFailures"},
+    if '"runTime"' in json.dumps([{k: v for k, v in expected.items() if k not in ("knownFailures", "pendingActual")},
                                   [entry.get("expected") for entry in expected.get("knownFailures", [])]]):
-        raise ValueError("runTime describes a known failure, never an expectation")
+        raise ValueError("runTime describes a value of today, never an expectation")
     mbox(expected.get("mbox", {}))
     for attachment in _pending(expected.get("attachments", []))[0]:
         keys("attachment", attachment)
         validate(attachment.get("message", {}))
+        if attachment.get("inReport") and not expected.get("recoverable"):
+            raise ValueError("inReport needs recoverable texts, or a lost part would not be seen")
     names = [entry.get("check") for entry in expected.get("knownFailures", [])]
     if len(names) != len(set(names)):
         raise ValueError("the same check is recorded twice in knownFailures")
     for entry in expected.get("knownFailures", []):
         if set(entry) != _KEYS["known"]:
             raise ValueError("a known failure needs exactly: " + ", ".join(sorted(_KEYS["known"])))
+
+
+def require_complete(expected, inner=False):
+    """Every message must state the same core facts. What is not stated could be lost without a failure."""
+    wanted = {"class", "pst", "visible", "recipients", "attachments"}
+    if not inner:
+        wanted |= {"description", "outcome", "recoverable", "mbox", "knownFailures"}
+    missing = [f"{key}" for key in sorted(wanted) if key not in expected]
+    pst = {_property_key(key): value for key, value in expected.get("pst", {}).items()}
+    missing += [f"pst.{key}" for key in CORE_PROPERTIES if _property_key(key) not in pst]
+    flags = pst.get("0X0E07")
+    if isinstance(flags, dict) and flags.get("mask", 0) & CORE_MASK != CORE_MASK:
+        missing.append("pst.0x0E07 bits")
+    if not inner:
+        missing += [f"mbox.{key}" for key in ("headers", "structure", "parts", "state")
+                    if key not in expected.get("mbox", {})]
+    for i, entry in enumerate(_pending(expected.get("attachments", []))[0]):
+        fields = ["name", "flags", "hidden"] if "message" in entry else [*CORE_ATTACHMENT, "sha256"]
+        missing += [f"attachments[{i}].{key}" for key in fields if key not in entry]
+        if "message" in entry:
+            try:
+                require_complete(entry["message"], True)
+            except ValueError as error:
+                missing.append(f"attachments[{i}].message: {error}")
+    if missing:
+        raise ValueError("the expectation does not state " + ", ".join(missing))
 
 
 # --- Reading mail ---------------------------------------------------------------------------------
@@ -244,9 +353,11 @@ class Entity:
         self.disposition, self.disposition_parameters = _parameters(self.header("content-disposition") or "")
         self.name = decode_words(self.disposition_parameters.pop("filename", "")
                                  or self.parameters.get("name", "")) or None
-        self.boundary = self.parameters.pop("boundary", None)
-        self.parameters.pop("name", None)
-        self.charset = self.parameters.pop("charset", "us-ascii").lower()
+        self.boundary, self.closed = self.parameters.pop("boundary", None), True
+        if decode_words(self.parameters.get("name", "")) in ("", self.name):  # Rule: repeated-file-name
+            self.parameters.pop("name", None)
+        self.stated_charset = self.parameters.pop("charset", "").lower() or None
+        self.charset = self.stated_charset or "us-ascii"
         self.message = None
         if self.type.startswith("multipart/") and self.boundary:
             self._split()
@@ -260,6 +371,7 @@ class Entity:
         mark = b"--" + re.escape(self.boundary.encode("utf-8", "surrogateescape"))
         lines = list(re.finditer(rb"(?m)^" + mark + rb"(--)?[ \t]*\r?(?:\n|\Z)", self.body))
         end = next((i for i, line in enumerate(lines) if line.group(1)), len(lines))
+        self.closed = end < len(lines)
         for i, line in enumerate(lines[:end]):
             stop = lines[i + 1].start() if i + 1 < len(lines) else len(self.body)
             # The line break before a boundary belongs to the boundary. Without a closing boundary
@@ -267,7 +379,7 @@ class Entity:
             self.children.append(Entity(re.sub(rb"\r?\n\Z", b"", self.body[line.end():stop])))
         if lines:
             after = self.body[lines[end].end():] if end < len(lines) else b""
-            self.outside = [t for t in (_loose_text(self.body[:lines[0].start()]), _loose_text(after)) if t]
+            self.outside = [_loose_text(self.body[:lines[0].start()]), _loose_text(after)]
 
     def decoded(self):
         """(bytes, error). Rule: transfer-encoding."""
@@ -291,12 +403,16 @@ class Entity:
         return self.body, "unknown transfer encoding"
 
     def is_text(self):
+        """Whether this is text to read. A part with a file name or marked as attachment is a file, and exact."""
+        return self._readable() and not self.name and self.disposition != "attachment"
+
+    def _readable(self):
         return self.type.startswith("text/") or (self.type.startswith("message/") and self.message is None)
 
-    def content(self):
+    def content(self, as_text=None):
         """(value, error): text for text parts, SHA-256 for the rest. Rules: text-charset, text-line-endings."""
         data, error = self.decoded()
-        if not self.is_text():
+        if not (self.is_text() if as_text is None else as_text and self._readable()):
             return hashlib.sha256(data).hexdigest(), error
         charset = "utf-8" if self.type.startswith("message/") else self.charset
         try:
@@ -328,7 +444,8 @@ class Entity:
 
 
 def _loose_text(data):
-    return data.decode("utf-8", "replace").replace("\r\n", "\n").strip()
+    """Rule: blank-lines-outside-parts."""
+    return data.decode("utf-8", "replace").replace("\r\n", "\n").strip("\n")
 
 
 def unfold(lines):
@@ -453,25 +570,42 @@ def _state(entity):
             return -1
     status = number("x-mozilla-status")
     state = {name: bool(status & bit) for name, bit in STATE_BITS.items()}
+    state["otherBits"] = status & ~sum(STATE_BITS.values()) if status >= 0 else -1
     state["status2"] = number("x-mozilla-status2")
     state["keywords"] = (entity.header("x-mozilla-keys") or "").split()
     return state
 
 
-def _part_facts(entity, part, top):
+def _part_facts(entity, part, top, as_text):
     """What is compared for one leaf. The value of each fact is (value, reader error)."""
-    text, error = part.content()
-    if top and part is entity and part.is_text():
+    text, error = part.content(as_text)
+    if top and part is entity and as_text:
         text = text[:-1] if text.endswith("\n") else text  # Rule: mbox-final-line-break
     extra = dict(part.parameters)
+    if part.stated_charset and not as_text:
+        extra["charset"] = part.stated_charset
     extra.update({"disposition " + key: value for key, value in part.disposition_parameters.items()})
     facts = {"type": (part.type, None), "content": (text, error), "name": (part.name, None),
              "disposition": (part.disposition or None, None), "parameters": (extra, None)}
     if part is not entity:  # The headers of the message itself are compared as message headers.
-        for name, values in _headers(part).items():
-            if name.startswith("content-"):
-                facts[f"header[{name}]"] = (values, None)
+        facts.update({f"header[{name}]": (values, None) for name, values in _headers(part).items()})
     return facts
+
+
+def _outside(containers):
+    return [[place, text] for c in containers for place, text in zip(("before", "after"), c.outside) if text]
+
+
+def _container_facts(entity, container):
+    encoding = (container.header("content-transfer-encoding") or "7bit").strip().lower()
+    return {
+        "parameters": {**container.parameters, **({"charset": container.stated_charset}
+                                                  if container.stated_charset else {})},
+        "disposition": [container.disposition, container.name, container.disposition_parameters],
+        # Rule: container-transfer-encoding
+        "encoding": None if encoding in ("7bit", "8bit", "binary") else encoding,
+        "headers": _headers(container) if container is not entity else {},  # The message's own are compared above.
+    }
 
 
 def _protected(entity, path):
@@ -513,8 +647,11 @@ def _check_entity(source, target, want, prefix, top):
         stated[name] = ABSENT if values == ABSENT else [_header_value(name, value) for value in values]
         if source:
             corpus(f"header[{name}]", stated[name], in_source.get(name, ABSENT))
-    for name in dict.fromkeys([*in_source, *stated, *(in_target if source else [])]):
-        compare(f"header[{name}]", stated.get(name, in_source.get(name, ABSENT)), in_target.get(name, ABSENT))
+    for name in dict.fromkeys([*in_source, *stated, *in_target]):
+        wanted, found = stated.get(name, in_source.get(name, ABSENT)), in_target.get(name, ABSENT)
+        if name == "mime-version" and wanted == ABSENT and found == ["1.0"]:
+            continue  # Rule: implicit-mime-defaults
+        compare(f"header[{name}]", wanted, found)
     if source:
         shared = {n for n in in_source if len(in_source[n]) == len(in_target.get(n, []))}
         compare("header-order", _order(source, shared), _order(target, shared))
@@ -526,13 +663,18 @@ def _check_entity(source, target, want, prefix, top):
         corpus("structure", structure, source.structure())
     if structure:
         compare("structure", structure, target.structure())
+    containers = target.containers()
     if source:
-        def details(entity):
-            return [[c.parameters, {k: v for k, v in _headers(c).items() if k.startswith("content-")}
-                     if c is not entity else {}] for c in entity.containers()]
-        compare("containers", details(source), details(target))
-        compare("outside-parts", [t for c in source.containers() for t in c.outside],
-                [t for c in target.containers() for t in c.outside])
+        originals = source.containers()
+        compare("containers", [_container_facts(source, c) for c in originals],
+                [_container_facts(target, c) for c in containers])
+    else:
+        originals = [None] * len(containers)
+    # Rule: boundary-repair
+    open_before = {i for i, c in enumerate(originals) if c is not None and not c.closed}
+    compare("open-multiparts", [], [i for i, c in enumerate(containers) if not c.closed and i not in open_before])
+    # Rule: blank-lines-outside-parts
+    compare("outside-parts", _outside(c for c in originals if c is not None), _outside(containers))
     _check_parts(source, target, want, prefix, top, compare, corpus, checks, bool(structure))
 
     for item in want.get("protected", []):
@@ -569,7 +711,10 @@ def _check_parts(source, target, want, prefix, top, compare, corpus, checks, str
         if i >= count:
             compare(f"{name}.content", ABSENT, results[i].content()[0])
             continue
-        facts = _part_facts(source, originals[i], top) if source else {}
+        # What the original is decides how both sides are read: as text, or as a file that is exact.
+        as_text = (originals[i].is_text() if source else
+                   not entry.get("name") and entry.get("disposition") != "attachment")
+        facts = _part_facts(source, originals[i], top, as_text) if source else {}
         wanted = {key: value for key, (value, _) in facts.items()}
         if facts and facts["content"][1] and not entry.get("damaged"):
             corpus(f"{name}.content", "a readable part", facts["content"][1])
@@ -583,14 +728,14 @@ def _check_parts(source, target, want, prefix, top, compare, corpus, checks, str
             value = entry["sha256"] if hashed else entry["text"]
             if source:
                 source_value = wanted["content"]
-                if hashed and originals[i].is_text():
+                if hashed and as_text and not _is_hash(source_value):
                     source_value = hashlib.sha256(source_value.encode("utf-8")).hexdigest()
                 corpus(f"{name}.content", value, source_value)
             wanted["content"] = value
         if i >= len(results):
             compare(f"{name}.content", wanted.get("content", "present"), ABSENT)
             continue
-        found = _part_facts(target, results[i], top)
+        found = _part_facts(target, results[i], top, as_text)
         if structure_checked:
             wanted.pop("type", None)
         message = originals[i].message if source else None
@@ -600,7 +745,7 @@ def _check_parts(source, target, want, prefix, top, compare, corpus, checks, str
         added = [k for k in found if source and k.startswith("header[") and k not in wanted]
         for key in [*wanted, *added]:
             value, (actual, error) = wanted.get(key, ABSENT), found.get(key, (ABSENT, None))
-            if key == "content" and hashed and results[i].is_text():
+            if key == "content" and hashed and as_text and not _is_hash(actual):
                 actual = hashlib.sha256(actual.encode("utf-8")).hexdigest()
             # A damaged original may stay damaged, but what can be read from it must be the same.
             compare(f"{name}.{key}", value, actual, None if entry.get("damaged") else error)
@@ -610,6 +755,16 @@ def _check_parts(source, target, want, prefix, top, compare, corpus, checks, str
             else:
                 checks += _check_entity(message, results[i].message, entry.get("message", {}),
                                         f"{prefix}.{name}.message", False)
+
+
+def unknown_hidden_properties(item):
+    """Property keys of a hidden item that nobody has explained."""
+    known = {_property_key(key) for key in UNCHECKED_PROPERTIES["hidden"]}
+    return [key for key in item.get("props", {}) if _property_key(key) not in known]
+
+
+def _is_hash(value):
+    return isinstance(value, str) and re.fullmatch("[0-9a-f]{64}", value) is not None
 
 
 # --- PST ------------------------------------------------------------------------------------------
@@ -631,12 +786,14 @@ def _property_key(key):
 
 
 class _ShownText(html.parser.HTMLParser):
-    """The text of an HTML body in reading order. An image is shown as [its source]."""
+    """The text of an HTML body as it is shown, one line per block. An image is shown as [its source]."""
     HIDDEN = {"head", "style", "script", "title", "template"}
+    BLOCKS = {"address", "blockquote", "body", "dd", "div", "dl", "dt", "h1", "h2", "h3", "h4", "h5", "h6", "hr", "li",
+              "ol", "p", "pre", "table", "td", "th", "tr", "ul"}
 
     def __init__(self):
         super().__init__(convert_charrefs=True)
-        self.out, self.hidden = [], []
+        self.out, self.hidden, self.exact = [], [], 0
 
     def handle_starttag(self, tag, attributes):
         if tag in self.HIDDEN:
@@ -645,22 +802,37 @@ class _ShownText(html.parser.HTMLParser):
             self.hidden.clear()
         elif tag == "img" and not self.hidden:
             self.out.append(f"[{dict(attributes).get('src')}]")
-        elif tag in ("br", "p", "div", "tr", "td", "li"):
-            self.out.append(" ")
+        elif tag == "br":
+            self.out.append("\n")
+        self.exact += tag == "pre"
+        if tag in self.BLOCKS:
+            self.out.append("\0")
 
     def handle_endtag(self, tag):
         if tag in self.hidden:
             del self.hidden[self.hidden.index(tag):]
+        self.exact -= tag == "pre" and self.exact > 0
+        if tag in self.BLOCKS:
+            self.out.append("\0")
 
     def handle_data(self, data):
-        if not self.hidden:
-            self.out.append(data)
+        if self.hidden:
+            return
+        if self.exact:  # Marked, so that text() leaves this white space alone.
+            self.out.append(data.replace("\r\n", "\n").replace(" ", "\1").replace("\n", "\2"))
+        else:
+            self.out.append(re.sub(r"[ \t\r\n\f]+", " ", data))  # Rule: html-whitespace
+
+    def text(self):
+        text = re.sub(" *\n *", "\n", re.sub(" +", " ", "".join(self.out)))
+        text = re.sub(" *\0[ \0]*", "\0", text).strip("\0 ")
+        return text.replace("\0", "\n").replace("\1", " ").replace("\2", "\n")
 
 
-def _html(props):
-    """(text or None, error) for the HTML body as a user sees it."""
+def _html_source(props):
+    """(the HTML as text, ABSENT when there is none, error)."""
     if "0X1013" not in props:
-        return None, None
+        return ABSENT, None
     value = props["0X1013"]
     if value is None:
         return "", None
@@ -668,28 +840,47 @@ def _html(props):
         return None, _error(value) or "the dump has no HTML bytes"
     try:
         code_page = int(props.get("0X3FDE") or 0)
-        text = base64.b64decode(value["base64"]).decode(CODE_PAGES.get(code_page, f"cp{code_page}"))
+        return base64.b64decode(value["base64"]).decode(CODE_PAGES.get(code_page, f"cp{code_page}")), None
     except (ValueError, LookupError, TypeError):
         return None, "the HTML body cannot be decoded with its code page"
+
+
+def _html(props):
+    """(text or None, error) for the HTML body as a user sees it."""
+    text, error = _html_source(props)
+    if error or text == ABSENT:
+        return None, error
     parser = _ShownText()
     parser.feed(text)
     parser.close()
-    return " ".join("".join(parser.out).split()), None
+    return parser.text(), None
+
+
+def _plain(props, kind):
+    """The plain body. A delivery report keeps its text in 0x1001. Rule: report-class."""
+    plain, report = props.get("0X1000", ABSENT), props.get("0X1001", ABSENT)
+    if not str(kind).upper().startswith("REPORT.") or report in (ABSENT, None):
+        return plain
+    return report if plain in (ABSENT, None, report) else {"0x1000": plain, "0x1001": report}
 
 
 def _shown(props, kind):
-    """(text, error, is HTML). Outlook shows the HTML body when there is one, and the report text of a report."""
-    if str(kind).startswith("REPORT."):
-        return (props.get("0X1001") or "").replace("\r\n", "\n"), None, False
+    """(text, error) of the whole body. Outlook shows the HTML body when there is one."""
     text, error = _html(props)
     if text is not None or error:
-        return text, error, True
-    plain = props.get("0X1000")
-    if plain is None and props.get("0X1009") is not None:
-        return None, "only an RTF body, which this check cannot read", False
+        return text, error
+    plain = _plain(props, kind)
+    if plain in (None, ABSENT) and props.get("0X1009") is not None:
+        return None, "only an RTF body, which this check cannot read"
     if _error(plain):
-        return None, _error(plain), False
-    return (plain or "").replace("\r\n", "\n"), None, False
+        return None, _error(plain)
+    return "" if plain in (None, ABSENT) else str(plain).replace("\r\n", "\n"), None
+
+
+def _same_text(texts, shown):
+    """Whether `shown` is exactly these texts in this order, and nothing else. Rule: shown-text-parts."""
+    texts = [text.strip("\n") for text in texts]
+    return re.fullmatch(r"\n*" + r"\n+".join(map(re.escape, texts)) + r"\n*", shown) is not None
 
 
 def searchable(message):
@@ -722,45 +913,38 @@ def check_pst(message, expected, prefix="pst"):
         status = "unverified" if error else "pending" if pending else "pass" if value == actual else "fail"
         checks.append(Check(f"{prefix}.{name}", status, value, error or actual))
 
+    kind = message.get("class", ABSENT)
     if "class" in expected:
         value, pending = _pending(expected["class"])
-        compare("class", value, message.get("class", ABSENT), _error(message.get("class")), pending)
+        compare("class", value, value if _same_class(value, kind) else kind, _error(kind), pending)
 
     props = {_property_key(k): v for k, v in message.get("props", {}).items()}
-    for key, wanted in expected.get("pst", {}).items():
+    stated = {_property_key(k): (k, v) for k, v in expected.get("pst", {}).items()}
+    for key, wanted in stated.values():
         value, pending = _pending(wanted)
-        actual = props.get(_property_key(key), ABSENT)
+        actual = _plain(props, kind) if key == "0x1000" else props.get(_property_key(key), ABSENT)
         error = _error(actual)
-        if actual is None:
-            actual = {"size": 0, "sha256": hashlib.sha256(b"").hexdigest()} if isinstance(value, dict) else \
-                "" if value == "" else EMPTY
-        if not error and isinstance(value, dict) and "mask" in value:
-            actual = {"mask": value["mask"], "value": actual & value["mask"]} if isinstance(actual, int) else ABSENT
-        elif not error and isinstance(value, dict) and "sha256" in value and isinstance(actual, dict):
-            actual = {name: actual.get(name) for name in value}
-        elif key == "0x0037" and isinstance(actual, str):
-            actual = re.sub(r"\A\x01.", "", actual, flags=re.S)  # Rule: subject-prefix-marker
-        elif key == "0x1000" and isinstance(actual, str):
+        if key == "0x1013":
+            actual, error = _html_source(props)
+        elif not error:
+            value, actual = _comparable(key, value, actual)
+        if key in ("0x1000", "0x1013") and isinstance(actual, str) and isinstance(value, str):
             actual, value = actual.replace("\r\n", "\n"), value.replace("\r\n", "\n")  # Rule: text-line-endings
         compare(key, value, actual, error, pending)
+        if key == "0x0037" and not error and isinstance(value, str) and isinstance(props.get("0X0037"), str):
+            compare("0x0037.prefix", _SUBJECT_PREFIX.match(value)[0], _stored_prefix(props["0X0037"]))
+    _check_others("message", props, stated, _derived(kind, props, expected), compare)
 
-    if expected.get("visible"):
-        text, error, is_html = _shown(props, message.get("class"))
-        position = 0
-        for i, wanted in enumerate(expected["visible"]):
-            value, pending = _pending(wanted)
-            if error:
-                compare(f"visible[{i}]", value, None, error)
-                continue
-            needle = " ".join(value.split()) if is_html else value
-            at = text.find(needle, position)
-            compare(f"visible[{i}]", value, value if at >= 0 else text, None, pending)
-            position = at + len(needle) if at >= 0 else position
+    if "visible" in expected:
+        value, pending = _pending(expected["visible"])
+        text, error = _shown(props, kind)
+        compare("visible", value, value if not error and _same_text(value, text) else text, error, pending)
 
     if "recipients" in expected:
         _check_recipients(message, expected["recipients"], compare)
     if "attachments" in expected:
-        _check_attachments(message, expected["attachments"], compare, checks, prefix)
+        _check_attachments(message, expected["attachments"], compare, checks, prefix,
+                           str(kind).upper().startswith("REPORT."))
 
     if expected.get("recoverable"):
         haystack = searchable(message)
@@ -770,8 +954,98 @@ def check_pst(message, expected, prefix="pst"):
             found = any(value in text for text in haystack) or (file is not None and file in haystack)
             compare(f"recoverable[{i}]", value, value if found else ABSENT)
     for i, fact in enumerate(expected.get("native", [])):
-        compare(f"native[{i}]", fact, "only a mail client can show this", None, True)
+        checks.append(Check(f"{prefix}.native[{i}]", "native", fact, "only a mail client can show this"))
     return checks
+
+
+def _same_class(wanted, actual):
+    """Rules: class-case, report-class."""
+    wanted, actual = str(wanted).upper(), str(actual).upper()
+    return wanted == actual or (actual == "IPM.NOTE" and re.fullmatch(r"REPORT\..+\.(NDR|DELAYED)", wanted) is not None)
+
+
+# MS-OXCMSG 2.2.1.10: a prefix is one to three letters, a colon and a space.
+_SUBJECT_PREFIX = re.compile(r"(?:[^\W\d_]{1,3}: )?")
+
+
+def _stored_prefix(raw):
+    """The prefix that the two marker characters point out. The second one is the length of the prefix plus one."""
+    return raw[2:ord(raw[1]) + 1] if raw[:1] == "\x01" and len(raw) > 1 else ""
+
+
+def one_off_entry(name, address, flags):
+    """MS-OXCDATA 2.2.5.1: a recipient that is not in an address book."""
+    return (bytes(4) + bytes.fromhex("812B1FA4BEA310199D6E00DD010F5402") + struct.pack("<HH", 0, flags)
+            + "".join(text + "\0" for text in (name or address, "SMTP", address)).encode("utf-16-le"))
+
+
+def _entry_hashes(people, as_list):
+    """SHA-256 of the entry of one person, or of a list (MS-OXCDATA 2.3.3), with and without address book lookup."""
+    found = []
+    for flags in (0x8001, 0x9001):
+        entries = [one_off_entry(name, address, flags) for name, address in people]
+        data = entries[0]
+        if as_list:
+            body = b"".join(struct.pack("<I", len(e)) + e + bytes(-len(e) % 4) for e in entries)
+            data = struct.pack("<II", len(entries), len(body)) + body
+        found.append(hashlib.sha256(data).hexdigest())
+    return found
+
+
+def _comparable(key, value, actual):
+    """Both sides of one property in the form in which they are compared."""
+    if value == "" and actual in (ABSENT, None):
+        return value, ""  # Rule: empty-text-property
+    if actual is None:
+        return value, EMPTY
+    if isinstance(value, dict):
+        if "mask" in value:
+            bits = {"mask": value["mask"], "value": actual & value["mask"]} if isinstance(actual, int) else ABSENT
+            return value, bits
+        if "people" in value and isinstance(actual, dict):
+            return value, value if actual.get("sha256") in _entry_hashes(value["people"], True) else actual
+        if "headersSha256" in value and isinstance(actual, str):
+            return value, value if headers_hash(actual.encode("utf-8")) == value["headersSha256"] else actual
+    elif key == "0x0037" and isinstance(actual, str):
+        return value, re.sub(r"\A\x01.", "", actual, flags=re.S)  # Rule: subject-prefix-marker
+    return value, actual
+
+
+def headers_hash(raw):
+    """SHA-256 of every header with its name and value in order. Rule: header-folding. Thunderbird's own X-Mozilla
+    lines are not part of the mail; state and mbox headers compare them."""
+    return value_hash([[name, value] for name, value in Entity(raw).headers
+                       if not name.lower().startswith("x-mozilla-")])
+
+
+def _derived(kind, props, expected):
+    """Values that follow from other facts. They are compared when the property is there."""
+    people = _pending(expected.get("recipients", []))[0]
+    found = {"0x001A": kind, "0x0064": "SMTP", "0x0C1E": "SMTP", "0x0026": 0, "0x0E17": 0, "0x1080": -1,
+             "0x1016": 3 if props.get("0X1013", ABSENT) != ABSENT else 1}
+    subject = _pending(expected.get("pst", {}).get("0x0037", ""))[0]
+    if isinstance(subject, str):
+        found["0x0E1D"] = subject[_SUBJECT_PREFIX.match(subject).end():]
+    for key, number in (("0x0E04", 1), ("0x0E03", 2), ("0x0E02", 3)):
+        found[key] = "; ".join(p["name"] or p["address"] for p in people if p["type"] == number)
+    if str(kind).upper().startswith("REPORT."):
+        found["0x1001"] = props.get("0X1001")  # Compared as 0x1000.
+    return found
+
+
+def _check_others(kind, props, stated, derived, compare, prefix=""):
+    """Every property that no expectation mentions."""
+    unchecked = {_property_key(key) for key in UNCHECKED_PROPERTIES[kind]}
+    derived = {_property_key(key): (key, value) for key, value in derived.items()}
+    for key, actual in props.items():
+        if key in stated or key in unchecked:
+            continue
+        guid, colon, rest = key.partition(":")
+        shown = f"{{{guid}}}:{rest}" if colon else key.replace("0X", "0x", 1)
+        name, value = derived.get(key, (shown, ABSENT))
+        if value == "" and actual is None:
+            actual = ""  # Rule: empty-text-property
+        compare(prefix + name, value, EMPTY if actual is None and value is not None else actual, _error(actual))
 
 
 def _check_recipients(message, wanted, compare):
@@ -787,14 +1061,29 @@ def _check_recipients(message, wanted, compare):
         return [{"type": p["type"], "name": p["name"] or p["address"], "address": p["address"]}
                 for p in sorted(people, key=lambda p: p["type"])]
     compare("recipients", canonical(wanted), canonical(actual), None, pending)
+    for i, person in enumerate(actual):
+        props = {_property_key(k): v for k, v in person.get("props", {}).items()}
+        name, address = person["name"], person["address"]
+        # The same facts in the other properties that Outlook may read them from.
+        derived = {"0x0C15": person["type"], "0x0FFE": 6, "0x3001": name, "0x3002": "SMTP", "0x3003": address,
+                   "0x3900": 0, "0x5FF6": name, "0x5FFF": 0}
+        for key in ("0x0FFF", "0x5FF7"):
+            entry = props.get(_property_key(key))
+            if isinstance(entry, dict) and entry.get("sha256") in _entry_hashes([(name, address)], False):
+                derived[key] = entry
+            else:
+                derived[key] = "the name and address of this recipient"
+        _check_others("recipient", props, {}, derived, compare, f"recipients[{i}].")
 
 
-def _check_attachments(message, wanted, compare, checks, prefix):
+def _check_attachments(message, wanted, compare, checks, prefix, is_report):
     wanted, all_pending = _pending(wanted)
     actual = message.get("attachments", {"error": "the dump has no attachment list"})
     if _error(actual):
         compare("attachments", len(wanted), None, _error(actual))
         return
+    if is_report and len(actual) < len(wanted):  # Rule: report-class
+        wanted = [entry for entry in wanted if not entry.get("inReport")]
     for i in range(max(len(wanted), len(actual))):
         name = f"attachments[{i}]"
         entry = wanted[i] if i < len(wanted) else None
@@ -803,21 +1092,28 @@ def _check_attachments(message, wanted, compare, checks, prefix):
             compare(name, "present", ABSENT, None, all_pending)
             continue
         props = {_property_key(k): v for k, v in found.get("props", {}).items()}
-        shown_name = next((props[k] for k in ("0X3707", "0X3704") if props.get(k) is not None), None)
-        inner = found.get("message")
+        shown_name, method, inner = _attachment_name(props, found), found.get("method"), found.get("message")
         if entry is None:
-            compare(name, ABSENT, {"name": shown_name, "method": found.get("method"), "sha256": found.get("sha256")},
+            compare(name, ABSENT, {"name": shown_name, "method": method, "sha256": found.get("sha256")},
                     None, all_pending)
             continue
-        if "name" in entry:
-            value, pending = _pending(entry["name"])
-            compare(f"{name}.name", value, shown_name, _error(shown_name), pending or all_pending)
-        hidden = props.get("0X7FFE")
-        value, pending = _pending(entry["visible"])
-        compare(f"{name}.visible", value, not hidden, _error(hidden), pending or all_pending)
-        if "mimeType" in entry:
-            compare(f"{name}.type", entry["mimeType"], props.get("0X370E", ABSENT), _error(props.get("0X370E")),
-                    all_pending)
+        fields = {"name": shown_name}
+        fields.update({field: props.get(_property_key(key), ABSENT) for field, key in ATTACHMENT_FIELDS.items()})
+        stated = {_property_key("0x3707")}
+        for field, found_value in fields.items():
+            if field in entry:
+                value, pending = _pending(entry[field])
+                compare(f"{name}.{field}", value, EMPTY if found_value is None and field != "name" else found_value,
+                        _error(found_value), pending or all_pending)
+                stated.add(_property_key(ATTACHMENT_FIELDS.get(field, "0x3707")))
+        derived = {"0x3705": 5 if "message" in entry else 1}
+        if isinstance(shown_name, str):
+            derived["0x3703"] = ntpath.splitext(shown_name)[1]
+            if method != 5:
+                derived["0x3001"] = shown_name
+        if method == 5 and "0X3707" not in props:
+            stated.add("0X3001")  # Compared as the name.
+        _check_others("attachment", props, stated, derived, compare, name + ".")
         if "sha256" in entry:
             digest = found.get("sha256")
             missing = None if isinstance(digest, str) else "the dump has no attachment hash"
@@ -827,7 +1123,15 @@ def _check_attachments(message, wanted, compare, checks, prefix):
             if _error(found) or _error(inner):
                 compare(f"{name}.message", "message", None, _error(found) or _error(inner))
             elif inner is None:
-                compare(f"{name}.message", "message", {"method": found.get("method"), "sha256": found.get("sha256")},
+                compare(f"{name}.message", "message", {"method": method, "sha256": found.get("sha256")},
                         None, all_pending)
             else:
                 checks += check_pst(inner, entry["message"], f"{prefix}.{name}.message")
+
+
+def _attachment_name(props, found):
+    """The name Outlook shows. Rule: attached-mail-name."""
+    name = next((props[k] for k in ("0X3707", "0X3704") if props.get(k) is not None), None)
+    if name is None and found.get("method") == 5 and isinstance(props.get("0X3001"), str):
+        return re.sub(r" \(\d+ (?:bytes|KB|MB)\)\Z", "", props["0X3001"])
+    return name

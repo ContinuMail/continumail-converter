@@ -4,15 +4,33 @@
   "class": "IPM.Note",
   "pst": {
     "0x0037": "Damaged Base64",
+    "0x0070": "Damaged Base64",
     "0x0042": "Anna Example",
     "0x0065": "anna@example.com",
-    "0x0E06": "133541062250000000",
+    "0x0C1A": "Anna Example",
+    "0x0C1F": "anna@example.com",
     "0x0039": "133541062200000000",
-    "0x1035": "<invalid-base64@example.com>",
+    "0x0E06": "133541062250000000",
     "0x0E07": {
-      "mask": 1,
+      "mask": 9,
       "value": 1
-    }
+    },
+    "0x0017": 1,
+    "0x0036": "absent",
+    "0x1035": "<invalid-base64@example.com>",
+    "0x1039": "absent",
+    "0x1042": "absent",
+    "0x004F": "absent",
+    "0x0050": "absent",
+    "0x007D": {
+      "headersSha256": "66c5a3bb68b09690fb88fd7efcb672a8d8e64fa596170ca2c744099df0a3bcc2"
+    },
+    "0x1000": "Damaged file.",
+    "0x1013": "absent",
+    "0x1081": "absent",
+    "0x1082": "absent",
+    "0x1090": "absent",
+    "{00020329-0000-0000-C000-000000000046}:Keywords": "absent"
   },
   "visible": [
     "Damaged file."
@@ -28,7 +46,11 @@
   "attachments": [
     {
       "name": "damaged.bin",
-      "visible": true,
+      "mimeType": "application/octet-stream",
+      "contentId": "absent",
+      "location": "absent",
+      "flags": "absent",
+      "hidden": "absent",
       "sha256": "f8b8ab42fc8e042bf5c8a924d87e1878bb179c9d9177d2d33fead3b75d347392"
     }
   ],
@@ -62,6 +84,13 @@
   },
   "knownFailures": [
     {
+      "check": "outcome",
+      "expected": "source-damaged",
+      "actual": "complete",
+      "finding": "NEW-damage-not-reported",
+      "stage": "1A"
+    },
+    {
       "check": "mbox.header[date]",
       "expected": [
         "Tue, 05 Mar 2024 10:57:00 +0100"
@@ -80,7 +109,8 @@
         "to",
         "subject",
         "date",
-        "message-id"
+        "message-id",
+        "mime-version"
       ],
       "actual": [
         "from",
@@ -88,16 +118,10 @@
         "subject",
         "to",
         "message-id",
-        "received"
+        "received",
+        "mime-version"
       ],
       "finding": "FID-012",
-      "stage": "1A"
-    },
-    {
-      "check": "outcome",
-      "expected": "source-damaged",
-      "actual": "complete",
-      "finding": "NEW-damage-not-reported",
       "stage": "1A"
     }
   ]

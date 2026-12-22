@@ -4,15 +4,38 @@
   "class": "IPM.Note",
   "pst": {
     "0x0037": "[list] News",
+    "0x0070": "[list] News",
     "0x0042": "Anna Example",
     "0x0065": "anna@example.com",
-    "0x0E06": "133541054450000000",
+    "0x0C1A": "Anna Example",
+    "0x0C1F": "anna@example.com",
     "0x0039": "133541054400000000",
-    "0x1035": "<list-footer@example.com>",
+    "0x0E06": "133541054450000000",
     "0x0E07": {
-      "mask": 1,
+      "mask": 9,
       "value": 1
-    }
+    },
+    "0x0017": 1,
+    "0x0036": "absent",
+    "0x1035": "<list-footer@example.com>",
+    "0x1039": "absent",
+    "0x1042": "absent",
+    "0x004F": "absent",
+    "0x0050": "absent",
+    "0x007D": {
+      "headersSha256": "a3e27f01c75ff6038cd9f8411e38e6769aa67436c812ec14849afaf80a54d5ab"
+    },
+    "0x1000": {
+      "texts": [
+        "The news itself.",
+        "_______________________________________________\nSynthetic mailing list\nhttps://example.com/list"
+      ]
+    },
+    "0x1013": "absent",
+    "0x1081": "absent",
+    "0x1082": "absent",
+    "0x1090": "absent",
+    "{00020329-0000-0000-C000-000000000046}:Keywords": "absent"
   },
   "visible": [
     "The news itself.",
@@ -55,8 +78,23 @@
   },
   "knownFailures": [
     {
-      "check": "pst.visible[1]",
-      "expected": "_______________________________________________\nSynthetic mailing list\nhttps://example.com/list",
+      "check": "pst.0x1000",
+      "expected": {
+        "texts": [
+          "The news itself.",
+          "_______________________________________________\nSynthetic mailing list\nhttps://example.com/list"
+        ]
+      },
+      "actual": "The news itself.",
+      "finding": "FID-011",
+      "stage": "1A"
+    },
+    {
+      "check": "pst.visible",
+      "expected": [
+        "The news itself.",
+        "_______________________________________________\nSynthetic mailing list\nhttps://example.com/list"
+      ],
       "actual": "The news itself.",
       "finding": "FID-011",
       "stage": "1A"
@@ -80,7 +118,8 @@
         "to",
         "subject",
         "date",
-        "message-id"
+        "message-id",
+        "mime-version"
       ],
       "actual": [
         "from",
@@ -88,7 +127,8 @@
         "subject",
         "to",
         "message-id",
-        "received"
+        "received",
+        "mime-version"
       ],
       "finding": "FID-012",
       "stage": "1A"
@@ -103,10 +143,16 @@
     {
       "check": "mbox.containers",
       "expected": [
-        [
-          {},
-          {}
-        ]
+        {
+          "parameters": {},
+          "disposition": [
+            "",
+            null,
+            {}
+          ],
+          "encoding": null,
+          "headers": {}
+        }
       ],
       "actual": [],
       "finding": "FID-011",

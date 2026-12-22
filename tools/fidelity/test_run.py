@@ -15,6 +15,7 @@ from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
+import compare
 import run
 
 # The stand-in "PST" is the mbox itself. FAKE_* variables make the tools misbehave.
@@ -37,8 +38,11 @@ data = pathlib.Path(args[args.index("--input") + 1]).read_bytes()
 old, new = os.environ.get("FAKE_REPLACE", "|").split("|")
 if old:
     data = data.replace(old.encode(), new.encode())
-(out / "Fidelity").write_bytes(data)
-print(json.dumps({"type": "done"}))
+if os.environ.get("FAKE_REVERSE"):
+    data = b"".join(b"From - " + part for part in reversed(data.split(b"From - ")[1:]))
+(out / os.environ.get("FAKE_FOLDER", "Fidelity")).write_bytes(data)
+print(json.dumps({"type": "done", **json.loads(os.environ.get("FAKE_EXPORT_DONE", "{}"))}))
+sys.exit(int(os.environ.get("FAKE_EXPORT_EXIT", "0")))
 """
 FAKE_VALIDATOR = """
 import os, sys
@@ -54,15 +58,25 @@ def message(number, text, message_id=True, subject=True):
 
 
 def dumped(number, text, **changes):
-    props = {"0x1035": f"<{number}@example.com>", "0x0037": f"Mail {number}", "0x1000": text + "\r\n"}
+    props = {"0x1035": f"<{number}@example.com>", "0x0037": f"Mail {number}", "0x1000": text + "\r\n", "0x0E07": 1}
     props.update(changes)
     return {"folder": ["Fidelity"], "class": "IPM.Note", "props": {k: v for k, v in props.items() if v is not None},
             "recipients": [], "attachments": []}
 
 
+CATEGORIES = {"folder": ["Calendar"], "class": "IPM.Configuration.CategoryList", "props": {}, "recipients": [],
+              "attachments": []}
+
+
 def expectation(number, text, **changes):
-    return {"description": "x", "outcome": "complete", "pst": {"0x0037": f"Mail {number}"}, "visible": [text],
-            "recipients": [], "attachments": [], "mbox": {}, "knownFailures": [], **changes}
+    pst = {key: "absent" for key in compare.CORE_PROPERTIES}
+    pst.update({"0x0037": f"Mail {number}", "0x1035": f"<{number}@example.com>", "0x1000": text + "\r\n",
+                "0x0E07": {"mask": 9, "value": 1}, **changes.pop("pst", {})})
+    return {"description": "x", "outcome": "complete", "class": "IPM.Note", "pst": pst, "visible": [text],
+            "recoverable": [], "recipients": [], "attachments": [],
+            "mbox": {"headers": {"Subject": [f"Mail {number}"], "Message-ID": [f"<{number}@example.com>"]},
+                     "structure": "text/plain", "parts": [{"type": "text/plain", "text": text}],
+                     "state": {"read": False}}, "knownFailures": [], **changes}
 
 
 class RunTests(unittest.TestCase):
@@ -76,7 +90,7 @@ class RunTests(unittest.TestCase):
         self.environment = {}
         self.case("one", message(1, "First"), expectation(1, "First"))
         self.case("two", message(2, "Second"), expectation(2, "Second"))
-        self.dump = {"schemaVersion": 1, "opened": True, "unverified": 0, "errors": [], "associatedMessages": [],
+        self.dump = {"schemaVersion": 1, "opened": True, "unverified": 0, "errors": [], "associatedMessages": [CATEGORIES],
                      "messages": [dumped(1, "First"), dumped(2, "Second")]}
 
     def case(self, name, original, expected):
@@ -187,11 +201,23 @@ class RunTests(unittest.TestCase):
 
     def test_pending_checks_are_listed_in_development(self):
         self.case("one", message(1, "First"), expectation(
-            1, "First", pst={"0x0037": {"value": "Mail 1", "pendingNative": True}}))
+            1, "First", pst={"0x0037": {"value": "Mail 1", "pendingNative": True}},
+            pendingActual={"pst.0x0037": "Mail 1"}))
         code, text = self.run_it()
         self.assertEqual(0, code, text)
-        self.assertIn("one: pst.0x0037", text)
+        self.assertRegex(text, r"(?m)^  one: pst\.0x0037$")
         self.assertIn("pending-native:pst.0x0037", self.run_it("--mode", "release")[1])
+
+    def test_a_pending_check_prints_both_values_and_fails_when_the_value_changes(self):
+        self.case("one", message(1, "First"), expectation(
+            1, "First", pst={"0x1090": {"value": 2, "pendingNative": True}}, pendingActual={"pst.0x1090": "absent"}))
+        code, text = self.run_it()
+        self.assertEqual(0, code, text)
+        self.assertIn('one: pst.0x1090: expected 2, found "absent"', text)
+        self.dump["messages"][0]["props"]["0x1090"] = 1
+        code, text = self.run_it()
+        self.assertEqual(1, code)
+        self.assertIn("one: changed-pending:pst.0x1090: expected 2, found 1", text)
 
     def test_known_failures_are_listed_by_finding(self):
         self.case("one", message(1, "First"), expectation(1, "First", knownFailures=[
@@ -218,8 +244,7 @@ class RunTests(unittest.TestCase):
     def test_notices_are_printed_and_never_fail(self):
         self.dump["notices"] = [{"stage": "message", "notice": "whole file"}]
         self.dump["messages"][0]["notices"] = ["the message has no recipient table"]
-        self.dump["associatedMessages"] = [{"folder": ["Calendar"], "class": "IPM.X", "props": {}, "recipients": [],
-                                            "attachments": [], "notices": ["Missing Sub-Node Tree on message"]}]
+        self.dump["associatedMessages"] = [{**CATEGORIES, "notices": ["Missing Sub-Node Tree on message"]}]
         code, text = self.run_it()
         self.assertEqual(0, code, text)
         for notice in ("whole file", "the message has no recipient table", "Missing Sub-Node Tree on message"):
@@ -227,19 +252,77 @@ class RunTests(unittest.TestCase):
         self.assertNotIn("notice", self.run_it("--mode", "release")[1].lower().split("failed:")[1])
 
     def test_an_error_in_a_hidden_item_fails(self):
-        self.dump["associatedMessages"] = [{"folder": ["Calendar"], "class": "IPM.X", "props": {}, "error": "bad"}]
+        self.dump["associatedMessages"] = [{**CATEGORIES, "error": "bad"}]
         self.dump["unverified"] = 1
         code, text = self.run_it()
         self.assertEqual(1, code)
-        self.assertIn("run.hidden-item: Calendar/IPM.X: bad", text)
+        self.assertIn("run.hidden-item: Calendar/IPM.Configuration.CategoryList: bad", text)
 
-    def test_unreadable_values_outside_the_checks_fail_in_release(self):
-        self.dump["messages"][0]["props"]["0x1234"] = {"error": "bad"}
-        self.dump["unverified"] = 1
+    def test_hidden_items_must_be_exactly_the_expected_ones(self):
+        extra = dict(CATEGORIES, **{"class": "IPM.Extra", "folder": ["Fidelity"]})
+        for items in ([], [CATEGORIES, CATEGORIES], [CATEGORIES, extra]):
+            self.dump["associatedMessages"] = items
+            code, text = self.run_it()
+            self.assertEqual(1, code)
+            self.assertIn("run.hidden-items", text)
+        self.dump["associatedMessages"] = [{**CATEGORIES, "props": {"0x1234": 1, "0x7C08": {}}}]
         code, text = self.run_it()
-        self.assertEqual(0, code, text)
-        self.assertIn("one: props.0x1234: bad", text)
-        self.assertIn("run.unreadable", self.run_it("--mode", "release")[1])
+        self.assertEqual(1, code)
+        self.assertIn("0x1234 is not explained", text)
+        self.assertNotIn("0x7C08", text)
+
+    def test_unreadable_values_outside_the_checks_fail_in_both_modes(self):
+        self.dump["messages"][0]["props"]["0x0E08"] = {"error": "bad"}  # A property that no check reads.
+        self.dump["unverified"] = 1
+        for mode in ("development", "release"):
+            code, text = self.run_it("--mode", mode)
+            self.assertEqual(1, code, text)
+            self.assertIn("run.unreadable: message 1 (<1@example.com>): props.0x0E08: bad", text)
+
+    def test_wrong_folder_fails(self):
+        self.dump["messages"][1]["folder"] = ["Junk"]
+        code, text = self.run_it()
+        self.assertEqual(1, code)
+        self.assertIn("two: pst.folder", text)
+        self.assertNotIn("one: pst.folder", text)
+
+    def test_wrong_order_fails_on_both_sides(self):
+        self.dump["messages"].reverse()
+        code, text = self.run_it()
+        self.assertEqual(1, code)
+        self.assertIn("run.order-pst", text)
+        self.assertNotIn("run.order-mbox", text)
+        self.dump["messages"].reverse()
+        self.environment["FAKE_REVERSE"] = "1"
+        code, text = self.run_it()
+        self.assertEqual(1, code)
+        self.assertIn("run.order-mbox", text)
+        self.assertNotIn("run.order-pst", text)
+
+    def test_an_export_that_is_not_complete_fails(self):
+        for exit_code, done in (("3", {}), ("4", {}), ("4", {"outcome": "incomplete"}), ("0", {"outcome": "incomplete"}),
+                                ("0", {"outcome": "complete-with-limitations"}), ("4", {"outcome": "complete"})):
+            self.environment.update(FAKE_EXPORT_EXIT=exit_code, FAKE_EXPORT_DONE=json.dumps(done))
+            code, text = self.run_it()
+            self.assertEqual(1, code)
+            self.assertIn(f"run.export-outcome: exit code {exit_code}", text)
+        self.environment.update(FAKE_EXPORT_EXIT="0", FAKE_EXPORT_DONE=json.dumps({"outcome": "complete"}))
+        self.assertEqual(0, self.run_it()[0])
+
+    def test_the_exported_folder_keeps_its_name(self):
+        self.environment["FAKE_FOLDER"] = "Other"
+        code, text = self.run_it()
+        self.assertEqual(1, code)
+        self.assertIn("run.export-files", text)
+
+    def test_an_incomplete_expectation_is_refused(self):
+        for key in ("recipients", "visible", "class"):
+            expected = expectation(1, "First")
+            del expected[key]
+            self.case("one", message(1, "First"), expected)
+            code, text = self.run_it()
+            self.assertEqual(2, code)
+            self.assertIn(f"one: the expectation does not state {key}", text)
 
     def test_errors_of_the_whole_file_and_a_wrong_count_fail(self):
         self.dump["errors"], self.dump["unverified"] = [{"stage": "folder table", "error": "bad"}], 1
@@ -257,7 +340,10 @@ class RunTests(unittest.TestCase):
                       "sha256": sha256(b"abc").hexdigest()}
         original = (b"Message-ID: <1@example.com>\r\nSubject: Mail 1\r\n"
                     b"Content-Type: application/octet-stream; name=a\r\n\r\nabc")
-        self.case("one", original, expectation(1, "", visible=[]))
+        expected = expectation(1, "", visible=[])
+        expected["mbox"].update(structure="application/octet-stream",
+                                parts=[{"type": "application/octet-stream", "name": "a", "sha256": attachment["sha256"]}])
+        self.case("one", original, expected)
         self.dump["messages"][0]["attachments"] = [attachment, attachment]
         self.run_it()
         metrics = json.loads((self.root / "out" / "metrics.json").read_text("utf-8"))
@@ -267,33 +353,66 @@ class RunTests(unittest.TestCase):
         self.assertGreater(metrics["peakMemoryBytes"]["convert"], 0)
         self.assertGreater(metrics["peakTemporaryDiskBytes"], 0)
 
-    def native(self, name, source, content, messages):
+    def native(self, name, source, content, messages, **changes):
         folder = self.root / "native" / name
-        folder.mkdir()
+        folder.mkdir(exist_ok=True)
         (folder / source).write_bytes(content)
-        (folder / "expected.json").write_text(json.dumps(
-            {"description": "x", "outcome": "complete", "messages": messages}), "utf-8")
+        fixture = {"description": "x", "folder": "Fidelity", "hiddenItems": [], "messages": messages, **changes}
+        (folder / "expected.json").write_text(json.dumps(fixture), "utf-8")
+
+    def run_native(self, *extra):
+        """Only what the native fixture says. The synthetic case uses the same dump and passes or not on its own."""
+        code, text = self.run_it("--case", "one", *extra)
+        return code, [line for line in text.splitlines() if "native/" in line and "messages," not in line], text
 
     def test_thunderbird_mbox_fixture(self):
         self.native("tb", "input.mbox", b"From - x\r\n" + message(1, "First") + b"\r\n",
-                    [expectation(1, "First", match={"messageId": "<1@example.com>"})])
+                    [expectation(1, "First", match={"messageId": "<1@example.com>"})],
+                    hiddenItems=run.HIDDEN_ITEMS)
         self.dump["messages"].pop()
-        self.assertIn("native/tb[0]", self.run_it("--case", "one", "--verbose")[1])
+        code, _, text = self.run_native("--verbose")
+        self.assertEqual(0, code, text)
+        self.assertIn("native/tb[0]", text)
 
     def test_outlook_pst_fixture_is_exported_and_converted_back(self):
         content = b"From - x\r\n" + message(1, "First") + b"\r\n"
-        self.native("ol", "input.pst", content, [expectation(1, "First", match={"messageId": "<1@example.com>"},
-                                                             mbox={"headers": {"Subject": ["Mail 1"]}})])
+        self.native("ol", "input.pst", content, [expectation(1, "First", match={"messageId": "<1@example.com>"})],
+                    hiddenItems=run.HIDDEN_ITEMS)
         self.dump["messages"].pop()
-        code, text = self.run_it("--case", "one")
+        code, _, text = self.run_native()
         self.assertEqual(0, code, text)
         self.environment["FAKE_REPLACE"] = "Mail 1|Mail"
-        code, text = self.run_it("--case", "one")
-        self.assertIn("native/ol[0]: mbox.header[subject]", text)
+        self.assertIn("  native/ol[0]: mbox.header[subject]", self.run_native()[1])
+
+    def test_native_message_outcomes_are_checked_one_by_one(self):
+        content = b"".join(b"From - x\r\n" + message(i, t) + b"\r\n" for i, t in ((1, "First"), (2, "Second")))
+        self.native("tb", "input.mbox", content, [
+            expectation(1, "First", match={"messageId": "<1@example.com>"}, outcome="incomplete"),
+            expectation(2, "Second", match={"messageId": "<2@example.com>"})])
+        self.environment.update(FAKE_DONE=json.dumps({"outcome": "incomplete"}), FAKE_EXIT="4")
+        for number, failed in ((1, []), (2, ["  native/tb[0]: outcome", "  native/tb[1]: outcome"])):
+            self.environment["FAKE_REPORT"] = json.dumps(
+                {"issues": [{"code": "x", "origin": "Converter", "itemReference": f"message {number}"}]})
+            self.assertEqual(failed, [line for line in self.run_native()[1] if "outcome" in line])
 
     def test_native_fixture_without_input_is_an_error(self):
         (self.root / "native" / "broken").mkdir()
         self.assertEqual(2, self.run_it()[0])
+
+    def test_native_fixture_must_state_the_same_facts_as_a_case(self):
+        complete = expectation(1, "First", match={"messageId": "<1@example.com>"})
+        for key in ("recipients", "outcome", "mbox"):
+            self.native("tb", "input.mbox", b"From - x\r\n\r\n", [{k: v for k, v in complete.items() if k != key}])
+            code, text = self.run_it()
+            self.assertEqual(2, code)
+            self.assertIn(f"native/tb[0]: the expectation does not state {key}", text)
+        self.native("tb", "input.mbox", b"From - x\r\n\r\n", [])
+        self.assertIn("does not state any message", self.run_it()[1])
+        path = self.root / "native" / "tb" / "expected.json"
+        for key in ("folder", "hiddenItems"):
+            self.native("tb", "input.mbox", b"From - x\r\n\r\n", [complete])
+            path.write_text(json.dumps({k: v for k, v in json.loads(path.read_text("utf-8")).items() if k != key}))
+            self.assertIn(f"native/tb does not state {key}", self.run_it()[1])
 
 
 class Matching(unittest.TestCase):

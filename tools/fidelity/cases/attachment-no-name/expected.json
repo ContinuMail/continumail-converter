@@ -4,15 +4,33 @@
   "class": "IPM.Note",
   "pst": {
     "0x0037": "Nameless file",
+    "0x0070": "Nameless file",
     "0x0042": "Anna Example",
     "0x0065": "anna@example.com",
-    "0x0E06": "133541056250000000",
+    "0x0C1A": "Anna Example",
+    "0x0C1F": "anna@example.com",
     "0x0039": "133541056200000000",
-    "0x1035": "<attachment-no-name@example.com>",
+    "0x0E06": "133541056250000000",
     "0x0E07": {
-      "mask": 1,
+      "mask": 9,
       "value": 1
-    }
+    },
+    "0x0017": 1,
+    "0x0036": "absent",
+    "0x1035": "<attachment-no-name@example.com>",
+    "0x1039": "absent",
+    "0x1042": "absent",
+    "0x004F": "absent",
+    "0x0050": "absent",
+    "0x007D": {
+      "headersSha256": "68e6771b86d85306851a06b57af827f7a50c469712cbee8696029f274596a207"
+    },
+    "0x1000": "No name.",
+    "0x1013": "absent",
+    "0x1081": "absent",
+    "0x1082": "absent",
+    "0x1090": "absent",
+    "{00020329-0000-0000-C000-000000000046}:Keywords": "absent"
   },
   "visible": [
     "No name."
@@ -31,7 +49,11 @@
         "value": null,
         "pendingNative": true
       },
-      "visible": true,
+      "mimeType": "application/pdf",
+      "contentId": "absent",
+      "location": "absent",
+      "flags": "absent",
+      "hidden": "absent",
       "sha256": "3fa4e3112ecb3402696385ad6f0c43a75dfd2eb6d95f7f1ef8d44d992bf446a8"
     }
   ],
@@ -62,6 +84,9 @@
       "keywords": []
     }
   },
+  "pendingActual": {
+    "pst.attachments[0].name": "attachment-1.pdf"
+  },
   "knownFailures": [
     {
       "check": "mbox.header[date]",
@@ -82,7 +107,8 @@
         "to",
         "subject",
         "date",
-        "message-id"
+        "message-id",
+        "mime-version"
       ],
       "actual": [
         "from",
@@ -90,7 +116,8 @@
         "subject",
         "to",
         "message-id",
-        "received"
+        "received",
+        "mime-version"
       ],
       "finding": "FID-012",
       "stage": "1A"

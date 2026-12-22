@@ -4,19 +4,37 @@
   "class": "IPM.Note",
   "pst": {
     "0x0037": "Starred",
+    "0x0070": "Starred",
     "0x0042": "Anna Example",
     "0x0065": "anna@example.com",
-    "0x0E06": "133541051450000000",
+    "0x0C1A": "Anna Example",
+    "0x0C1F": "anna@example.com",
     "0x0039": "133541051400000000",
-    "0x1035": "<star@example.com>",
+    "0x0E06": "133541051450000000",
     "0x0E07": {
-      "mask": 1,
+      "mask": 9,
       "value": 1
     },
-    "0x1000": "Starred mail.\r\n",
+    "0x0017": 1,
+    "0x0036": "absent",
+    "0x1035": "<star@example.com>",
+    "0x1039": "absent",
+    "0x1042": "absent",
+    "0x004F": "absent",
+    "0x0050": "absent",
+    "0x007D": {
+      "headersSha256": "d781406bdb4523e4e22a86d86829f969746ca30e5654b790db180504ad87e543"
+    },
+    "0x1000": "Starred mail.\n",
     "0x1013": "absent",
+    "0x1081": "absent",
+    "0x1082": "absent",
     "0x1090": {
       "value": 2,
+      "pendingNative": true
+    },
+    "{00020329-0000-0000-C000-000000000046}:Keywords": {
+      "value": "absent",
       "pendingNative": true
     }
   },
@@ -53,6 +71,12 @@
       "keywords": []
     }
   },
+  "pendingActual": {
+    "pst.0x1090": "absent",
+    "pst.{00020329-0000-0000-C000-000000000046}:Keywords": [
+      "Star"
+    ]
+  },
   "knownFailures": [
     {
       "check": "pst.0x1000",
@@ -80,7 +104,8 @@
         "to",
         "subject",
         "date",
-        "message-id"
+        "message-id",
+        "mime-version"
       ],
       "actual": [
         "from",
@@ -88,7 +113,8 @@
         "subject",
         "to",
         "message-id",
-        "received"
+        "received",
+        "mime-version"
       ],
       "finding": "FID-012",
       "stage": "1A"

@@ -4,18 +4,34 @@
   "class": "IPM.Note",
   "pst": {
     "0x0037": "Important",
+    "0x0070": "Important",
     "0x0042": "Anna Example",
     "0x0065": "anna@example.com",
-    "0x0E06": "133541050250000000",
+    "0x0C1A": "Anna Example",
+    "0x0C1F": "anna@example.com",
     "0x0039": "133541050200000000",
-    "0x1035": "<importance-high@example.com>",
+    "0x0E06": "133541050250000000",
     "0x0E07": {
-      "mask": 1,
+      "mask": 9,
       "value": 1
     },
-    "0x1000": "Act now.\r\n",
+    "0x0017": 2,
+    "0x0036": "absent",
+    "0x1035": "<importance-high@example.com>",
+    "0x1039": "absent",
+    "0x1042": "absent",
+    "0x004F": "absent",
+    "0x0050": "absent",
+    "0x007D": {
+      "headersSha256": "16e7466137962d47e60c21604039d56c29d78b06ad573dcfedf0b28e44d5a2d7"
+    },
+    "0x1000": "Act now.\n",
     "0x1013": "absent",
-    "0x0017": 2
+    "0x1081": "absent",
+    "0x1082": "absent",
+    "0x1090": "absent",
+    "{00020329-0000-0000-C000-000000000046}:Keywords": "absent",
+    "0x0026": 1
   },
   "visible": [
     "Act now."
@@ -110,7 +126,8 @@
         "to",
         "subject",
         "date",
-        "message-id"
+        "message-id",
+        "mime-version"
       ],
       "actual": [
         "from",
@@ -118,7 +135,8 @@
         "subject",
         "to",
         "message-id",
-        "received"
+        "received",
+        "mime-version"
       ],
       "finding": "FID-012",
       "stage": "1A"

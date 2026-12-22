@@ -4,18 +4,33 @@
   "class": "IPM.Note",
   "pst": {
     "0x0037": "word01 word02 word03 word04 word05 word06 word07 word08 word09 word10 word11 word12 word13 word14 word15 word16 word17 word18 word19 word20 word21 word22 word23 word24 word25 word26 word27 word28 word29 word30 word31 word32 word33 word34 word35 word36 word37 word38 word39 word40 word41 word42 word43 word44 word45 word46 word47 word48 word49 word50 word51 word52 word53 word54 word55 word56 word57 x",
+    "0x0070": "word01 word02 word03 word04 word05 word06 word07 word08 word09 word10 word11 word12 word13 word14 word15 word16 word17 word18 word19 word20 word21 word22 word23 word24 word25 word26 word27 word28 word29 word30 word31 word32 word33 word34 word35 word36 word37 word38 word39 word40 word41 word42 word43 word44 word45 word46 word47 word48 word49 word50 word51 word52 word53 word54 word55 word56 word57 x",
     "0x0042": "Anna Example",
     "0x0065": "anna@example.com",
-    "0x0E06": "133541046050000000",
+    "0x0C1A": "Anna Example",
+    "0x0C1F": "anna@example.com",
     "0x0039": "133541046000000000",
-    "0x1035": "<subject-400@example.com>",
+    "0x0E06": "133541046050000000",
     "0x0E07": {
-      "mask": 1,
+      "mask": 9,
       "value": 1
     },
-    "0x1000": "Long subject.\r\n",
+    "0x0017": 1,
+    "0x0036": "absent",
+    "0x1035": "<subject-400@example.com>",
+    "0x1039": "absent",
+    "0x1042": "absent",
+    "0x004F": "absent",
+    "0x0050": "absent",
+    "0x007D": {
+      "headersSha256": "825beaafb9c53c540838ea2df3e971f381ba85bcdabf52240cfbbf87c7897ce2"
+    },
+    "0x1000": "Long subject.\n",
     "0x1013": "absent",
-    "0x0070": "word01 word02 word03 word04 word05 word06 word07 word08 word09 word10 word11 word12 word13 word14 word15 word16 word17 word18 word19 word20 word21 word22 word23 word24 word25 word26 word27 word28 word29 word30 word31 word32 word33 word34 word35 word36 word37 word38 word39 word40 word41 word42 word43 word44 word45 word46 word47 word48 word49 word50 word51 word52 word53 word54 word55 word56 word57 x"
+    "0x1081": "absent",
+    "0x1082": "absent",
+    "0x1090": "absent",
+    "{00020329-0000-0000-C000-000000000046}:Keywords": "absent"
   },
   "visible": [
     "Long subject."
@@ -65,6 +80,17 @@
       "stage": "1B"
     },
     {
+      "check": "pst.0x0070",
+      "expected": {
+        "valueSha256": "3071389a59b9deeeb94afacbcc661e6deb0819e6220e35fbc443dbe57c67aa7c"
+      },
+      "actual": {
+        "valueSha256": "93cedc256590bba927cd275f975b201301c429bf3787352940868e51121786d4"
+      },
+      "finding": "FID-004",
+      "stage": "1B"
+    },
+    {
       "check": "pst.0x1000",
       "expected": "Long subject.\n",
       "actual": "Long subject.\n\n",
@@ -72,7 +98,7 @@
       "stage": "unassigned"
     },
     {
-      "check": "pst.0x0070",
+      "check": "pst.0x0E1D",
       "expected": {
         "valueSha256": "3071389a59b9deeeb94afacbcc661e6deb0819e6220e35fbc443dbe57c67aa7c"
       },
@@ -112,7 +138,8 @@
         "to",
         "subject",
         "date",
-        "message-id"
+        "message-id",
+        "mime-version"
       ],
       "actual": [
         "from",
@@ -120,7 +147,8 @@
         "subject",
         "to",
         "message-id",
-        "received"
+        "received",
+        "mime-version"
       ],
       "finding": "FID-012",
       "stage": "1A"

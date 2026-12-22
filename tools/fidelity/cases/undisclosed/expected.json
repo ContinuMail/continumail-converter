@@ -4,17 +4,33 @@
   "class": "IPM.Note",
   "pst": {
     "0x0037": "To nobody named",
+    "0x0070": "To nobody named",
     "0x0042": "Anna Example",
     "0x0065": "anna@example.com",
-    "0x0E06": "133541070650000000",
+    "0x0C1A": "Anna Example",
+    "0x0C1F": "anna@example.com",
     "0x0039": "133541070600000000",
-    "0x1035": "<undisclosed@example.com>",
+    "0x0E06": "133541070650000000",
     "0x0E07": {
-      "mask": 1,
+      "mask": 9,
       "value": 1
     },
-    "0x1000": "Mass mail.\r\n",
-    "0x1013": "absent"
+    "0x0017": 1,
+    "0x0036": "absent",
+    "0x1035": "<undisclosed@example.com>",
+    "0x1039": "absent",
+    "0x1042": "absent",
+    "0x004F": "absent",
+    "0x0050": "absent",
+    "0x007D": {
+      "headersSha256": "7fbbb814316699d6d0bb05f7287e3a551cd1863ebd4420dbf7c1e1581307face"
+    },
+    "0x1000": "Mass mail.\n",
+    "0x1013": "absent",
+    "0x1081": "absent",
+    "0x1082": "absent",
+    "0x1090": "absent",
+    "{00020329-0000-0000-C000-000000000046}:Keywords": "absent"
   },
   "visible": [
     "Mass mail."
@@ -83,14 +99,16 @@
         "from",
         "subject",
         "date",
-        "message-id"
+        "message-id",
+        "mime-version"
       ],
       "actual": [
         "from",
         "date",
         "subject",
         "message-id",
-        "received"
+        "received",
+        "mime-version"
       ],
       "finding": "FID-012",
       "stage": "1A"

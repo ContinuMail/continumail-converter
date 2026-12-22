@@ -1,24 +1,39 @@
 {
   "description": "PGP/MIME signed: the signed bytes and the signature stay exact.",
   "outcome": "complete",
-  "class": {
-    "value": "IPM.Note",
-    "pendingNative": true
-  },
+  "class": "IPM.Note.SMIME.MultipartSigned",
   "pst": {
     "0x0037": "PGP signed",
+    "0x0070": "PGP signed",
     "0x0042": "Anna Example",
     "0x0065": "anna@example.com",
-    "0x1035": "<pgp-signed@example.com>",
+    "0x0C1A": "Anna Example",
+    "0x0C1F": "anna@example.com",
+    "0x0039": "133541037600000000",
+    "0x0E06": "133541037650000000",
     "0x0E07": {
-      "mask": 1,
+      "mask": 9,
       "value": 1
     },
-    "0x0039": "133541037600000000",
-    "0x0E06": "133541037650000000"
+    "0x0017": 1,
+    "0x0036": "absent",
+    "0x1035": "<pgp-signed@example.com>",
+    "0x1039": "absent",
+    "0x1042": "absent",
+    "0x004F": "absent",
+    "0x0050": "absent",
+    "0x007D": {
+      "headersSha256": "503ee474e17fd90f8cd1e70e0eb6530336c0042133dd2c5e63606a0406e3694e"
+    },
+    "0x1000": "The signed amount is 1,250.00 kr.\nBlåbær og trailing space  \n",
+    "0x1013": "absent",
+    "0x1081": "absent",
+    "0x1082": "absent",
+    "0x1090": "absent",
+    "{00020329-0000-0000-C000-000000000046}:Keywords": "absent"
   },
   "visible": [
-    "The signed amount is 1,250.00 kr."
+    "The signed amount is 1,250.00 kr.\nBlåbær og trailing space  "
   ],
   "recoverable": [],
   "recipients": [
@@ -30,12 +45,13 @@
   ],
   "attachments": [
     {
-      "name": "signature.asc",
-      "visible": {
-        "value": true,
-        "pendingNative": true
-      },
-      "sha256": "cf5231a8ff865b59fa724659b614ad99ada9c69b3a0330a0dac34392d791b39c"
+      "name": null,
+      "mimeType": "multipart/signed",
+      "contentId": "absent",
+      "location": "absent",
+      "flags": "absent",
+      "hidden": "absent",
+      "sha256": "f0b6a0d22c7ae5ce3168f2202ce57a01337cc6334b3ca7ec758b6bba4da46852"
     }
   ],
   "mbox": {
@@ -73,6 +89,34 @@
   },
   "knownFailures": [
     {
+      "check": "pst.class",
+      "expected": "IPM.Note.SMIME.MultipartSigned",
+      "actual": "IPM.Note",
+      "finding": "NEW-pgp-structure",
+      "stage": "1B"
+    },
+    {
+      "check": "pst.attachments[0].name",
+      "expected": null,
+      "actual": "signature.asc",
+      "finding": "NEW-pgp-structure",
+      "stage": "1B"
+    },
+    {
+      "check": "pst.attachments[0].mimeType",
+      "expected": "multipart/signed",
+      "actual": "application/pgp-signature",
+      "finding": "NEW-pgp-structure",
+      "stage": "1B"
+    },
+    {
+      "check": "pst.attachments[0].content",
+      "expected": "f0b6a0d22c7ae5ce3168f2202ce57a01337cc6334b3ca7ec758b6bba4da46852",
+      "actual": "cf5231a8ff865b59fa724659b614ad99ada9c69b3a0330a0dac34392d791b39c",
+      "finding": "NEW-pgp-structure",
+      "stage": "1B"
+    },
+    {
       "check": "mbox.header[date]",
       "expected": [
         "Tue, 05 Mar 2024 10:16:00 +0100"
@@ -91,7 +135,8 @@
         "to",
         "subject",
         "date",
-        "message-id"
+        "message-id",
+        "mime-version"
       ],
       "actual": [
         "from",
@@ -99,7 +144,8 @@
         "subject",
         "to",
         "message-id",
-        "received"
+        "received",
+        "mime-version"
       ],
       "finding": "FID-012",
       "stage": "1A"
@@ -114,19 +160,31 @@
     {
       "check": "mbox.containers",
       "expected": [
-        [
-          {
+        {
+          "parameters": {
             "micalg": "pgp-sha256",
             "protocol": "application/pgp-signature"
           },
-          {}
-        ]
+          "disposition": [
+            "",
+            null,
+            {}
+          ],
+          "encoding": null,
+          "headers": {}
+        }
       ],
       "actual": [
-        [
-          {},
-          {}
-        ]
+        {
+          "parameters": {},
+          "disposition": [
+            "",
+            null,
+            {}
+          ],
+          "encoding": null,
+          "headers": {}
+        }
       ],
       "finding": "NEW-pgp-structure",
       "stage": "1B"

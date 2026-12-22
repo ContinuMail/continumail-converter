@@ -4,25 +4,33 @@
   "class": "IPM.Note",
   "pst": {
     "0x0037": "Two authors",
-    "0x0042": {
-      "value": "Anna Example",
-      "pendingNative": true
-    },
-    "0x0065": {
-      "value": "anna@example.com",
-      "pendingNative": true
-    },
-    "0x0E06": "133541044250000000",
+    "0x0070": "Two authors",
+    "0x0042": "Anna Example",
+    "0x0065": "anna@example.com",
+    "0x0C1A": "Anna Example",
+    "0x0C1F": "anna@example.com",
     "0x0039": "133541044200000000",
-    "0x1035": "<multi-from@example.com>",
+    "0x0E06": "133541044250000000",
     "0x0E07": {
-      "mask": 1,
+      "mask": 9,
       "value": 1
     },
-    "0x1000": "Written together.\r\n",
+    "0x0017": 1,
+    "0x0036": "absent",
+    "0x1035": "<multi-from@example.com>",
+    "0x1039": "absent",
+    "0x1042": "absent",
+    "0x004F": "absent",
+    "0x0050": "absent",
+    "0x007D": {
+      "headersSha256": "a29b903581ab6fbc8266429206367a2734454fe64458ba20f901ff95f2aecd1a"
+    },
+    "0x1000": "Written together.\n",
     "0x1013": "absent",
-    "0x0C1A": "Anna Example",
-    "0x0C1F": "anna@example.com"
+    "0x1081": "absent",
+    "0x1082": "absent",
+    "0x1090": "absent",
+    "{00020329-0000-0000-C000-000000000046}:Keywords": "absent"
   },
   "visible": [
     "Written together."
@@ -113,7 +121,8 @@
         "to",
         "subject",
         "date",
-        "message-id"
+        "message-id",
+        "mime-version"
       ],
       "actual": [
         "from",
@@ -121,7 +130,8 @@
         "subject",
         "to",
         "message-id",
-        "received"
+        "received",
+        "mime-version"
       ],
       "finding": "FID-012",
       "stage": "1A"

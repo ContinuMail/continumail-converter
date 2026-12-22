@@ -4,17 +4,33 @@
   "class": "IPM.Note",
   "pst": {
     "0x0037": "No date at all",
+    "0x0070": "No date at all",
     "0x0042": "Anna Example",
     "0x0065": "anna@example.com",
-    "0x1035": "<no-date@example.com>",
+    "0x0C1A": "Anna Example",
+    "0x0C1F": "anna@example.com",
+    "0x0039": "absent",
+    "0x0E06": "absent",
     "0x0E07": {
-      "mask": 1,
+      "mask": 9,
       "value": 1
     },
-    "0x1000": "Undated.\r\n",
+    "0x0017": 1,
+    "0x0036": "absent",
+    "0x1035": "<no-date@example.com>",
+    "0x1039": "absent",
+    "0x1042": "absent",
+    "0x004F": "absent",
+    "0x0050": "absent",
+    "0x007D": {
+      "headersSha256": "183989e96180142b84d7295d063dd4c2d6bc7a27ec0785a1f38696c6caf6f12d"
+    },
+    "0x1000": "Undated.\n",
     "0x1013": "absent",
-    "0x0039": "absent",
-    "0x0E06": "absent"
+    "0x1081": "absent",
+    "0x1082": "absent",
+    "0x1090": "absent",
+    "{00020329-0000-0000-C000-000000000046}:Keywords": "absent"
   },
   "visible": [
     "Undated."
@@ -52,13 +68,6 @@
   },
   "knownFailures": [
     {
-      "check": "pst.0x1000",
-      "expected": "Undated.\n",
-      "actual": "Undated.\n\n",
-      "finding": "NEW-blank-line",
-      "stage": "unassigned"
-    },
-    {
       "check": "pst.0x0039",
       "expected": "absent",
       "actual": {
@@ -77,6 +86,13 @@
       "stage": "1A"
     },
     {
+      "check": "pst.0x1000",
+      "expected": "Undated.\n",
+      "actual": "Undated.\n\n",
+      "finding": "NEW-blank-line",
+      "stage": "unassigned"
+    },
+    {
       "check": "mbox.header[date]",
       "expected": "absent",
       "actual": {
@@ -91,13 +107,15 @@
         "from",
         "to",
         "subject",
-        "message-id"
+        "message-id",
+        "mime-version"
       ],
       "actual": [
         "from",
         "subject",
         "to",
-        "message-id"
+        "message-id",
+        "mime-version"
       ],
       "finding": "FID-012",
       "stage": "1A"

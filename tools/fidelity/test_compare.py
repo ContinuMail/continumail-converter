@@ -212,12 +212,15 @@ class MboxComparison(unittest.TestCase):
         self.assertEqual(["mbox.containers"], compare_mbox(original, TWO_TEXTS, {}))
 
     def test_hand_written_expectation_works_without_an_original(self):
-        expected = {"mbox": {"headers": {"Subject": ["Two texts"], "Date": "absent"},
+        expected = {"mbox": {"headers": {"Subject": ["Two texts"], "Date": "absent", "MIME-Version": ["1.0"],
+                                         "From": ["Anna Example <anna@example.com>"],
+                                         "To": ["Bo Example <bo@example.org>"], "Message-ID": ["<two@example.com>"]},
                              "parts": [{"type": "text/plain", "sha256": sha(b"Please pay 1,250.00")},
                                        {"type": "text/plain", "sha256": sha(b"Second text")}]}}
         self.assertEqual([], compare_mbox(None, TWO_TEXTS, expected))
         self.assertEqual(["mbox.parts[1].content"],
                          compare_mbox(None, TWO_TEXTS.replace(b"Second", b"2nd"), expected))
+        self.assertEqual(["mbox.header[x-added]"], compare_mbox(None, b"X-Added: 1\r\n" + TWO_TEXTS, expected))
 
     def test_damaged_part_is_judged_by_what_is_recoverable(self):
         original = WITH_FILE.replace(b"AAECAw==", b"AA*ECAw==")
@@ -228,6 +231,57 @@ class MboxComparison(unittest.TestCase):
         self.assertEqual([], compare_mbox(original, WITH_FILE, expected))
         self.assertEqual(["mbox.parts[1].content"],
                          compare_mbox(original, WITH_FILE.replace(b"AAECAw==", b"AAEC"), expected))
+
+    def test_missing_closing_boundary_is_reported(self):
+        self.assertEqual(["mbox.open-multiparts"], compare_mbox(TWO_TEXTS, TWO_TEXTS.replace(b"--b1--\r\n", b""), {}))
+
+    def test_text_file_is_compared_byte_for_byte(self):
+        def with_file(data, kind="text/csv", head="", **names):
+            disposition = names.get("disposition", "attachment; filename=a")
+            return mixed(FIRST, f"Content-Type: {kind}{head}\nContent-Disposition: {disposition}\n"
+                                f"Content-Transfer-Encoding: base64\n\n{base64.b64encode(data).decode()}")
+        latin = "bl\u00e5b\u00e6r\n".encode("latin-1")
+        for kind in ("text/csv", "text/plain", "text/html"):
+            original = with_file(latin, kind, "; charset=iso-8859-1")
+            self.assertEqual([], compare_mbox(original, original, {}))
+            for changed in (latin.replace(b"\n", b"\r\n"), latin.decode("latin-1").encode("utf-8")):
+                self.assertEqual(["mbox.parts[1].content"],
+                                 compare_mbox(original, with_file(changed, kind, "; charset=iso-8859-1"), {}))
+            self.assertEqual(["mbox.parts[1].parameters"], compare_mbox(original, with_file(latin, kind), {}))
+        # A name alone, or the disposition alone, is enough. The result cannot decide that it is text.
+        named = with_file(b"a\n", disposition="inline; filename=a")
+        self.assertEqual(["mbox.parts[1].content"],
+                         compare_mbox(named, with_file(b"a\r\n", disposition="inline; filename=a"), {}))
+        nameless = with_file(b"a\n", disposition="attachment")
+        self.assertEqual(["mbox.parts[1].content", "mbox.parts[1].disposition"],
+                         compare_mbox(nameless, with_file(b"a\r\n", disposition="inline"), {}))
+
+    def test_changed_mime_version_is_reported(self):
+        self.assertEqual(["mbox.header[mime-version]"],
+                         compare_mbox(TWO_TEXTS, TWO_TEXTS.replace(b"MIME-Version: 1.0\r\n", b""), {}))
+        self.assertEqual(["mbox.header[mime-version]"],
+                         compare_mbox(TWO_TEXTS, TWO_TEXTS.replace(b"Version: 1.0", b"Version: 2.0"), {}))
+
+    def test_other_headers_of_a_part_are_compared(self):
+        original = WITH_FILE.replace(b"Content-Disposition", b"X-Attachment-Id: 7\r\nContent-Disposition")
+        self.assertEqual(["mbox.parts[1].header[x-attachment-id]"], compare_mbox(original, WITH_FILE, {}))
+        self.assertEqual(["mbox.parts[1].header[x-attachment-id]"], compare_mbox(WITH_FILE, original, {}))
+
+    def test_disposition_encoding_and_headers_of_a_container_are_compared(self):
+        inner = ('Content-Type: multipart/mixed; boundary="b2"{}\n\n--b2\nContent-Type: text/plain\n\nDeep\n--b2--')
+        original = mixed(FIRST, inner.format(""))
+        for extra in ("\nContent-Disposition: attachment; filename=x", "\nContent-Transfer-Encoding: base64",
+                      "\nX-Note: 1", "; charset=utf-8"):
+            self.assertEqual(["mbox.containers"], compare_mbox(original, mixed(FIRST, inner.format(extra)), {}), extra)
+
+    def test_every_status_bit_is_compared(self):
+        original = b"X-Mozilla-Status: 0011\r\nX-Mozilla-Status2: 10000000\r\n" + TWO_TEXTS
+        self.assertEqual(["mbox.state.otherBits"], compare_mbox(original, original.replace(b"0011", b"0001"), {}))
+        self.assertEqual(["mbox.state.status2"], compare_mbox(original, original.replace(b"10000000", b"00000000"), {}))
+
+    def test_charset_of_a_file_that_is_not_text_is_compared(self):
+        original = WITH_FILE.replace(b"octet-stream;", b"octet-stream; charset=x;")
+        self.assertEqual(["mbox.parts[1].parameters"], compare_mbox(original, WITH_FILE, {}))
 
 
 class Rules(unittest.TestCase):
@@ -303,10 +357,97 @@ class Rules(unittest.TestCase):
         self.assertEqual(["mbox.structure"],
                          compare_mbox(bare, full.replace(b"text/plain", b"text/html"), {}))
 
+    def test_rule_boundary_repair(self):
+        still_open = TWO_TEXTS.replace(b"--b1--\r\n", b"")
+        self.assertEqual([], compare_mbox(still_open, TWO_TEXTS, {}))
+        self.assertEqual([], compare_mbox(still_open, still_open, {}))
+        self.assertEqual(["mbox.open-multiparts"], compare_mbox(TWO_TEXTS, still_open, {}))
+
+    def test_rule_container_transfer_encoding(self):
+        eight = TWO_TEXTS.replace(b"MIME-Version: 1.0", b"MIME-Version: 1.0\r\nContent-Transfer-Encoding: 8bit")
+        self.assertEqual([], compare_mbox(eight, TWO_TEXTS, {}))
+        self.assertEqual(["mbox.containers"], compare_mbox(eight.replace(b"8bit", b"x-packed"), TWO_TEXTS, {}))
+
+    def test_rule_blank_lines_outside_parts(self):
+        blank = TWO_TEXTS.replace(b"\r\n\r\n--b1", b"\r\n\r\n\r\n\r\n--b1", 1)
+        self.assertEqual([], compare_mbox(TWO_TEXTS, blank, {}))
+        for text in (b"Read this", b" "):
+            self.assertEqual(["mbox.outside-parts"], compare_mbox(
+                TWO_TEXTS.replace(b"\r\n\r\n--b1", b"\r\n\r\n" + text + b"\r\n--b1", 1), TWO_TEXTS, {}))
+
+    def test_rule_repeated_file_name(self):
+        once = WITH_FILE.replace(b"octet-stream; name=a.bin", b"octet-stream")
+        self.assertEqual([], compare_mbox(WITH_FILE, once, {}))
+        other = WITH_FILE.replace(b"; name=a.bin", b"; name=b.bin")
+        self.assertEqual(["mbox.parts[1].parameters"], compare_mbox(other, once, {}))
+
     def test_rule_subject_prefix_marker(self):
-        self.assertEqual([], compare_pst({"props": {"0x0037": "\x01\x05RE: Hello"}}, {"pst": {"0x0037": "RE: Hello"}}))
-        self.assertEqual(["pst.0x0037"],
-                         compare_pst({"props": {"0x0037": "\x01\x05RE: Hell"}}, {"pst": {"0x0037": "RE: Hello"}}))
+        def subject(raw):
+            return compare_pst({"props": {"0x0037": raw}}, {"pst": {"0x0037": "RE: Hello"}})
+        self.assertEqual([], subject("\x01\x05RE: Hello"))
+        self.assertEqual(["pst.0x0037"], subject("\x01\x05RE: Hell"))
+        self.assertEqual(["pst.0x0037.prefix"], subject("\x01\x01RE: Hello"))
+        self.assertEqual(["pst.0x0037.prefix"], subject("RE: Hello"))
+        for plain in ("Read: Hello", "1: Hello", "Hello"):
+            for raw in ("\x01\x01" + plain, plain):
+                self.assertEqual([], compare_pst({"props": {"0x0037": raw}}, {"pst": {"0x0037": plain}}))
+            self.assertEqual(["pst.0x0037.prefix"],
+                             compare_pst({"props": {"0x0037": "\x01\x05" + plain}}, {"pst": {"0x0037": plain}}))
+
+    def test_rule_empty_text_property(self):
+        for props in ({}, {"0x1000": None}, {"0x1000": ""}):
+            self.assertEqual([], compare_pst({"props": props}, {"pst": {"0x1000": ""}}))
+        self.assertEqual(["pst.0x1000"], compare_pst({"props": {"0x1000": " "}}, {"pst": {"0x1000": ""}}))
+        self.assertEqual(["pst.0x1000"], compare_pst({"props": {}}, {"pst": {"0x1000": "x"}}))
+
+    def test_rule_class_case(self):
+        self.assertEqual([], compare_pst({"class": "Report.IPM.Note.IPNRN"}, {"class": "REPORT.IPM.Note.IPNRN"}))
+        self.assertEqual(["pst.class"], compare_pst({"class": "IPM.Note"}, {"class": "REPORT.IPM.Note.IPNRN"}))
+
+    def test_rule_report_class(self):
+        details = {"method": 1, "props": {"0x3707": "details.txt"}, "sha256": sha(b"d"), "message": None}
+        expected = {"class": "REPORT.IPM.Note.NDR", "pst": {"0x1000": "Lost"}, "visible": ["Lost"],
+                    "recoverable": [{"text": "5.1.1", "orFile": sha(b"d")}],
+                    "attachments": [{"name": "details.txt", "sha256": sha(b"d"), "inReport": True}]}
+        plain = {"class": "IPM.Note", "props": {"0x1000": "Lost"}, "attachments": [details]}
+        self.assertEqual([], compare_pst(plain, expected))
+        self.assertEqual(["pst.attachments[0]", "pst.recoverable[0]"],
+                         compare_pst(dict(plain, attachments=[]), expected))
+        report = {"class": "REPORT.IPM.Note.NDR", "props": {"0x1001": "Lost"}, "attachments": []}
+        self.assertEqual(["pst.recoverable[0]"], compare_pst(report, expected))
+        self.assertEqual(["pst.0x1000", "pst.visible", "pst.recoverable[0]"],
+                         compare_pst(dict(report, props={"0x1001": "Lo"}), expected))
+        for other in ("IPM.Garbage", "REPORT.IPM.Note.Delayed"):
+            self.assertIn("pst.class", compare_pst(dict(plain, **{"class": other}), expected))
+        with self.assertRaises(ValueError):
+            compare_pst(plain, dict(expected, recoverable=[]))
+
+    def test_rule_attached_mail_name(self):
+        inner = {"method": 5, "props": {"0x3001": "Offer.eml (377 bytes)", "0x3705": 5}, "message": {"props": {}}}
+        expected = {"attachments": [{"name": "Offer.eml", "message": {}}]}
+        self.assertEqual([], compare_pst({"attachments": [inner]}, expected))
+        inner["props"]["0x3001"] = "Offer (377 bytes)"
+        self.assertEqual(["pst.attachments[0].name"], compare_pst({"attachments": [inner]}, expected))
+
+    def test_rule_html_whitespace(self):
+        def shown(markup, *texts):
+            props = html(markup)
+            return compare_pst({"props": props}, {"pst": {"0x1013": markup}, "visible": list(texts)})
+        self.assertEqual([], shown("<p>Pay\r\n \t <b>now</b> </p>  <p>or later</p>", "Pay now\nor later"))
+        self.assertEqual(["pst.visible"], shown("<p>Pay now or later</p>", "Pay now\nor later"))
+        self.assertEqual(["pst.visible"], shown("<p>Paynow</p>", "Pay now"))
+        self.assertEqual([], shown("<p>Pay&nbsp; now<br><br>x</p>", "Pay\u00a0 now\n\nx"))
+        self.assertEqual(["pst.visible"], shown("<p>Pay&nbsp;now</p>", "Pay now"))
+        self.assertEqual([], shown("<pre>a  b\nc</pre>", "a  b\nc"))
+        self.assertEqual(["pst.visible"], shown("<pre>a b\nc</pre>", "a  b\nc"))
+
+    def test_rule_shown_text_parts(self):
+        def shown(text):
+            return compare_pst({"props": {"0x1000": text}}, {"pst": {"0x1000": text}, "visible": ["One", "Two"]})
+        for text in ("One\r\nTwo", "One\r\n\r\nTwo\r\n"):
+            self.assertEqual([], shown(text))
+        for text in ("One Two", "OneTwo", "One\nand\nTwo", "One\nTwo\nThree", "Zero\nOne\nTwo", "Two\nOne", "One"):
+            self.assertEqual(["pst.visible"], shown(text), text)
 
     def test_rule_recipient_name_defaults_to_address(self):
         expected = {"recipients": [{"type": 1, "name": "", "address": "bo@example.org"}]}
@@ -340,11 +481,18 @@ def note(**changes):
 
 NOTE = {
     "class": "IPM.Note",
-    "pst": {"0x0037": "Hello", "0x1082": "absent", "0x0E07": {"mask": 1, "value": 1}},
+    "pst": {"0x0037": "Hello", "0x1000": "Please pay 1,250.00\r\n", "0x1082": "absent",
+            "0x0E07": {"mask": 1, "value": 1}},
     "visible": ["Please pay 1,250.00"],
     "recipients": [{"type": 1, "name": "Bo", "address": "bo@example.org"}],
-    "attachments": [{"name": "a.bin", "visible": True, "sha256": sha(b"\0\1\2\3")}],
+    "attachments": [{"name": "a.bin", "hidden": "absent", "sha256": sha(b"\0\1\2\3")}],
 }
+
+
+def expect(**changes):
+    """NOTE with other facts. A fact set to None is not stated."""
+    expected = {**NOTE, **changes, "pst": {**NOTE["pst"], **changes.get("pst", {})}}
+    return {key: value for key, value in expected.items() if value is not None}
 
 
 def html(text, charset=65001, **binary):
@@ -370,22 +518,85 @@ class PstComparison(unittest.TestCase):
         self.assertEqual(["pst.0x0E07"], compare_pst(note(props={"0x0E07": 16}), NOTE))
         self.assertEqual(["pst.0x0E07"], compare_pst(note(props={"0x0E07": None}), NOTE))
 
-    def test_visible_text_must_be_present_and_in_order(self):
-        expected = dict(NOTE, visible=["pay", "Please"])
-        self.assertEqual(["pst.visible[1]"], compare_pst(note(), expected))
+    def test_the_whole_shown_body_is_compared(self):
+        for text in ("Please pay 1,250.00 now", "Now please pay 1,250.00", "Please pay", "Please pay 1,250.00\nLater"):
+            message = note(props={"0x1000": text})
+            self.assertEqual(["pst.visible"], compare_pst(message, expect(pst={"0x1000": text})), text)
 
     def test_the_html_body_is_what_the_user_sees(self):
-        shown = note(props=html("<p>Hello</p>"))
-        self.assertEqual(["pst.visible[0]"], compare_pst(shown, NOTE))
-        self.assertEqual([], compare_pst(note(props=html("<p>Please <b>pay</b>\r\n 1,250.00</p>")), NOTE))
-
-    def test_hidden_html_is_not_visible(self):
+        def shown(markup):
+            return compare_pst(note(props=html(markup)), expect(pst={"0x1013": markup}))
+        self.assertEqual(["pst.visible"], shown("<p>Hello</p>"))
+        self.assertEqual([], shown("<p>Please <b>pay</b>\r\n 1,250.00</p>"))
         for markup in ("<!-- Please pay 1,250.00 -->", "<style>Please pay 1,250.00</style>",
                        "<title>Please pay 1,250.00</title>"):
-            self.assertEqual(["pst.visible[0]"], compare_pst(note(props=html(markup)), NOTE))
+            self.assertEqual(["pst.visible"], shown(markup), markup)
+
+    def test_the_html_itself_is_compared(self):
+        changed = compare_pst(note(props=html("<p><i>Please</i> pay 1,250.00</p>")),
+                              expect(pst={"0x1013": "<p><b>Please</b> pay 1,250.00</p>"}))
+        self.assertEqual(["pst.0x1013"], changed)
 
     def test_html_without_bytes_in_the_dump_is_unverified(self):
-        self.assertEqual(["unverified:pst.visible[0]"], compare_pst(note(props=html("x", base64=None)), NOTE))
+        self.assertEqual(["unverified:pst.0x1013", "unverified:pst.visible"],
+                         compare_pst(note(props=html("x", base64=None)), expect(pst={"0x1013": "x"})))
+
+    def test_a_property_that_nobody_stated_fails(self):
+        for key, value in (("0x0017", 2), ("0x0036", 2), ("0x1090", 2), ("0x0C1A", "Eve"), ("0x0C1F", "eve@example.com"),
+                           ("0x0042", "Eve"), ("0x0065", "eve@example.com"), ("0x1081", 102), ("0x1234", None),
+                           ("{00020329-0000-0000-C000-000000000046}:Keywords", ["Work"])):
+            self.assertEqual(["pst." + key], compare_pst(note(props={key: value}), NOTE))
+        for key in compare.UNCHECKED_PROPERTIES["message"]:
+            self.assertEqual([], compare_pst(note(props={key: 1}), NOTE), key)
+
+    def test_lost_reply_addresses_fail(self):
+        people = [["Desk", "desk@example.com"], ["", "b@example.com"]]
+        good = {"0x004F": {"size": 1, "sha256": compare._entry_hashes(people, True)[0]}, "0x0050": "Desk; b@example.com"}
+        expected = expect(pst={"0x004F": {"people": people}, "0x0050": "Desk; b@example.com"})
+        self.assertEqual([], compare_pst(note(props=good), expected))
+        self.assertEqual(["pst.0x004F", "pst.0x0050"], compare_pst(note(), expected))
+        expected["pst"]["0x004F"] = {"people": people[:1]}
+        self.assertEqual(["pst.0x004F"], compare_pst(note(props=good), expected))
+
+    def test_values_that_follow_from_others_are_compared(self):
+        for key, right, wrong in (("0x001A", "IPM.Note", "IPM.Post"), ("0x0E1D", "Hello", "Hell"), ("0x0E04", "Bo", ""),
+                                  ("0x0064", "SMTP", "EX"), ("0x0026", 0, 1), ("0x1016", 1, 3)):
+            self.assertEqual([], compare_pst(note(props={key: right}), NOTE), key)
+            self.assertEqual(["pst." + key], compare_pst(note(props={key: wrong}), NOTE), key)
+
+    def test_stored_headers_are_compared(self):
+        raw = "Subject: Hello\r\nX-A:  1\r\n 2\r\n"
+        expected = expect(pst={"0x007D": {"headersSha256": compare.headers_hash(raw.encode())}})
+        self.assertEqual([], compare_pst(note(props={"0x007D": raw}), expected))
+        for wrong in (raw.replace("  1", " 1"), raw.replace("X-A", "X-B"), raw + "Bcc: c@example.com\r\n", "", None):
+            self.assertEqual(["pst.0x007D"], compare_pst(note(props={"0x007D": wrong}), expected), wrong)
+
+    def test_other_properties_of_recipients_and_attachments_are_compared(self):
+        message = note()
+        entry = {"size": 1, "sha256": sha(compare.one_off_entry("Bo", "bo@example.org", 0x9001))}
+        right = {"0x0C15": 1, "0x3001": "Bo", "0x3003": "bo@example.org", "0x5FF6": "Bo", "0x0FFF": entry, "0x67F2": 9}
+        message["recipients"][0]["props"] = right
+        self.assertEqual([], compare_pst(message, NOTE))
+        for key, wrong in (("0x5FF6", "Bob"), ("0x3003", "b@example.org"), ("0x9999", 1), ("0x0C15", 2),
+                           ("0x0FFF", {"size": 1, "sha256": sha(b"")})):
+            message["recipients"][0]["props"] = {**right, key: wrong}
+            self.assertEqual([f"pst.recipients[0].{key}"], compare_pst(message, NOTE))
+        for key, wrong in (("0x3712", "x@example.com"), ("0x3705", 6), ("0x3703", ".exe"), ("0x3001", "b.bin")):
+            message = note()
+            message["attachments"][0]["props"][key] = wrong
+            self.assertEqual([f"pst.attachments[0].{key}"], compare_pst(message, NOTE))
+
+    def test_changed_fields_of_an_inline_picture_are_reported(self):
+        listed = [{"name": "a.bin", "mimeType": "image/png", "contentId": "a@example.com", "location": "a.png",
+                   "flags": 4, "hidden": True, "sha256": sha(b"\0\1\2\3")}]
+        message = note()
+        props = {"0x3707": "a.bin", "0x370E": "image/png", "0x3712": "a@example.com", "0x3713": "a.png", "0x3714": 4,
+                 "0x7FFE": True}
+        message["attachments"][0]["props"] = props
+        self.assertEqual([], compare_pst(message, expect(attachments=listed)))
+        for field, key in compare.ATTACHMENT_FIELDS.items():
+            message["attachments"][0]["props"] = {k: v for k, v in props.items() if k != key}
+            self.assertEqual([f"pst.attachments[0].{field}"], compare_pst(message, expect(attachments=listed)))
 
     def test_unreadable_value_is_unverified(self):
         self.assertEqual(["unverified:pst.0x0037"], compare_pst(note(props={"0x0037": {"error": "bad"}}), NOTE))
@@ -407,58 +618,80 @@ class PstComparison(unittest.TestCase):
         self.assertEqual(["pst.attachments[0]"], compare_pst(note(attachments=[]), NOTE))
         self.assertEqual(["pst.attachments[0].content"], compare_pst(with_attachment(sha256=sha(b"")), NOTE))
         self.assertEqual(["pst.attachments[0].name"], compare_pst(with_attachment(props={"0x3707": "b"}), NOTE))
-        self.assertEqual(["pst.attachments[0].visible"],
+        self.assertEqual(["pst.attachments[0].hidden"],
                          compare_pst(with_attachment(props={"0x3707": "a.bin", "0x7FFE": True}), NOTE))
 
     def test_attached_mail_must_stay_a_message(self):
-        expected = dict(NOTE, attachments=[{"visible": True, "message": {"pst": {"0x0037": "Inner"}}}])
+        expected = expect(attachments=[{"name": None, "message": expect(pst={"0x0037": "Inner"})}])
         inner = {"method": 5, "props": {}, "message": note(props={"0x0037": "Inner"})}
         self.assertEqual([], compare_pst(note(attachments=[inner]), expected))
         inner["message"]["props"]["0x0037"] = "Other"
         self.assertEqual(["pst.attachments[0].message.0x0037"], compare_pst(note(attachments=[inner]), expected))
-        self.assertEqual(["pst.attachments[0].message"], compare_pst(note(), expected))
+        self.assertEqual(["pst.attachments[0].name", "pst.attachments[0].message"], compare_pst(note(), expected))
         inner["message"] = {"error": "bad"}
         self.assertEqual(["unverified:pst.attachments[0].message"], compare_pst(note(attachments=[inner]), expected))
 
     def test_recoverable_text_may_be_anywhere_in_the_message(self):
         expected = {"recoverable": ["Long subject in full", "second@example.org"]}
         headers = "Subject: =?utf-8?Q?Long_subject?=\r\n =?utf-8?Q?_in_full?=\r\nFrom: a@example.org,\r\n second@example.org\r\n"
+        expected = expect(pst={"0x007D": {"headersSha256": compare.headers_hash(headers.encode())}}, **expected)
         self.assertEqual([], compare_pst(note(props={"0x007D": headers}), expected))
-        self.assertEqual(["pst.recoverable[0]", "pst.recoverable[1]"], compare_pst(note(), expected))
+        self.assertEqual(["pst.0x007D", "pst.recoverable[0]", "pst.recoverable[1]"], compare_pst(note(), expected))
 
     def test_recoverable_text_may_be_inside_a_stored_file(self):
         # The dump has only hashes of files, so the expectation names the file that holds the text.
-        expected = {"recoverable": [{"text": "Room 7", "orFile": sha(b"\0\1\2\3")}]}
+        expected = expect(recoverable=[{"text": "Room 7", "orFile": sha(b"\0\1\2\3")}], attachments=None, visible=None)
         self.assertEqual([], compare_pst(note(), expected))
         self.assertEqual(["pst.recoverable[0]"], compare_pst(note(attachments=[]), expected))
+        expected["pst"]["0x1000"] = "In Room 7"
         self.assertEqual([], compare_pst(note(attachments=[], props={"0x1000": "In Room 7"}), expected))
 
     def test_pending_native_check_is_listed_and_fails_only_in_release(self):
-        expected = {"pst": {"0x0037": {"value": "Hello there", "pendingNative": True}}}
+        expected = expect(pst={"0x0037": {"value": "Hello there", "pendingNative": True}},
+                          pendingActual={"pst.0x0037": "Hello"})
         self.assertEqual([], compare_pst(note(), expected))
         self.assertEqual(["pending-native:pst.0x0037"], compare_pst(note(), expected, "release"))
         checks = compare.check_pst(note(), expected)
-        self.assertEqual(["pst.0x0037"], compare.judge(checks, [], "development").pending)
+        self.assertEqual(["pst.0x0037"], compare.judge(checks, [], "development", None, expected["pendingActual"]).pending)
+
+    def test_pending_check_with_another_value_than_the_recorded_one_fails(self):
+        expected = expect(pst={"0x0037": {"value": "Hello there", "pendingNative": True}},
+                          pendingActual={"pst.0x0037": "Hello"})
+        for value in ("Hell", None):
+            self.assertEqual(["changed-pending:pst.0x0037"], compare_pst(note(props={"0x0037": value}), expected))
+        self.assertEqual(["changed-pending:pst.0x0037", "pending-native:pst.0x0037"],
+                         compare_pst(note(props={"0x0037": "Hell"}), expected, "release"))
+        # Also when it becomes what we hope for: then the evidence and the record must be looked at again.
+        self.assertEqual(["changed-pending:pst.0x0037"], compare_pst(note(props={"0x0037": "Hello there"}), expected))
+
+    def test_pending_check_without_a_recorded_value_fails(self):
+        pending = {"0x0037": {"value": "Hello", "pendingNative": True}}
+        self.assertEqual(["unrecorded-pending:pst.0x0037"], compare_pst(note(), expect(pst=pending)))
+        self.assertEqual(["not-run:pst.0x0036"], compare_pst(note(), expect(pendingActual={"pst.0x0036": 1})))
 
     def test_pending_native_is_not_a_pass_even_when_the_value_matches(self):
-        expected = {"pst": {"0x0037": {"value": "Hello", "pendingNative": True}}}
+        expected = expect(pst={"0x0037": {"value": "Hello", "pendingNative": True}}, pendingActual={"pst.0x0037": "Hello"})
         self.assertEqual(["pending-native:pst.0x0037"], compare_pst(note(), expected, "release"))
 
     def test_pending_attachments_whole_or_in_part(self):
-        listed = [{"name": "b.bin", "visible": True, "sha256": sha(b"")}]
-        expected = {"attachments": {"value": listed, "pendingNative": True}}
+        listed = [{"name": "b.bin", "sha256": sha(b"")}]
+        expected = expect(attachments={"value": listed, "pendingNative": True},
+                          pendingActual={"pst.attachments[0].name": "a.bin",
+                                         "pst.attachments[0].content": sha(b"\0\1\2\3")})
         self.assertEqual([], compare_pst(note(), expected))
-        self.assertEqual([], compare_pst(note(attachments=[]), expected))
-        self.assertEqual(["pending-native:pst.attachments[0]"], compare_pst(note(attachments=[]), expected, "release"))
+        lost = compare_pst(note(attachments=[]), expected)
+        self.assertEqual(["unrecorded-pending:pst.attachments[0]", "not-run:pst.attachments[0].name",
+                          "not-run:pst.attachments[0].content"], lost)
         listed[0]["name"] = {"value": "b.bin", "pendingNative": True}
-        self.assertEqual(["pst.attachments[0].content"], compare_pst(note(), {"attachments": listed}))
+        self.assertEqual(["pst.attachments[0].content"], compare_pst(
+            note(), expect(attachments=listed, pendingActual={"pst.attachments[0].name": "a.bin"})))
 
     def test_known_failure_with_the_time_of_the_run(self):
         window = (compare.filetime(1_700_000_000), compare.filetime(1_700_000_010))
         inside, outside = str(compare.filetime(1_700_000_005)), str(compare.filetime(1_700_000_011))
         entry = known("pst.0x0039", "absent", {"runTime": True})
         for value, verdict in ((inside, []), (outside, ["changed:pst.0x0039"]), ("nonsense", ["changed:pst.0x0039"])):
-            checks = compare.check_pst(note(props={"0x0039": value}), {"pst": {"0x0039": "absent"}})
+            checks = compare.check_pst(note(props={"0x0039": value}), expect(pst={"0x0039": "absent"}))
             self.assertEqual(verdict, compare.judge(checks, [entry], "development", window).errors)
         self.assertEqual(["changed:pst.0x0039"], compare.judge(checks, [entry]).errors)
         header = dict(entry, check="mbox.header[date]")
@@ -476,40 +709,64 @@ class PstComparison(unittest.TestCase):
     def test_value_stored_without_data_is_neither_absent_nor_a_match(self):
         empty = note(props={"0x1013": None, "0x0037": None})
         self.assertEqual(["pst.0x0037", "pst.0x1013"],
-                         compare_pst(empty, {"pst": {"0x0037": "Hello", "0x1013": "absent"}}))
-        self.assertEqual([], compare_pst(empty, {"pst": {"0x0037": "", "0x1013": {"size": 0, "sha256": sha(b"")}}}))
+                         compare_pst(empty, expect(pst={"0x1013": "absent"}, visible=None)))
+        self.assertEqual([], compare_pst(empty, expect(pst={"0x0037": "", "0x1013": ""}, visible=None)))
 
     def test_a_message_error_is_unverified_and_a_notice_is_not(self):
         self.assertEqual(["unverified:pst.readable"], compare_pst(note(error="bad"), NOTE))
         self.assertEqual([], compare_pst(note(notices=["Missing Sub-Node Tree on message"]), NOTE))
 
     def test_a_report_shows_its_report_text(self):
-        report = note(**{"class": "REPORT.IPM.Note.NDR"}, props={"0x1000": "other", "0x1001": "Not delivered"})
-        self.assertEqual([], compare_pst(report, {"visible": ["Not delivered"]}))
-
-    def test_attachment_type(self):
-        listed = [{"visible": True, "mimeType": "multipart/signed"}]
-        message = note()
-        message["attachments"][0]["props"]["0x370E"] = "text/plain"
-        self.assertEqual(["pst.attachments[0].type"], compare_pst(message, {"attachments": listed}))
-        message["attachments"][0]["props"]["0x370E"] = "multipart/signed"
-        self.assertEqual([], compare_pst(message, {"attachments": listed}))
+        expected = expect(**{"class": "REPORT.IPM.Note.NDR"}, pst={"0x1000": "Not delivered"}, visible=["Not delivered"])
+        report = note(**{"class": "REPORT.IPM.Note.NDR"}, props={"0x1001": "Not delivered"})
+        self.assertEqual(["pst.0x1000", "pst.visible"], compare_pst(report, expected))  # Two different texts.
+        del report["props"]["0x1000"]
+        self.assertEqual([], compare_pst(report, expected))
 
     def test_what_only_a_client_can_show_is_pending(self):
         self.assertEqual(["pending-native:pst.native[0]"],
-                         compare_pst(note(), {"native": ["The signature is valid"]}, "release"))
+                         compare_pst(note(), expect(native=["The signature is valid"]), "release"))
 
     def test_named_property_guid_case_and_braces(self):
         key = "{00020329-0000-0000-C000-000000000046}:Keywords"
         dump = note(props={"00020329-0000-0000-c000-000000000046:Keywords": ["Work"]})
-        self.assertEqual([], compare_pst(dump, {"pst": {key: ["Work"]}}))
-        self.assertEqual(["pst." + key], compare_pst(dump, {"pst": {key: ["Home"]}}))
+        self.assertEqual([], compare_pst(dump, expect(pst={key: ["Work"]})))
+        self.assertEqual(["pst." + key], compare_pst(dump, expect(pst={key: ["Home"]})))
 
     def test_unknown_expectation_is_refused(self):
         for bad in ({"visibel": []}, {"mbox": {"heeders": {}}}, {"attachments": [{"nmae": "x"}]},
                     {"knownFailures": [{"check": "x"}]}):
             with self.assertRaises(ValueError):
                 compare_pst(note(), bad)
+
+
+class Completeness(unittest.TestCase):
+    def test_every_core_fact_must_be_stated(self):
+        core = {key: "absent" for key in compare.CORE_PROPERTIES}
+        core["0x0E07"] = {"mask": 9, "value": 1}
+        inner = {"class": "IPM.Note", "pst": core, "visible": [], "recipients": [], "attachments": []}
+        file = {**dict.fromkeys(compare.CORE_ATTACHMENT, "absent"), "sha256": sha(b"")}
+        expected = {**inner, "description": "x", "outcome": "complete", "recoverable": [], "knownFailures": [],
+                    "attachments": [file, {"name": "x", "flags": "absent", "hidden": "absent", "message": inner}],
+                    "mbox": {"headers": {}, "structure": "text/plain", "parts": [], "state": {}}}
+        compare.require_complete(expected)
+
+        def without(value, *path):
+            changed = copy.deepcopy(value)
+            target = changed
+            for step in path[:-1]:
+                target = target[step]
+            del target[path[-1]]
+            return changed
+        paths = [(key,) for key in expected] + [("pst", key) for key in core] + [("mbox", key) for key in expected["mbox"]]
+        paths += [("attachments", 0, key) for key in file] + [("attachments", 1, "flags")]
+        paths += [("attachments", 1, "message", "pst", key) for key in core]
+        for path in paths:
+            with self.assertRaises(ValueError, msg=path):
+                compare.require_complete(without(expected, *path))
+        expected["pst"] = dict(core, **{"0x0E07": {"mask": 1, "value": 1}})
+        with self.assertRaises(ValueError):
+            compare.require_complete(expected)
 
 
 class Splitting(unittest.TestCase):

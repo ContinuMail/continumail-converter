@@ -4,17 +4,38 @@
   "class": "IPM.Note",
   "pst": {
     "0x0037": "Cheap watches",
+    "0x0070": "Cheap watches",
     "0x0042": "Anna Example",
     "0x0065": "anna@example.com",
-    "0x0E06": "133541091050000000",
+    "0x0C1A": "Anna Example",
+    "0x0C1F": "anna@example.com",
     "0x0039": "133541091000000000",
-    "0x1035": "<junk@example.com>",
+    "0x0E06": "133541091050000000",
     "0x0E07": {
-      "mask": 1,
+      "mask": 9,
       "value": 1
     },
-    "0x1000": "Buy.\r\n",
-    "0x1013": "absent"
+    "0x0017": 1,
+    "0x0036": "absent",
+    "0x1035": "<junk@example.com>",
+    "0x1039": "absent",
+    "0x1042": "absent",
+    "0x004F": "absent",
+    "0x0050": "absent",
+    "0x007D": {
+      "headersSha256": "fac93a2dcc373938545780cf0869a80a23cb24b2933102ac13e49cab80e62cbd"
+    },
+    "0x1000": "Buy.\n",
+    "0x1013": "absent",
+    "0x1081": "absent",
+    "0x1082": "absent",
+    "0x1090": "absent",
+    "{00020329-0000-0000-C000-000000000046}:Keywords": {
+      "value": [
+        "Junk"
+      ],
+      "pendingNative": true
+    }
   },
   "visible": [
     "Buy."
@@ -51,6 +72,11 @@
       ]
     }
   },
+  "pendingActual": {
+    "pst.{00020329-0000-0000-C000-000000000046}:Keywords": [
+      "Junk"
+    ]
+  },
   "knownFailures": [
     {
       "check": "pst.0x1000",
@@ -78,7 +104,8 @@
         "to",
         "subject",
         "date",
-        "message-id"
+        "message-id",
+        "mime-version"
       ],
       "actual": [
         "from",
@@ -86,7 +113,8 @@
         "subject",
         "to",
         "message-id",
-        "received"
+        "received",
+        "mime-version"
       ],
       "finding": "FID-012",
       "stage": "1A"

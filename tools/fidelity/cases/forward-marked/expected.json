@@ -4,15 +4,33 @@
   "class": "IPM.Note",
   "pst": {
     "0x0037": "Fwd: Original offer, attached",
+    "0x0070": "Original offer, attached",
     "0x0042": "Anna Example",
     "0x0065": "anna@example.com",
-    "0x0E06": "133541043050000000",
+    "0x0C1A": "Anna Example",
+    "0x0C1F": "anna@example.com",
     "0x0039": "133541043000000000",
-    "0x1035": "<forward-marked@example.com>",
+    "0x0E06": "133541043050000000",
     "0x0E07": {
-      "mask": 1,
+      "mask": 9,
       "value": 1
-    }
+    },
+    "0x0017": 1,
+    "0x0036": "absent",
+    "0x1035": "<forward-marked@example.com>",
+    "0x1039": "absent",
+    "0x1042": "absent",
+    "0x004F": "absent",
+    "0x0050": "absent",
+    "0x007D": {
+      "headersSha256": "f2041e1ce5f4f3e5c8405be7e44ac9bd416c584fe6fc2d64f44c143a9c6f3d86"
+    },
+    "0x1000": "See attached.",
+    "0x1013": "absent",
+    "0x1081": "absent",
+    "0x1082": "absent",
+    "0x1090": "absent",
+    "{00020329-0000-0000-C000-000000000046}:Keywords": "absent"
   },
   "visible": [
     "See attached."
@@ -27,19 +45,40 @@
   ],
   "attachments": [
     {
-      "name": {
-        "value": "Original offer.eml",
-        "pendingNative": true
-      },
-      "visible": true,
+      "name": "Original offer.eml",
+      "flags": "absent",
+      "hidden": "absent",
       "message": {
         "class": "IPM.Note",
         "pst": {
           "0x0037": "Original offer",
-          "0x1035": "<offer@example.net>",
+          "0x0070": "Original offer",
           "0x0042": "Carl Example",
           "0x0065": "carl@example.net",
-          "0x0039": "133540236000000000"
+          "0x0C1A": "Carl Example",
+          "0x0C1F": "carl@example.net",
+          "0x0039": "133540236000000000",
+          "0x0E06": "133540236000000000",
+          "0x0E07": {
+            "mask": 9,
+            "value": 1
+          },
+          "0x0017": 1,
+          "0x0036": "absent",
+          "0x1035": "<offer@example.net>",
+          "0x1039": "absent",
+          "0x1042": "absent",
+          "0x004F": "absent",
+          "0x0050": "absent",
+          "0x007D": {
+            "headersSha256": "45d8df2b414d5985d8f2bd25a8ac41d64fbc0b30f101beefb63a2a2efb121bbf"
+          },
+          "0x1000": "The offer is 9,000 kr.",
+          "0x1013": "absent",
+          "0x1081": "absent",
+          "0x1082": "absent",
+          "0x1090": "absent",
+          "{00020329-0000-0000-C000-000000000046}:Keywords": "absent"
         },
         "visible": [
           "The offer is 9,000 kr."
@@ -54,7 +93,11 @@
         "attachments": [
           {
             "name": "offer.csv",
-            "visible": true,
+            "mimeType": "text/csv",
+            "contentId": "absent",
+            "location": "absent",
+            "flags": "absent",
+            "hidden": "absent",
             "sha256": "a4635f48e2a43c414adb3ca69d94b2693385e9e4a8be21d3fdeea0312f3f7649"
           }
         ]
@@ -94,9 +137,9 @@
             },
             {
               "type": "text/csv",
-              "text": "amount;1250,00\nvat;312,50\n",
               "name": "offer.csv",
-              "disposition": "attachment"
+              "disposition": "attachment",
+              "sha256": "a4635f48e2a43c414adb3ca69d94b2693385e9e4a8be21d3fdeea0312f3f7649"
             }
           ]
         }
@@ -111,6 +154,27 @@
     }
   },
   "knownFailures": [
+    {
+      "check": "pst.0x0037.prefix",
+      "expected": "Fwd: ",
+      "actual": "",
+      "finding": "NEW-subject-prefix",
+      "stage": "unassigned"
+    },
+    {
+      "check": "pst.attachments[0].0x3705",
+      "expected": 5,
+      "actual": 1,
+      "finding": "FID-001",
+      "stage": "1B"
+    },
+    {
+      "check": "pst.attachments[0].0x370E",
+      "expected": "absent",
+      "actual": "message/rfc822",
+      "finding": "FID-001",
+      "stage": "1B"
+    },
     {
       "check": "pst.attachments[0].message",
       "expected": "message",
@@ -140,7 +204,8 @@
         "to",
         "subject",
         "date",
-        "message-id"
+        "message-id",
+        "mime-version"
       ],
       "actual": [
         "from",
@@ -148,7 +213,8 @@
         "subject",
         "to",
         "message-id",
-        "received"
+        "received",
+        "mime-version"
       ],
       "finding": "FID-012",
       "stage": "1A"

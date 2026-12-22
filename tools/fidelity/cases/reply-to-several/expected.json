@@ -4,17 +4,44 @@
   "class": "IPM.Note",
   "pst": {
     "0x0037": "Answer them",
+    "0x0070": "Answer them",
     "0x0042": "Anna Example",
     "0x0065": "anna@example.com",
-    "0x0E06": "133541071250000000",
+    "0x0C1A": "Anna Example",
+    "0x0C1F": "anna@example.com",
     "0x0039": "133541071200000000",
-    "0x1035": "<reply-to-several@example.com>",
+    "0x0E06": "133541071250000000",
     "0x0E07": {
-      "mask": 1,
+      "mask": 9,
       "value": 1
     },
-    "0x1000": "Reply elsewhere.\r\n",
-    "0x1013": "absent"
+    "0x0017": 1,
+    "0x0036": "absent",
+    "0x1035": "<reply-to-several@example.com>",
+    "0x1039": "absent",
+    "0x1042": "absent",
+    "0x004F": {
+      "people": [
+        [
+          "Desk Example",
+          "desk@example.com"
+        ],
+        [
+          "",
+          "archive@example.com"
+        ]
+      ]
+    },
+    "0x0050": "Desk Example; archive@example.com",
+    "0x007D": {
+      "headersSha256": "4c563d9656550a64baef891e23749b1e70000d27e241e4978824438cf9b8f948"
+    },
+    "0x1000": "Reply elsewhere.\n",
+    "0x1013": "absent",
+    "0x1081": "absent",
+    "0x1082": "absent",
+    "0x1090": "absent",
+    "{00020329-0000-0000-C000-000000000046}:Keywords": "absent"
   },
   "visible": [
     "Reply elsewhere."
@@ -58,6 +85,13 @@
   },
   "knownFailures": [
     {
+      "check": "pst.0x0050",
+      "expected": "Desk Example; archive@example.com",
+      "actual": "Desk Example;archive@example.com",
+      "finding": "NEW-reply-to-names",
+      "stage": "unassigned"
+    },
+    {
       "check": "pst.0x1000",
       "expected": "Reply elsewhere.\n",
       "actual": "Reply elsewhere.\n\n",
@@ -95,7 +129,8 @@
         "subject",
         "date",
         "message-id",
-        "reply-to"
+        "reply-to",
+        "mime-version"
       ],
       "actual": [
         "from",
@@ -104,7 +139,8 @@
         "to",
         "reply-to",
         "message-id",
-        "received"
+        "received",
+        "mime-version"
       ],
       "finding": "FID-012",
       "stage": "1A"

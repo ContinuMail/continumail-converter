@@ -1,21 +1,36 @@
 {
   "description": "S/MIME with the text inside the signature.",
   "outcome": "complete",
-  "class": {
-    "value": "IPM.Note.SMIME",
-    "pendingNative": true
-  },
+  "class": "IPM.Note.SMIME",
   "pst": {
     "0x0037": "S/MIME opaque-signed",
+    "0x0070": "S/MIME opaque-signed",
     "0x0042": "Anna Example",
     "0x0065": "anna@example.com",
-    "0x1035": "<smime-opaque@example.com>",
+    "0x0C1A": "Anna Example",
+    "0x0C1F": "anna@example.com",
+    "0x0039": "133541035200000000",
+    "0x0E06": "133541035250000000",
     "0x0E07": {
-      "mask": 1,
+      "mask": 9,
       "value": 1
     },
-    "0x0039": "133541035200000000",
-    "0x0E06": "133541035250000000"
+    "0x0017": 1,
+    "0x0036": "absent",
+    "0x1035": "<smime-opaque@example.com>",
+    "0x1039": "absent",
+    "0x1042": "absent",
+    "0x004F": "absent",
+    "0x0050": "absent",
+    "0x007D": {
+      "headersSha256": "743575851b247efe47f3ec961c6fe9d0f1838bdb4c36682060dfffaac50dac15"
+    },
+    "0x1000": "",
+    "0x1013": "absent",
+    "0x1081": "absent",
+    "0x1082": "absent",
+    "0x1090": "absent",
+    "{00020329-0000-0000-C000-000000000046}:Keywords": "absent"
   },
   "visible": [],
   "recoverable": [],
@@ -29,10 +44,11 @@
   "attachments": [
     {
       "name": "smime.p7m",
-      "visible": {
-        "value": true,
-        "pendingNative": true
-      },
+      "mimeType": "application/pkcs7-mime",
+      "contentId": "absent",
+      "location": "absent",
+      "flags": "absent",
+      "hidden": "absent",
       "sha256": "03b254addf8e5ad9fedd7e40be920dd31b6c2a98f26fd046121a7a9182b793da"
     }
   ],
@@ -59,7 +75,17 @@
       "keywords": []
     }
   },
+  "native": [
+    "Outlook accepts the signature exactly as it accepts the original's"
+  ],
   "knownFailures": [
+    {
+      "check": "pst.class",
+      "expected": "IPM.Note.SMIME",
+      "actual": "IPM.Note",
+      "finding": "NEW-smime-structure",
+      "stage": "1B"
+    },
     {
       "check": "mbox.header[date]",
       "expected": [
@@ -79,7 +105,8 @@
         "to",
         "subject",
         "date",
-        "message-id"
+        "message-id",
+        "mime-version"
       ],
       "actual": [
         "from",
@@ -87,7 +114,8 @@
         "subject",
         "to",
         "message-id",
-        "received"
+        "received",
+        "mime-version"
       ],
       "finding": "FID-012",
       "stage": "1A"
@@ -103,10 +131,16 @@
       "check": "mbox.containers",
       "expected": [],
       "actual": [
-        [
-          {},
-          {}
-        ]
+        {
+          "parameters": {},
+          "disposition": [
+            "",
+            null,
+            {}
+          ],
+          "encoding": null,
+          "headers": {}
+        }
       ],
       "finding": "NEW-smime-structure",
       "stage": "1B"
@@ -137,7 +171,9 @@
       "expected": {
         "smime-type": "signed-data"
       },
-      "actual": {},
+      "actual": {
+        "charset": "utf-8"
+      },
       "finding": "NEW-smime-structure",
       "stage": "1B"
     },
@@ -148,8 +184,5 @@
       "finding": "NEW-smime-structure",
       "stage": "1B"
     }
-  ],
-  "native": [
-    "Outlook accepts the signature exactly as it accepts the original's"
   ]
 }

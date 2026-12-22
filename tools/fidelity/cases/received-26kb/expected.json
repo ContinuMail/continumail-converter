@@ -4,17 +4,33 @@
   "class": "IPM.Note",
   "pst": {
     "0x0037": "Long way",
+    "0x0070": "Long way",
     "0x0042": "Anna Example",
     "0x0065": "anna@example.com",
+    "0x0C1A": "Anna Example",
+    "0x0C1F": "anna@example.com",
     "0x0039": "133541097000000000",
-    "0x1035": "<received-26kb@example.com>",
+    "0x0E06": "133541027990000000",
     "0x0E07": {
-      "mask": 1,
+      "mask": 9,
       "value": 1
     },
-    "0x1000": "Many hops.\r\n",
+    "0x0017": 1,
+    "0x0036": "absent",
+    "0x1035": "<received-26kb@example.com>",
+    "0x1039": "absent",
+    "0x1042": "absent",
+    "0x004F": "absent",
+    "0x0050": "absent",
+    "0x007D": {
+      "headersSha256": "2c1e8e0172809c7f7938785f1850fe289a1310f6597bb2ed539766f4663dc140"
+    },
+    "0x1000": "Many hops.\n",
     "0x1013": "absent",
-    "0x0E06": "133541027990000000"
+    "0x1081": "absent",
+    "0x1082": "absent",
+    "0x1090": "absent",
+    "{00020329-0000-0000-C000-000000000046}:Keywords": "absent"
   },
   "visible": [
     "Many hops."
@@ -74,10 +90,10 @@
     {
       "check": "mbox.header-order",
       "expected": {
-        "valueSha256": "ce2438976165bc2701f1194194d2eab58245a6ac526101a86a1ee7d6333b248a"
+        "valueSha256": "5226b5ea4a0ae0983851784afa773ccf30635c44972e5ecbcfbbf4c38bcc8d47"
       },
       "actual": {
-        "valueSha256": "1b158f9d3ee03ce657a667cc50759483a5e30e3ed577443042d59b86a2f672c6"
+        "valueSha256": "bd49a3b4e71fa68593712e9f8010d0f32e114649374b57299a55c20890259066"
       },
       "finding": "FID-012",
       "stage": "1A"

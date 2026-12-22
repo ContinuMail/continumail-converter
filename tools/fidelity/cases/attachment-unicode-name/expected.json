@@ -4,15 +4,33 @@
   "class": "IPM.Note",
   "pst": {
     "0x0037": "Unicode file name",
+    "0x0070": "Unicode file name",
     "0x0042": "Anna Example",
     "0x0065": "anna@example.com",
-    "0x0E06": "133541056850000000",
+    "0x0C1A": "Anna Example",
+    "0x0C1F": "anna@example.com",
     "0x0039": "133541056800000000",
-    "0x1035": "<attachment-unicode-name@example.com>",
+    "0x0E06": "133541056850000000",
     "0x0E07": {
-      "mask": 1,
+      "mask": 9,
       "value": 1
-    }
+    },
+    "0x0017": 1,
+    "0x0036": "absent",
+    "0x1035": "<attachment-unicode-name@example.com>",
+    "0x1039": "absent",
+    "0x1042": "absent",
+    "0x004F": "absent",
+    "0x0050": "absent",
+    "0x007D": {
+      "headersSha256": "6146803fe37b9e1113c566cd216f0d0e32b3f2b12441444fc239ef2ff33355f7"
+    },
+    "0x1000": "See the invoice.",
+    "0x1013": "absent",
+    "0x1081": "absent",
+    "0x1082": "absent",
+    "0x1090": "absent",
+    "{00020329-0000-0000-C000-000000000046}:Keywords": "absent"
   },
   "visible": [
     "See the invoice."
@@ -28,7 +46,11 @@
   "attachments": [
     {
       "name": "Blåbær 請求書.pdf",
-      "visible": true,
+      "mimeType": "application/pdf",
+      "contentId": "absent",
+      "location": "absent",
+      "flags": "absent",
+      "hidden": "absent",
       "sha256": "3fa4e3112ecb3402696385ad6f0c43a75dfd2eb6d95f7f1ef8d44d992bf446a8"
     }
   ],
@@ -79,7 +101,8 @@
         "to",
         "subject",
         "date",
-        "message-id"
+        "message-id",
+        "mime-version"
       ],
       "actual": [
         "from",
@@ -87,7 +110,8 @@
         "subject",
         "to",
         "message-id",
-        "received"
+        "received",
+        "mime-version"
       ],
       "finding": "FID-012",
       "stage": "1A"

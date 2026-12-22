@@ -7,15 +7,33 @@
   },
   "pst": {
     "0x0037": "S/MIME signed then encrypted",
+    "0x0070": "S/MIME signed then encrypted",
     "0x0042": "Anna Example",
     "0x0065": "anna@example.com",
-    "0x1035": "<smime-signed-encrypted@example.com>",
+    "0x0C1A": "Anna Example",
+    "0x0C1F": "anna@example.com",
+    "0x0039": "133541036400000000",
+    "0x0E06": "133541036450000000",
     "0x0E07": {
-      "mask": 1,
+      "mask": 9,
       "value": 1
     },
-    "0x0039": "133541036400000000",
-    "0x0E06": "133541036450000000"
+    "0x0017": 1,
+    "0x0036": "absent",
+    "0x1035": "<smime-signed-encrypted@example.com>",
+    "0x1039": "absent",
+    "0x1042": "absent",
+    "0x004F": "absent",
+    "0x0050": "absent",
+    "0x007D": {
+      "headersSha256": "29f282462c2d6c6d60107aa0a227f10e8a93c7189042f14719ac0e7bc1d02b99"
+    },
+    "0x1000": "",
+    "0x1013": "absent",
+    "0x1081": "absent",
+    "0x1082": "absent",
+    "0x1090": "absent",
+    "{00020329-0000-0000-C000-000000000046}:Keywords": "absent"
   },
   "visible": [],
   "recoverable": [],
@@ -29,10 +47,11 @@
   "attachments": [
     {
       "name": "smime.p7m",
-      "visible": {
-        "value": true,
-        "pendingNative": true
-      },
+      "mimeType": "application/pkcs7-mime",
+      "contentId": "absent",
+      "location": "absent",
+      "flags": "absent",
+      "hidden": "absent",
       "sha256": "717d4b85f6ed5cb3ef7b3f1d61908e7cdc05aa6e47ae9f83d3eba217356082dd"
     }
   ],
@@ -59,6 +78,12 @@
       "keywords": []
     }
   },
+  "native": [
+    "Outlook accepts the signature exactly as it accepts the original's"
+  ],
+  "pendingActual": {
+    "pst.class": "IPM.Note"
+  },
   "knownFailures": [
     {
       "check": "mbox.header[date]",
@@ -79,7 +104,8 @@
         "to",
         "subject",
         "date",
-        "message-id"
+        "message-id",
+        "mime-version"
       ],
       "actual": [
         "from",
@@ -87,7 +113,8 @@
         "subject",
         "to",
         "message-id",
-        "received"
+        "received",
+        "mime-version"
       ],
       "finding": "FID-012",
       "stage": "1A"
@@ -103,10 +130,16 @@
       "check": "mbox.containers",
       "expected": [],
       "actual": [
-        [
-          {},
-          {}
-        ]
+        {
+          "parameters": {},
+          "disposition": [
+            "",
+            null,
+            {}
+          ],
+          "encoding": null,
+          "headers": {}
+        }
       ],
       "finding": "NEW-smime-structure",
       "stage": "1B"
@@ -137,7 +170,9 @@
       "expected": {
         "smime-type": "enveloped-data"
       },
-      "actual": {},
+      "actual": {
+        "charset": "utf-8"
+      },
       "finding": "NEW-smime-structure",
       "stage": "1B"
     },
@@ -148,8 +183,5 @@
       "finding": "NEW-smime-structure",
       "stage": "1B"
     }
-  ],
-  "native": [
-    "Outlook accepts the signature exactly as it accepts the original's"
   ]
 }

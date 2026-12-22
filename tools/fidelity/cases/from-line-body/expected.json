@@ -4,17 +4,33 @@
   "class": "IPM.Note",
   "pst": {
     "0x0037": "From lines",
+    "0x0070": "From lines",
     "0x0042": "Anna Example",
     "0x0065": "anna@example.com",
-    "0x0E06": "133541096450000000",
+    "0x0C1A": "Anna Example",
+    "0x0C1F": "anna@example.com",
     "0x0039": "133541096400000000",
-    "0x1035": "<from-line-body@example.com>",
+    "0x0E06": "133541096450000000",
     "0x0E07": {
-      "mask": 1,
+      "mask": 9,
       "value": 1
     },
-    "0x1000": "First line\r\nFrom here on, mbox needs quoting.\r\n>From a quoted reply\r\nLast line\r\n",
-    "0x1013": "absent"
+    "0x0017": 1,
+    "0x0036": "absent",
+    "0x1035": "<from-line-body@example.com>",
+    "0x1039": "absent",
+    "0x1042": "absent",
+    "0x004F": "absent",
+    "0x0050": "absent",
+    "0x007D": {
+      "headersSha256": "3b5b02707fceef1b39b338f8b6eb89a14fbf63177e2de74f82e1a6eec7065937"
+    },
+    "0x1000": "First line\nFrom here on, mbox needs quoting.\n>From a quoted reply\nLast line\n",
+    "0x1013": "absent",
+    "0x1081": "absent",
+    "0x1082": "absent",
+    "0x1090": "absent",
+    "{00020329-0000-0000-C000-000000000046}:Keywords": "absent"
   },
   "visible": [
     "First line\nFrom here on, mbox needs quoting.\n>From a quoted reply\nLast line"
@@ -76,7 +92,8 @@
         "to",
         "subject",
         "date",
-        "message-id"
+        "message-id",
+        "mime-version"
       ],
       "actual": [
         "from",
@@ -84,7 +101,8 @@
         "subject",
         "to",
         "message-id",
-        "received"
+        "received",
+        "mime-version"
       ],
       "finding": "FID-012",
       "stage": "1A"

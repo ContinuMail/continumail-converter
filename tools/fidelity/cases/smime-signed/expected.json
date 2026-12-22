@@ -4,18 +4,36 @@
   "class": "IPM.Note.SMIME.MultipartSigned",
   "pst": {
     "0x0037": "S/MIME signed",
+    "0x0070": "S/MIME signed",
     "0x0042": "Anna Example",
     "0x0065": "anna@example.com",
-    "0x1035": "<smime-signed@example.com>",
+    "0x0C1A": "Anna Example",
+    "0x0C1F": "anna@example.com",
+    "0x0039": "133541034000000000",
+    "0x0E06": "133541034050000000",
     "0x0E07": {
-      "mask": 1,
+      "mask": 9,
       "value": 1
     },
-    "0x0039": "133541034000000000",
-    "0x0E06": "133541034050000000"
+    "0x0017": 1,
+    "0x0036": "absent",
+    "0x1035": "<smime-signed@example.com>",
+    "0x1039": "absent",
+    "0x1042": "absent",
+    "0x004F": "absent",
+    "0x0050": "absent",
+    "0x007D": {
+      "headersSha256": "40c59ecdbad34f0044e16aaf456f7320a5703c85e746757349643342aab59675"
+    },
+    "0x1000": "The signed amount is 1,250.00 kr.\nBlåbær og trailing space  \n",
+    "0x1013": "absent",
+    "0x1081": "absent",
+    "0x1082": "absent",
+    "0x1090": "absent",
+    "{00020329-0000-0000-C000-000000000046}:Keywords": "absent"
   },
   "visible": [
-    "The signed amount is 1,250.00 kr."
+    "The signed amount is 1,250.00 kr.\nBlåbær og trailing space  "
   ],
   "recoverable": [
     "The signed amount is 1,250.00 kr."
@@ -29,15 +47,13 @@
   ],
   "attachments": [
     {
-      "name": {
-        "value": "smime.p7m",
-        "pendingNative": true
-      },
-      "visible": {
-        "value": true,
-        "pendingNative": true
-      },
-      "mimeType": "multipart/signed"
+      "name": null,
+      "mimeType": "multipart/signed",
+      "contentId": "absent",
+      "location": "absent",
+      "flags": "absent",
+      "hidden": "absent",
+      "sha256": "c4dcdf70cfdb289f69d95be5433a603b7321f7d7dff3bf1150961007bfbb1c26"
     }
   ],
   "mbox": {
@@ -73,6 +89,9 @@
       "keywords": []
     }
   },
+  "native": [
+    "Outlook accepts the signature exactly as it accepts the original's"
+  ],
   "knownFailures": [
     {
       "check": "pst.class",
@@ -82,9 +101,23 @@
       "stage": "1B"
     },
     {
-      "check": "pst.attachments[0].type",
+      "check": "pst.attachments[0].name",
+      "expected": null,
+      "actual": "smime.p7s",
+      "finding": "NEW-smime-structure",
+      "stage": "1B"
+    },
+    {
+      "check": "pst.attachments[0].mimeType",
       "expected": "multipart/signed",
       "actual": "application/pkcs7-signature",
+      "finding": "NEW-smime-structure",
+      "stage": "1B"
+    },
+    {
+      "check": "pst.attachments[0].content",
+      "expected": "c4dcdf70cfdb289f69d95be5433a603b7321f7d7dff3bf1150961007bfbb1c26",
+      "actual": "e95c4d11d6366151f17533ec6895a57afee9529fc5237511a413665dfe25d450",
       "finding": "NEW-smime-structure",
       "stage": "1B"
     },
@@ -107,7 +140,8 @@
         "to",
         "subject",
         "date",
-        "message-id"
+        "message-id",
+        "mime-version"
       ],
       "actual": [
         "from",
@@ -115,7 +149,8 @@
         "subject",
         "to",
         "message-id",
-        "received"
+        "received",
+        "mime-version"
       ],
       "finding": "FID-012",
       "stage": "1A"
@@ -130,19 +165,31 @@
     {
       "check": "mbox.containers",
       "expected": [
-        [
-          {
+        {
+          "parameters": {
             "protocol": "application/pkcs7-signature",
             "micalg": "sha-256"
           },
-          {}
-        ]
+          "disposition": [
+            "",
+            null,
+            {}
+          ],
+          "encoding": null,
+          "headers": {}
+        }
       ],
       "actual": [
-        [
-          {},
-          {}
-        ]
+        {
+          "parameters": {},
+          "disposition": [
+            "",
+            null,
+            {}
+          ],
+          "encoding": null,
+          "headers": {}
+        }
       ],
       "finding": "NEW-smime-structure",
       "stage": "1B"
@@ -150,7 +197,10 @@
     {
       "check": "mbox.outside-parts",
       "expected": [
-        "This is an S/MIME signed message"
+        [
+          "before",
+          "This is an S/MIME signed message"
+        ]
       ],
       "actual": [],
       "finding": "NEW-smime-structure",
@@ -163,8 +213,5 @@
       "finding": "NEW-smime-structure",
       "stage": "1B"
     }
-  ],
-  "native": [
-    "Outlook accepts the signature exactly as it accepts the original's"
   ]
 }
