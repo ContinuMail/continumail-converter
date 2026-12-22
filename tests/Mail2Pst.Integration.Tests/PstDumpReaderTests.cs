@@ -106,7 +106,6 @@ public class PstDumpReaderTests
             Note note = NewNote(file, folder, "Later", "Still here");
             // PtypServerId: a real MAPI type outside the reader's list, on an ID below the others.
             note.PC.SetExternalProperty((PropertyID)0x0002, (PropertyTypeName)0x00FB, new byte[] { 1, 2, 3 });
-            Attach(file, note, new byte[1]); // the reader refuses a message with no sub-nodes
             return note;
         });
 
@@ -138,6 +137,212 @@ public class PstDumpReaderTests
         Assert.True(dump.RootElement.GetProperty("unverified").GetInt32() >= 1);
     }
 
+    [SkippableTheory]
+    [InlineData("hierarchy_table", false)]
+    [InlineData("contents_table", false)]
+    [InlineData("associated_table", false)]
+    [InlineData("hierarchy_table", true)]
+    public void Dump_ReportsUnreadableFolderTable(string stage, bool root)
+    {
+        Skip.If(PstValidatorRunner.ValidatorPath is null, SkipReason);
+
+        using JsonDocument dump = BuildAndDump((file, folder) => NewNote(file, folder, "Kept"), pst =>
+            FlipByte(pst, file =>
+            {
+                PSTFolder folder = root ? file.TopOfPersonalFolders : file.TopOfPersonalFolders.FindChildFolder("Inbox");
+                uint type = stage switch
+                {
+                    "hierarchy_table" => (uint)NodeTypeName.NID_TYPE_HIERARCHY_TABLE,
+                    "contents_table" => (uint)NodeTypeName.NID_TYPE_CONTENTS_TABLE,
+                    _ => (uint)NodeTypeName.NID_TYPE_ASSOC_CONTENTS_TABLE,
+                };
+                return file.FindNodeEntryByNodeID((folder.NodeID.Value & ~0x1Fu) | type).bidData;
+            }));
+
+        Assert.Contains(dump.RootElement.GetProperty("errors").EnumerateArray(),
+            e => e.GetProperty("stage").GetString() == stage);
+        Assert.True(dump.RootElement.GetProperty("unverified").GetInt32() >= 1);
+    }
+
+    [SkippableFact]
+    public void Dump_ReportsUnreadableHasSubfoldersFlag()
+    {
+        Skip.If(PstValidatorRunner.ValidatorPath is null, SkipReason);
+
+        using JsonDocument dump = BuildAndDump((file, folder) =>
+        {
+            folder.PC.RemoveProperty(PropertyID.PidTagSubfolders);
+            folder.PC.SaveChanges(folder.NodeID);
+            return NewNote(file, folder, "Kept");
+        });
+
+        Assert.Contains(dump.RootElement.GetProperty("errors").EnumerateArray(),
+            e => e.GetProperty("error").GetString()!.Contains("has-subfolders"));
+    }
+
+    [SkippableFact]
+    public void Dump_ReportsAMultiBlockValueThatIsShorterThanItDeclares()
+    {
+        Skip.If(PstValidatorRunner.ValidatorPath is null, SkipReason);
+
+        using JsonDocument dump = BuildAndDump((file, folder) =>
+        {
+            Note note = NewNote(file, folder, "Short");
+            Attach(file, note, new byte[20000]);
+            return note;
+        }, pst =>
+        {
+            int offset, size;
+            var file = new PSTFile(pst, FileAccess.Read);
+            try
+            {
+                var inbox = (MailFolder)file.TopOfPersonalFolders.FindChildFolder("Inbox");
+                AttachmentObject att = inbox.GetNote(0).GetAttachmentObject(0);
+                NodeID value = att.PC.GetRecordByPropertyID(PropertyID.PidTagAttachData).HeapOrNodeID.NodeID;
+                var entry = file.FindBlockEntryByBlockID(
+                    att.SubnodeBTree.GetSubnode(value).DataTree.RootBlock.BlockID.LookupValue);
+                (offset, size) = ((int)entry.BREF.ib, (int)entry.cb);
+            }
+            finally { file.CloseFile(); }
+            // The XBLOCK's total length, with the checksum repaired: only the content is wrong.
+            byte[] bytes = File.ReadAllBytes(pst);
+            BitConverter.GetBytes(20001u).CopyTo(bytes, offset + 4);
+            BitConverter.GetBytes(PSTCRCCalculation.ComputeCRC(bytes[offset..(offset + size)], size))
+                .CopyTo(bytes, offset + Block.GetTotalBlockLength(size) - 12);
+            File.WriteAllBytes(pst, bytes);
+        });
+
+        Assert.True(dump.RootElement.GetProperty("unverified").GetInt32() >= 1);
+        Assert.Contains("declares 20001", OnlyMessage(dump).GetRawText());
+    }
+
+    [SkippableFact]
+    public void Dump_KeepsTheClassOfAMessageItCannotOpen()
+    {
+        Skip.If(PstValidatorRunner.ValidatorPath is null, SkipReason);
+
+        using JsonDocument dump = BuildAndDump((file, folder) => NewNote(file, folder, "Broken"), pst =>
+            FlipByte(pst, file =>
+            {
+                var inbox = (MailFolder)file.TopOfPersonalFolders.FindChildFolder("Inbox");
+                return file.FindNodeEntryByNodeID(inbox.GetNote(0).NodeID.Value).bidData;
+            }));
+
+        JsonElement message = OnlyMessage(dump);
+        Assert.Equal("IPM.Note", message.GetProperty("class").GetString());
+        Assert.NotEmpty(message.GetProperty("error").GetString()!);
+    }
+
+    [SkippableFact]
+    public void Dump_ReadsAMessageWithoutSubNodeTree_AndStillReportsIt()
+    {
+        Skip.If(PstValidatorRunner.ValidatorPath is null, SkipReason);
+
+        using JsonDocument dump = BuildAndDump((file, folder) =>
+        {
+            Note note = Note.CreateNewNote(file, folder.NodeID);
+            note.Subject = "Bare";
+            note.PC.SetStringProperty(PropertyID.PidTagBody, "Bare body");
+            return note;
+        });
+
+        JsonElement message = OnlyMessage(dump);
+        Assert.Equal("Missing Sub-Node Tree on message", message.GetProperty("error").GetString());
+        Assert.EndsWith("Bare", message.GetProperty("props").GetProperty("0x0037").GetString());
+        Assert.Equal("Bare body", message.GetProperty("props").GetProperty("0x1000").GetString());
+        Assert.Equal(1, dump.RootElement.GetProperty("unverified").GetInt32());
+    }
+
+    [SkippableFact]
+    public void Dump_ReportsMissingRecipientTable_AndReadsTheRest()
+    {
+        Skip.If(PstValidatorRunner.ValidatorPath is null, SkipReason);
+
+        using JsonDocument dump = BuildAndDump((file, folder) =>
+        {
+            Note note = NewNote(file, folder, "Nobody", "body", recipient: false);
+            Attach(file, note, Encoding.ASCII.GetBytes("kept"));
+            return note;
+        });
+
+        JsonElement message = OnlyMessage(dump);
+        Assert.Contains("recipient table", message.GetProperty("error").GetString());
+        Assert.Equal("body", message.GetProperty("props").GetProperty("0x1000").GetString());
+        AssertContent(Assert.Single(message.GetProperty("attachments").EnumerateArray()), "kept");
+        Assert.Equal(1, dump.RootElement.GetProperty("unverified").GetInt32());
+    }
+
+    [SkippableFact]
+    public void Dump_ReportsAttachmentWithNoRowInTheTable()
+    {
+        Skip.If(PstValidatorRunner.ValidatorPath is null, SkipReason);
+
+        using JsonDocument dump = BuildAndDump((file, folder) =>
+        {
+            Note note = NewNote(file, folder, "Orphan");
+            Attach(file, note, new byte[] { 1 });
+            var lost = AttachmentObject.CreateNewAttachmentObject(file, note.SubnodeBTree);
+            lost.PC.SetInt32Property(PropertyID.PidTagAttachMethod, (int)AttachMethod.ByValue);
+            lost.SaveChanges(note.SubnodeBTree); // saved, never added to the table
+            return note;
+        });
+
+        Assert.Contains("no row", OnlyMessage(dump).GetProperty("error").GetString());
+        Assert.Equal(1, dump.RootElement.GetProperty("unverified").GetInt32());
+    }
+
+    [SkippableFact]
+    public void Dump_ReportsTwoNamedEntriesClaimingOneId()
+    {
+        Skip.If(PstValidatorRunner.ValidatorPath is null, SkipReason);
+
+        using JsonDocument dump = BuildAndDump((file, folder) =>
+        {
+            Note note = NewNote(file, folder, "Named"); // first: the writer reads the map too
+            PSTNode map = file.GetNode((uint)InternalNodeName.NID_NAME_TO_ID_MAP);
+            byte[] entries = map.PC.GetBytesProperty(PropertyID.PidTagNameidStreamEntry);
+            map.PC.SetBytesProperty(PropertyID.PidTagNameidStreamEntry, entries.Concat(entries.Take(8)).ToArray());
+            map.SaveChanges();
+            return note;
+        });
+
+        Assert.Contains(dump.RootElement.GetProperty("errors").EnumerateArray(),
+            e => e.GetProperty("error").GetString()!.Contains("claim"));
+    }
+
+    [SkippableFact]
+    public void Dump_DoesNotPassAnAttachmentObjectItDidNotRead()
+    {
+        Skip.If(PstValidatorRunner.ValidatorPath is null, SkipReason);
+
+        using JsonDocument dump = BuildAndDump((file, folder) =>
+        {
+            Note note = NewNote(file, folder, "Unread");
+            var att = AttachmentObject.CreateNewAttachmentObject(file, note.SubnodeBTree);
+            att.PC.SetInt32Property(PropertyID.PidTagAttachMethod, 0); // afNone: nothing opens the object
+            att.PC.SetObjectProperty(PropertyID.PidTagAttachData, new NodeID(0x8004), 10);
+            att.SaveChanges(note.SubnodeBTree);
+            note.AddAttachment(att);
+            return note;
+        });
+
+        JsonElement attachment = Assert.Single(OnlyMessage(dump).GetProperty("attachments").EnumerateArray());
+        Assert.True(attachment.GetProperty("props").GetProperty("0x3701").TryGetProperty("error", out _));
+        Assert.Equal(1, dump.RootElement.GetProperty("unverified").GetInt32());
+    }
+
+    /// <summary>Flips one byte in the data block <paramref name="pick"/> names, so its checksum fails.</summary>
+    private static void FlipByte(string pst, Func<PSTFile, BlockID> pick)
+    {
+        int offset;
+        var file = new PSTFile(pst, FileAccess.Read);
+        try { offset = (int)file.FindBlockEntryByBlockID(pick(file).LookupValue).BREF.ib; }
+        finally { file.CloseFile(); }
+        byte[] bytes = File.ReadAllBytes(pst);
+        bytes[offset + 10] ^= 0x55;
+        File.WriteAllBytes(pst, bytes);
+    }
+
     private static JsonElement OnlyMessage(JsonDocument dump) =>
         Assert.Single(dump.RootElement.GetProperty("messages").EnumerateArray());
 
@@ -158,7 +363,8 @@ public class PstDumpReaderTests
     }
 
     /// <summary>Builds a PST holding the one message <paramref name="build"/> returns, and dumps it.</summary>
-    private static JsonDocument BuildAndDump(Func<PSTFile, PSTFolder, Note> build)
+    private static JsonDocument BuildAndDump(Func<PSTFile, PSTFolder, Note> build,
+        Action<string>? damage = null)
     {
         var dir = Directory.CreateTempSubdirectory();
         try
@@ -177,12 +383,14 @@ public class PstDumpReaderTests
                 file.EndSavingChanges();
             }
             finally { file.CloseFile(); }
+            damage?.Invoke(pst);
             return Dump(pst);
         }
         finally { dir.Delete(true); }
     }
 
-    private static Note NewNote(PSTFile file, PSTFolder folder, string subject, string? body = null, string? html = null)
+    private static Note NewNote(PSTFile file, PSTFolder folder, string subject, string? body = null, string? html = null,
+        bool recipient = true)
     {
         Note note = Note.CreateNewNote(file, folder.NodeID);
         note.Subject = subject;
@@ -190,6 +398,7 @@ public class PstDumpReaderTests
         if (body is not null) note.PC.SetStringProperty(PropertyID.PidTagBody, body);
         if (html is not null) note.PC.SetBytesProperty(PropertyID.PidTagHtml, Encoding.ASCII.GetBytes(html));
         note.CreateSubnodeBTreeIfNotExist();
+        if (recipient) note.AddRecipient(new MessageRecipient("R", "r@example.com", false));
         return note;
     }
 

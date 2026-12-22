@@ -601,6 +601,14 @@ where
         IntermediateTreeEntryReadWrite,
     <Pst as PstFile>::DataBlock: BlockReadWrite,
 {
+    /// The total length a multi-block tree says it holds.
+    pub fn declared_size(&self) -> Option<usize> {
+        match self {
+            Self::Intermediate(block) => Some(block.header().total_size() as usize),
+            Self::Leaf(_) => None,
+        }
+    }
+
     pub fn read<R>(
         f: &mut R,
         encoding: NdbCryptMethod,

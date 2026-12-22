@@ -6,7 +6,7 @@ use std::{
     cell::RefCell,
     collections::BTreeMap,
     fmt::{Debug, Display},
-    io::{self, Cursor, Read, Write},
+    io::{self, Read, Write},
 };
 
 use super::{heap::*, prop_type::*, read_write::*, tree::*, *};
@@ -378,6 +378,8 @@ pub enum PropertyValue {
     Null,
     /// A property of the given type, which this reader does not know. Its value is not read.
     Unsupported(u16),
+    /// A stored value that could not be parsed, and why.
+    Invalid(String),
     /// `PtypInteger16`: 2 bytes; a 16-bit integer
     Integer16(i16),
     /// `PtypInteger32`: 4 bytes; a 32-bit integer
@@ -459,7 +461,7 @@ impl From<&PropertyValue> for PropertyType {
     fn from(value: &PropertyValue) -> Self {
         match value {
             PropertyValue::Null => PropertyType::Null,
-            PropertyValue::Unsupported(_) => PropertyType::Null,
+            PropertyValue::Unsupported(_) | PropertyValue::Invalid(_) => PropertyType::Null,
             PropertyValue::Integer16(_) => PropertyType::Integer16,
             PropertyValue::Integer32(_) => PropertyType::Integer32,
             PropertyValue::Floating32(_) => PropertyType::Floating32,
@@ -491,307 +493,185 @@ impl From<&PropertyValue> for PropertyType {
     }
 }
 
+fn invalid_data(message: impl Into<String>) -> io::Error {
+    io::Error::new(io::ErrorKind::InvalidData, message.into())
+}
+
+/// The elements of a packed array of `N`-byte values.
+fn elements<const N: usize>(bytes: &[u8]) -> io::Result<Vec<[u8; N]>> {
+    let chunks = bytes.chunks_exact(N);
+    if !chunks.remainder().is_empty() {
+        return Err(invalid_data(format!(
+            "{} bytes is not a whole number of {N}-byte elements",
+            bytes.len()
+        )));
+    }
+    Ok(chunks.filter_map(|c| c.try_into().ok()).collect())
+}
+
+fn single<const N: usize>(bytes: &[u8]) -> io::Result<[u8; N]> {
+    bytes.try_into().map_err(|_| {
+        invalid_data(format!("value is {} bytes instead of {N}", bytes.len()))
+    })
+}
+
+/// The items of a multi-valued property with variable-size elements (MS-PST 2.3.3.4.2).
+fn items(bytes: &[u8]) -> io::Result<Vec<&[u8]>> {
+    let word = |i: usize| {
+        bytes
+            .get(i * 4..i * 4 + 4)
+            .and_then(|b| b.try_into().ok())
+            .map(|b| u32::from_le_bytes(b) as usize)
+            .ok_or_else(|| invalid_data("multi-valued property is cut off"))
+    };
+    let count = word(0)?;
+    if count >= bytes.len() / 4 {
+        return Err(invalid_data("multi-valued property is cut off"));
+    }
+    let header = (count + 1) * 4;
+    let mut offsets = (1..=count).map(word).collect::<io::Result<Vec<_>>>()?;
+    offsets.push(bytes.len());
+    if offsets[0] != header {
+        return Err(LtpError::InvalidMultiValuePropertyOffset(offsets[0]).into());
+    }
+    offsets
+        .windows(2)
+        .map(|w| {
+            bytes
+                .get(w[0]..w[1])
+                .ok_or_else(|| LtpError::InvalidMultiValuePropertyOffset(w[1]).into())
+        })
+        .collect()
+}
+
+/// Removes the one terminator a string may have. Anything after a NUL would be lost.
+fn terminated<T: Copy + Default + PartialEq>(mut text: Vec<T>) -> io::Result<Vec<T>> {
+    if text.last() == Some(&T::default()) {
+        text.pop();
+    }
+    if text.contains(&T::default()) {
+        return Err(invalid_data("string has data after a NUL"));
+    }
+    Ok(text)
+}
+
+fn unicode(bytes: &[u8]) -> io::Result<UnicodeValue> {
+    let units = elements::<2>(bytes)?.into_iter().map(u16::from_le_bytes);
+    let buffer = terminated(units.collect())?;
+    Ok(UnicodeValue { buffer })
+}
+
+fn string8(bytes: &[u8]) -> io::Result<String8Value> {
+    let buffer = terminated(bytes.to_vec())?;
+    Ok(String8Value { buffer })
+}
+
+fn guid_value(b: [u8; 16]) -> GuidValue {
+    GuidValue {
+        data1: u32::from_le_bytes([b[0], b[1], b[2], b[3]]),
+        data2: u16::from_le_bytes([b[4], b[5]]),
+        data3: u16::from_le_bytes([b[6], b[7]]),
+        data4: [b[8], b[9], b[10], b[11], b[12], b[13], b[14], b[15]],
+    }
+}
+
+/// Parses the whole of `bytes`: surplus and missing bytes are errors.
+pub fn parse_property_value(bytes: &[u8], prop_type: PropertyType) -> io::Result<PropertyValue> {
+    use PropertyValue as V;
+    macro_rules! array {
+        ($variant:ident, $t:ty) => {
+            V::$variant(
+                elements(bytes)?
+                    .into_iter()
+                    .map(<$t>::from_le_bytes)
+                    .collect(),
+            )
+        };
+    }
+    Ok(match prop_type {
+        PropertyType::Floating64 => V::Floating64(f64::from_le_bytes(single(bytes)?)),
+        PropertyType::Currency => V::Currency(i64::from_le_bytes(single(bytes)?)),
+        PropertyType::FloatingTime => V::FloatingTime(f64::from_le_bytes(single(bytes)?)),
+        PropertyType::Integer64 => V::Integer64(i64::from_le_bytes(single(bytes)?)),
+        PropertyType::Time => V::Time(i64::from_le_bytes(single(bytes)?)),
+        PropertyType::Guid => V::Guid(guid_value(single(bytes)?)),
+        PropertyType::String8 => V::String8(string8(bytes)?),
+        PropertyType::Unicode => V::Unicode(unicode(bytes)?),
+        PropertyType::Binary => V::Binary(BinaryValue {
+            buffer: bytes.to_vec(),
+        }),
+        PropertyType::Object => {
+            let record: [u8; 8] = single(bytes)?;
+            let mut cursor = io::Cursor::new(record);
+            let node_id = NodeId::read(&mut cursor)?;
+            let size = cursor.read_u32::<LittleEndian>()?;
+            V::Object(ObjectValue { node_id, size })
+        }
+        PropertyType::MultipleInteger16 => array!(MultipleInteger16, i16),
+        PropertyType::MultipleInteger32 => array!(MultipleInteger32, i32),
+        PropertyType::MultipleFloating32 => array!(MultipleFloating32, f32),
+        PropertyType::MultipleFloating64 => array!(MultipleFloating64, f64),
+        PropertyType::MultipleCurrency => array!(MultipleCurrency, i64),
+        PropertyType::MultipleFloatingTime => array!(MultipleFloatingTime, f64),
+        PropertyType::MultipleInteger64 => array!(MultipleInteger64, i64),
+        PropertyType::MultipleTime => array!(MultipleTime, i64),
+        // MS-PST 2.3.3.4.1: PtypGuid is fixed-size, so there is no count before the elements.
+        PropertyType::MultipleGuid => {
+            V::MultipleGuid(elements(bytes)?.into_iter().map(guid_value).collect())
+        }
+        PropertyType::MultipleString8 => V::MultipleString8(
+            items(bytes)?
+                .into_iter()
+                .map(string8)
+                .collect::<io::Result<_>>()?,
+        ),
+        PropertyType::MultipleUnicode => V::MultipleUnicode(
+            items(bytes)?
+                .into_iter()
+                .map(unicode)
+                .collect::<io::Result<_>>()?,
+        ),
+        PropertyType::MultipleBinary => V::MultipleBinary(
+            items(bytes)?
+                .into_iter()
+                .map(|item| BinaryValue {
+                    buffer: item.to_vec(),
+                })
+                .collect(),
+        ),
+        _ => return Err(LtpError::InvalidVariableLengthPropertyType(prop_type).into()),
+    })
+}
+
+/// What a property stored as heap ID zero means: an empty value, for types that can be empty.
+pub fn zero_reference(prop_type: PropertyType) -> PropertyValue {
+    use PropertyType as T;
+    match prop_type {
+        T::String8
+        | T::Unicode
+        | T::Binary
+        | T::MultipleInteger16
+        | T::MultipleInteger32
+        | T::MultipleFloating32
+        | T::MultipleFloating64
+        | T::MultipleCurrency
+        | T::MultipleFloatingTime
+        | T::MultipleInteger64
+        | T::MultipleString8
+        | T::MultipleUnicode
+        | T::MultipleTime
+        | T::MultipleGuid
+        | T::MultipleBinary => PropertyValue::Null,
+        _ => PropertyValue::Invalid(format!("{prop_type:?} value has a zero reference")),
+    }
+}
+
 impl PropertyValueReadWrite for PropertyValue {
     fn read(f: &mut dyn Read, prop_type: PropertyType) -> io::Result<Self> {
-        match prop_type {
-            PropertyType::Floating64 => {
-                let value = f.read_f64::<LittleEndian>()?;
-                Ok(Self::Floating64(value))
-            }
-
-            PropertyType::Currency => {
-                let value = f.read_i64::<LittleEndian>()?;
-                Ok(Self::Currency(value))
-            }
-
-            PropertyType::FloatingTime => {
-                let value = f.read_f64::<LittleEndian>()?;
-                Ok(Self::FloatingTime(value))
-            }
-
-            PropertyType::Integer64 => {
-                let value = f.read_i64::<LittleEndian>()?;
-                Ok(Self::Integer64(value))
-            }
-
-            PropertyType::String8 => {
-                let mut buffer = Vec::new();
-                f.read_to_end(&mut buffer)?;
-                if let Some(end) = buffer.iter().position(|&b| b == 0) {
-                    buffer.truncate(end);
-                }
-                Ok(Self::String8(String8Value { buffer }))
-            }
-
-            PropertyType::Unicode => {
-                let mut buffer = Vec::new();
-                while let Ok(ch) = f.read_u16::<LittleEndian>() {
-                    if ch == 0 {
-                        break;
-                    }
-                    buffer.push(ch);
-                }
-                Ok(Self::Unicode(UnicodeValue { buffer }))
-            }
-
-            PropertyType::Time => {
-                let value = f.read_i64::<LittleEndian>()?;
-                Ok(Self::Time(value))
-            }
-
-            PropertyType::Guid => {
-                let data1 = f.read_u32::<LittleEndian>()?;
-                let data2 = f.read_u16::<LittleEndian>()?;
-                let data3 = f.read_u16::<LittleEndian>()?;
-                let mut data4 = [0; 8];
-                f.read_exact(&mut data4)?;
-                Ok(Self::Guid(GuidValue {
-                    data1,
-                    data2,
-                    data3,
-                    data4,
-                }))
-            }
-
-            PropertyType::Binary => {
-                let mut buffer = Vec::new();
-                f.read_to_end(&mut buffer)?;
-                Ok(Self::Binary(BinaryValue { buffer }))
-            }
-
-            PropertyType::Object => {
-                let node_id = NodeId::read(f)?;
-                let size = f.read_u32::<LittleEndian>()?;
-                Ok(Self::Object(ObjectValue { node_id, size }))
-            }
-
-            PropertyType::MultipleInteger16 => {
-                let mut values = Vec::new();
-                while let Ok(value) = f.read_i16::<LittleEndian>() {
-                    values.push(value);
-                }
-                Ok(Self::MultipleInteger16(values))
-            }
-
-            PropertyType::MultipleInteger32 => {
-                let mut values = Vec::new();
-                while let Ok(value) = f.read_i32::<LittleEndian>() {
-                    values.push(value);
-                }
-                Ok(Self::MultipleInteger32(values))
-            }
-
-            PropertyType::MultipleFloating32 => {
-                let mut values = Vec::new();
-                while let Ok(value) = f.read_f32::<LittleEndian>() {
-                    values.push(value);
-                }
-                Ok(Self::MultipleFloating32(values))
-            }
-
-            PropertyType::MultipleFloating64 => {
-                let mut values = Vec::new();
-                while let Ok(value) = f.read_f64::<LittleEndian>() {
-                    values.push(value);
-                }
-                Ok(Self::MultipleFloating64(values))
-            }
-
-            PropertyType::MultipleCurrency => {
-                let mut values = Vec::new();
-                while let Ok(value) = f.read_i64::<LittleEndian>() {
-                    values.push(value);
-                }
-                Ok(Self::MultipleCurrency(values))
-            }
-
-            PropertyType::MultipleFloatingTime => {
-                let mut values = Vec::new();
-                while let Ok(value) = f.read_f64::<LittleEndian>() {
-                    values.push(value);
-                }
-                Ok(Self::MultipleFloatingTime(values))
-            }
-
-            PropertyType::MultipleInteger64 => {
-                let mut values = Vec::new();
-                while let Ok(value) = f.read_i64::<LittleEndian>() {
-                    values.push(value);
-                }
-                Ok(Self::MultipleInteger64(values))
-            }
-
-            PropertyType::MultipleString8 => {
-                // ulCount
-                let count = f.read_u32::<LittleEndian>()? as usize;
-
-                // rgulDataOffsets
-                let mut offsets = Vec::with_capacity(count);
-                for _ in 0..count {
-                    offsets.push(f.read_u32::<LittleEndian>()? as usize);
-                }
-
-                // rgDataItems
-                let mut start = (offsets.len() + 1) * mem::size_of::<u32>();
-                let mut values = Vec::with_capacity(offsets.len());
-                for i in 0..offsets.len() {
-                    let next = offsets[i];
-                    if next != start {
-                        return Err(LtpError::InvalidMultiValuePropertyOffset(next).into());
-                    }
-
-                    let mut buffer = if i < offsets.len() - 1 {
-                        let next = offsets[i + 1];
-                        if next < start {
-                            return Err(LtpError::InvalidMultiValuePropertyOffset(next).into());
-                        }
-
-                        if next > start {
-                            let mut buffer = vec![0; next - start];
-                            start = next;
-                            f.read_exact(&mut buffer)?;
-                            buffer
-                        } else {
-                            Default::default()
-                        }
-                    } else {
-                        let mut buffer = Vec::new();
-                        f.read_to_end(&mut buffer)?;
-                        buffer
-                    };
-
-                    if let Some(end) = buffer.iter().position(|&b| b == 0) {
-                        buffer.truncate(end);
-                    }
-
-                    values.push(String8Value { buffer });
-                }
-
-                Ok(Self::MultipleString8(values))
-            }
-
-            PropertyType::MultipleUnicode => {
-                // ulCount
-                let count = f.read_u32::<LittleEndian>()? as usize;
-
-                // rgulDataOffsets
-                let mut offsets = Vec::with_capacity(count);
-                for _ in 0..count {
-                    offsets.push(f.read_u32::<LittleEndian>()? as usize);
-                }
-
-                // rgDataItems
-                let mut start = (offsets.len() + 1) * mem::size_of::<u32>();
-                let mut values = Vec::with_capacity(offsets.len());
-                for i in 0..offsets.len() {
-                    let next = offsets[i];
-                    if next != start {
-                        return Err(LtpError::InvalidMultiValuePropertyOffset(next).into());
-                    }
-
-                    let mut buffer = Vec::new();
-                    if i < offsets.len() - 1 {
-                        let next = offsets[i + 1];
-                        if next < start {
-                            return Err(LtpError::InvalidMultiValuePropertyOffset(next).into());
-                        }
-
-                        while start < next {
-                            let ch = f.read_u16::<LittleEndian>()?;
-                            buffer.push(ch);
-                            start += mem::size_of::<u16>();
-                        }
-                    } else {
-                        while let Ok(ch) = f.read_u16::<LittleEndian>() {
-                            buffer.push(ch);
-                        }
-                    };
-
-                    if let Some(end) = buffer.iter().position(|&ch| ch == 0) {
-                        buffer.truncate(end);
-                    }
-
-                    values.push(UnicodeValue { buffer });
-                }
-
-                Ok(Self::MultipleUnicode(values))
-            }
-
-            PropertyType::MultipleTime => {
-                let mut values = Vec::new();
-                while let Ok(value) = f.read_i64::<LittleEndian>() {
-                    values.push(value);
-                }
-                Ok(Self::MultipleTime(values))
-            }
-
-            PropertyType::MultipleGuid => {
-                let count = f.read_u32::<LittleEndian>()? as usize;
-                let mut values = Vec::with_capacity(count);
-                for _ in 0..count {
-                    let data1 = f.read_u32::<LittleEndian>()?;
-                    let data2 = f.read_u16::<LittleEndian>()?;
-                    let data3 = f.read_u16::<LittleEndian>()?;
-                    let mut data4 = [0; 8];
-                    f.read_exact(&mut data4)?;
-                    values.push(GuidValue {
-                        data1,
-                        data2,
-                        data3,
-                        data4,
-                    });
-                }
-
-                Ok(Self::MultipleGuid(values))
-            }
-
-            PropertyType::MultipleBinary => {
-                // ulCount
-                let count = f.read_u32::<LittleEndian>()? as usize;
-
-                // rgulDataOffsets
-                let mut offsets = Vec::with_capacity(count);
-                for _ in 0..count {
-                    offsets.push(f.read_u32::<LittleEndian>()? as usize);
-                }
-
-                // rgDataItems
-                let mut start = (offsets.len() + 1) * mem::size_of::<u32>();
-                let mut values = Vec::with_capacity(offsets.len());
-                for i in 0..offsets.len() {
-                    let next = offsets[i];
-                    if next != start {
-                        return Err(LtpError::InvalidMultiValuePropertyOffset(next).into());
-                    }
-
-                    let buffer = if i < offsets.len() - 1 {
-                        let next = offsets[i + 1];
-                        if next < start {
-                            return Err(LtpError::InvalidMultiValuePropertyOffset(next).into());
-                        }
-
-                        if next > start {
-                            let mut buffer = vec![0; next - start];
-                            start = next;
-                            f.read_exact(&mut buffer)?;
-                            buffer
-                        } else {
-                            Default::default()
-                        }
-                    } else {
-                        let mut buffer = Vec::new();
-                        f.read_to_end(&mut buffer)?;
-                        buffer
-                    };
-
-                    values.push(BinaryValue { buffer });
-                }
-
-                Ok(Self::MultipleBinary(values))
-            }
-
-            _ => Err(LtpError::InvalidVariableLengthPropertyType(prop_type).into()),
-        }
+        // All bytes first, so that an I/O or CRC error is never taken for the end of the value.
+        let mut bytes = Vec::new();
+        f.read_to_end(&mut bytes)?;
+        parse_property_value(&bytes, prop_type)
     }
 
     fn write(&self, f: &mut dyn Write) -> io::Result<()> {
@@ -1027,17 +907,12 @@ where
     }
 
     fn properties(&self) -> io::Result<BTreeMap<PropertyTreeRecordKey, PropertyTreeRecordValue>> {
-        Ok(self
-            .tree
-            .entries()?
-            .into_iter()
-            .map(|entry| {
-                (
-                    entry.key(),
-                    PropertyTreeRecordValue::new(entry.data().prop_type(), entry.data().value()),
-                )
-            })
-            .collect())
+        unique_records(self.tree.entries()?.into_iter().map(|entry| {
+            (
+                entry.key(),
+                PropertyTreeRecordValue::new(entry.data().prop_type(), entry.data().value()),
+            )
+        }))
     }
 
     fn read_property<R: PstReader>(
@@ -1051,12 +926,11 @@ where
         match value.value() {
             PropertyValueRecord::Heap(heap_id) => {
                 if u32::from(heap_id) == 0 {
-                    return Ok(PropertyValue::Null);
+                    return Ok(zero_reference(value.prop_type()));
                 }
 
                 let data = self.tree.heap().find_entry(heap_id)?;
-                let mut cursor = Cursor::new(data);
-                PropertyValueReadWrite::read(&mut cursor, value.prop_type())
+                Ok(parsed(data, value.prop_type()))
             }
             PropertyValueRecord::Node(sub_node_id) => {
                 let sub_node =
@@ -1078,10 +952,16 @@ where
                 let result = data_tree
                     .reader(f, encoding, block_btree, page_cache, &mut block_cache)
                     .and_then(|mut r| r.read_to_end(&mut data));
+                let declared = data_tree.declared_size();
                 block_cache.insert(block.block().block(), data_tree);
                 let _ = result?;
-                let mut cursor = Cursor::new(data);
-                PropertyValueReadWrite::read(&mut cursor, value.prop_type())
+                Ok(match declared {
+                    Some(size) if size != data.len() => PropertyValue::Invalid(format!(
+                        "value declares {size} bytes and holds {}",
+                        data.len()
+                    )),
+                    _ => parsed(&data, value.prop_type()),
+                })
             }
             PropertyValueRecord::Unsupported(prop_type) => {
                 Ok(PropertyValue::Unsupported(prop_type))
@@ -1091,6 +971,24 @@ where
                 .ok_or(LtpError::InvalidSmallPropertyType(value.prop_type()).into()),
         }
     }
+}
+
+/// A value that cannot be parsed is reported on its own, so the other properties still read.
+fn parsed(bytes: &[u8], prop_type: PropertyType) -> PropertyValue {
+    parse_property_value(bytes, prop_type).unwrap_or_else(|e| PropertyValue::Invalid(e.to_string()))
+}
+
+/// Collects a property context's records. A repeated ID would replace a value without a trace.
+pub fn unique_records<V>(
+    entries: impl IntoIterator<Item = (u16, V)>,
+) -> io::Result<BTreeMap<u16, V>> {
+    let mut records = BTreeMap::new();
+    for (id, record) in entries {
+        if records.insert(id, record).is_some() {
+            return Err(invalid_data(format!("property 0x{id:04X} appears twice")));
+        }
+    }
+    Ok(records)
 }
 
 pub struct UnicodePropertyContext {

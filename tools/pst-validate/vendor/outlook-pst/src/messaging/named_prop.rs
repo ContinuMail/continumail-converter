@@ -13,7 +13,7 @@ use crate::{
     crc::compute_crc,
     ltp::{
         heap::HeapNode,
-        prop_context::{GuidValue, PropertyContext, PropertyValue},
+        prop_context::{parse_property_value, GuidValue, PropertyContext, PropertyValue},
         prop_type::PropertyType,
         read_write::*,
     },
@@ -27,6 +27,13 @@ use crate::{
     },
     AnsiPstFile, PstFile, PstFileLock, UnicodePstFile,
 };
+
+/// The next 16 bytes of a GUID stream. A value parser would take the whole stream.
+fn read_guid(f: &mut dyn Read) -> io::Result<PropertyValue> {
+    let mut bytes = [0; 16];
+    f.read_exact(&mut bytes)?;
+    parse_property_value(&bytes, PropertyType::Guid)
+}
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum NamedPropertyId {
@@ -339,7 +346,7 @@ impl NamedPropertyMapProperties {
                 let start = u16::from(index) as usize * 16;
                 let end = start + 16;
                 let mut cursor = Cursor::new(&value.buffer()[start..end]);
-                let entry = PropertyValue::read(&mut cursor, PropertyType::Guid)?;
+                let entry = read_guid(&mut cursor)?;
                 match entry {
                     PropertyValue::Guid(guid) => Ok(guid),
                     invalid => Err(MessagingError::InvalidNamedPropertyMapStreamGuid(
@@ -366,7 +373,7 @@ impl NamedPropertyMapProperties {
                 let mut results = Vec::with_capacity(value.buffer().len() / 16);
                 let mut cursor = Cursor::new(value.buffer());
                 while cursor.position() < value.buffer().len() as u64 {
-                    match PropertyValue::read(&mut cursor, PropertyType::Guid)? {
+                    match read_guid(&mut cursor)? {
                         PropertyValue::Guid(guid) => results.push(guid),
                         invalid => {
                             return Err(MessagingError::InvalidNamedPropertyMapStreamGuid(

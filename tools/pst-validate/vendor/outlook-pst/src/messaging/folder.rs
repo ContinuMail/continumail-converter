@@ -18,6 +18,7 @@ use crate::{
         page::{BTreePage, NodeBTreeEntry, RootBTree},
         read_write::*,
         root::Root,
+        NdbError,
     },
     AnsiPstFile, PstFile, PstFileLock, UnicodePstFile,
 };
@@ -105,6 +106,8 @@ pub trait Folder {
     fn hierarchy_table(&self) -> Option<&Rc<dyn TableContext>>;
     fn contents_table(&self) -> Option<&Rc<dyn TableContext>>;
     fn associated_table(&self) -> Option<&Rc<dyn TableContext>>;
+    /// Like the three above, but `None` only when the folder has no such node.
+    fn try_table(&self, table: NodeIdType) -> io::Result<Option<Rc<dyn TableContext>>>;
 }
 
 struct FolderInner<Pst>
@@ -259,10 +262,18 @@ where
             let node_key: <Pst as PstFile>::BTreeKey = u32::from(node_id).into();
             let mut node_page_cache = pst.node_cache();
 
-            let Ok(node) = node_btree.find_entry(file, node_key, &mut node_page_cache) else {
-                return Ok(None);
-            };
-            node
+            match node_btree.find_entry(file, node_key, &mut node_page_cache) {
+                Ok(node) => node,
+                Err(e)
+                    if matches!(
+                        e.get_ref().and_then(|e| e.downcast_ref()),
+                        Some(NdbError::BTreePageNotFound(_))
+                    ) =>
+                {
+                    return Ok(None)
+                }
+                Err(e) => return Err(e),
+            }
         };
 
         Ok(Some(
@@ -322,6 +333,10 @@ impl Folder for UnicodeFolder {
     fn associated_table(&self) -> Option<&Rc<dyn TableContext>> {
         self.inner.associated_table()
     }
+
+    fn try_table(&self, table: NodeIdType) -> io::Result<Option<Rc<dyn TableContext>>> {
+        self.inner.read_table(table)
+    }
 }
 
 impl FolderReadWrite<UnicodePstFile> for UnicodeFolder {
@@ -360,6 +375,10 @@ impl Folder for AnsiFolder {
 
     fn associated_table(&self) -> Option<&Rc<dyn TableContext>> {
         self.inner.associated_table()
+    }
+
+    fn try_table(&self, table: NodeIdType) -> io::Result<Option<Rc<dyn TableContext>>> {
+        self.inner.read_table(table)
     }
 }
 

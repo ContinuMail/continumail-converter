@@ -139,6 +139,10 @@ pub trait Message {
     fn attachment_table(&self) -> Option<&Rc<dyn TableContext>>;
     /// The concrete message, which `Attachment::read` needs for an attached one.
     fn into_any(self: Rc<Self>) -> Rc<dyn Any>;
+    /// The attachment objects of the message, whether or not the attachment table lists them.
+    fn attachment_nodes(&self) -> Vec<NodeId>;
+    /// False for a message with no sub-node tree, which has no recipients or attachments to read.
+    fn has_sub_node_tree(&self) -> bool;
 }
 
 struct MessageInner<Pst>
@@ -150,6 +154,7 @@ where
     sub_nodes: MessageSubNodes<Pst>,
     recipient_table: Option<Rc<dyn TableContext>>,
     attachment_table: Option<Rc<dyn TableContext>>,
+    has_sub_node_tree: bool,
 }
 
 impl<Pst> MessageInner<Pst>
@@ -242,6 +247,8 @@ where
         let header = pst.header();
         let root = header.root();
 
+        let has_sub_node_tree = node.sub_node().is_some();
+
         let (properties, sub_nodes) = {
             let mut file = pst
                 .reader()
@@ -255,9 +262,7 @@ where
                 *root.block_btree(),
             )?;
 
-            let sub_node = node
-                .sub_node()
-                .ok_or(MessagingError::MessageSubNodeTreeNotFound)?;
+            let sub_node = node.sub_node();
 
             let mut page_cache = pst.block_cache();
             let data = node.data();
@@ -284,12 +289,17 @@ where
                 .collect::<io::Result<BTreeMap<_, _>>>()?;
             let properties = MessageProperties { properties };
 
-            let block = block_btree.find_entry(file, sub_node.search_key(), &mut page_cache)?;
-            let sub_nodes = SubNodeTree::<Pst>::read(file, &block)?;
-            let sub_nodes: BTreeMap<_, _> = sub_nodes
-                .entries(file, &block_btree, &mut page_cache)?
-                .map(|entry| (entry.node(), entry))
-                .collect();
+            let sub_nodes: BTreeMap<_, _> = match sub_node {
+                Some(sub_node) => {
+                    let block =
+                        block_btree.find_entry(file, sub_node.search_key(), &mut page_cache)?;
+                    SubNodeTree::<Pst>::read(file, &block)?
+                        .entries(file, &block_btree, &mut page_cache)?
+                        .map(|entry| (entry.node(), entry))
+                        .collect()
+                }
+                None => Default::default(),
+            };
 
             (properties, sub_nodes)
         };
@@ -353,6 +363,7 @@ where
             sub_nodes,
             recipient_table,
             attachment_table,
+            has_sub_node_tree,
         })
     }
 }
@@ -394,6 +405,19 @@ impl Message for UnicodeMessage {
 
     fn into_any(self: Rc<Self>) -> Rc<dyn Any> {
         self
+    }
+
+    fn attachment_nodes(&self) -> Vec<NodeId> {
+        self.inner
+            .sub_nodes
+            .keys()
+            .copied()
+            .filter(|id| matches!(id.id_type(), Ok(NodeIdType::Attachment)))
+            .collect()
+    }
+
+    fn has_sub_node_tree(&self) -> bool {
+        self.inner.has_sub_node_tree
     }
 }
 
@@ -458,6 +482,19 @@ impl Message for AnsiMessage {
 
     fn into_any(self: Rc<Self>) -> Rc<dyn Any> {
         self
+    }
+
+    fn attachment_nodes(&self) -> Vec<NodeId> {
+        self.inner
+            .sub_nodes
+            .keys()
+            .copied()
+            .filter(|id| matches!(id.id_type(), Ok(NodeIdType::Attachment)))
+            .collect()
+    }
+
+    fn has_sub_node_tree(&self) -> bool {
+        self.inner.has_sub_node_tree
     }
 }
 

@@ -270,6 +270,10 @@ where
                     {
                         PropertyValue::Binary(value) => value,
                         PropertyValue::Null => &empty,
+                        // Keep why the value could not be read.
+                        PropertyValue::Invalid(why) => {
+                            return Err(io::Error::new(io::ErrorKind::InvalidData, why.clone()))
+                        }
                         invalid => {
                             return Err(MessagingError::InvalidMessageObjectData(
                                 PropertyType::from(invalid),

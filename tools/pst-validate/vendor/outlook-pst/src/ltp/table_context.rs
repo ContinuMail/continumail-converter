@@ -828,6 +828,40 @@ pub trait TableContext {
         value: &TableRowColumnValue,
         prop_type: PropertyType,
     ) -> io::Result<PropertyValue>;
+    /// Where the row index and the row matrix disagree. Empty for a sound table.
+    fn problems(&self) -> &[String];
+}
+
+/// Compares the row matrix (row IDs in order) with the row index (row ID, row number) both ways,
+/// and finds bytes in a row data block that belong to no row.
+pub fn check_rows(
+    matrix: &[u32],
+    index: &[(u32, u32)],
+    block_lengths: &[usize],
+    row_size: usize,
+) -> Vec<String> {
+    let mut problems = Vec::new();
+    let mut listed = BTreeMap::new();
+    for &(id, row) in index {
+        if listed.insert(id, row).is_some() {
+            problems.push(format!("row index lists row 0x{id:X} twice"));
+        } else if matrix.get(row as usize) != Some(&id) {
+            problems.push(format!("row 0x{id:X} is in the row index but not in the rows"));
+        }
+    }
+    for (row, id) in matrix.iter().enumerate() {
+        if listed.get(id).map(|&r| r as usize) != Some(row) {
+            problems.push(format!("row 0x{id:X} is in the rows but not in the row index"));
+        }
+    }
+    for &length in block_lengths {
+        // Rows never span blocks, so a full data block ends in padding.
+        let left = length.checked_rem(row_size).unwrap_or(length);
+        if left != 0 && length < 8176 {
+            problems.push(format!("{left} bytes left over after the last row"));
+        }
+    }
+    problems
 }
 
 struct TableContextInner<Pst, RowIndex, RowIndexTree>
@@ -843,6 +877,7 @@ where
     heap: <Pst as PstFile>::HeapNode,
     row_index: BTreeMap<TableRowId, RowIndex>,
     rows: Vec<TableRowData>,
+    problems: Vec<String>,
     block_cache: RefCell<DataBlockCache<Pst>>,
     _phantom: PhantomData<RowIndexTree>,
 }
@@ -914,7 +949,8 @@ where
         let mut cursor = Cursor::new(heap.find_entry(header.user_root())?);
         let context = TableContextInfo::read(&mut cursor)?;
 
-        let rows = if let Some(rows) = context.rows {
+        let mut block_lengths = Vec::new();
+        let rows: Vec<TableRowData> = if let Some(rows) = context.rows {
             match rows.id_type() {
                 Ok(NodeIdType::HeapNode) => {
                     let rows: u32 = rows.into();
@@ -954,6 +990,7 @@ where
             }
             .into_iter()
             .map(|data| {
+                block_lengths.push(data.len());
                 let row_count = data.len() / context.end_existence_bitmap() as usize;
                 let mut cursor = Cursor::new(data);
                 let mut rows = Vec::with_capacity(row_count);
@@ -972,11 +1009,19 @@ where
         };
 
         let row_index_tree = RowIndexTree::new(heap, context.row_index);
-        let row_index = row_index_tree
+        let entries: Vec<_> = row_index_tree
             .entries()?
             .into_iter()
             .map(|entry| (entry.key(), entry.data()))
             .collect();
+        let matrix: Vec<u32> = rows.iter().map(|row| <u32 as From<TableRowId>>::from(row.id())).collect();
+        let index: Vec<(u32, u32)> = entries
+            .iter()
+            .map(|&(id, row)| (<u32 as From<TableRowId>>::from(id), u32::from(row)))
+            .collect();
+        let row_size = context.end_existence_bitmap() as usize;
+        let problems = check_rows(&matrix, &index, &block_lengths, row_size);
+        let row_index = entries.into_iter().collect();
         let heap = row_index_tree.into();
 
         Ok(Self {
@@ -986,6 +1031,7 @@ where
             heap,
             row_index,
             rows,
+            problems,
             block_cache: RefCell::new(block_cache),
             _phantom: PhantomData,
         })
@@ -1082,7 +1128,10 @@ impl TableContext for UnicodeTableContext {
             .row_index
             .get(&id)
             .ok_or(LtpError::TableRowIdNotFound(u32::from(id)))?;
-        Ok(&self.inner.rows[u32::from(*index) as usize])
+        self.inner
+            .rows
+            .get(u32::from(*index) as usize)
+            .ok_or(LtpError::TableRowIdNotFound(u32::from(id)))
     }
 
     fn read_column(
@@ -1091,6 +1140,10 @@ impl TableContext for UnicodeTableContext {
         prop_type: PropertyType,
     ) -> io::Result<PropertyValue> {
         self.inner.read_column(value, prop_type)
+    }
+
+    fn problems(&self) -> &[String] {
+        &self.inner.problems
     }
 }
 
@@ -1138,7 +1191,10 @@ impl TableContext for AnsiTableContext {
             .row_index
             .get(&id)
             .ok_or(LtpError::TableRowIdNotFound(u32::from(id)))?;
-        Ok(&self.inner.rows[u32::from(*index) as usize])
+        self.inner
+            .rows
+            .get(u32::from(*index) as usize)
+            .ok_or(LtpError::TableRowIdNotFound(u32::from(id)))
     }
 
     fn read_column(
@@ -1147,6 +1203,10 @@ impl TableContext for AnsiTableContext {
         prop_type: PropertyType,
     ) -> io::Result<PropertyValue> {
         self.inner.read_column(value, prop_type)
+    }
+
+    fn problems(&self) -> &[String] {
+        &self.inner.problems
     }
 }
 

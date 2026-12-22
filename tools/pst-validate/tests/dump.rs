@@ -61,17 +61,22 @@ fn dump_reports_subject_recipient_and_attachment_hash() {
         "{text}"
     );
     assert_eq!(dump["errors"], serde_json::json!([]), "{text}");
-    // The only unreadable items may be hidden ones, and each must be counted.
-    let hidden = dump["associatedMessages"]
-        .to_string()
-        .matches("\"error\"")
-        .count();
-    assert_eq!(dump["unverified"], hidden, "{text}");
-    // Named even though the reader cannot open it: the folder's table row gives the class.
+    // The hidden category list has no sub-node tree: read in full, and still reported.
+    let hidden = dump["associatedMessages"].as_array().unwrap();
+    assert_eq!(hidden.len(), 1, "{text}");
     assert_eq!(
-        dump["associatedMessages"][0]["class"], "IPM.Configuration.CategoryList",
+        hidden[0]["class"], "IPM.Configuration.CategoryList",
         "{text}"
     );
+    assert_eq!(
+        hidden[0]["error"], "Missing Sub-Node Tree on message",
+        "{text}"
+    );
+    assert_eq!(
+        hidden[0]["props"]["0x001A"], "IPM.Configuration.CategoryList",
+        "{text}"
+    );
+    assert_eq!(dump["unverified"], 1, "{text}");
     let message = messages
         .iter()
         .find(|m| {

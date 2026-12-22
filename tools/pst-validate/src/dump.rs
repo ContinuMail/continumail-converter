@@ -7,7 +7,7 @@
 use crate::{check_contents, message_count_or_error, open_store_at};
 use outlook_pst::{
     ltp::{
-        prop_context::{GuidValue, PropertyValue},
+        prop_context::{zero_reference, GuidValue, PropertyValue},
         table_context::{TableContext, TableRowColumnValue, TableRowData},
     },
     messaging::{
@@ -17,7 +17,7 @@ use outlook_pst::{
         named_prop::{NamedPropertyGuid, NamedPropertyId, PS_MAPI, PS_PUBLIC_STRINGS},
         store::{Store, UnicodeStore},
     },
-    ndb::node_id::NodeId,
+    ndb::node_id::{NodeId, NodeIdType},
 };
 use serde_json::{json, Map, Value};
 use sha2::{Digest, Sha256};
@@ -151,6 +151,7 @@ impl Dumper {
         let map = guard(|| store.named_property_map())?;
         let map = map.properties();
         let guids = guard(|| map.stream_guid())?;
+        let mut claimed = HashSet::new();
         for entry in guard(|| map.stream_entry())? {
             // Indexed here: the crate's lookup_guid offsets the GUID index by three entries.
             let set = match entry.guid() {
@@ -166,7 +167,13 @@ impl Dumper {
                 }
             };
             // An unresolved entry is reported on each value that uses it.
-            if let (Some(set), Ok(name)) = (set, name) {
+            if !claimed.insert(entry.prop_id()) {
+                let id = entry.prop_id();
+                self.fail(
+                    "named_property_map",
+                    format!("two entries claim property ID 0x{id:04X}"),
+                );
+            } else if let (Some(set), Ok(name)) = (set, name) {
                 self.names
                     .insert(entry.prop_id(), format!("{}:{name}", guid(set)));
             }
@@ -187,35 +194,55 @@ impl Dumper {
             return;
         }
 
+        let contents = self.table(folder, NodeIdType::ContentsTable, "contents_table", &label);
+        let associated = self.table(
+            folder,
+            NodeIdType::AssociatedContentsTable,
+            "associated_table",
+            &label,
+        );
+        let hierarchy = self.table(
+            folder,
+            NodeIdType::HierarchyTable,
+            "hierarchy_table",
+            &label,
+        );
+
         // The IPM subtree root holds no items of its own that a mail client counts.
         if !path.is_empty() {
             let (declared, error) =
                 message_count_or_error(&label, folder.properties().content_count());
             if let Some(e) = error {
                 self.fail(&e.stage, e.message);
-            } else if let Err(e) = guard(|| check_contents(folder, declared)) {
-                self.fail("contents_table", format!("{label}: {e}"));
+            } else if let Ok(contents) = &contents {
+                if let Err(e) = guard(|| check_contents(folder, declared)) {
+                    // An absent table is only right for a folder that declares nothing.
+                    if contents.is_some() || declared != 0 {
+                        self.fail("contents_table", format!("{label}: {e}"));
+                    }
+                }
             }
         }
-        for id in row_ids(folder.contents_table()) {
-            let message = self.folder_message(store, folder.contents_table(), id, path);
+        let contents = contents.ok().flatten();
+        for id in row_ids(contents.as_ref()) {
+            let message = self.folder_message(store, contents.as_ref(), id, path);
             self.messages.push(message);
         }
-        for id in row_ids(folder.associated_table()) {
-            let message = self.folder_message(store, folder.associated_table(), id, path);
+        let associated = associated.ok().flatten();
+        for id in row_ids(associated.as_ref()) {
+            let message = self.folder_message(store, associated.as_ref(), id, path);
             self.associated.push(message);
         }
 
-        let children = row_ids(folder.hierarchy_table());
-        // The crate reports an unreadable hierarchy table as no table at all.
-        if folder.hierarchy_table().is_none()
-            && matches!(folder.properties().has_sub_folders(), Ok(true))
-        {
-            self.fail(
+        match folder.properties().has_sub_folders() {
+            Err(e) => self.fail("hierarchy_table", format!("{label}: has-subfolders: {e}")),
+            Ok(true) if matches!(hierarchy, Ok(None)) => self.fail(
                 "hierarchy_table",
-                format!("{label}: subfolders are declared but unreadable"),
-            );
+                format!("{label}: subfolders are declared but there is no table"),
+            ),
+            Ok(_) => {}
         }
+        let children = row_ids(hierarchy.ok().flatten().as_ref());
         for id in children {
             let child =
                 guard(|| store.open_folder(&store.properties().make_entry_id(NodeId::from(id))?));
@@ -230,6 +257,28 @@ impl Dumper {
                     path.pop();
                 }
                 Err(e) => self.fail("folder", format!("{label}: node 0x{id:X}: {e}")),
+            }
+        }
+    }
+
+    /// A folder's table with what is wrong with it reported. `None` if the folder has none.
+    fn table(
+        &mut self,
+        folder: &dyn Folder,
+        kind: NodeIdType,
+        stage: &str,
+        label: &str,
+    ) -> Result<Option<Rc<dyn TableContext>>, ()> {
+        match guard(|| folder.try_table(kind)) {
+            Ok(table) => {
+                for problem in table.iter().flat_map(|t| t.problems()) {
+                    self.fail(stage, format!("{label}: {problem}"));
+                }
+                Ok(table)
+            }
+            Err(e) => {
+                self.fail(stage, format!("{label}: {e}"));
+                Err(())
             }
         }
     }
@@ -274,6 +323,32 @@ impl Dumper {
         }
         let class = props.get("0x001A").cloned().unwrap_or(Value::Null);
 
+        // What is wrong with the message as a whole. The rest of it is still read.
+        let mut problems = Vec::new();
+        if !message.has_sub_node_tree() {
+            problems.push("Missing Sub-Node Tree on message".to_string());
+        } else if message.recipient_table().is_none() {
+            problems.push("the message has no recipient table".to_string());
+        }
+        let tables = [
+            ("recipient table", message.recipient_table()),
+            ("attachment table", message.attachment_table()),
+        ];
+        for (name, table) in tables {
+            for problem in table.iter().flat_map(|t| t.problems()) {
+                problems.push(format!("{name}: {problem}"));
+            }
+        }
+        let rows = row_ids(message.attachment_table());
+        for node in message.attachment_nodes() {
+            if !rows.contains(&u32::from(node)) {
+                problems.push(format!(
+                    "attachment 0x{:X} has no row in the attachment table",
+                    u32::from(node)
+                ));
+            }
+        }
+
         let recipients: Vec<Value> = match message.recipient_table() {
             Some(table) => {
                 let rows: Vec<_> = table.rows_matrix().collect();
@@ -283,13 +358,18 @@ impl Dumper {
             }
             None => Vec::new(),
         };
-        let attachments: Vec<Value> = row_ids(message.attachment_table())
+        let attachments: Vec<Value> = rows
             .into_iter()
             .map(|id| self.attachment(&message, id, path, depth))
             .collect();
 
-        json!({"folder": path, "class": class, "props": props, "recipients": recipients,
-            "attachments": attachments})
+        let mut result = json!({"folder": path, "class": class, "props": props,
+            "recipients": recipients, "attachments": attachments});
+        if !problems.is_empty() {
+            self.unverified += problems.len() as u64;
+            result["error"] = json!(problems.join("; "));
+        }
+        result
     }
 
     fn recipient(&mut self, table: &dyn TableContext, row: &TableRowData) -> Value {
@@ -306,7 +386,9 @@ impl Dumper {
             let Some(cell) = cell else { continue };
             let read = match &cell {
                 // An empty string or binary has no heap item to look up.
-                TableRowColumnValue::Heap(heap) if u32::from(*heap) == 0 => Ok(PropertyValue::Null),
+                TableRowColumnValue::Heap(heap) if u32::from(*heap) == 0 => {
+                    Ok(zero_reference(column.prop_type()))
+                }
                 _ => guard(|| table.read_column(&cell, column.prop_type())),
             };
             match read {
@@ -353,27 +435,21 @@ impl Dumper {
                     "message": null, "error": e});
                 }
             };
-        let mut props = Map::new();
-        for (id, value) in attachment.properties().iter() {
-            match (*id, value) {
-                // The object itself is read into `message` or `sha256`.
-                (ATTACH_DATA, PropertyValue::Object(object)) => {
-                    let object = json!({"object": {"size": object.size()}});
-                    props.insert(format!("0x{ATTACH_DATA:04X}"), object);
-                }
-                _ => self.property(&mut props, *id, value),
-            }
-        }
-        let method = props.get("0x3705").cloned().unwrap_or(Value::Null);
         let (mut size, mut hash, mut embedded) = (Value::Null, Value::Null, Value::Null);
+        // Whether the object the attachment refers to ended up in the output.
+        let mut object_read = false;
         match attachment.data() {
             Some(AttachmentData::Binary(data)) => {
+                object_read = true;
                 size = json!(data.buffer().len());
                 hash = json!(sha256(data.buffer()));
             }
             Some(AttachmentData::Message(inner)) => {
                 embedded = match inner.clone().into_any().downcast::<UnicodeMessage>() {
-                    Ok(inner) if depth < MAX_DEPTH => self.message(inner, path, depth + 1),
+                    Ok(inner) if depth < MAX_DEPTH => {
+                        object_read = true;
+                        self.message(inner, path, depth + 1)
+                    }
                     Ok(_) => self.error("attached messages are nested too deeply"),
                     Err(_) => self.error("attached message is not from a Unicode PST"),
                 };
@@ -381,6 +457,18 @@ impl Dumper {
             // By reference, by web reference or none: the PST holds no content to hash.
             None => {}
         }
+        let mut props = Map::new();
+        for (id, value) in attachment.properties().iter() {
+            match (*id, value) {
+                // The object itself is in `message` or `sha256`.
+                (ATTACH_DATA, PropertyValue::Object(object)) if object_read => {
+                    let object = json!({"object": {"size": object.size()}});
+                    props.insert(format!("0x{ATTACH_DATA:04X}"), object);
+                }
+                _ => self.property(&mut props, *id, value),
+            }
+        }
+        let method = props.get("0x3705").cloned().unwrap_or(Value::Null);
         json!({"method": method, "props": props, "size": size, "sha256": hash, "message": embedded})
     }
 
@@ -414,6 +502,7 @@ impl Dumper {
             // Also how the crate returns a string or binary stored with no data.
             P::Null => Value::Null,
             P::Unsupported(t) => self.error(format!("unsupported property type 0x{t:04X}")),
+            P::Invalid(why) => self.error(why),
             P::Integer16(v) => json!(v),
             P::Integer32(v) => json!(v),
             P::Integer64(v) | P::Currency(v) => json!(v),
@@ -497,6 +586,11 @@ fn table_cell(table: &dyn TableContext, row: u32, property: u16) -> Option<Prope
 #[cfg(test)]
 mod tests {
     use super::*;
+    use outlook_pst::ltp::{
+        prop_context::{parse_property_value, unique_records, zero_reference},
+        prop_type::PropertyType,
+        table_context::check_rows,
+    };
 
     #[test]
     fn unreadable_values_are_errors_and_counted() {
@@ -512,6 +606,100 @@ mod tests {
         assert!(lone_surrogate["error"].is_string());
         assert!(latin1["error"].is_string());
         assert_eq!(dumper.unverified, 4);
+    }
+
+    fn parse(bytes: &[u8], prop_type: PropertyType) -> Result<PropertyValue, String> {
+        parse_property_value(bytes, prop_type).map_err(|e| e.to_string())
+    }
+
+    fn utf16le(text: &str) -> Vec<u8> {
+        text.encode_utf16().flat_map(u16::to_le_bytes).collect()
+    }
+
+    #[test]
+    fn strings_with_cut_off_data_are_errors() {
+        use PropertyType as T;
+        assert!(parse(&utf16le("ab\0"), T::Unicode).is_ok());
+        assert!(parse(&utf16le("a\0b"), T::Unicode).is_err());
+        assert!(parse(&utf16le("a\0\0"), T::Unicode).is_err());
+        assert!(parse(&[b'a', 0, b'b'], T::Unicode).is_err());
+        assert!(parse(b"ab\0", T::String8).is_ok());
+        assert!(parse(b"a\0b", T::String8).is_err());
+    }
+
+    #[test]
+    fn partial_and_surplus_values_are_errors() {
+        use PropertyType as T;
+        assert!(parse(&[0; 8], T::Time).is_ok());
+        for (length, prop_type) in [
+            (9, T::Time),
+            (17, T::Guid),
+            (9, T::Object),
+            (3, T::MultipleInteger16),
+            (6, T::MultipleInteger32),
+            (12, T::MultipleTime),
+            (20, T::MultipleGuid),
+        ] {
+            assert!(parse(&vec![0; length], prop_type).is_err(), "{prop_type:?}");
+        }
+    }
+
+    #[test]
+    fn multiple_guid_is_a_packed_array() {
+        // MS-PST 2.3.3.4.1: fixed-size elements, no count.
+        match parse(&[1; 32], PropertyType::MultipleGuid) {
+            Ok(PropertyValue::MultipleGuid(values)) => assert_eq!(values.len(), 2),
+            other => panic!("{other:?}"),
+        }
+    }
+
+    #[test]
+    fn multiple_strings_with_bad_offsets_or_odd_items_are_errors() {
+        use PropertyType as T;
+        let record = |count: u32, offsets: &[u32], data: &[u8]| {
+            let words = std::iter::once(count).chain(offsets.iter().copied());
+            let mut bytes: Vec<u8> = words.flat_map(u32::to_le_bytes).collect();
+            bytes.extend_from_slice(data);
+            bytes
+        };
+        assert!(parse(&record(1, &[8], &utf16le("a")), T::MultipleUnicode).is_ok());
+        assert!(parse(&record(1, &[8], b"a\0b"), T::MultipleUnicode).is_err());
+        assert!(parse(&record(1, &[8], &utf16le("a\0b")), T::MultipleUnicode).is_err());
+        assert!(parse(&record(1, &[8], b"a\0b"), T::MultipleString8).is_err());
+        assert!(parse(&record(0, &[], b"left"), T::MultipleBinary).is_err());
+        assert!(parse(&record(2, &[12, 99], b"ab"), T::MultipleBinary).is_err());
+    }
+
+    #[test]
+    fn a_zero_reference_is_empty_only_for_variable_length_types() {
+        use PropertyType as T;
+        for prop_type in [T::Unicode, T::String8, T::Binary, T::MultipleInteger32] {
+            assert!(matches!(zero_reference(prop_type), PropertyValue::Null));
+        }
+        for prop_type in [T::Time, T::Integer64, T::Guid, T::Object] {
+            let mut dumper = Dumper::default();
+            assert!(dumper.value(&zero_reference(prop_type))["error"].is_string());
+            assert_eq!(dumper.unverified, 1);
+        }
+    }
+
+    #[test]
+    fn row_index_and_row_matrix_are_compared_both_ways() {
+        // Matrix row IDs, row index (ID, row number), row data block lengths, row size.
+        assert!(check_rows(&[5, 6], &[(5, 0), (6, 1)], &[20], 10).is_empty());
+        assert_eq!(check_rows(&[5, 6], &[(5, 0)], &[20], 10).len(), 1); // row not indexed
+        assert_eq!(check_rows(&[5], &[(5, 0), (6, 1)], &[10], 10).len(), 1); // row missing
+        assert_eq!(check_rows(&[5], &[(5, 0), (5, 0)], &[10], 10).len(), 1); // listed twice
+        assert_eq!(check_rows(&[5], &[(5, 0)], &[13], 10).len(), 1); // leftover bytes
+                                                                     // A full data block is padded to its size; rows never span blocks.
+        assert!(check_rows(&[5], &[(5, 0)], &[8176], 5000).is_empty());
+    }
+
+    #[test]
+    fn a_repeated_property_id_is_an_error() {
+        assert_eq!(unique_records([(1u16, 'a'), (2, 'b')]).unwrap().len(), 2);
+        let error = unique_records([(0x37u16, 'a'), (0x37, 'b')]).unwrap_err();
+        assert!(error.to_string().contains("0x0037 appears twice"));
     }
 
     #[test]
