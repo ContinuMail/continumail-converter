@@ -1,0 +1,68 @@
+// <!-- <mdb:mork:z v="1.4"/> -->
+< <(a=c)> // (f=iso-8859-1)
+  (B8=gloda-id)(B9=gloda-dirty)(80=ns:msg:db:row:scope:msgs:all)
+  (81=subject)(82=sender)(83=message-id)(84=references)(85=recipients)
+  (86=date)(87=size)(88=flags)(89=priority)(8A=label)(8B=numLines)
+  (8C=ccList)(8D=bccList)(8E=msgThreadId)(8F=threadId)(90=threadFlags)
+  (91=threadNewestMsgDate)(92=children)(93=unreadChildren)
+  (94=threadSubject)(95=msgCharSet)(96=ns:msg:db:table:kind:msgs)
+  (97=ns:msg:db:table:kind:thread)(98=ns:msg:db:table:kind:allthreads)
+  (99=ns:msg:db:row:scope:threads:all)(9A=threadParent)(9B=threadRoot)
+  (9C=msgOffset)(9D=offlineMsgSize)(9E=uidOnServer)
+  (9F=ns:msg:db:row:scope:dbfolderinfo:all)
+  (A0=ns:msg:db:table:kind:dbfolderinfo)(A1=numMsgs)(A2=numNewMsgs)
+  (A3=folderSize)(A4=expungedBytes)(A5=folderDate)(A6=highWaterKey)
+  (A7=mailboxName)(A8=UIDValidity)(A9=totPendingMsgs)
+  (AA=unreadPendingMsgs)(AB=version)(AC=forceReparse)
+  (AD=fixedBadRefThreading)(AE=dateReceived)(AF=storeToken)
+  (B0=ProtoThreadFlags)(B1=folderName)(B2=indexingPriority)(B3=account)
+  (B4=junkscore)(B5=keywords)(B6=growKeywords)(B7=attachmentDetached)>
+<(80=1)(8A=fffffffe)(87=69563791)(81=0)>
+[1:m(^9B=1)(^8F^8A)(^91^87)(^90=0)(^92=1)(^93=0)]
+<(8F=2)(8D=69563792)>[2:m(^9B=2)(^8F=2)(^91^8D)(^90=0)(^92=1)(^93=0)]
+<(94=3)(92=69563793)>[3:m(^9B=3)(^8F=3)(^91^92)(^90=0)(^92=1)(^93=1)]
+<(99=4)>[4:m(^9B=4)(^8F=4)(^91=0)(^90=0)(^92=0)(^93=0)]
+<(9E=5)(9C=69563795)>[5:m(^9B=5)(^8F=5)(^91^9C)(^90=0)(^92=1)(^93=0)]
+
+<(82=a@example.com)(83=b@example.com)(84=m1)(85=m1@example.com)(86=)
+  (88=c7)(89=ffffffff)(A8=23)(8B=m2)(8C=m2@example.com)(8E=232)(A7=22)
+  (A9=\$label2)(90=m3)(91=m3@example.com)(93=464)(AC=\$label1 \$label4)
+  (A6=21)(9A=m5)(9B=m5@example.com)(9D=928)(A5=20)>
+{1:^80 {(k^96:c)(s=9)} 
+  [1(^88=5)(^82^82)(^85^83)(^81=m1)(^83^85)(^84=)(^AE^87)(^86^87)(^89=1)
+    (^87=c7)(^8B=1)(^AF=0)(^9A^89)(^8E^8A)(^B0=0)(^B8=23)]
+  [2(^88=5)(^82^82)(^85^83)(^81=m2)(^83^8C)(^84=)(^AE^8D)(^86^8D)(^89=1)
+    (^87=c7)(^8B=1)(^AF^8E)(^9A^89)(^8E=2)(^B0=0)(^B8=22)(^B5^A9)(^B9=0)
+    (^B6=1)]
+  [3(^88=4)(^82^82)(^85^83)(^81=m3)(^83^91)(^84=)(^AE^92)(^86^92)(^89=1)
+    (^87=c7)(^8B=1)(^AF^93)(^9A^89)(^8E=3)(^B0=0)(^B5^AC)(^B6=1)(^B8=21)
+    (^B9=1)]
+  [5(^88=1)(^82^82)(^85^83)(^81=m5)(^83^9B)(^84=)(^AE^9C)(^86^9C)(^89=1)
+    (^87=c7)(^8B=1)(^AF^9D)(^9A^89)(^8E=5)(^B0=0)(^B8=20)(^B5^A9)(^B9=0)
+    (^B6=1)]}
+{FFFFFFFE:^80 {(k^97:c)(s=9)1:m } 1 }
+{2:^80 {(k^97:c)(s=9)2:m } 2 }
+{3:^80 {(k^97:c)(s=9)3:m } 3 }
+{5:^80 {(k^97:c)(s=9)5:m } 5 }[4:^80]
+{FFFFFFFD:^99 {(k^98:c)(s=9)} 
+  [FFFFFFFE(^94=m1)]
+  [2(^94=m2)]
+  [3(^94=m3)]
+  [5(^94=m5)]}
+
+<(9F=488)(AB=6b2a5e67)>
+{1:^9F {(k^A0:c)(s=9)} 
+  [1(^AB=1)(^AC=0)(^AD=1)(^A1=4)(^A2=1)(^A6=5)(^A3^9F)(^A5^AB)(^A4=c7)]}
+
+@$${1E{@
+@$$}1E}@
+
+@$${1F{@
+@$$}1F}@
+
+@$${20{@
+@$$}20}@
+
+@$${21{@
+[3:^80(^B9=0)]
+@$$}21}@

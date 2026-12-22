@@ -12,6 +12,7 @@ import textwrap
 import unittest
 from hashlib import sha256
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
@@ -383,6 +384,52 @@ class RunTests(unittest.TestCase):
         self.assertEqual(0, code, text)
         self.environment["FAKE_REPLACE"] = "Mail 1|Mail"
         self.assertIn("  native/ol[0]: mbox.header[subject]", self.run_native()[1])
+
+    def test_outlook_fixture_made_from_a_case(self):
+        """The case is the original, and what Outlook changed is listed with the value it stored."""
+        content = b"From - x\r\n" + message(1, "First").replace(b"Mail 1", b"Post 1") + b"\r\n"
+        self.dump["messages"] = [dumped(1, "First", **{"0x0037": "Post 1"})]
+        changes = [{"check": check, "value": value, "reason": "Outlook renamed it"} for check, value in
+                   (("pst.0x0037", "Post 1"), ("mbox.header[subject]", ["Post 1"]))]
+        for listed, failed in ((changes, []), (changes[:1], ["mbox.header[subject]"]),
+                               (changes + [{"check": "pst.class", "value": "IPM.Note", "reason": "x"}],
+                                ["unused-change:pst.class"])):
+            self.native("ol", "input.pst", content, [{"case": "one", "outcome": "complete", "outlookChange": listed}],
+                        hiddenItems=run.HIDDEN_ITEMS)
+            self.assertEqual([f"  native/ol/one: {name}" for name in failed], self.run_native()[1])
+
+    def test_outlook_fixture_with_an_unknown_case_or_key_is_an_error(self):
+        for stated in ({"case": "nine", "outcome": "complete"}, {"case": "one"},
+                       {"case": "one", "outcome": "complete", "note": "x"}):
+            self.native("ol", "input.pst", b"", [stated])
+            self.assertEqual(2, self.run_it()[0], stated)
+
+    def test_thunderbird_index_is_given_to_the_converter(self):
+        content = b"From - x\r\n" + message(1, "First") + b"\r\n"
+        self.native("tb", "input.mbox", content, [expectation(1, "First", match={"messageId": "<1@example.com>"})])
+        (self.root / "native" / "tb" / "input.msf").write_bytes(b"index")
+        with mock.patch.object(run.Pipeline, "convert", autospec=True, side_effect=run.Pipeline.convert) as convert:
+            self.run_native()
+        mbox, index = convert.call_args.args[1:]
+        self.assertEqual(("Fidelity", "Fidelity.msf"), (mbox.name, Path(index).name))
+
+    def test_thunderbird_fixture_is_also_exported_again(self):
+        content = b"From - x\r\n" + message(1, "First") + b"\r\n"
+        self.native("tb", "input.mbox", content, [expectation(1, "First", match={"messageId": "<1@example.com>"})],
+                    hiddenItems=run.HIDDEN_ITEMS)
+        self.dump["messages"].pop()
+        self.environment["FAKE_REPLACE"] = "First|Fir"
+        self.assertEqual(["  native/tb[0]: mbox.parts[0].content"],
+                         [line.partition(": expected")[0] for line in self.run_native()[1]])
+
+    def test_mail_deleted_in_thunderbird_must_stay_away(self):
+        content = b"".join(b"From - x\r\n" + message(i, t) + b"\r\n" for i, t in ((1, "First"), (2, "Second")))
+        gone = {"description": "x", "outcome": "complete", "deleted": True,
+                "match": {"messageId": "<2@example.com>", "subject": "Mail 2"}}
+        self.native("tb", "input.mbox", content, [expectation(1, "First", match={"messageId": "<1@example.com>"}), gone],
+                    hiddenItems=run.HIDDEN_ITEMS)
+        self.assertEqual(["  native/tb[1]: pst.message", "  native/tb[1]: mbox.message"],
+                         [line.partition(": expected")[0] for line in self.run_native()[1]])
 
     def test_native_message_outcomes_are_checked_one_by_one(self):
         content = b"".join(b"From - x\r\n" + message(i, t) + b"\r\n" for i, t in ((1, "First"), (2, "Second")))

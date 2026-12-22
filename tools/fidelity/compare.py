@@ -159,11 +159,20 @@ def _in_run(value, window):
         return False
 
 
+def without_boundary(value):
+    """A value without the boundary that our export invents: header lines, or an attached mail stored as a file."""
+    if isinstance(value, dict) and _is_hash(value.get("sha256")):
+        return {**value, "sha256": "*"}
+    return re.sub(r'boundary="[^"]*"', 'boundary="*"', value) if isinstance(value, str) else value
+
+
 def _same(recorded, value, window=None):
     if recorded == {"runTime": True}:  # The converter wrote "now", so no exact value can be recorded.
         return _in_run(value, window)
     if isinstance(recorded, dict) and set(recorded) == {"valueSha256"}:
         return recorded["valueSha256"] == value_hash(value)
+    if isinstance(recorded, dict) and set(recorded) == {"randomBoundary"}:
+        return recorded["randomBoundary"] == value_hash(without_boundary(value))
     return recorded == value
 
 
@@ -226,12 +235,13 @@ def compare_pst(dump, expected, mode="development"):
 
 _KEYS = {
     "": {"description", "class", "pst", "visible", "recoverable", "recipients", "attachments", "mbox", "outcome",
-         "knownFailures", "pendingActual", "match", "native"},
+         "knownFailures", "pendingActual", "match", "native", "deleted"},
     "mbox": {"headers", "structure", "parts", "protected", "state"},
     "part": {"type", "text", "sha256", "name", "disposition", "damaged", "message"},
     "attachment": {*CORE_ATTACHMENT, "sha256", "message", "inReport"},
     "known": {"check", "expected", "actual", "finding", "stage"},
     "protected": {"part", "sha256"},
+    "change": {"check", "value", "reason"},
 }
 
 
@@ -270,8 +280,34 @@ def validate(expected):
             raise ValueError("a known failure needs exactly: " + ", ".join(sorted(_KEYS["known"])))
 
 
+def apply_changes(checks, changes):
+    """Checks of a mail that Outlook changed itself before the converter saw it: [{check, value, reason}].
+
+    The value Outlook stored replaces the one from the original. Returns (checks, IDs of changes that no check used)."""
+    for change in changes:
+        if set(change) != _KEYS["change"] or not change["reason"]:
+            raise ValueError("a change by Outlook needs exactly: check, reason, value")
+    wanted = {change["check"]: change["value"] for change in changes}
+    if len(wanted) != len(changes):
+        raise ValueError("the same check is changed twice")
+    out, used = [], set()
+    for check in checks:
+        if check.id in wanted and check.status in ("pass", "fail", "pending"):
+            value = wanted[check.id]
+            if value != check.expected:  # Otherwise Outlook changed nothing, and the entry is reported as unused.
+                used.add(check.id)
+            found = check.actual if check.status != "pass" else check.expected
+            check = Check(check.id, "pass" if _same(value, found) else "fail", value, found)
+        out.append(check)
+    return out, [name for name in wanted if name not in used]
+
+
 def require_complete(expected, inner=False):
     """Every message must state the same core facts. What is not stated could be lost without a failure."""
+    if expected.get("deleted"):  # A mail its owner deleted: only that it does not come back is checked.
+        if set(expected) != {"description", "outcome", "deleted", "match"}:
+            raise ValueError("a deleted mail states exactly description, outcome, deleted and match")
+        return
     wanted = {"class", "pst", "visible", "recipients", "attachments"}
     if not inner:
         wanted |= {"description", "outcome", "recoverable", "mbox", "knownFailures"}
@@ -619,8 +655,14 @@ def _protected(entity, path):
     return hashlib.sha256(raw).hexdigest()
 
 
+def _gone(name, message):
+    return Check(name, "pass" if message is None else "fail", ABSENT, ABSENT if message is None else "present")
+
+
 def check_mbox(original, result, expected):
     validate(expected)
+    if expected.get("deleted"):
+        return [_gone("mbox.message", result)]
     if result is None:
         return [Check("mbox.message", "fail", "present", ABSENT)]
     source = None if original is None else Entity(original)
@@ -736,6 +778,8 @@ def _check_parts(source, target, want, prefix, top, compare, corpus, checks, str
             compare(f"{name}.content", wanted.get("content", "present"), ABSENT)
             continue
         found = _part_facts(target, results[i], top, as_text)
+        if as_text and not results[i].is_text() and found["content"][1] == "undecodable text":
+            found["content"] = results[i].content(False)  # The text became a file: a difference, not an unreadable text.
         if structure_checked:
             wanted.pop("type", None)
         message = originals[i].message if source else None
@@ -903,6 +947,8 @@ def searchable(message):
 
 def check_pst(message, expected, prefix="pst"):
     validate(expected)
+    if expected.get("deleted"):
+        return [_gone(f"{prefix}.message", message)]
     if message is None:
         return [Check(f"{prefix}.message", "fail", "present", ABSENT)]
     checks = [Check(f"{prefix}.message", "pass")] if prefix == "pst" else []
@@ -949,9 +995,11 @@ def check_pst(message, expected, prefix="pst"):
     if expected.get("recoverable"):
         haystack = searchable(message)
         for i, value in enumerate(expected["recoverable"]):
-            file = value["orFile"] if isinstance(value, dict) else None
+            file = value.get("orFile") if isinstance(value, dict) else None
+            other = value.get("orProperty", {}) if isinstance(value, dict) else {}
             value = value["text"] if isinstance(value, dict) else value
-            found = any(value in text for text in haystack) or (file is not None and file in haystack)
+            found = (any(value in text for text in haystack) or (file is not None and file in haystack)
+                     or any(props.get(_property_key(key)) == stored for key, stored in other.items()))
             compare(f"recoverable[{i}]", value, value if found else ABSENT)
     for i, fact in enumerate(expected.get("native", [])):
         checks.append(Check(f"{prefix}.native[{i}]", "native", fact, "only a mail client can show this"))
@@ -1004,6 +1052,8 @@ def _comparable(key, value, actual):
             return value, bits
         if "people" in value and isinstance(actual, dict):
             return value, value if actual.get("sha256") in _entry_hashes(value["people"], True) else actual
+        if "texts" in value and isinstance(actual, str):
+            return value, value if _same_text(value["texts"], actual.replace("\r\n", "\n")) else actual
         if "headersSha256" in value and isinstance(actual, str):
             return value, value if headers_hash(actual.encode("utf-8")) == value["headersSha256"] else actual
     elif key == "0x0037" and isinstance(actual, str):

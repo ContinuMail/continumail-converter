@@ -523,6 +523,26 @@ class PstComparison(unittest.TestCase):
             message = note(props={"0x1000": text})
             self.assertEqual(["pst.visible"], compare_pst(message, expect(pst={"0x1000": text})), text)
 
+    def test_several_text_parts_are_all_in_the_plain_body(self):
+        expected = expect(pst={"0x1000": {"texts": ["Please pay", "1,250.00"]}}, visible=["Please pay", "1,250.00"])
+        self.assertEqual([], compare_pst(note(props={"0x1000": "Please pay\r\n\r\n1,250.00\r\n"}), expected))
+        for text in ("Please pay\r\n", "1,250.00\r\nPlease pay", "Please pay\r\n1,250.00\r\nmore", "Please pay 1,250.00"):
+            self.assertEqual(["pst.0x1000", "pst.visible"], compare_pst(note(props={"0x1000": text}), expected), text)
+
+    def test_a_binary_property_may_hold_the_text(self):
+        """The UID of a meeting is inside 0x0003, which the dump shows as a hash."""
+        key, value = "{6ed8da90-450b-101b-98da-00aa003f1305}:0x0003", {"sha256": sha(b"uid"), "size": 3}
+        expected = expect(recoverable=[{"text": "uid", "orProperty": {key: value}}])
+        self.assertNotIn("pst.recoverable[0]", compare_pst(note(props={key: value}), expected))
+        self.assertIn("pst.recoverable[0]", compare_pst(note(props={key: {"sha256": sha(b"x"), "size": 1}}), expected))
+
+    def test_a_star_may_be_a_flag_instead_of_text(self):
+        expected = expect(recoverable=[{"text": "Star", "orProperty": {"0x1090": 2}}],
+                          pst={"0x1090": {"value": 2, "pendingNative": True}})
+        for value, failed in ((2, []), (1, ["pst.recoverable[0]"])):
+            checks = compare.check_pst(note(props={"0x1090": value}), expected)
+            self.assertEqual(failed, [c.id for c in checks if c.status == "fail"])
+
     def test_the_html_body_is_what_the_user_sees(self):
         def shown(markup):
             return compare_pst(note(props=html(markup)), expect(pst={"0x1013": markup}))
@@ -767,6 +787,75 @@ class Completeness(unittest.TestCase):
         expected["pst"] = dict(core, **{"0x0E07": {"mask": 1, "value": 1}})
         with self.assertRaises(ValueError):
             compare.require_complete(expected)
+
+
+class ChangesByOutlook(unittest.TestCase):
+    """Fixtures that Outlook made from a case: outlookChange replaces the value of one check."""
+
+    def test_text_that_became_a_file_is_a_difference_and_not_unreadable(self):
+        """A file has no character set, so its bytes are compared."""
+        head = b'Content-Type: multipart/mixed; boundary="b"\r\n\r\n--b\r\nContent-Type: text/plain'
+        original = head + b"; charset=iso-8859-1\r\n\r\nbl\xe5b\xe6r\r\n--b--\r\n"
+        result = head + b'\r\nContent-Disposition: attachment; filename="a.txt"\r\n\r\nbl\xe5b\xe6r\r\n--b--\r\n'
+        checks = {c.id: c for c in compare.check_mbox(original, result, {})}
+        self.assertEqual(("fail", sha(b"bl\xe5b\xe6r")),
+                         (checks["mbox.parts[0].content"].status, checks["mbox.parts[0].content"].actual))
+        self.assertEqual("unverified", {c.id: c.status for c in compare.check_mbox(
+            original, head + b"\r\n\r\nbl\xe5b\xe6r\r\n--b--\r\n", {})}["mbox.parts[0].content"])
+
+    def apply(self, *changes):
+        checks = [compare.Check("a", "fail", "source", "stored"), compare.Check("b", "pass", "same", "same"),
+                  compare.Check("c", "pending", "source", "stored"), compare.Check("d", "unverified", "x", "bad")]
+        found, unused = compare.apply_changes(checks, [{"check": c, "value": v, "reason": "x"} for c, v in changes])
+        return {check.id: check.status for check in found}, unused
+
+    def test_the_value_that_outlook_stored_is_expected_instead(self):
+        self.assertEqual(({"a": "pass", "b": "pass", "c": "pass", "d": "unverified"}, []),
+                         self.apply(("a", "stored"), ("c", "stored")))
+
+    def test_another_value_than_outlook_stored_is_our_loss(self):
+        self.assertEqual("fail", self.apply(("a", "other"))[0]["a"])
+        self.assertEqual("fail", self.apply(("b", "other"))[0]["b"])
+
+    def test_a_change_that_changes_nothing_is_reported(self):
+        for name, value in (("a", "source"), ("b", "same"), ("d", "bad"), ("unknown", "x")):
+            self.assertEqual([name], self.apply((name, value))[1])
+
+    def test_a_known_failure_with_a_new_boundary_in_every_run(self):
+        """Our export invents boundaries, so what holds one can only be recorded without it."""
+        def judged(recorded, actual):
+            known = [{"check": "a", "expected": "x", "actual": {"randomBoundary": recorded}}]
+            return compare.judge([compare.Check("a", "fail", "x", actual)], known).errors
+        text = 'To: a\r\nContent-Type: multipart/mixed; boundary="{}"\r\n'
+        recorded = compare.value_hash(text.format("*"))
+        self.assertEqual([], judged(recorded, text.format("=-1+/A==")))
+        self.assertEqual(["changed:a"], judged(recorded, text.format("=-1+/A==").replace("To: a", "To: b")))
+        self.assertEqual(["changed:a"], judged(recorded, "absent"))
+        stored = compare.value_hash({"method": 1, "sha256": "*"})
+        self.assertEqual([], judged(stored, {"method": 1, "sha256": sha(b"1")}))
+        for other in ({"method": 5, "sha256": sha(b"1")}, {"method": 1, "sha256": None}):
+            self.assertEqual(["changed:a"], judged(stored, other))
+
+    def test_a_change_needs_a_reason_and_stands_once(self):
+        for changes in ([{"check": "a", "value": 1}], [{"check": "a", "value": 1, "reason": ""}],
+                        [{"check": "a", "value": 1, "reason": "x"}] * 2):
+            with self.assertRaises(ValueError):
+                compare.apply_changes([], changes)
+
+
+class DeletedMail(unittest.TestCase):
+    EXPECTED = {"description": "x", "outcome": "complete", "deleted": True, "match": {}}
+
+    def test_it_must_not_come_back(self):
+        self.assertEqual(["pass"], [c.status for c in compare.check_pst(None, self.EXPECTED)])
+        self.assertEqual(["fail"], [c.status for c in compare.check_pst({"props": {}}, self.EXPECTED)])
+        self.assertEqual(["pass"], [c.status for c in compare.check_mbox(None, None, self.EXPECTED)])
+        self.assertEqual(["fail"], [c.status for c in compare.check_mbox(None, b"\r\n", self.EXPECTED)])
+
+    def test_nothing_else_is_stated(self):
+        compare.require_complete(self.EXPECTED)
+        with self.assertRaises(ValueError):
+            compare.require_complete({**self.EXPECTED, "class": "IPM.Note"})
 
 
 class Splitting(unittest.TestCase):

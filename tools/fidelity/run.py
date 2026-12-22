@@ -11,6 +11,7 @@ import hashlib
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -22,6 +23,7 @@ from pathlib import Path
 import compare
 
 HERE = Path(__file__).resolve().parent
+NATIVE = HERE.parent.parent / "fixtures" / "fidelity-native"
 TIMEOUT_SECONDS = 600
 OUTCOMES = ["complete", "complete-with-limitations", "source-damaged", "incomplete"]  # Worst last.
 EXIT_CODES = {"complete": 0, "complete-with-limitations": 0, "source-damaged": 3, "incomplete": 4}
@@ -30,7 +32,7 @@ FOLDER = "Fidelity"
 HIDDEN_ITEMS = ["Calendar/IPM.Configuration.CategoryList"]
 ORIGINS = {"notice": 0, "destination": 1, "source": 2, "converter": 3}
 
-Case = namedtuple("Case", "name original expected key")
+Case = namedtuple("Case", "name original expected key changes", defaults=[()])
 Key = namedtuple("Key", "message_id subject text same")
 Run = namedtuple("Run", "exit events report stdout peak_memory peak_disk")
 
@@ -77,25 +79,47 @@ def load_cases(folder, only):
     return cases
 
 
-def load_native(folder):
-    """Fixtures made by Outlook (input.pst) or Thunderbird (input.mbox): [(source file, expectation, cases)]."""
-    fixtures = []
+def load_native(folder, cases):
+    """Fixtures made by Outlook (input.pst) or Thunderbird (input.mbox): [(source file, expectation, cases)].
+
+    A message is described in full, or names the synthetic case that Outlook read, plus outlookChange."""
+    known, fixtures = {case.name: case for case in cases}, []
     for path in sorted(p for p in folder.iterdir() if p.is_dir()) if folder.is_dir() else []:
         sources = [path / name for name in ("input.pst", "input.mbox") if (path / name).is_file()]
         if len(sources) != 1 or not (path / "expected.json").is_file():
             raise SetupError(f"native/{path.name} needs expected.json and one input.pst or input.mbox")
         fixture = json.loads((path / "expected.json").read_text("utf-8"))
-        cases = []
         missing = {"description", "folder", "hiddenItems", "messages"} - set(fixture)
         if missing or not fixture["messages"]:
             raise SetupError(f"native/{path.name} does not state {', '.join(sorted(missing)) or 'any message'}")
+        members = []
         for i, expected in enumerate(fixture["messages"]):
-            _check_expectation(f"native/{path.name}[{i}]", expected)
+            name = f"native/{path.name}[{i}]"
+            if "case" in expected:
+                members.append(_from_case(f"native/{path.name}/{expected['case']}", known.get(expected["case"]), expected))
+                continue
+            _check_expectation(name, expected)
             wanted = expected.get("match", {})
             key = Key(_clean(wanted.get("messageId")), _clean(wanted.get("subject")), _first_visible(expected), None)
-            cases.append(Case(f"native/{path.name}[{i}]", None, expected, key))
-        fixtures.append((sources[0], fixture, cases))
+            members.append(Case(name, None, expected, key))
+        fixtures.append((sources[0], fixture, members))
     return fixtures
+
+
+def _from_case(name, case, stated):
+    """The case as Outlook stored it. Its known failures and pending values are its own."""
+    if case is None:
+        raise SetupError(f"{name}: no such case")
+    if set(stated) - {"case", "outcome", "outlookChange", "pendingActual", "knownFailures"} or "outcome" not in stated:
+        raise SetupError(f"{name}: a message from a case states case and outcome, and may state outlookChange, "
+                         "pendingActual and knownFailures")
+    expected = {key: value for key, value in case.expected.items() if key not in ("native", "pendingActual")}
+    expected.update(outcome=stated["outcome"], knownFailures=stated.get("knownFailures", []),
+                    pendingActual=stated.get("pendingActual", {}))
+    _check_expectation(name, expected)
+    subject = next((c["value"] for c in stated.get("outlookChange", []) if c["check"] == "mbox.header[subject]"), None)
+    key = case.key._replace(subject=_clean(subject[0])) if subject else case.key
+    return Case(name, case.original, expected, key, tuple(stated.get("outlookChange", [])))
 
 
 def match(wanted, found):
@@ -274,9 +298,11 @@ class Pipeline:
         folder.mkdir()
         return folder
 
-    def convert(self, mbox):
+    def convert(self, mbox, index=None):
+        """index: Thunderbird's .msf file for this mbox, as the app finds it in a profile."""
         folder = self._folder()
-        config = {"outputs": [{"name": "Fidelity", "sources": [{"path": str(mbox), "type": "mbox"}]}]}
+        source = {"path": str(mbox), "type": "mbox", **({"msfPath": str(index)} if index else {})}
+        config = {"outputs": [{"name": "Fidelity", "sources": [source]}]}
         (folder / "config.json").write_text(json.dumps(config), "utf-8")
         run = execute([*self.cli, "convert", "--config", str(folder / "config.json"), "--output",
                        str(folder / "out")], folder)
@@ -441,7 +467,9 @@ class Judge:
         """Judges everything collected. Known failures may hold {"runTime": true} for a time within the run."""
         for case in cases:
             entries = {entry["check"]: entry for entry in case.expected.get("knownFailures", [])}
-            checks = self.checks.get(case.name, [])
+            checks, unused = compare.apply_changes(self.checks.get(case.name, []), case.changes)
+            self.checks[case.name] = checks
+            self.failures += [f"{case.name}: unused-change:{name}" for name in unused]
             verdict = compare.judge(checks, list(entries.values()), self.mode, self.window,
                                     case.expected.get("pendingActual"))
             values = {c.id: f"expected {_brief(c.expected)}, found {_brief(c.actual)}" for c in checks
@@ -534,19 +562,25 @@ def judge_outcomes(cases, judge, run, name):
 
 def run_native(source, fixture, cases, pipeline, judge):
     folder = fixture["folder"]
+    mbox = pipeline.work / source.parent.name / folder
+    mbox.parent.mkdir()
+    index = source.with_suffix(".msf")
     if source.suffix == ".pst":
-        run, files = pipeline.export(source)
-        exported = judge.read_export(run, files, folder)
+        exported = judge.read_export(*pipeline.export(source), folder)
         judge.add_mbox(cases, exported)
         if exported is None:
             judge.add_pst(cases, None, [folder])
             return
-        source = pipeline.work / f"{source.parent.name}-again" / folder
-        source.parent.mkdir()
-        source.write_bytes(compare.join_mbox(exported))
-    converted, pst = pipeline.convert(source)
+        mbox.write_bytes(compare.join_mbox(exported))
+        index = None
+    else:
+        shutil.copyfile(source, mbox)
+        index = shutil.copyfile(index, f"{mbox}.msf") if index.is_file() else None
+    converted, pst = pipeline.convert(mbox, index)
     judge_outcomes(cases, judge, converted, "outcome")
     judge.add_pst(cases, judge.read_dump(pipeline.dump(pst), fixture["hiddenItems"]), [folder])
+    if source.suffix == ".mbox":
+        judge.add_mbox(cases, judge.read_export(*pipeline.export(pst), folder))
 
 
 def main(argv=None):
@@ -557,14 +591,16 @@ def main(argv=None):
     options.add_argument("--mode", choices=["development", "release"], default="development")
     options.add_argument("--output", type=Path, default=HERE / "out", help="folder for metrics.json and results.json")
     options.add_argument("--cases", type=Path, default=HERE / "cases", help=argparse.SUPPRESS)
-    options.add_argument("--native", type=Path, default=HERE / "native", help=argparse.SUPPRESS)
+    options.add_argument("--native", type=Path, default=NATIVE, help=argparse.SUPPRESS)
     options.add_argument("--verbose", action="store_true", help="one line for every message")
     args = options.parse_args(argv)
     try:
         if args.case and os.environ.get("MAIL2PST_FIDELITY_REQUIRED") == "1":
             raise SetupError("MAIL2PST_FIDELITY_REQUIRED=1 needs the whole corpus, not one case")
         cli, validator = tool(args.cli), tool(args.validator)
-        cases, native = load_cases(args.cases, args.case), load_native(args.native)
+        everything = load_cases(args.cases, None)
+        cases = load_cases(args.cases, args.case) if args.case else everything
+        native = load_native(args.native, everything)
     except (SetupError, OSError, ValueError, KeyError) as error:
         print(f"Cannot start: {error}")
         return 2

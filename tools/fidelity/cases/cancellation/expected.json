@@ -38,7 +38,13 @@
   "recoverable": [
     {
       "text": "uid-budget@example.com",
-      "orFile": "5e5d4dd5eabd7aca857cd48575290b13084bd5114a618d44eb724139f2290710"
+      "orFile": "5e5d4dd5eabd7aca857cd48575290b13084bd5114a618d44eb724139f2290710",
+      "orProperty": {
+        "{6ed8da90-450b-101b-98da-00aa003f1305}:0x0003": {
+          "sha256": "707d097bd981aed5dbe1f8237361d9288cad1de74ff89db45933c6f78ef6a60a",
+          "size": 75
+        }
+      }
     },
     {
       "text": "Room Synthetic 7",

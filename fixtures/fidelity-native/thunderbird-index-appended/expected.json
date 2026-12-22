@@ -1,0 +1,672 @@
+{
+  "description": "Thunderbird 162 appended the changes to the end of its index (.msf). m1 is read and starred, m2 starred, m3 tagged, m4 deleted, m5 untouched.",
+  "folder": "Box",
+  "hiddenItems": [
+    "Calendar/IPM.Configuration.CategoryList"
+  ],
+  "messages": [
+    {
+      "description": "read, star",
+      "outcome": "complete",
+      "match": {
+        "messageId": "<m1@example.com>",
+        "subject": "m1"
+      },
+      "class": "IPM.Note",
+      "pst": {
+        "0x0037": "m1",
+        "0x0070": "m1",
+        "0x0042": "a@example.com",
+        "0x0065": "a@example.com",
+        "0x0C1A": "a@example.com",
+        "0x0C1F": "a@example.com",
+        "0x0039": "134117316010000000",
+        "0x0E06": "134117316010000000",
+        "0x0E07": {
+          "mask": 9,
+          "value": 1
+        },
+        "0x0017": 1,
+        "0x0036": "absent",
+        "0x1035": "<m1@example.com>",
+        "0x1039": "absent",
+        "0x1042": "absent",
+        "0x004F": "absent",
+        "0x0050": "absent",
+        "0x007D": {
+          "headersSha256": "fca342ddaa9aebb93bbb254d1d4df701fc8270931cc9f4b570fc83b4efce2f40"
+        },
+        "0x1000": "BODY1\r\n",
+        "0x1013": "absent",
+        "0x1081": "absent",
+        "0x1082": "absent",
+        "0x1090": {
+          "value": 2,
+          "pendingNative": true
+        },
+        "{00020329-0000-0000-C000-000000000046}:Keywords": {
+          "value": "absent",
+          "pendingNative": true
+        }
+      },
+      "visible": [
+        "BODY1"
+      ],
+      "recoverable": [
+        {
+          "text": "Star",
+          "orProperty": {
+            "0x1090": 2
+          }
+        }
+      ],
+      "recipients": [
+        {
+          "type": 1,
+          "name": "",
+          "address": "b@example.com"
+        }
+      ],
+      "attachments": [],
+      "mbox": {
+        "headers": {
+          "From": [
+            "a@example.com"
+          ],
+          "To": [
+            "b@example.com"
+          ],
+          "Subject": [
+            "m1"
+          ],
+          "Message-ID": [
+            "<m1@example.com>"
+          ],
+          "Date": [
+            "Thu, 1 Jan 2026 10:00:01 +0100"
+          ]
+        },
+        "structure": "text/plain",
+        "parts": [
+          {
+            "type": "text/plain",
+            "text": "BODY1"
+          }
+        ],
+        "state": {
+          "read": true,
+          "replied": false,
+          "starred": true,
+          "expunged": false,
+          "forwarded": false,
+          "otherBits": 0,
+          "status2": 0,
+          "keywords": []
+        }
+      },
+      "pendingActual": {
+        "pst.0x1090": "absent",
+        "pst.{00020329-0000-0000-C000-000000000046}:Keywords": "absent"
+      },
+      "knownFailures": [
+        {
+          "check": "pst.0x0E07",
+          "expected": {
+            "mask": 9,
+            "value": 1
+          },
+          "actual": {
+            "mask": 9,
+            "value": 0
+          },
+          "finding": "FID-039",
+          "stage": "1A"
+        },
+        {
+          "check": "pst.0x1000",
+          "expected": "BODY1\n",
+          "actual": "BODY1\n\n",
+          "finding": "NEW-blank-line",
+          "stage": "unassigned"
+        },
+        {
+          "check": "pst.recoverable[0]",
+          "expected": "Star",
+          "actual": "absent",
+          "finding": "FID-039",
+          "stage": "1A"
+        },
+        {
+          "check": "mbox.header[from]",
+          "expected": [
+            "\"\" <a@example.com>"
+          ],
+          "actual": [
+            "\"a@example.com\" <a@example.com>"
+          ],
+          "finding": "NEW-address-as-name",
+          "stage": "unassigned"
+        },
+        {
+          "check": "mbox.header[to]",
+          "expected": [
+            "\"\" <b@example.com>"
+          ],
+          "actual": [
+            "\"b@example.com\" <b@example.com>"
+          ],
+          "finding": "NEW-address-as-name",
+          "stage": "unassigned"
+        },
+        {
+          "check": "mbox.header[date]",
+          "expected": [
+            "Thu, 1 Jan 2026 10:00:01 +0100"
+          ],
+          "actual": [
+            "Thu, 01 Jan 2026 09:00:01 +0000"
+          ],
+          "finding": "FID-012",
+          "stage": "1A"
+        },
+        {
+          "check": "mbox.parts[0].content",
+          "expected": "BODY1",
+          "actual": "BODY1\n",
+          "finding": "NEW-blank-line",
+          "stage": "unassigned"
+        },
+        {
+          "check": "mbox.state.read",
+          "expected": true,
+          "actual": false,
+          "finding": "FID-039",
+          "stage": "1A"
+        },
+        {
+          "check": "mbox.state.starred",
+          "expected": true,
+          "actual": false,
+          "finding": "FID-039",
+          "stage": "1A"
+        }
+      ]
+    },
+    {
+      "description": "unread, star",
+      "outcome": "complete",
+      "match": {
+        "messageId": "<m2@example.com>",
+        "subject": "m2"
+      },
+      "class": "IPM.Note",
+      "pst": {
+        "0x0037": "m2",
+        "0x0070": "m2",
+        "0x0042": "a@example.com",
+        "0x0065": "a@example.com",
+        "0x0C1A": "a@example.com",
+        "0x0C1F": "a@example.com",
+        "0x0039": "134117316020000000",
+        "0x0E06": "134117316020000000",
+        "0x0E07": {
+          "mask": 9,
+          "value": 0
+        },
+        "0x0017": 1,
+        "0x0036": "absent",
+        "0x1035": "<m2@example.com>",
+        "0x1039": "absent",
+        "0x1042": "absent",
+        "0x004F": "absent",
+        "0x0050": "absent",
+        "0x007D": {
+          "headersSha256": "5aa0ef121e08bbffec6a17a4195d0f6fbf235fe6a761deec7092f7313e597fae"
+        },
+        "0x1000": "BODY2\r\n",
+        "0x1013": "absent",
+        "0x1081": "absent",
+        "0x1082": "absent",
+        "0x1090": {
+          "value": 2,
+          "pendingNative": true
+        },
+        "{00020329-0000-0000-C000-000000000046}:Keywords": {
+          "value": "absent",
+          "pendingNative": true
+        }
+      },
+      "visible": [
+        "BODY2"
+      ],
+      "recoverable": [
+        {
+          "text": "Star",
+          "orProperty": {
+            "0x1090": 2
+          }
+        }
+      ],
+      "recipients": [
+        {
+          "type": 1,
+          "name": "",
+          "address": "b@example.com"
+        }
+      ],
+      "attachments": [],
+      "mbox": {
+        "headers": {
+          "From": [
+            "a@example.com"
+          ],
+          "To": [
+            "b@example.com"
+          ],
+          "Subject": [
+            "m2"
+          ],
+          "Message-ID": [
+            "<m2@example.com>"
+          ],
+          "Date": [
+            "Thu, 1 Jan 2026 10:00:02 +0100"
+          ]
+        },
+        "structure": "text/plain",
+        "parts": [
+          {
+            "type": "text/plain",
+            "text": "BODY2"
+          }
+        ],
+        "state": {
+          "read": false,
+          "replied": false,
+          "starred": true,
+          "expunged": false,
+          "forwarded": false,
+          "otherBits": 0,
+          "status2": 0,
+          "keywords": []
+        }
+      },
+      "pendingActual": {
+        "pst.0x1090": "absent",
+        "pst.{00020329-0000-0000-C000-000000000046}:Keywords": "absent"
+      },
+      "knownFailures": [
+        {
+          "check": "pst.0x1000",
+          "expected": "BODY2\n",
+          "actual": "BODY2\n\n",
+          "finding": "NEW-blank-line",
+          "stage": "unassigned"
+        },
+        {
+          "check": "pst.recoverable[0]",
+          "expected": "Star",
+          "actual": "absent",
+          "finding": "FID-039",
+          "stage": "1A"
+        },
+        {
+          "check": "mbox.header[from]",
+          "expected": [
+            "\"\" <a@example.com>"
+          ],
+          "actual": [
+            "\"a@example.com\" <a@example.com>"
+          ],
+          "finding": "NEW-address-as-name",
+          "stage": "unassigned"
+        },
+        {
+          "check": "mbox.header[to]",
+          "expected": [
+            "\"\" <b@example.com>"
+          ],
+          "actual": [
+            "\"b@example.com\" <b@example.com>"
+          ],
+          "finding": "NEW-address-as-name",
+          "stage": "unassigned"
+        },
+        {
+          "check": "mbox.header[date]",
+          "expected": [
+            "Thu, 1 Jan 2026 10:00:02 +0100"
+          ],
+          "actual": [
+            "Thu, 01 Jan 2026 09:00:02 +0000"
+          ],
+          "finding": "FID-012",
+          "stage": "1A"
+        },
+        {
+          "check": "mbox.parts[0].content",
+          "expected": "BODY2",
+          "actual": "BODY2\n",
+          "finding": "NEW-blank-line",
+          "stage": "unassigned"
+        },
+        {
+          "check": "mbox.state.starred",
+          "expected": true,
+          "actual": false,
+          "finding": "FID-039",
+          "stage": "1A"
+        }
+      ]
+    },
+    {
+      "description": "unread, $label1",
+      "outcome": "complete",
+      "match": {
+        "messageId": "<m3@example.com>",
+        "subject": "m3"
+      },
+      "class": "IPM.Note",
+      "pst": {
+        "0x0037": "m3",
+        "0x0070": "m3",
+        "0x0042": "a@example.com",
+        "0x0065": "a@example.com",
+        "0x0C1A": "a@example.com",
+        "0x0C1F": "a@example.com",
+        "0x0039": "134117316030000000",
+        "0x0E06": "134117316030000000",
+        "0x0E07": {
+          "mask": 9,
+          "value": 0
+        },
+        "0x0017": 1,
+        "0x0036": "absent",
+        "0x1035": "<m3@example.com>",
+        "0x1039": "absent",
+        "0x1042": "absent",
+        "0x004F": "absent",
+        "0x0050": "absent",
+        "0x007D": {
+          "headersSha256": "fcee766678927de303c79a91c71a4dac4d73f2c023db46a9247e102fbfad0cf1"
+        },
+        "0x1000": "BODY3\r\n",
+        "0x1013": "absent",
+        "0x1081": "absent",
+        "0x1082": "absent",
+        "0x1090": "absent",
+        "{00020329-0000-0000-C000-000000000046}:Keywords": {
+          "value": [
+            "Important"
+          ],
+          "pendingNative": true
+        }
+      },
+      "visible": [
+        "BODY3"
+      ],
+      "recoverable": [
+        "Important"
+      ],
+      "recipients": [
+        {
+          "type": 1,
+          "name": "",
+          "address": "b@example.com"
+        }
+      ],
+      "attachments": [],
+      "mbox": {
+        "headers": {
+          "From": [
+            "a@example.com"
+          ],
+          "To": [
+            "b@example.com"
+          ],
+          "Subject": [
+            "m3"
+          ],
+          "Message-ID": [
+            "<m3@example.com>"
+          ],
+          "Date": [
+            "Thu, 1 Jan 2026 10:00:03 +0100"
+          ]
+        },
+        "structure": "text/plain",
+        "parts": [
+          {
+            "type": "text/plain",
+            "text": "BODY3"
+          }
+        ],
+        "state": {
+          "read": false,
+          "replied": false,
+          "starred": false,
+          "expunged": false,
+          "forwarded": false,
+          "otherBits": 0,
+          "status2": 0,
+          "keywords": [
+            "$label1"
+          ]
+        }
+      },
+      "pendingActual": {
+        "pst.{00020329-0000-0000-C000-000000000046}:Keywords": "absent"
+      },
+      "knownFailures": [
+        {
+          "check": "pst.0x1000",
+          "expected": "BODY3\n",
+          "actual": "BODY3\n\n",
+          "finding": "NEW-blank-line",
+          "stage": "unassigned"
+        },
+        {
+          "check": "pst.recoverable[0]",
+          "expected": "Important",
+          "actual": "absent",
+          "finding": "FID-039",
+          "stage": "1A"
+        },
+        {
+          "check": "mbox.header[from]",
+          "expected": [
+            "\"\" <a@example.com>"
+          ],
+          "actual": [
+            "\"a@example.com\" <a@example.com>"
+          ],
+          "finding": "NEW-address-as-name",
+          "stage": "unassigned"
+        },
+        {
+          "check": "mbox.header[to]",
+          "expected": [
+            "\"\" <b@example.com>"
+          ],
+          "actual": [
+            "\"b@example.com\" <b@example.com>"
+          ],
+          "finding": "NEW-address-as-name",
+          "stage": "unassigned"
+        },
+        {
+          "check": "mbox.header[date]",
+          "expected": [
+            "Thu, 1 Jan 2026 10:00:03 +0100"
+          ],
+          "actual": [
+            "Thu, 01 Jan 2026 09:00:03 +0000"
+          ],
+          "finding": "FID-012",
+          "stage": "1A"
+        },
+        {
+          "check": "mbox.parts[0].content",
+          "expected": "BODY3",
+          "actual": "BODY3\n",
+          "finding": "NEW-blank-line",
+          "stage": "unassigned"
+        },
+        {
+          "check": "mbox.state.keywords",
+          "expected": [
+            "$label1"
+          ],
+          "actual": [],
+          "finding": "FID-039",
+          "stage": "1A"
+        }
+      ]
+    },
+    {
+      "description": "Deleted in Thunderbird but not yet compacted away.",
+      "outcome": "complete",
+      "deleted": true,
+      "match": {
+        "messageId": "<m4@example.com>",
+        "subject": "m4"
+      }
+    },
+    {
+      "description": "unread",
+      "outcome": "complete",
+      "match": {
+        "messageId": "<m5@example.com>",
+        "subject": "m5"
+      },
+      "class": "IPM.Note",
+      "pst": {
+        "0x0037": "m5",
+        "0x0070": "m5",
+        "0x0042": "a@example.com",
+        "0x0065": "a@example.com",
+        "0x0C1A": "a@example.com",
+        "0x0C1F": "a@example.com",
+        "0x0039": "134117316050000000",
+        "0x0E06": "134117316050000000",
+        "0x0E07": {
+          "mask": 9,
+          "value": 0
+        },
+        "0x0017": 1,
+        "0x0036": "absent",
+        "0x1035": "<m5@example.com>",
+        "0x1039": "absent",
+        "0x1042": "absent",
+        "0x004F": "absent",
+        "0x0050": "absent",
+        "0x007D": {
+          "headersSha256": "eb6278ef6b7850a494aa625625f07c3c6add1a4a4b2575643c5b696c433b55f8"
+        },
+        "0x1000": "BODY5\r\n",
+        "0x1013": "absent",
+        "0x1081": "absent",
+        "0x1082": "absent",
+        "0x1090": "absent",
+        "{00020329-0000-0000-C000-000000000046}:Keywords": "absent"
+      },
+      "visible": [
+        "BODY5"
+      ],
+      "recoverable": [],
+      "recipients": [
+        {
+          "type": 1,
+          "name": "",
+          "address": "b@example.com"
+        }
+      ],
+      "attachments": [],
+      "mbox": {
+        "headers": {
+          "From": [
+            "a@example.com"
+          ],
+          "To": [
+            "b@example.com"
+          ],
+          "Subject": [
+            "m5"
+          ],
+          "Message-ID": [
+            "<m5@example.com>"
+          ],
+          "Date": [
+            "Thu, 1 Jan 2026 10:00:05 +0100"
+          ]
+        },
+        "structure": "text/plain",
+        "parts": [
+          {
+            "type": "text/plain",
+            "text": "BODY5"
+          }
+        ],
+        "state": {
+          "read": false,
+          "replied": false,
+          "starred": false,
+          "expunged": false,
+          "forwarded": false,
+          "otherBits": 0,
+          "status2": 0,
+          "keywords": []
+        }
+      },
+      "knownFailures": [
+        {
+          "check": "pst.0x1000",
+          "expected": "BODY5\n",
+          "actual": "BODY5\n\n",
+          "finding": "NEW-blank-line",
+          "stage": "unassigned"
+        },
+        {
+          "check": "mbox.header[from]",
+          "expected": [
+            "\"\" <a@example.com>"
+          ],
+          "actual": [
+            "\"a@example.com\" <a@example.com>"
+          ],
+          "finding": "NEW-address-as-name",
+          "stage": "unassigned"
+        },
+        {
+          "check": "mbox.header[to]",
+          "expected": [
+            "\"\" <b@example.com>"
+          ],
+          "actual": [
+            "\"b@example.com\" <b@example.com>"
+          ],
+          "finding": "NEW-address-as-name",
+          "stage": "unassigned"
+        },
+        {
+          "check": "mbox.header[date]",
+          "expected": [
+            "Thu, 1 Jan 2026 10:00:05 +0100"
+          ],
+          "actual": [
+            "Thu, 01 Jan 2026 09:00:05 +0000"
+          ],
+          "finding": "FID-012",
+          "stage": "1A"
+        },
+        {
+          "check": "mbox.parts[0].content",
+          "expected": "BODY5",
+          "actual": "BODY5\n",
+          "finding": "NEW-blank-line",
+          "stage": "unassigned"
+        }
+      ]
+    }
+  ]
+}

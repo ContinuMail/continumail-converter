@@ -20,15 +20,21 @@ with the expected and actual value of every check that did not pass.
 | Path | Source | Checked |
 | --- | --- | --- |
 | Synthetic mbox → PST → mbox | all of `cases/` in one mbox | PST dump and exported mbox |
-| Thunderbird mbox → PST | `native/<name>/input.mbox` | PST dump |
-| Outlook PST → mbox | `native/<name>/input.pst` | exported mbox |
+| Thunderbird mbox, with its index `input.msf` → PST → mbox | `<name>/input.mbox` | PST dump and exported mbox |
+| Outlook PST → mbox | `<name>/input.pst` | exported mbox |
 | Outlook PST → mbox → PST | the same file | PST dump of the second PST |
 
-`native/` holds files made by Outlook or Thunderbird themselves, with synthetic content. Never make them
-with our converter. Until it has any, development runs say so and release runs fail. Each folder has one
-input file and an `expected.json`:
-`{"description": "...", "folder": "...", "hiddenItems": [], "messages": [{"match": {"messageId": "<...>", "subject": "..."}, ...}]}`.
-Each message states the same facts as a case, its own `outcome` included, and they stand in source order.
+`fixtures/fidelity-native/` holds files made by Outlook or Thunderbird themselves, with synthetic content. Never make
+them with our converter. Each folder has one input file and an `expected.json`:
+`{"description": "...", "folder": "...", "hiddenItems": [], "messages": [...]}`, with the messages in source order.
+A message is stated in one of three ways:
+
+- In full, with the same facts as a case and `"match": {"messageId": "<...>", "subject": "..."}`.
+- `{"description", "outcome", "deleted": true, "match"}`: its owner deleted it, so it must not come back.
+- `{"case": "...", "outcome": "...", "outlookChange": [...]}`: Outlook read that case. The original and its expectation
+  still count, except for the checks in `outlookChange`: `{check, value, reason}`. `value` is what Outlook itself stored,
+  read from its PST, never what our converter gives. An entry that changes nothing is an error. What Outlook kept
+  somewhere in its PST and we lose is a known failure, not a change by Outlook.
 
 ## expected.json
 
@@ -36,14 +42,14 @@ Each message states the same facts as a case, its own `outcome` included, and th
 | --- | --- |
 | `class`, `pst` | Message class, and property key to exact value or `"absent"`. Special values: `{"mask", "value"}` for single bits, `{"texts"}` for several text parts in 0x1000, `{"people"}` for the entries in 0x004F, `{"headersSha256"}` for 0x007D |
 | `visible` | The complete body that Outlook shows, one entry for each text part. HTML wins over plain text and has one line per block. An image counts as `[cid:...]` |
-| `recoverable` | Texts that must be somewhere in the PST message, whatever Outlook's form for them is. `{"text", "orFile"}` also accepts a stored file with that SHA-256, because the dump has no file contents |
+| `recoverable` | Texts that must be somewhere in the PST message, whatever Outlook's form for them is. `{"text", "orFile"}` also accepts a stored file with that SHA-256, because the dump has no file contents, and `{"text", "orProperty": {key: value}}` a property with that value |
 | `native` | Facts only a mail client can show, such as a valid signature. Always pending |
 | `recipients` | Complete list in order |
 | `attachments` | Complete list in order. `flags` is 0x3714 and `hidden` 0x7FFE. An attached mail has `message` instead of `sha256`. `inReport` marks a part that a REPORT class may hold as properties |
 | `mbox` | `headers`, `structure`, `parts` (text or SHA-256 of the decoded content), `protected` (SHA-256 of raw signed bytes, by part number) and `state` |
 | `outcome` | What the run must report for this message: `complete`, `complete-with-limitations`, `source-damaged` or `incomplete` |
 | `pendingActual` | For every pending check the value the converter gives today |
-| `knownFailures` | `{check, expected, actual, finding, stage}`. Long values can be `{"valueSha256": "..."}`, made with `compare.value_hash`. If the converter wrote the current time, `actual` is `{"runTime": true}`, accepted only for a time within that run |
+| `knownFailures` | `{check, expected, actual, finding, stage}`. Long values can be `{"valueSha256": "..."}`, made with `compare.value_hash`. If the converter wrote the current time, `actual` is `{"runTime": true}`, accepted only for a time within that run. `{"randomBoundary": "..."}` is the hash without the boundary that our export invents in every run |
 
 `compare.CORE_PROPERTIES` and `compare.CORE_ATTACHMENT` must be stated for every message and attachment, also when
 the answer is `"absent"`. A property in the dump that is neither stated, derived from other facts nor listed in
@@ -101,5 +107,6 @@ the signatures can be checked again. A new run gives new signatures and therefor
 - The dump does not show the rows of folder tables, so a wrong subject in Outlook's message list is not seen.
 - RTF-only bodies are unverified.
 - The contents of the hidden category list are not compared, only that it is there.
+- `randomBoundary` hides other changes in the bytes of an attached mail that is stored as a file. It is used for three.
 - One folder is converted. Folder trees and Thunderbird profiles are not covered.
 - Signatures are compared as bytes. Whether a mail client accepts them is tested in Outlook and Thunderbird.

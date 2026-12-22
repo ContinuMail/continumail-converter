@@ -7,6 +7,7 @@ MAIL2PST_FIDELITY_REQUIRED=1, as in CI, they fail.
 """
 
 import copy
+import json
 import os
 import re
 import sys
@@ -24,14 +25,19 @@ import run
 ZEROS = "0" * 64
 
 
+def both_tools():
+    tools = [os.environ.get(name) for name in ("MAIL2PST_CLI", "MAIL2PST_VALIDATOR")]
+    if not all(tools):
+        if os.environ.get("MAIL2PST_FIDELITY_REQUIRED") == "1":
+            raise AssertionError("MAIL2PST_CLI and MAIL2PST_VALIDATOR must name the two tools")
+        raise unittest.SkipTest("MAIL2PST_CLI and MAIL2PST_VALIDATOR are not set")
+    return tools
+
+
 class Mutations(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        tools = [os.environ.get(name) for name in ("MAIL2PST_CLI", "MAIL2PST_VALIDATOR")]
-        if not all(tools):
-            if os.environ.get("MAIL2PST_FIDELITY_REQUIRED") == "1":
-                raise AssertionError("MAIL2PST_CLI and MAIL2PST_VALIDATOR must name the two tools")
-            raise unittest.SkipTest("MAIL2PST_CLI and MAIL2PST_VALIDATOR are not set")
+        tools = both_tools()
         cls.cases = run.load_cases(HERE / "cases", None)
         with tempfile.TemporaryDirectory(prefix="fidelity-") as folder:
             pipeline = run.Pipeline(*map(run.tool, tools), Path(folder))
@@ -167,6 +173,36 @@ class Mutations(unittest.TestCase):
             failed = self.failures(exit_code=code)
             self.assertEqual(1, len(failed), failed)
             self.assertTrue(failed[0].startswith(f"run.export-outcome: exit code {code}"), failed)
+
+
+class OutlookChanges(unittest.TestCase):
+    """What is listed as changed by Outlook must be what Outlook's own PST holds, not what our converter gives."""
+    # 0x0E1D is not in Outlook's PST, and no icon in 0x1080 means the same as -1.
+    NOT_STORED = {"pst.0x0E1D": "pst.0x0037", "pst.0x1080": None}
+
+    def test_every_listed_pst_value_is_in_outlooks_file(self):
+        tools, source = both_tools(), run.NATIVE / "outlook-eml" / "input.pst"
+        with tempfile.TemporaryDirectory(prefix="fidelity-") as folder:
+            dump = run.Pipeline(*map(run.tool, tools), Path(folder)).dump(source)
+        cases = {case.name: case for case in run.load_cases(HERE / "cases", None)}
+        messages = json.loads(source.with_name("expected.json").read_text("utf-8"))["messages"]
+        self.assertEqual(len(dump["messages"]), len(messages))
+        seen = 0
+        for message, stated in zip(dump["messages"], messages):
+            found = {c.id: c for c in compare.check_pst(message, cases[stated["case"]].expected)}
+            listed = {c["check"]: c["value"] for c in stated.get("outlookChange", []) if c["check"].startswith("pst.")}
+            for name, value in listed.items():
+                with self.subTest(stated["case"], check=name):
+                    seen += 1
+                    if name in self.NOT_STORED:
+                        self.assertNotIn(name.removeprefix("pst."), message["props"])
+                        self.assertEqual(listed[self.NOT_STORED[name]] if self.NOT_STORED[name] else -1, value)
+                        continue
+                    stored = found[name].actual
+                    if name == "pst.0x0E06" and stated["case"] in ("empty-message", "no-date"):
+                        stored = str(int(stored) // 10**7 * 10**7)  # A mail header has whole seconds.
+                    self.assertEqual(stored, value)
+        self.assertGreater(seen, 50)
 
 
 if __name__ == "__main__":

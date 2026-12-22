@@ -16,5 +16,5 @@
 
 # Fidelity corpus: mail is compared byte for byte, so Git must never touch its line endings.
 tools/fidelity/cases/**/input.eml -text
-tools/fidelity/native/**          -text
+fixtures/fidelity-native/**/input.* -text
 tools/fidelity/keys/**            -text
