@@ -23,11 +23,16 @@ public class ParseResult
     /// </summary>
     public List<string> Warnings { get; private init; } = new();
 
+    public string? ErrorCode { get; private init; }
+
     public bool Success => Error is null;
 
     public static ParseResult Ok(MailMessage message, List<string>? warnings = null) =>
         new() { Message = message, Source = message.Source, Warnings = warnings ?? new List<string>() };
 
     public static ParseResult Failed(SourceReference source, string error) =>
-        new() { Source = source, Error = error };
+        Failed(source, error, "message-parse-failed");
+
+    internal static ParseResult Failed(SourceReference source, string error, string code) =>
+        new() { Source = source, Error = error, ErrorCode = code };
 }

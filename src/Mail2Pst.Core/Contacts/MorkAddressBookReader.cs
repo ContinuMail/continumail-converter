@@ -28,9 +28,9 @@ public class MorkAddressBookReader : IAddressBookReader
         {
             // A corrupt/truncated .mab is a whole-book format failure. The reader owns this
             // boundary: degrade the entire book to one skipped result (ConversionRunner routes
-            // it to RecordContactSkipped) rather than letting the format error abort the run.
+            // it to RecordSourceSkipped) rather than letting the format error abort the run.
             // Only MorkFormatException is caught — any other exception is a real bug and propagates.
-            results.Add(ContactReadResult.Failed(book.DisplayName, ex.Message));
+            results.Add(ContactReadResult.FailedBook(book.DisplayName, ex.Message));
             return results;
         }
 

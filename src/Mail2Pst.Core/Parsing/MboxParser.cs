@@ -79,14 +79,14 @@ public class MboxParser : IMailSourceParser
             {
                 yield return ParseResult.Failed(sourceRef,
                     $"message exceeds the maximum size of {_maxMessageBytes} bytes and was skipped " +
-                    $"(read ~{chunk.OversizedBytes} bytes)");
+                    $"(read ~{chunk.OversizedBytes} bytes)", "message-size-limit");
                 continue;
             }
 
             SpillableMessageBuffer raw = chunk.Buffer!;   // materialize mode never yields a null buffer (except oversized, handled above)
 
             MimeMessage? mime = null;
-            string? error = null;
+            ParseResult? failure = null;
             try
             {
                 using var s = raw.OpenRead();
@@ -100,7 +100,12 @@ public class MboxParser : IMailSourceParser
                 // loudly instead of silently dropping mail.
                 // RawMessageSpillException is NOT FormatException/IOException so it
                 // propagates through the finally → fatal path, never swallowed here.
-                error = ex.Message;
+                // MimeKit exposes the limit only in its FormatException diagnostic.
+                // Keep this adapter local to the parser. Unknown failures stay converter issues.
+                string code = ex is IOException ? "message-read-failed" :
+                    ex.Message.EndsWith($"exceeds the maximum header length of {MboxOptions.MaxHeaderLength} bytes.",
+                        StringComparison.Ordinal) ? "header-size-limit" : "message-parse-failed";
+                failure = ParseResult.Failed(sourceRef, ex.Message, code);
             }
             finally
             {
@@ -108,13 +113,13 @@ public class MboxParser : IMailSourceParser
                 raw.Dispose();
             }
 
-            if (error is not null)
+            if (failure is not null)
             {
-                yield return ParseResult.Failed(sourceRef, error);
+                yield return failure;
                 continue;
             }
 
-            var warnings = new List<string>();
+            var warnings = new ForwardWarnings();
             MailMessage message = _mapper.Map(mime!, sourceRef, warnings);
             yield return ParseResult.Ok(message, warnings.Count > 0 ? warnings : null);
         }

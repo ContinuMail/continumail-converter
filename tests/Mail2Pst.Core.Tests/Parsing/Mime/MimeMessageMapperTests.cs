@@ -248,12 +248,13 @@ public class MimeMessageMapperTests
         multipart.Add(brokenPart);
         mime.Body = multipart;
 
-        var warnings = new List<string>();
+        var warnings = new ForwardWarnings();
 
         List<MailAttachment> attachments = new MimeMessageMapper().ExtractAttachments(mime, warnings);
 
         Assert.Empty(attachments);
         Assert.Single(warnings);
+        Assert.Equal("attachment-content-missing", Assert.Single(warnings.Classified()).Code);
         Assert.Contains("broken.bin", warnings[0]);
         Assert.Contains("application/octet-stream", warnings[0]);
     }

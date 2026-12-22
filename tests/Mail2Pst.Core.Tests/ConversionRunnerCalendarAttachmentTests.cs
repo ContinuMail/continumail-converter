@@ -52,6 +52,7 @@ public class ConversionRunnerCalendarAttachmentTests
             var report = RunConvertWith(dbPath, "test-cal", dir);
 
             Assert.Equal(1, report.AppointmentsConverted);
+            Assert.Contains(report.Issues, i => i.Code == "calendar-remote-link" && i.Origin == Mail2Pst.Core.Reporting.IssueOrigin.Converter);
             Assert.True(report.AppointmentWarningCount >= 1,
                 $"Expected at least one appointment warning but got {report.AppointmentWarningCount}");
             Assert.Contains(report.Warnings, w =>

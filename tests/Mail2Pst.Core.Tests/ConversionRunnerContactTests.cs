@@ -48,10 +48,10 @@ public class ConversionRunnerContactTests
     }
 
     [Fact]
-    public void Run_ContactSourceWithCorruptMab_SkipsBookAndCompletes_DoesNotAbort()
+    public void Run_ContactSourceWithCorruptMab_SkipsBookOnly()
     {
         // #1 end-to-end: a corrupt .mab must NOT abort the whole conversion. The run completes and
-        // the book is recorded as a skipped contact (ContactsSkipped), not thrown as a fatal.
+        // the unknown number of contacts must not be counted as one skipped contact.
         string dir = Path.Combine(Path.GetTempPath(), $"m2p-runner-mab-{Guid.NewGuid():N}");
         Directory.CreateDirectory(dir);
         string mab = Path.Combine(dir, "abook.mab");
@@ -78,13 +78,14 @@ public class ConversionRunnerContactTests
             // lives in Mail2Pst.Core.Reporting, which this file does not import.
             var report = new ConversionRunner().Run(config, dir);
 
-            Assert.Equal(1, report.ContactsSkipped);
+            Assert.Empty(report.Skipped);
+            Assert.Equal(1, report.SourcesSkipped);
+            Assert.Equal(Assert.Single(report.Issues).Code, Assert.Single(report.Warnings).Code);
+            Assert.Equal("address-book-read-failed", Assert.Single(report.Issues).Code);
             Assert.Equal(0, report.ContactsConverted);
-            // §3.1: the dropped book must be VISIBLE in the report surface, naming what was skipped.
-            // RecordContactSkipped adds a warning entry "Contact skipped [<book>]: <error>"; the
-            // derived book name is Path.GetFileNameWithoutExtension("abook.mab") == "abook".
-            Assert.Contains(report.Warnings, w =>
-                w.Reason.Contains("Contact skipped [abook]", StringComparison.OrdinalIgnoreCase));
+            Assert.Equal(0, report.ContactsSkipped);
+            Assert.Contains("abook", Assert.Single(report.Warnings).Reason);
+            Assert.Equal(4, report.ExitCode);
         }
         finally { Directory.Delete(dir, true); }
     }

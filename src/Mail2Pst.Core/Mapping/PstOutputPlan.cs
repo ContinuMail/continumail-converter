@@ -22,5 +22,5 @@ public class PstOutputPlan
 
     /// <summary>Warnings raised while building this plan (e.g. a mirror-mode folder-name collision that
     /// was disambiguated). Drained into the ConversionReport by ConversionRunner before writing.</summary>
-    public List<string> PlanningWarnings { get; set; } = new();
+    public List<string> PlanningWarnings { get; set; } = new ForwardWarnings();
 }

@@ -21,7 +21,7 @@ public static class CalendarEventMapper
 
     public static AppointmentRecord? Map(RawEventGroup group, out IReadOnlyList<string> warnings)
     {
-        var w = new List<string>();
+        var w = new ForwardWarnings();
         warnings = w;
 
         RawEvent? master = group.Master;
@@ -30,14 +30,14 @@ public static class CalendarEventMapper
         // Group-skip rules (order matters)
         if (master is null)
         {
-            w.Add("orphan event override (no master) skipped");
+            w.Warn("event-orphan-override", "orphan event override (no master) skipped");
             return null;
         }
         // Defensive guard: a lone override mis-grouped as master (RECURRENCE-ID set on the master row).
         // This should not occur after correct grouping, but guard against it defensively.
         if (master.RecurrenceId is not null)
         {
-            w.Add("event override row mis-grouped as master; skipped");
+            w.Warn("event-misgrouped-override", "event override row mis-grouped as master; skipped");
             return null;
         }
 
@@ -55,7 +55,7 @@ public static class CalendarEventMapper
         var rz = TimeZoneResolver.Resolve(master.EventStartTz);
 
         if (rz.Warning is { } rzWarn)
-            w.Add(rzWarn);
+            w.Warn("timezone-unresolved", rzWarn);
 
         // allDayFloating: an all-day event with no resolvable source zone. Anchored to the machine
         // LOCAL zone (local-midnight-in-UTC), NOT UTC — see the all-day computation below.
@@ -82,7 +82,7 @@ public static class CalendarEventMapper
             // Timed floating/unresolved — keep UTC instant, no display zone
             resolvedZone   = null;
             appt.TimeZone  = null;
-            w.Add($"event '{title}': floating/unresolved timezone — stored as a fixed UTC instant");
+            w.Warn("event-fixed-utc", $"event '{title}': floating/unresolved timezone — stored as a fixed UTC instant");
         }
 
         // Start / End
@@ -102,7 +102,7 @@ public static class CalendarEventMapper
                 allDayFloating ? rawUtc.Date : TimeZoneInfo.ConvertTimeFromUtc(rawUtc, tz).Date;
 
             if (startOffset is null)
-                w.Add($"all-day event '{title}': missing start — using sentinel date");
+                w.Warn("event-start-substituted", $"all-day event '{title}': missing start — using sentinel date");
             var startLocalDate = AllDayDate(startOffset?.UtcDateTime ?? default);
 
             // Build local midnight
@@ -142,12 +142,12 @@ public static class CalendarEventMapper
 
             if (appt.EndUtc < appt.StartUtc)
             {
-                w.Add($"event '{title}': end precedes start — clamped to start");
+                w.Warn("event-end-clamped", $"event '{title}': end precedes start — clamped to start");
                 appt.EndUtc = appt.StartUtc;
             }
             else if (appt.EndUtc == appt.StartUtc)
             {
-                w.Add($"event '{title}': zero-length event");
+                w.Warn("event-zero-duration", $"event '{title}': zero-length event");
             }
         }
 
@@ -215,7 +215,7 @@ public static class CalendarEventMapper
 
         // Reminder — map first VALARM; warn if multiple alarms present
         if (master.Alarms.Count > 1)
-            w.Add($"event '{title}': multiple Thunderbird alarms — only the first is converted");
+            w.Warn("alarms-truncated", $"event '{title}': multiple Thunderbird alarms — only the first is converted");
 
         if (master.Alarms.Count > 0)
         {
@@ -223,7 +223,7 @@ public static class CalendarEventMapper
             var alarmResult = ICalTextParser.ParseAlarm(rawBlock);
 
             foreach (var aw in alarmResult.Warnings)
-                w.Add(aw);
+                w.Warn("alarm-parse-failed", aw);
 
             if (alarmResult.Value is { } alarm)
             {
@@ -239,7 +239,7 @@ public static class CalendarEventMapper
                     }
                     else
                     {
-                        w.Add($"event '{title}': reminder fires at/after the event start — not converted");
+                        w.Warn("reminder-omitted", $"event '{title}': reminder fires at/after the event start — not converted");
                         AppendRawTriggerToBody(appt, rawBlock);
                     }
                 }
@@ -266,14 +266,14 @@ public static class CalendarEventMapper
                     else
                     {
                         // Zero or positive — fires at/after anchor; skip reminder
-                        w.Add($"event '{title}': reminder fires at/after the anchor — not converted");
+                        w.Warn("reminder-omitted", $"event '{title}': reminder fires at/after the anchor — not converted");
                         AppendRawTriggerToBody(appt, rawBlock);
                     }
                 }
                 else
                 {
                     // Parsed but no usable trigger (e.g. a VALARM with no TRIGGER line); don't drop silently.
-                    w.Add($"event '{title}': alarm has no usable trigger — not converted");
+                    w.Warn("alarm-trigger-missing", $"event '{title}': alarm has no usable trigger — not converted");
                     AppendRawTriggerToBody(appt, rawBlock);
                 }
             }
@@ -293,7 +293,8 @@ public static class CalendarEventMapper
         if (attendeeLines.Count > 0)
         {
             var parsed = ICalTextParser.ParseAttendees(attendeeLines);
-            foreach (var warning in parsed.Warnings) w.Add($"event '{appt.Subject}': {warning}");
+            foreach (var warning in parsed.Warnings.Classified())
+                w.Warn(warning.Code, $"event '{appt.Subject}': {warning.Message}", warning.Origin);
 
             var all = parsed.Value ?? Array.Empty<ParsedAttendee>();
             AppointmentAttendee? organizer = null;
@@ -326,12 +327,12 @@ public static class CalendarEventMapper
                 string email = (p.Email ?? "").Trim();
                 if (email.Length == 0)
                 {
-                    w.Add($"event '{appt.Subject}': attendee '{p.CommonName}' has no email — skipped");
+                    w.Warn("attendee-email-missing", $"event '{appt.Subject}': attendee '{p.CommonName}' has no email — skipped");
                     continue;
                 }
                 if (!seenEmails.Add(email))                           // case-insensitive dedup (incl. vs the organizer)
                 {
-                    w.Add($"event '{appt.Subject}': duplicate attendee {email} skipped");
+                    w.Warn("attendee-duplicate-omitted", $"event '{appt.Subject}': duplicate attendee {email} skipped");
                     continue;
                 }
                 attendees.Add(new AppointmentAttendee
@@ -363,7 +364,7 @@ public static class CalendarEventMapper
             .Select(s => s!)
             .ToList();
         foreach (var rel in appt.Relations)
-            w.Add($"relation on '{appt.Subject}': preserved (not natively converted)");
+            w.Warn("relation-not-native", $"relation on '{appt.Subject}': preserved (not natively converted)");
 
         // --- Online-meeting join URL (Teams / Google Meet) ---
         // Only these two provider X-props trigger URL preservation; ordinary URLs in
@@ -602,7 +603,7 @@ public static class CalendarEventMapper
         {
             body = Encoding.UTF8.GetString(bodyVal);
             flags |= AppointmentExceptionChangeFlags.Body;
-            w.Add($"exception for '{o.Title}': changed Body not encoded in this version; stored in model only");
+            w.Warn("override-body-omitted", $"exception for '{o.Title}': changed Body not encoded in this version; stored in model only");
         }
 
         // BusyStatus (from TENTATIVE status or TRANSP)
@@ -622,14 +623,14 @@ public static class CalendarEventMapper
         if (o.Alarms.Count > 0)
         {
             flags |= AppointmentExceptionChangeFlags.Reminder;
-            w.Add($"exception for '{o.Title}': changed Reminder not encoded in this version; stored in model only");
+            w.Warn("override-reminder-omitted", $"exception for '{o.Title}': changed Reminder not encoded in this version; stored in model only");
         }
 
         // Sensitivity — stored in model but not encoded by the writer; warn.
         if (!string.IsNullOrEmpty(o.Privacy))
         {
             flags |= AppointmentExceptionChangeFlags.Sensitivity;
-            w.Add($"exception for '{o.Title}': changed Sensitivity not encoded in this version; stored in model only");
+            w.Warn("override-sensitivity-omitted", $"exception for '{o.Title}': changed Sensitivity not encoded in this version; stored in model only");
         }
 
         // Categories — stored in model but not encoded by the writer; warn.
@@ -638,7 +639,7 @@ public static class CalendarEventMapper
         if (catsVal is not null)
         {
             flags |= AppointmentExceptionChangeFlags.Categories;
-            w.Add($"exception for '{o.Title}': changed Categories not encoded in this version; stored in model only");
+            w.Warn("override-categories-omitted", $"exception for '{o.Title}': changed Categories not encoded in this version; stored in model only");
         }
 
         return new AppointmentException
@@ -672,14 +673,14 @@ public static class CalendarEventMapper
 
         // Parse first to emit any parse warnings and to obtain p.ExDates for later use.
         ParseResult<ParsedRecurrence> pr = ICalTextParser.ParseRecurrence(lines);
-        foreach (var pw in pr.Warnings) w.Add(pw);
+        foreach (var pw in pr.Warnings) w.Warn("recurrence-parse-failed", pw);
         ParsedRecurrence? p = pr.Value;
 
         if (p is null)
         {
             // No mappable RRULE (parse failure or no RRULE line); event is a single occurrence.
             if (group.Overrides.Count > 0)
-                w.Add($"recurrence: overrides dropped (no recurrence pattern) for '{appt.Subject}'");
+                w.Warn("overrides-omitted", $"recurrence: overrides dropped (no recurrence pattern) for '{appt.Subject}'");
             return;
         }
 
@@ -693,9 +694,9 @@ public static class CalendarEventMapper
         if (degradeReason is not null)
         {
             if (degradeReason == "COUNT enumeration failed")
-                w.Add($"recurrence COUNT could not be resolved; wrote first occurrence only: '{appt.Subject}'");
+                w.Warn("recurrence-count-unresolved", $"recurrence COUNT could not be resolved; wrote first occurrence only: '{appt.Subject}'");
             else
-                w.Add($"recurrence unsupported ({degradeReason}); wrote first occurrence only: '{appt.Subject}'");
+                w.Warn("recurrence-unsupported", $"recurrence unsupported ({degradeReason}); wrote first occurrence only: '{appt.Subject}'");
             return;  // appt.Recurrence remains null — degraded single occurrence
         }
 
@@ -712,7 +713,7 @@ public static class CalendarEventMapper
             {
                 var id = ToInstanceId(v, dl.TzId ?? master.EventStartTz, dl.IsDateOnly);
                 if (id is not null) deleted.Add(id);
-                else w.Add($"event '{appt.Subject}': unparseable EXDATE '{v}' skipped");
+                else w.Warn("exdate-omitted", $"event '{appt.Subject}': unparseable EXDATE '{v}' skipped");
             }
         appt.DeletedOccurrences = deleted;
 
@@ -741,7 +742,7 @@ public static class CalendarEventMapper
             if (seenDays.Add(day))
                 dedupedExceptions.Add(e);
             else
-                w.Add($"recurrence: multiple overrides for '{appt.Subject}' fall on {day:yyyy-MM-dd}; " +
+                w.Warn("override-collision", $"recurrence: multiple overrides for '{appt.Subject}' fall on {day:yyyy-MM-dd}; " +
                       "kept the first (PST stores at most one exception per day)");
         }
         appt.Exceptions = dedupedExceptions;

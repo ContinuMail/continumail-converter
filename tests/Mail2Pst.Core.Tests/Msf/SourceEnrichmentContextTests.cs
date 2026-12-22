@@ -53,6 +53,7 @@ public class SourceEnrichmentContextTests
         Assert.Equal(1, report.EnrichmentSummary.SourcesAttempted);
         Assert.Equal(1, report.EnrichmentSummary.SourcesDegraded);
         Assert.Equal(1, report.WarningCount);
+        Assert.Contains(report.Issues, i => i.Code == "msf-missing" && i.Origin == Mail2Pst.Core.Reporting.IssueOrigin.Converter);
     }
 
     [Fact]
@@ -72,6 +73,7 @@ public class SourceEnrichmentContextTests
             Assert.Null(ctx);
             Assert.Equal(1, report.EnrichmentSummary.SourcesDegraded);
             Assert.Equal(1, report.WarningCount);
+            Assert.Contains(report.Issues, i => i.Code == "msf-read-failed" && i.Origin == Mail2Pst.Core.Reporting.IssueOrigin.Converter);
         }
         finally { File.Delete(mbox); File.Delete(msf); }
     }

@@ -57,7 +57,7 @@ public static class MappingEngine
                     string rawStem = Path.GetFileNameWithoutExtension(source.Path);
                     string sanitizedStem = FolderNameValidator.Sanitize(rawStem, "Folder");
                     if (!string.Equals(sanitizedStem, rawStem, StringComparison.Ordinal))
-                        plan.PlanningWarnings.Add(
+                        plan.PlanningWarnings.Warn("mirror-folder-renamed",
                             $"Source '{source.Path}' has an invalid mirror folder name '{rawStem}' — using '{sanitizedStem}'.");
                     targetPath = new[] { sanitizedStem };
                     mirrorDerived = true;
@@ -76,7 +76,7 @@ public static class MappingEngine
                     string leaf;
                     do { leaf = $"{baseLeaf} ({n})"; n++; }
                     while (usedMailKeys.Contains(FolderPathKey.Join(new[] { leaf })));
-                    plan.PlanningWarnings.Add(
+                    plan.PlanningWarnings.Warn("mirror-folder-collision",
                         $"Source '{source.Path}' maps to mail folder '{baseLeaf}', already used — using '{leaf}' instead.");
                     targetPath = new[] { leaf };
                 }

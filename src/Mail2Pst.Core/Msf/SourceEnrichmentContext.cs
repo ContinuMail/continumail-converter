@@ -58,7 +58,7 @@ internal sealed class SourceEnrichmentContext
 
         if (!File.Exists(msfPath))
         {
-            Degrade(report, onProgress, sourceRef, $"Paired .msf not found; message flags/tags not applied: {msfPath}");
+            Degrade(report, onProgress, sourceRef, "msf-missing", $"Paired .msf not found; message flags/tags not applied: {msfPath}");
             return null;
         }
 
@@ -72,7 +72,7 @@ internal sealed class SourceEnrichmentContext
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or MorkFormatException)
         {
-            Degrade(report, onProgress, sourceRef, $"Could not read paired .msf; message flags/tags not applied: {ex.Message}");
+            Degrade(report, onProgress, sourceRef, "msf-read-failed", $"Could not read paired .msf; message flags/tags not applied: {ex.Message}");
             return null;
         }
 
@@ -118,9 +118,9 @@ internal sealed class SourceEnrichmentContext
     // An .msf-specific degradation: record on the report AND emit the live WarningEvent so streaming
     // consumers (CLI/GUI) see it, mirroring how parse warnings are surfaced in ConversionRunner.
     private static void Degrade(
-        ConversionReport report, Action<ConversionProgressEvent>? onProgress, SourceReference sourceRef, string warning)
+        ConversionReport report, Action<ConversionProgressEvent>? onProgress, SourceReference sourceRef, string code, string warning)
     {
-        report.RecordWarning(sourceRef, warning);
+        report.RecordWarning(sourceRef, warning, code);
         onProgress?.Invoke(new WarningEvent(sourceRef.SourcePath, sourceRef.Identifier, warning));
         report.RecordEnrichmentSource(attempted: true, enriched: false, degraded: true);
     }

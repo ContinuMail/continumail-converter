@@ -45,6 +45,7 @@ public class MboxParserErrorHandlingTests
             Assert.True(results[0].Success, results[0].Error);
             Assert.False(results[1].Success);
             Assert.NotNull(results[1].Error);
+            Assert.Equal("message-parse-failed", results[1].ErrorCode);
         }
         finally { File.Delete(path); }
     }

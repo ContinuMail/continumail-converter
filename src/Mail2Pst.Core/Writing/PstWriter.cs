@@ -236,7 +236,7 @@ public class PstWriter
                 return;
             }
             string warning = $"Could not remove incomplete PST '{path}'.";
-            report.RecordWarning(new SourceReference { SourcePath = path, Identifier = "cleanup" }, warning);
+            report.RecordWarning(new SourceReference { SourcePath = path, Identifier = "cleanup" }, warning, "output-cleanup-failed");
             try { onProgress?.Invoke(new WarningEvent(path, "cleanup", warning)); }
             catch (Exception) { /* Preserve the original failure if the progress pipe closed. */ }
         }
@@ -303,7 +303,7 @@ public class PstWriter
             }
             catch (Exception ex) when (preflight && IsRecoverableWriteError(ex))
             {
-                report.RecordSkipped(planned.Message.Source, ex.Message);
+                report.RecordSkipped(planned.Message.Source, ex.Message, "message-preflight-failed");
                 continue;
             }
             finally
@@ -395,7 +395,7 @@ public class PstWriter
             }
             catch (Exception ex) when (IsRecoverableCalendarWriteError(ex))
             {
-                report.RecordTaskSkipped(planned.Task.SourceId, ex.Message);
+                report.RecordTaskSkipped(planned.Task.SourceId, ex.Message, "task-write-failed");
                 continue;
             }
             if (partManager.ShouldSplitBefore(size)) partManager.FlushAndSplit();
@@ -441,7 +441,7 @@ public class PstWriter
             }
             catch (Exception ex) when (IsRecoverableCalendarWriteError(ex))
             {
-                report.RecordAppointmentSkipped(planned.Appointment.SourceId, ex.Message);
+                report.RecordAppointmentSkipped(planned.Appointment.SourceId, ex.Message, "appointment-write-failed");
                 continue;
             }
             if (partManager.ShouldSplitBefore(size)) partManager.FlushAndSplit();
