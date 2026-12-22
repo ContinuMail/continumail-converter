@@ -40,6 +40,8 @@ public sealed class MimeReconstructor : IMimeReconstructor
     public MimeMessage Reconstruct(PstMailMessage message)
     {
         var mime = new MimeMessage();
+        // MimeKit's generated ID contains this computer's name. Keep a missing ID missing.
+        mime.Headers.Remove(HeaderId.MessageId);
         ApplyIdentityHeaders(mime, message);   // discrete props WIN
         // S/MIME items keep the original secure entity; everything else gets a regenerated tree.
         mime.Body = StoredSmimeBody(message) ?? WrapWithAttachments(BuildBody(message), message);
@@ -159,9 +161,13 @@ public sealed class MimeReconstructor : IMimeReconstructor
             return null;
         }
         ContentType.TryParse(a.ContentType ?? string.Empty, out ContentType? type);
-        var content = new MemoryStream();
-        using (Stream source = a.OpenRead()) source.CopyTo(content);
-        content.Position = 0;
+        MemoryStream content;
+        try { content = ReadAll(a); }
+        catch (Exception ex) when (IsDamage(ex))
+        {
+            _onWarning?.Invoke("Could not read the stored S/MIME entity. Exported Outlook's decoded copy.");
+            return null;
+        }
 
         if (type?.IsMimeType("multipart", "signed") == true ||
             cls.Equals("IPM.Note.SMIME.MultipartSigned", StringComparison.OrdinalIgnoreCase))
@@ -169,25 +175,75 @@ public sealed class MimeReconstructor : IMimeReconstructor
             try
             {
                 // The parser may return a plain Multipart for multipart/signed: check the type, not the class.
-                if (MimeEntity.Load(content) is Multipart signed && signed.ContentType.IsMimeType("multipart", "signed"))
+                if (MimeEntity.Load(content) is Multipart signed && IsCompleteSignedEntity(signed, content))
                 {
-                    // The outer headers are not covered by the signature; the message supplies MIME-Version.
+                    // The entity's own headers are not covered by the signature. Any that describe a
+                    // message would become a second From, Bcc or status on the exported message.
                     signed.Headers.Remove(HeaderId.MimeVersion);
+                    var foreign = signed.Headers.Where(h => !h.Field.StartsWith("Content-", StringComparison.OrdinalIgnoreCase))
+                        .Select(h => h.Field).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+                    foreach (string field in foreign) signed.Headers.RemoveAll(field);
+                    if (foreign.Count > 0)
+                        _onWarning?.Invoke("Ignored message headers stored inside an S/MIME entity. The signed content is unchanged.");
                     return signed;
                 }
             }
             catch (FormatException) { }
             content.Dispose();
-            _onWarning?.Invoke("Could not read a stored S/MIME signed message. Exported Outlook's decoded copy with the entity as an attachment.");
+            _onWarning?.Invoke("Incomplete or invalid S/MIME signed message. Exported Outlook's decoded copy with the entity as an attachment.");
             return null;
         }
 
-        if (type is not null && (type.IsMimeType("application", "pkcs7-mime") || type.IsMimeType("application", "x-pkcs7-mime")))
+        if (type is not null && (type.IsMimeType("application", "pkcs7-mime") || type.IsMimeType("application", "x-pkcs7-mime")) &&
+            IsCompleteCms(content.GetBuffer().AsSpan(0, (int)content.Length)))
             return new ApplicationPkcs7Mime(SecureType(type, content), content);
 
         content.Dispose();
         _onWarning?.Invoke("Unrecognized stored S/MIME entity. Exported Outlook's decoded copy.");
         return null;
+    }
+
+    // Use the stored entity only when a reader can get everything out of it: a closed boundary around
+    // exactly the content and a signature (RFC 1847). Otherwise Outlook's decoded copy is worth more.
+    private static bool IsCompleteSignedEntity(Multipart signed, MemoryStream raw)
+    {
+        if (!signed.ContentType.IsMimeType("multipart", "signed") || string.IsNullOrEmpty(signed.Boundary) ||
+            signed.Headers.Count(h => h.Id == HeaderId.ContentType) != 1 ||
+            signed.Count != 2 || signed[1] is not MimePart { Content.Stream.Length: > 0 })
+            return false;
+
+        ReadOnlySpan<byte> bytes = raw.GetBuffer().AsSpan(0, (int)raw.Length);
+        byte[] end = Encoding.UTF8.GetBytes("\n--" + signed.Boundary + "--");
+        for (int at; (at = bytes.IndexOf(end)) >= 0;)
+        {
+            bytes = bytes[(at + end.Length)..];
+            if (bytes.IsEmpty || bytes[0] is (byte)'\r' or (byte)'\n' or (byte)' ' or (byte)'\t') return true;
+        }
+        return false;
+    }
+
+    // A CMS ContentInfo is a DER/BER SEQUENCE that starts with a PKCS object identifier. Check the
+    // declared length too; an indefinite length (0x80) cannot be checked without parsing the content.
+    private static bool IsCompleteCms(ReadOnlySpan<byte> data)
+    {
+        if (data.Length < 2 || data[0] != 0x30) return false;
+        int header = 2;
+        if (data[1] != 0x80)
+        {
+            long length = data[1];
+            if (length > 0x80)
+            {
+                int count = (int)length & 0x7F;
+                if (count > 4 || data.Length < 2 + count) return false;
+                length = 0;
+                foreach (byte b in data.Slice(2, count)) length = length << 8 | b;
+                header += count;
+            }
+            if (data.Length - header < length) return false;
+        }
+        ReadOnlySpan<byte> oid = new byte[] { 0x2A, 0x86, 0x48, 0x86, 0xF7, 0x0D, 0x01 };
+        data = data[header..];
+        return data.Length > 2 + oid.Length && data[0] == 0x06 && data[2..].StartsWith(oid);
     }
 
     // smime-type parameter first, then the PKCS #7 content-type OID (1.2.840.113549.1.7.x) near the start.
@@ -299,8 +355,10 @@ public sealed class MimeReconstructor : IMimeReconstructor
         {
             // A regular attachment can carry a Content-ID too. Check for a body
             // reference when the PST does not explicitly mark it as inline.
-            bool related = a.IsInline && a.EmbeddedMessage is null;
-            if (!related && a.EmbeddedMessage is null && m.HtmlBody is not null && !string.IsNullOrWhiteSpace(a.ContentId))
+            // Attached emails are never inline resources.
+            bool email = a.EmbeddedMessage is not null || IsEmailType(a);
+            bool related = a.IsInline && !email;
+            if (!related && !email && m.HtmlBody is not null && !string.IsNullOrWhiteSpace(a.ContentId))
             {
                 html ??= body is MultipartAlternative alt ? alt.HtmlBody : (body as TextPart)?.Text;
                 string id = StripAngle(a.ContentId);
@@ -309,27 +367,58 @@ public sealed class MimeReconstructor : IMimeReconstructor
             (related ? inline : regular).Add(a);
         }
 
+        List<MimePart> inlineParts = inline.Select(a => TryBuild(a, () => BuildPart(a, inlinePart: true)))
+            .OfType<MimePart>().ToList();
         MimeEntity bodyOrRelated = body;
-        if (inline.Count > 0)
+        if (inlineParts.Count > 0)
         {
             // Set Root in the initializer on an EMPTY collection: in MimeKit 4.17.0 the Root setter Insert(0,·)s
             // when it can't resolve an existing root, so `related.Add(body); related.Root = body;` would insert
             // the body TWICE. Assigning Root first (empty collection) adds it once as the root document; the
             // inline parts are appended after.
             var related = new MultipartRelated { Root = body };
-            foreach (PstAttachment a in inline)
-                related.Add(BuildPart(a, inlinePart: true));
+            foreach (MimePart part in inlineParts) related.Add(part);
             bodyOrRelated = related;
         }
 
-        if (regular.Count == 0) return bodyOrRelated;
+        List<MimeEntity> regularParts = regular.Select(a => TryBuild(a, () => BuildRegularPart(a)))
+            .OfType<MimeEntity>().ToList();
+        if (regularParts.Count == 0) return bodyOrRelated;
 
         var mixed = new Multipart("mixed");
         mixed.Add(bodyOrRelated);
-        foreach (PstAttachment a in regular)
-            mixed.Add(BuildRegularPart(a));
+        foreach (MimeEntity part in regularParts) mixed.Add(part);
         return mixed;
     }
+
+    // One unreadable attachment must not cost the user the message, or the whole export.
+    private T? TryBuild<T>(PstAttachment a, Func<T> build) where T : MimeEntity
+    {
+        try { return build(); }
+        catch (Exception ex) when (IsDamage(ex))
+        {
+            _onWarning?.Invoke($"Omitted {a.Location ?? "attachment"} ('{a.FileName}'): unreadable data ({ex.GetType().Name}).");
+            return null;
+        }
+    }
+
+    // Damaged PST structures throw many exception types. A failing device or a closed file is not
+    // damage: every later read would fail too, so let those stop the export.
+    internal static bool IsDamage(Exception ex) =>
+        ex is not (OutOfMemoryException or OperationCanceledException or ObjectDisposedException) &&
+        ex is not IOException or EndOfStreamException;
+
+    private static MemoryStream ReadAll(PstAttachment a)
+    {
+        using Stream source = a.OpenRead();
+        var content = new MemoryStream();   // owned, so GetBuffer is available
+        source.CopyTo(content);
+        content.Position = 0;
+        return content;
+    }
+
+    private static bool IsEmailType(PstAttachment a) =>
+        ContentType.TryParse(a.ContentType ?? string.Empty, out ContentType? type) && type?.IsMimeType("message", "rfc822") == true;
 
     // Attached emails become message/rfc822 parts, which mail clients open as emails. That covers
     // Outlook's embedded messages (attach method 5) and .eml bytes typed message/rfc822, which RFC 2046
@@ -337,37 +426,71 @@ public sealed class MimeReconstructor : IMimeReconstructor
     private MimeEntity BuildRegularPart(PstAttachment a)
     {
         if (a.EmbeddedMessage is { } embedded)
-            return AttachedEmail(a.FileName, Reconstruct(embedded));
-        if (!ContentType.TryParse(a.ContentType ?? string.Empty, out ContentType? type) || type?.IsMimeType("message", "rfc822") != true)
-            return BuildPart(a, inlinePart: false);
-
-        using (var content = new MemoryStream())
         {
-            using (Stream source = a.OpenRead()) source.CopyTo(content);
-            content.Position = 0;
+            MimeMessage message = Reconstruct(embedded);
+            if (EndsWithLineBreak(message)) return AttachedEmail(a.FileName, message);
+            using (message)
+            {
+                var bytes = new MemoryStream();
+                message.WriteTo(bytes);
+                bytes.Position = 0;
+                _onWarning?.Invoke("Kept an incomplete attached email as a file attachment.");
+                return BuildPart(a with { FileName = EmailFileName(a.FileName), ContentType = "application/octet-stream", OpenRead = () => bytes }, inlinePart: false);
+            }
+        }
+        if (!IsEmailType(a)) return BuildPart(a, inlinePart: false);
+
+        using (MemoryStream content = ReadAll(a))
+        {
             try
             {
                 MimeMessage message = MimeMessage.Load(content);
-                if (message.Headers.Count > 0) return AttachedEmail(a.FileName, message);
+                if (message.Headers.Count > 0 && EndsWithLineBreak(message)) return AttachedEmail(a.FileName, message);
                 message.Dispose();
             }
             catch (FormatException) { }
         }
-        _onWarning?.Invoke("Kept an attached email that could not be parsed as a file attachment.");
+        _onWarning?.Invoke("Kept an incomplete or invalid attached email as a file attachment.");
         return BuildPart(a with { ContentType = "application/octet-stream" }, inlinePart: false);
     }
 
-    private static MessagePart AttachedEmail(string fileName, MimeMessage message)
+    // MimeKit writes the outer boundary straight after an attached email. If a cut-off email does not
+    // end its last line, the boundary joins that line and readers miss every attachment after it.
+    private static bool EndsWithLineBreak(MimeMessage message)
+    {
+        using var tail = new LastByteStream();
+        message.WriteTo(tail);
+        return tail.Last == '\n';
+    }
+
+    private sealed class LastByteStream : Stream
+    {
+        public int Last { get; private set; } = -1;
+        public override bool CanRead => false;
+        public override bool CanSeek => false;
+        public override bool CanWrite => true;
+        public override long Length => throw new NotSupportedException();
+        public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
+        public override void Flush() { }
+        public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+        public override void SetLength(long value) => throw new NotSupportedException();
+        public override void Write(byte[] buffer, int offset, int count) { if (count > 0) Last = buffer[offset + count - 1]; }
+    }
+
+    private static string EmailFileName(string fileName)
     {
         string name = string.IsNullOrWhiteSpace(fileName) ? "message" : fileName.Trim();
         if (name.EndsWith(".msg", StringComparison.OrdinalIgnoreCase)) name = name[..^4];
         if (!name.EndsWith(".eml", StringComparison.OrdinalIgnoreCase)) name += ".eml";
-        return new MessagePart("rfc822")
-        {
-            Message = message,
-            ContentDisposition = new ContentDisposition(ContentDisposition.Attachment) { FileName = name },
-        };
+        return name;
     }
+
+    private static MessagePart AttachedEmail(string fileName, MimeMessage message) => new("rfc822")
+    {
+        Message = message,
+        ContentDisposition = new ContentDisposition(ContentDisposition.Attachment) { FileName = EmailFileName(fileName) },
+    };
 
     // Classic Outlook can omit PR_ATTACH_MIME_TAG on inline images.
     private static string? InferImageType(MemoryStream content)
@@ -407,6 +530,8 @@ public sealed class MimeReconstructor : IMimeReconstructor
                 ct = new ContentType("application", "octet-stream");
                 _onWarning?.Invoke($"attachment '{a.FileName}' has an invalid MIME type '{a.ContentType}'; using application/octet-stream.");
             }
+            // Multipart types may not be base64-encoded (RFC 2045 6.4). Readers drop such a part.
+            if (ct.IsMimeType("multipart", "*")) ct = new ContentType("application", "octet-stream");
 
             var part = new MimePart(ct)
             {

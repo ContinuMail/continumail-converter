@@ -13,10 +13,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 - Export S/MIME messages from PST as the original signed or encrypted message. Signed mail previously became an unreadable attachment, so its inner attachments and signature were lost. Signatures now verify in Thunderbird.
-- Export emails attached to other emails from PST instead of omitting them, including nested ones. Attached `.eml` files are exported as attached emails rather than as invalid base64 `message/rfc822` parts. Hidden recurring-meeting exceptions are no longer reported as omitted attachments.
+- Keep Outlook's readable copy, with a warning, when a stored S/MIME message is incomplete or invalid. Headers stored inside the S/MIME part no longer reach the exported message.
+- Leave out only the unreadable attachment when part of a PST is damaged, and name it in a warning. Previously one damaged attachment stopped the whole PST export. A failing disk still stops it.
+- Export emails attached to other emails from PST instead of omitting them, including nested ones. An incomplete attached email is kept as a file so it cannot hide the attachments after it. Attached contacts, appointments and tasks keep their title, text and attachments, with a warning about the rest.
+- Limit nested emails per message so a small crafted PST cannot expand without bound.
+- Export attached emails that Outlook marks as inline. Attached `.eml` files are exported as attached emails rather than as invalid base64 `message/rfc822` parts. Hidden recurring-meeting exceptions are no longer reported as omitted attachments.
 - Keep the original file name of an attached email when converting mbox to PST. Unnamed ones are still called `attached-message.eml`.
 - Recover stored Exchange SMTP addresses and missing From, To, CC and Date fields from available transport headers. Preserve BCC on resent messages and warn about unrecognized recipient roles. Missing optional meeting flags no longer cause a mail message to be skipped.
-- Keep attachments with invalid Content-IDs and report the omitted ID. Preserve regular attachments that have an unreferenced Content-ID. Warn about unsupported RTF-only bodies.
+- Keep attachments with invalid Content-IDs and report the omitted ID. Preserve regular attachments that have an unreferenced Content-ID. Convert messages that have only an RTF body, with a warning that formatting may differ.
 - Preserve distinct sent and received times when a PST stores delivery time only in MAPI. Export to Delivery-Date when needed and read it on import when no Received header supplies a usable timestamp.
 - During PST export, use the transport Message-ID when MimeKit rejects the PST property. Preserve adjacent bracketed IDs in References even when there is no space between them.
 - Recover likely Windows-1252 apostrophes and dashes in PST subjects during mbox export. Report each correction without including the subject text in the warning.
@@ -28,6 +32,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Protect PSTs that appear after the initial output check, including numbered files created while a split conversion is running.
 - Stop conversion if temporary storage fails while saving an attachment. Calendar and task output errors also stop conversion. Missing local source attachments still produce a skipped item.
 - Count Internet headers in size estimates and avoid creating an empty trailing PST when the last message fills a part at a checkpoint.
+- Export mail from PST folders that Outlook marks as IMAP folders. They were left out as non-mail.
+- Leave the Message-ID out of exported mail that has none. The generated ID contained the name of the computer.
+- Remove the incomplete PST and temporary attachments when the PST cannot be closed, for example on a full disk.
+- Export large PST folders much faster on Windows. Antivirus no longer rescans the mailbox after every message.
+- Keep Thunderbird tags from standalone mbox files by reading `X-Mozilla-Keys` when no `.msf` index applies.
 - Keep the correct child reference when removing the last data block from a saved multi-level PST data tree.
 
 ## [0.3.4] — 2026-12-17

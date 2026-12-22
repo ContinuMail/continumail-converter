@@ -102,9 +102,13 @@ public static class PstMailReader
         if (rootName != null || folder is MailFolder) return true;
         var type = folder.PC.GetStringProperty(PropertyID.PidTagContainerClass);
         if (string.IsNullOrWhiteSpace(type)) return RowCount(folder, null) > 0;
-        return type.Equals("IPF.Note", StringComparison.OrdinalIgnoreCase)
+        return IsImapFolder(folder) || type.Equals("IPF.Note", StringComparison.OrdinalIgnoreCase)
             || type.StartsWith("IPF.Note.", StringComparison.OrdinalIgnoreCase);
     }
+
+    // Outlook's IMAP accounts can store their mail folders under this class.
+    private static bool IsImapFolder(PSTFolder folder) =>
+        string.Equals(folder.PC.GetStringProperty(PropertyID.PidTagContainerClass), "IPF.Imap", StringComparison.OrdinalIgnoreCase);
 
     private static void CollectFolders(
         PSTFolder folder, List<string> parentPath, List<PstFolderInfo> acc, Action<string>? onWarning,
@@ -189,6 +193,7 @@ public static class PstMailReader
             int count = RowCount(folder, onWarning) ?? 0;
             CheckCachedCount(folder, count, onWarning);
             var mf = folder as MailFolder ?? new MailFolder(folder);
+            bool mailFolder = rootName == null && (folder is MailFolder || IsImapFolder(folder));
             for (int i = 0; i < count; i++)
             {
                 token.ThrowIfCancellationRequested();
@@ -197,9 +202,9 @@ public static class PstMailReader
                 {
                     var note = mf.GetNote(i);
                     if (note.MessageClass is { Length: > 0 } cls &&
-                        IsUnsupportedClass(cls, folder is MailFolder && rootName == null))
+                        IsUnsupportedClass(cls, mailFolder))
                         throw new InvalidDataException("Unsupported item class in a mixed folder.");
-                    msg = ReadNote(note, mf, keywordsId, onWarning);
+                    msg = ReadNote(note, mf, keywordsId, onWarning, new ReadBudget(note.File.BaseStream.Length));
                 }
                 catch (Exception ex) when (ex is not OutOfMemoryException)   // bad message: structured skip or legacy warn
                 {
@@ -231,7 +236,47 @@ public static class PstMailReader
     // Outlook nests forwarded-as-attachment chains; stop at a depth no real mail reaches.
     private const int MaxEmbeddedDepth = 16;
 
-    private static PstMailMessage ReadNote(MessageObject note, MailFolder folder, ushort? keywordsId, Action<string>? onWarning, int depth = 0)
+    // Several attachments can point at the same stored email, so a tiny crafted PST can describe
+    // billions of nested emails. Real content is stored once and cannot exceed the size of the file.
+    private sealed class ReadBudget(long fileLength)
+    {
+        private const int MaxEmbedded = 10_000;
+        private int _embedded;
+        private long _bodyBytes, _attachmentBytes;
+        private bool _warned;
+
+        public bool TryEnterEmbedded(string where, Action<string>? warn)
+        {
+            if (++_embedded <= MaxEmbedded && _bodyBytes <= fileLength) return true;
+            if (!_warned) warn?.Invoke($"Omitted {where} and any further attached emails in this message: limit for nested emails reached.");
+            _warned = true;
+            return false;
+        }
+
+        public void AddBody(long bytes) => _bodyBytes += bytes;
+
+        public byte[] ReadAttachment(Func<byte[]> read, ref bool counted)
+        {
+            if (_attachmentBytes > fileLength) throw new InvalidDataException("Attachments exceed the size of the PST.");
+            byte[] data = read();
+            if (!counted) _attachmentBytes += data.Length;
+            counted = true;
+            return data;
+        }
+    }
+
+    // Reads an optional property. One stored with the wrong type or damaged data counts as absent.
+    private static T? Optional<T>(Func<T?> read, string what, Action<string>? warn)
+    {
+        try { return read(); }
+        catch (Exception ex) when (MimeReconstructor.IsDamage(ex))
+        {
+            warn?.Invoke($"Ignored an unreadable property of {what} ({ex.GetType().Name}).");
+            return default;
+        }
+    }
+
+    private static PstMailMessage ReadNote(MessageObject note, MailFolder folder, ushort? keywordsId, Action<string>? onWarning, ReadBudget budget, int depth = 0)
     {
         var recipients = new List<PstRecipient>();
         for (int i = 0; i < note.RecipientCount; i++)
@@ -272,49 +317,32 @@ public static class PstMailReader
         var attachments = new List<PstAttachment>();
         for (int i = 0; i < note.AttachmentCount; i++)
         {
-            AttachmentObject att = note.GetAttachmentObject(i);
-            // A missing property is distinct from a present zero-length binary.
-            // Embedded messages and linked attachments have no exportable file payload here.
-            var data = att.PC.GetRecordByPropertyID(PropertyID.PidTagAttachData);
-            if (data?.wPropType == PropertyTypeName.PtypObject &&
-                att.PC.GetInt32Property(PropertyID.PidTagAttachMethod) == (int)AttachMethod.EmbeddedMessage)
+            string where = $"attachment {i + 1} in '{folder.DisplayName}', message {note.NodeID.Value}";
+            try
             {
-                if (ReadEmbedded(note, att, i, folder, keywordsId, onWarning, depth) is { } embedded)
-                    attachments.Add(embedded);
-                continue;
+                if (ReadAttachment(note, i, where, folder, keywordsId, onWarning, budget, depth) is { } attachment)
+                    attachments.Add(attachment);
             }
-            if (data?.wPropType != PropertyTypeName.PtypBinary)
+            catch (Exception ex) when (MimeReconstructor.IsDamage(ex))
             {
-                string reason = data is null ? "missing data" : "unsupported attachment format";
-                onWarning?.Invoke($"Omitted attachment {i + 1} in '{folder.DisplayName}', message {note.NodeID.Value}: {reason}.");
-                continue;
+                onWarning?.Invoke($"Omitted {where}: unreadable attachment ({ex.GetType().Name}).");
             }
-            string? contentId = att.PC.GetStringProperty(PropertyID.PidTagAttachContentId);
-            bool hidden = att.PC.GetBooleanProperty(PropertyID.PidTagAttachmentHidden) ?? false;
-            const int mhtmlReference = 4;
-            bool referenced = ((att.PC.GetInt32Property(PropertyID.PidTagAttachFlags) ?? 0) & mhtmlReference) != 0;
-            string name = att.PC.GetStringProperty(PropertyID.PidTagAttachLongFilename)
-                          ?? att.PC.GetStringProperty(PropertyID.PidTagAttachFilename)
-                          ?? att.PC.GetStringProperty(PropertyID.PidTagDisplayName) ?? string.Empty;
-            string? mime = att.PC.GetStringProperty(PropertyID.PidTagAttachMimeTag);
-            attachments.Add(new PstAttachment(
-                name, mime, contentId,
-                IsInline: hidden || referenced,
-                OpenRead: () => new MemoryStream(att.PC.GetExternalRecordData(data)),
-                Length: null)
-            {
-                ContentLocation = att.PC.GetStringProperty(PropertyID.PidTagAttachContentLocation),
-            });
         }
 
         byte[]? html = note.PC.GetBytesProperty(PropertyID.PidTagHtml);
         string? plain = note.Body;
         int? htmlCodepage = note.PC.GetInt32Property(PropertyID.PidTagInternetCodepage);
-        if (string.IsNullOrEmpty(plain) && html is not { Length: > 0 } &&
+        if (depth > 0) budget.AddBody((html?.LongLength ?? 0) + 2L * (plain?.Length ?? 0));
+        if (string.IsNullOrWhiteSpace(plain) && html is not { Length: > 0 } &&
             note.PC.GetRecordByPropertyID(PropertyID.PidTagRtfCompressed) is not null)
         {
-            RtfBody? rtf = RtfBodyConverter.Convert(note.PC.GetBytesProperty(PropertyID.PidTagRtfCompressed) ?? Array.Empty<byte>(), onWarning);
-            if (rtf is null)
+            byte[] compressed = Optional(() => note.PC.GetBytesProperty(PropertyID.PidTagRtfCompressed),
+                $"message {note.NodeID.Value}", onWarning) ?? Array.Empty<byte>();
+            if (depth > 0) budget.AddBody(compressed.LongLength);
+            RtfBody? rtf = RtfBodyConverter.Convert(compressed, onWarning);
+            // A blank plain body next to blank RTF is simply an empty message.
+            if (!string.IsNullOrEmpty(plain) && rtf is not null && !RtfBodyConverter.HasContent(rtf)) { }
+            else if (rtf is null)
                 onWarning?.Invoke($"Message {note.NodeID.Value} has an unreadable RTF body. Exported with an empty body.");
             else
             {
@@ -391,38 +419,78 @@ public static class PstMailReader
         };
     }
 
-    // An attached email is a message object in the attachment's subnodes. Read it like a top-level message.
-    private static PstAttachment? ReadEmbedded(MessageObject note, AttachmentObject att, int index, MailFolder folder,
-        ushort? keywordsId, Action<string>? onWarning, int depth)
+    private static PstAttachment? ReadAttachment(MessageObject note, int index, string where, MailFolder folder,
+        ushort? keywordsId, Action<string>? onWarning, ReadBudget budget, int depth)
     {
-        string where = $"attachment {index + 1} in '{folder.DisplayName}', message {note.NodeID.Value}";
+        AttachmentObject att = note.GetAttachmentObject(index);
+        string? Text(PropertyID id) => Optional(() => att.PC.GetStringProperty(id), where, onWarning);
+        int? Number(PropertyID id) => Optional(() => att.PC.GetInt32Property(id), where, onWarning);
+
+        // A missing property is distinct from a present zero-length binary.
+        // Linked attachments have no exportable file payload here.
+        var data = att.PC.GetRecordByPropertyID(PropertyID.PidTagAttachData);
+        if (data?.wPropType == PropertyTypeName.PtypObject &&
+            Number(PropertyID.PidTagAttachMethod) is null or (int)AttachMethod.EmbeddedMessage)
+            return ReadEmbedded(note, att, where, Text, folder, keywordsId, onWarning, budget, depth);
+        if (data?.wPropType != PropertyTypeName.PtypBinary)
+        {
+            string reason = data is null ? "missing data" : "unsupported attachment format";
+            onWarning?.Invoke($"Omitted {where}: {reason}.");
+            return null;
+        }
+        bool hidden = Optional(() => att.PC.GetBooleanProperty(PropertyID.PidTagAttachmentHidden), where, onWarning) ?? false;
+        const int mhtmlReference = 4;
+        bool referenced = ((Number(PropertyID.PidTagAttachFlags) ?? 0) & mhtmlReference) != 0;
+        string name = Text(PropertyID.PidTagAttachLongFilename)
+                      ?? Text(PropertyID.PidTagAttachFilename)
+                      ?? Text(PropertyID.PidTagDisplayName) ?? string.Empty;
+        bool counted = false;
+        return new PstAttachment(
+            name, Text(PropertyID.PidTagAttachMimeTag), Text(PropertyID.PidTagAttachContentId),
+            IsInline: hidden || referenced,
+            OpenRead: () => new MemoryStream(budget.ReadAttachment(() => att.PC.GetExternalRecordData(data), ref counted)),
+            Length: null)
+        {
+            ContentLocation = Text(PropertyID.PidTagAttachContentLocation),
+            Location = where,
+        };
+    }
+
+    // An attached email is a message object in the attachment's subnodes. Read it like a top-level message.
+    private static PstAttachment? ReadEmbedded(MessageObject note, AttachmentObject att, string where,
+        Func<PropertyID, string?> text, MailFolder folder, ushort? keywordsId, Action<string>? onWarning, ReadBudget budget, int depth)
+    {
         if (depth >= MaxEmbeddedDepth)
         {
             onWarning?.Invoke($"Omitted {where}: attached emails nested more than {MaxEmbeddedDepth} levels deep.");
             return null;
         }
+        if (!budget.TryEnterEmbedded(where, onWarning)) return null;
         PstMailMessage message;
         try
         {
             Subnode node = att.AttachedNode ?? throw new InvalidDataException("missing embedded message node");
             var inner = new MessageObject(new PSTNode(note.File, node.SubnodeID, node.DataTree, node.SubnodeBTree));
-            // A recurring meeting's exceptions are hidden parts of the meeting, not attached emails.
-            if (((att.PC.GetInt32Property(PropertyID.PidTagAttachmentFlags) ?? 0) & (int)AttachmentFlags.afException) != 0 ||
-                string.Equals(inner.MessageClass, ModifiedAppointmentInstance.RecurringAppointmentExceptionMessageClass, StringComparison.OrdinalIgnoreCase))
+            // A recurring meeting's exceptions are hidden parts of the meeting, not attached emails. Trust only
+            // their own class: the exception flag alone could hide a real email.
+            string? cls = inner.MessageClass;
+            if (string.Equals(cls, ModifiedAppointmentInstance.RecurringAppointmentExceptionMessageClass, StringComparison.OrdinalIgnoreCase))
                 return null;
-            message = ReadNote(inner, folder, keywordsId, onWarning, depth + 1);
+            message = ReadNote(inner, folder, keywordsId, onWarning, budget, depth + 1);
+            if (!string.IsNullOrEmpty(cls) && IsUnsupportedClass(cls, mailFolder: false))
+                onWarning?.Invoke($"Exported only the title, text and attachments of {where}: it is an Outlook item ({cls}), not an email.");
         }
-        catch (Exception ex) when (ex is not OutOfMemoryException)
+        catch (Exception ex) when (MimeReconstructor.IsDamage(ex))
         {
             onWarning?.Invoke($"Omitted {where}: unreadable attached email ({ex.GetType().Name}).");
             return null;
         }
-        string name = att.PC.GetStringProperty(PropertyID.PidTagDisplayName)
-                      ?? att.PC.GetStringProperty(PropertyID.PidTagAttachLongFilename)
+        string name = text(PropertyID.PidTagDisplayName)
+                      ?? text(PropertyID.PidTagAttachLongFilename)
                       ?? message.Subject ?? string.Empty;
         return new PstAttachment(name, "message/rfc822", null, false,
             OpenRead: () => throw new InvalidOperationException("An attached email has no file bytes."), Length: null)
-        { EmbeddedMessage = message };
+        { EmbeddedMessage = message, Location = where };
     }
 
     private static DateTimeOffset? ReadDeliveryTime(MessageObject note, Action<string>? warn)

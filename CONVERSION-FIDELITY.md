@@ -12,7 +12,7 @@ The v0.4.0 development build exports mail from Unicode PST files. It reconstruct
 | Sender and recipients | From, To, CC, BCC and Reply-To | Directory-only Exchange addresses may be unavailable offline. Check warnings. |
 | Submission and delivery times | Date, Received and Delivery-Date | A distinct MAPI delivery time can supply Delivery-Date when transport timestamps are unavailable. |
 | Conversation identifiers | Message-ID, In-Reply-To and References | Thread grouping depends on the client and available IDs. |
-| Message body and files | Plain text, HTML, attachments and inline resources | RTF-only bodies and embedded Outlook items are unsupported. |
+| Message body and files | Plain text, HTML, attachments and inline resources | RTF-only bodies are converted and formatting may differ. Attached emails are kept. Attached contacts, appointments and tasks keep only their title, text and attachments. A damaged attachment is left out with a warning. |
 
 The exporter also writes `X-Mozilla-Status2` with a zero value. Thunderbird generates its own folder indexes from the mailboxes. ContinuMail does not write Mork databases or modify a running profile. Contacts, calendars and tasks are outside the reverse export scope.
 

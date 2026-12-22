@@ -23,6 +23,8 @@ public sealed record PstAttachment(
 {
     /// <summary>Content-Location (PidTagAttachContentLocation); null when absent.</summary>
     public string? ContentLocation { get; init; }
+    /// <summary>Where the attachment is in the PST, for warnings; null when unknown.</summary>
+    internal string? Location { get; init; }
     /// <summary>An attached email (attach method 5). When set, there are no file bytes to open.</summary>
     public PstMailMessage? EmbeddedMessage { get; init; }
 }
