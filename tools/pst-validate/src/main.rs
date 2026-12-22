@@ -1,11 +1,12 @@
 mod dump;
 
 use outlook_pst::{
+    ltp::table_context::TableContext,
     messaging::{
         folder::Folder,
         store::{EntryId, Store, UnicodeStore},
     },
-    ndb::node_id::NodeId,
+    ndb::node_id::{NodeId, NodeIdType},
     UnicodePstFile,
 };
 use serde::Serialize;
@@ -169,6 +170,22 @@ fn check_contents(folder: &dyn Folder, declared: u64) -> Result<(), String> {
     Ok(())
 }
 
+/// A folder table, `None` if the folder has none. A table that cannot be read is recorded.
+fn read_table(
+    folder: &dyn Folder,
+    kind: NodeIdType,
+    stage: &str,
+    label: &str,
+    errors: &mut Vec<ErrorEntry>,
+) -> Result<Option<Rc<dyn TableContext>>, ()> {
+    dump::guard(|| folder.try_table(kind)).map_err(|e| {
+        errors.push(ErrorEntry {
+            stage: stage.into(),
+            message: format!("{label}: {e}"),
+        });
+    })
+}
+
 /// Recursively walk all child folders of `parent_folder`.
 /// The root/IPM subtree folder itself is NOT emitted — only its descendants.
 /// `prefix` accumulates the path segments relative to the IPM subtree root.
@@ -179,17 +196,42 @@ fn walk_folders(
     out: &mut Vec<FolderEntry>,
     errors: &mut Vec<ErrorEntry>,
 ) -> io::Result<()> {
-    let hierarchy_table = match parent_folder.hierarchy_table() {
-        // Known limitation (#9, outlook-pst 1.2.0): `hierarchy_table()` returns `Option` and collapses
-        // BOTH "genuinely no hierarchy table" (a real leaf) AND "table node present but unreadable" (a
-        // CORRUPT table) into `None` — the crate's `.get_or_init(|| read_table(..).ok()?)` discards the
-        // read error, and there is no Result-returning table accessor in the public API. So a corrupt
-        // hierarchy table is indistinguishable from a leaf here and its subtree is silently omitted.
-        // This is a bounded, dev-tool-only false-negative (it never affects the well-formed from-scratch
-        // PSTs this tool validates); see README "Known limitations". A real fix needs an upstream crate
-        // change (a Result-returning table accessor).
-        None => return Ok(()),
-        Some(t) => t.clone(),
+    let label = prefix.join(" / ");
+    let folder = parent_folder.as_ref();
+    // The IPM subtree root is not in `out`, but its own tables are checked like any other.
+    if prefix.is_empty() {
+        read_table(folder, NodeIdType::ContentsTable, "contents_table", &label, errors).ok();
+    }
+    read_table(
+        folder,
+        NodeIdType::AssociatedContentsTable,
+        "associated_table",
+        &label,
+        errors,
+    )
+    .ok();
+    let hierarchy = read_table(
+        folder,
+        NodeIdType::HierarchyTable,
+        "hierarchy_table",
+        &label,
+        errors,
+    );
+    let missing = match folder.properties().has_sub_folders() {
+        Err(e) => Some(format!("{label}: has-subfolders: {e}")),
+        Ok(true) if matches!(hierarchy, Ok(None)) => {
+            Some(format!("{label}: subfolders are declared but there is no table"))
+        }
+        Ok(_) => None,
+    };
+    if let Some(message) = missing {
+        errors.push(ErrorEntry {
+            stage: "hierarchy_table".into(),
+            message,
+        });
+    }
+    let Ok(Some(hierarchy_table)) = hierarchy else {
+        return Ok(());
     };
 
     for row in hierarchy_table.rows_matrix() {
@@ -204,13 +246,23 @@ fn walk_folders(
 
         let (count, count_err) =
             message_count_or_error(&display_path, child_folder.properties().content_count());
+        // Read even when the folder declares no items: unreadable is not the same as empty.
+        let contents = read_table(
+            child_folder.as_ref(),
+            NodeIdType::ContentsTable,
+            "contents_table",
+            &display_path,
+            errors,
+        );
         if let Some(err) = count_err {
             errors.push(err);
-        } else if let Err(reason) = check_contents(child_folder.as_ref(), count) {
-            errors.push(ErrorEntry {
-                stage: "contents_table".into(),
-                message: format!("{display_path}: {reason}"),
-            });
+        } else if contents.is_ok() {
+            if let Err(reason) = check_contents(child_folder.as_ref(), count) {
+                errors.push(ErrorEntry {
+                    stage: "contents_table".into(),
+                    message: format!("{display_path}: {reason}"),
+                });
+            }
         }
 
         out.push(FolderEntry {

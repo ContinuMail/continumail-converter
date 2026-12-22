@@ -61,7 +61,7 @@ fn dump_reports_subject_recipient_and_attachment_hash() {
         "{text}"
     );
     assert_eq!(dump["errors"], serde_json::json!([]), "{text}");
-    // The hidden category list has no sub-node tree: read in full, and still reported.
+    // The hidden category list has no sub-node tree: read in full, and noted without counting.
     let hidden = dump["associatedMessages"].as_array().unwrap();
     assert_eq!(hidden.len(), 1, "{text}");
     assert_eq!(
@@ -69,14 +69,16 @@ fn dump_reports_subject_recipient_and_attachment_hash() {
         "{text}"
     );
     assert_eq!(
-        hidden[0]["error"], "Missing Sub-Node Tree on message",
+        hidden[0]["notices"],
+        serde_json::json!(["Missing Sub-Node Tree on message"]),
         "{text}"
     );
+    assert!(hidden[0].get("error").is_none(), "{text}");
     assert_eq!(
         hidden[0]["props"]["0x001A"], "IPM.Configuration.CategoryList",
         "{text}"
     );
-    assert_eq!(dump["unverified"], 1, "{text}");
+    assert_eq!(dump["unverified"], 0, "{text}");
     let message = messages
         .iter()
         .find(|m| {

@@ -39,6 +39,7 @@ fail to open what a PST holds.
 | `ndb/block.rs` | `DataTree::declared_size` | Used by the length check above. |
 | `messaging/named_prop.rs` | The GUID stream is read 16 bytes at a time | The value parser now takes all the bytes it is given. |
 | `messaging/attachment.rs` | An unparsable by-value attachment keeps the reason | It was reported only as a wrong type. |
+| `ltp/table_context.rs` | A multi-block table cell must have the length its data tree declares | It was accepted short or long, like a property before. |
 
 Not changed, although known: OLE objects (method 6) are still looked for among the message's
 sub-nodes and so are not opened; `lookup_guid` offsets the GUID index by three (`pst-validate`
@@ -812,7 +813,37 @@ does not call it).
              block_cache: RefCell::new(block_cache),
              _phantom: PhantomData,
          })
-@@ -1082,7 +1128,10 @@
+@@ -1032,6 +1078,7 @@
+                     Some(data_tree) => data_tree,
+                     None => DataTree::read(file, encoding, &block)?,
+                 };
++                let declared = data_tree.declared_size();
+                 let result = data_tree
+                     .reader(
+                         file,
+@@ -1040,7 +1087,20 @@
+                         &mut page_cache,
+                         &mut block_cache,
+                     )
+-                    .and_then(|mut r| PropertyValueReadWrite::read(&mut r, prop_type));
++                    .and_then(|mut r| {
++                        let mut data = Vec::new();
++                        r.read_to_end(&mut data)?;
++                        match declared {
++                            Some(size) if size != data.len() => Err(io::Error::new(
++                                io::ErrorKind::InvalidData,
++                                format!(
++                                    "value declares {size} bytes and holds {}",
++                                    data.len()
++                                ),
++                            )),
++                            _ => PropertyValueReadWrite::read(&mut Cursor::new(data), prop_type),
++                        }
++                    });
+                 block_cache.insert(block.block().block(), data_tree);
+                 result
+             }
+@@ -1082,7 +1142,10 @@
              .row_index
              .get(&id)
              .ok_or(LtpError::TableRowIdNotFound(u32::from(id)))?;
@@ -824,7 +855,7 @@ does not call it).
      }
  
      fn read_column(
-@@ -1092,6 +1141,10 @@
+@@ -1092,6 +1155,10 @@
      ) -> io::Result<PropertyValue> {
          self.inner.read_column(value, prop_type)
      }
@@ -835,7 +866,7 @@ does not call it).
  }
  
  impl TableContextReadWrite<UnicodePstFile> for UnicodeTableContext {
-@@ -1138,7 +1191,10 @@
+@@ -1138,7 +1205,10 @@
              .row_index
              .get(&id)
              .ok_or(LtpError::TableRowIdNotFound(u32::from(id)))?;
@@ -847,7 +878,7 @@ does not call it).
      }
  
      fn read_column(
-@@ -1148,6 +1204,10 @@
+@@ -1148,6 +1218,10 @@
      ) -> io::Result<PropertyValue> {
          self.inner.read_column(value, prop_type)
      }

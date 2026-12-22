@@ -1078,6 +1078,7 @@ where
                     Some(data_tree) => data_tree,
                     None => DataTree::read(file, encoding, &block)?,
                 };
+                let declared = data_tree.declared_size();
                 let result = data_tree
                     .reader(
                         file,
@@ -1086,7 +1087,20 @@ where
                         &mut page_cache,
                         &mut block_cache,
                     )
-                    .and_then(|mut r| PropertyValueReadWrite::read(&mut r, prop_type));
+                    .and_then(|mut r| {
+                        let mut data = Vec::new();
+                        r.read_to_end(&mut data)?;
+                        match declared {
+                            Some(size) if size != data.len() => Err(io::Error::new(
+                                io::ErrorKind::InvalidData,
+                                format!(
+                                    "value declares {size} bytes and holds {}",
+                                    data.len()
+                                ),
+                            )),
+                            _ => PropertyValueReadWrite::read(&mut Cursor::new(data), prop_type),
+                        }
+                    });
                 block_cache.insert(block.block().block(), data_tree);
                 result
             }

@@ -147,17 +147,7 @@ public class PstDumpReaderTests
         Skip.If(PstValidatorRunner.ValidatorPath is null, SkipReason);
 
         using JsonDocument dump = BuildAndDump((file, folder) => NewNote(file, folder, "Kept"), pst =>
-            FlipByte(pst, file =>
-            {
-                PSTFolder folder = root ? file.TopOfPersonalFolders : file.TopOfPersonalFolders.FindChildFolder("Inbox");
-                uint type = stage switch
-                {
-                    "hierarchy_table" => (uint)NodeTypeName.NID_TYPE_HIERARCHY_TABLE,
-                    "contents_table" => (uint)NodeTypeName.NID_TYPE_CONTENTS_TABLE,
-                    _ => (uint)NodeTypeName.NID_TYPE_ASSOC_CONTENTS_TABLE,
-                };
-                return file.FindNodeEntryByNodeID((folder.NodeID.Value & ~0x1Fu) | type).bidData;
-            }));
+            FlipByte(pst, file => FolderTableBlock(file, stage, root)));
 
         Assert.Contains(dump.RootElement.GetProperty("errors").EnumerateArray(),
             e => e.GetProperty("stage").GetString() == stage);
@@ -234,7 +224,7 @@ public class PstDumpReaderTests
     }
 
     [SkippableFact]
-    public void Dump_ReadsAMessageWithoutSubNodeTree_AndStillReportsIt()
+    public void Dump_ReadsAMessageWithoutSubNodeTree_AndNotesIt()
     {
         Skip.If(PstValidatorRunner.ValidatorPath is null, SkipReason);
 
@@ -247,14 +237,14 @@ public class PstDumpReaderTests
         });
 
         JsonElement message = OnlyMessage(dump);
-        Assert.Equal("Missing Sub-Node Tree on message", message.GetProperty("error").GetString());
+        AssertNotice(message, "Missing Sub-Node Tree on message");
         Assert.EndsWith("Bare", message.GetProperty("props").GetProperty("0x0037").GetString());
         Assert.Equal("Bare body", message.GetProperty("props").GetProperty("0x1000").GetString());
-        Assert.Equal(1, dump.RootElement.GetProperty("unverified").GetInt32());
+        Assert.Equal(0, dump.RootElement.GetProperty("unverified").GetInt32());
     }
 
     [SkippableFact]
-    public void Dump_ReportsMissingRecipientTable_AndReadsTheRest()
+    public void Dump_NotesMissingRecipientTable_AndReadsTheRest()
     {
         Skip.If(PstValidatorRunner.ValidatorPath is null, SkipReason);
 
@@ -266,10 +256,10 @@ public class PstDumpReaderTests
         });
 
         JsonElement message = OnlyMessage(dump);
-        Assert.Contains("recipient table", message.GetProperty("error").GetString());
+        AssertNotice(message, "the message has no recipient table");
         Assert.Equal("body", message.GetProperty("props").GetProperty("0x1000").GetString());
         AssertContent(Assert.Single(message.GetProperty("attachments").EnumerateArray()), "kept");
-        Assert.Equal(1, dump.RootElement.GetProperty("unverified").GetInt32());
+        Assert.Equal(0, dump.RootElement.GetProperty("unverified").GetInt32());
     }
 
     [SkippableFact]
@@ -331,6 +321,102 @@ public class PstDumpReaderTests
         Assert.Equal(1, dump.RootElement.GetProperty("unverified").GetInt32());
     }
 
+    [SkippableTheory]
+    [InlineData("hierarchy_table", false)]
+    [InlineData("hierarchy_table", true)]
+    [InlineData("contents_table", true)]
+    [InlineData("associated_table", false)]
+    public void Validate_ReportsUnreadableFolderTable(string stage, bool root)
+    {
+        Skip.If(PstValidatorRunner.ValidatorPath is null, SkipReason);
+
+        ValidatorResult result = BuildAndRead((file, folder) => NewNote(file, folder, "Kept"),
+            pst => FlipByte(pst, file => FolderTableBlock(file, stage, root)), Validate);
+
+        Assert.False(result.Opened);
+        Assert.Contains(result.Errors, e => e.Stage == stage);
+    }
+
+    [SkippableFact]
+    public void Validate_ReportsUnreadableHasSubfoldersFlag()
+    {
+        Skip.If(PstValidatorRunner.ValidatorPath is null, SkipReason);
+
+        ValidatorResult result = BuildAndRead((file, folder) =>
+        {
+            folder.PC.RemoveProperty(PropertyID.PidTagSubfolders);
+            folder.PC.SaveChanges(folder.NodeID);
+            return NewNote(file, folder, "Kept");
+        }, null, Validate);
+
+        Assert.False(result.Opened);
+        Assert.Contains(result.Errors, e => e.Message.Contains("has-subfolders"));
+    }
+
+    [SkippableFact]
+    public void Validate_AcceptsASoundStore()
+    {
+        Skip.If(PstValidatorRunner.ValidatorPath is null, SkipReason);
+
+        ValidatorResult result = BuildAndRead((file, folder) => NewNote(file, folder, "Kept"), null, Validate);
+
+        Assert.True(result.Opened);
+        Assert.Empty(result.Errors);
+    }
+
+    [SkippableFact]
+    public void Dump_ReportsAMultiBlockTableCellThatIsShorterThanItDeclares()
+    {
+        Skip.If(PstValidatorRunner.ValidatorPath is null, SkipReason);
+
+        using JsonDocument dump = BuildAndDump((file, folder) =>
+        {
+            Note note = NewNote(file, folder, "Cell", recipient: false);
+            note.AddRecipient(new MessageRecipient("R", new string('a', 10000), false));
+            return note;
+        }, pst =>
+        {
+            // Every XBLOCK of the 20000-byte address cells, with its checksum repaired.
+            byte[] bytes = File.ReadAllBytes(pst);
+            int changed = 0;
+            for (int offset = 0; offset + 64 <= bytes.Length; offset += 64)
+            {
+                if (bytes[offset] != 1 || bytes[offset + 1] != 1 || BitConverter.ToUInt32(bytes, offset + 4) != 20000)
+                    continue;
+                int size = 8 + 8 * BitConverter.ToUInt16(bytes, offset + 2);
+                BitConverter.GetBytes(20001u).CopyTo(bytes, offset + 4);
+                BitConverter.GetBytes(PSTCRCCalculation.ComputeCRC(bytes[offset..(offset + size)], size))
+                    .CopyTo(bytes, offset + Block.GetTotalBlockLength(size) - 12);
+                changed++;
+            }
+            Assert.NotEqual(0, changed);
+            File.WriteAllBytes(pst, bytes);
+        });
+
+        Assert.Contains("declares 20001", OnlyMessage(dump).GetProperty("recipients").GetRawText());
+        Assert.True(dump.RootElement.GetProperty("unverified").GetInt32() >= 1);
+    }
+
+    private static void AssertNotice(JsonElement message, string text)
+    {
+        Assert.False(message.TryGetProperty("error", out _), message.GetRawText());
+        Assert.Equal(text, Assert.Single(message.GetProperty("notices").EnumerateArray()).GetString());
+    }
+
+    private static BlockID FolderTableBlock(PSTFile file, string stage, bool root)
+    {
+        PSTFolder folder = root ? file.TopOfPersonalFolders : file.TopOfPersonalFolders.FindChildFolder("Inbox");
+        uint type = stage switch
+        {
+            "hierarchy_table" => (uint)NodeTypeName.NID_TYPE_HIERARCHY_TABLE,
+            "contents_table" => (uint)NodeTypeName.NID_TYPE_CONTENTS_TABLE,
+            _ => (uint)NodeTypeName.NID_TYPE_ASSOC_CONTENTS_TABLE,
+        };
+        return file.FindNodeEntryByNodeID((folder.NodeID.Value & ~0x1Fu) | type).bidData;
+    }
+
+    private static ValidatorResult Validate(string pst) => PstValidatorRunner.Run(pst, TimeSpan.FromSeconds(60));
+
     /// <summary>Flips one byte in the data block <paramref name="pick"/> names, so its checksum fails.</summary>
     private static void FlipByte(string pst, Func<PSTFile, BlockID> pick)
     {
@@ -364,7 +450,9 @@ public class PstDumpReaderTests
 
     /// <summary>Builds a PST holding the one message <paramref name="build"/> returns, and dumps it.</summary>
     private static JsonDocument BuildAndDump(Func<PSTFile, PSTFolder, Note> build,
-        Action<string>? damage = null)
+        Action<string>? damage = null) => BuildAndRead(build, damage, Dump);
+
+    private static T BuildAndRead<T>(Func<PSTFile, PSTFolder, Note> build, Action<string>? damage, Func<string, T> read)
     {
         var dir = Directory.CreateTempSubdirectory();
         try
@@ -384,7 +472,7 @@ public class PstDumpReaderTests
             }
             finally { file.CloseFile(); }
             damage?.Invoke(pst);
-            return Dump(pst);
+            return read(pst);
         }
         finally { dir.Delete(true); }
     }
