@@ -24,8 +24,8 @@ public sealed record ExportSkip(string FolderPath, int? MessageIndex, string Rea
 /// </summary>
 public sealed class ExportReport : FidelityReport
 {
-    private readonly List<string> _warnings = new();
-    private readonly List<ExportSkip> _skipped = new();
+    private readonly List<(string Detail, string Code)> _warnings = new();
+    private readonly List<(ExportSkip Detail, string Code)> _skipped = new();
 
     public ExportReport(string outputRoot) => OutputRoot = outputRoot;
 
@@ -35,9 +35,9 @@ public sealed class ExportReport : FidelityReport
     public IReadOnlyList<string> MboxFiles { get; private set; } = Array.Empty<string>();
     public TimeSpan Elapsed { get; private set; }
 
-    public IReadOnlyList<string> Warnings { get { lock (ReportLock) return _warnings.ToArray(); } }
+    public IReadOnlyList<string> Warnings { get { lock (ReportLock) return _warnings.Select(w => w.Detail).ToArray(); } }
     public int WarningCount { get { lock (ReportLock) return _warnings.Count; } }
-    public IReadOnlyList<ExportSkip> Skipped { get { lock (ReportLock) return _skipped.ToArray(); } }
+    public IReadOnlyList<ExportSkip> Skipped { get { lock (ReportLock) return _skipped.Select(s => s.Detail).ToArray(); } }
     public int SkippedCount { get { lock (ReportLock) return _skipped.Count; } }
 
     /// <summary>The shared warning sink the runner injects into the reader, reconstructor, and writer.</summary>
@@ -48,7 +48,7 @@ public sealed class ExportReport : FidelityReport
     {
         lock (ReportLock)
         {
-            _warnings.Add(message);
+            _warnings.Add((message, code));
             RecordIssue(new(code, origin, "", message));
         }
     }
@@ -61,7 +61,7 @@ public sealed class ExportReport : FidelityReport
     {
         lock (ReportLock)
         {
-            _skipped.Add(skip);
+            _skipped.Add((skip, code));
             RecordIssue(new(code, origin, skip.MessageIndex is int idx ? $"message #{idx + 1}" : "", skip.Reason));
         }
     }
@@ -78,10 +78,16 @@ public sealed class ExportReport : FidelityReport
     public string ToJson()
     {
         string outcome;
-        object[] issues;
+        ReportIssue[] issues;
         string[] warnings;
         ExportSkip[] skipped;
-        lock (ReportLock) { outcome = OutcomeName; issues = SerializedIssues(); warnings = _warnings.ToArray(); skipped = _skipped.ToArray(); }
+        lock (ReportLock)
+        {
+            outcome = OutcomeName;
+            issues = SerializedIssues();
+            warnings = _warnings.Select(w => w.Code).ToArray();
+            skipped = SafeSkips();
+        }
 
         var options = new JsonSerializerOptions
         {
@@ -104,13 +110,23 @@ public sealed class ExportReport : FidelityReport
         }, options);
     }
 
+    private ExportSkip[] SafeSkips() =>
+        _skipped.Select(s => new ExportSkip("", s.Detail.MessageIndex, s.Code)).ToArray();
+
     public string ToSummary()
     {
+        string outcome;
         string[] warnings;
         ExportSkip[] skipped;
-        lock (ReportLock) { warnings = _warnings.ToArray(); skipped = _skipped.ToArray(); }
+        lock (ReportLock)
+        {
+            outcome = OutcomeName;
+            warnings = _warnings.Select(w => w.Code).ToArray();
+            skipped = SafeSkips();
+        }
 
         var builder = new StringBuilder();
+        builder.AppendLine($"Outcome: {outcome}");
         builder.AppendLine($"Output root: {OutputRoot}");
         builder.AppendLine($"Messages exported: {MessagesExported}");
         builder.AppendLine($"Folders written: {FoldersWritten}");
@@ -118,7 +134,7 @@ public sealed class ExportReport : FidelityReport
         builder.AppendLine($"Skipped: {skipped.Length}");
         foreach (ExportSkip s in skipped)
         {
-            string location = s.MessageIndex is int idx ? $"{s.FolderPath}[{idx}]" : s.FolderPath;
+            string location = s.MessageIndex is int idx ? $"message #{idx + 1}" : "folder";
             builder.AppendLine($"  SKIP {location}: {s.Reason}");
         }
         builder.AppendLine($"Warnings: {warnings.Length}");

@@ -47,8 +47,8 @@ public class ExportReportTests
         Assert.Equal(50, root.GetProperty("elapsedMs").GetInt64());
         Assert.Equal(1, root.GetProperty("skippedCount").GetInt32());
         Assert.Equal(1, root.GetProperty("warningCount").GetInt32());
-        Assert.Equal("Sent", root.GetProperty("skipped")[0].GetProperty("folderPath").GetString());
-        Assert.Equal("w1", root.GetProperty("warnings")[0].GetString());
+        Assert.Equal("", root.GetProperty("skipped")[0].GetProperty("folderPath").GetString());
+        Assert.Equal("unclassified", root.GetProperty("warnings")[0].GetString());
         Assert.Equal(@"C:\out\Inbox", root.GetProperty("mboxFiles")[0].GetString());
     }
 
@@ -64,10 +64,10 @@ public class ExportReportTests
         string s = report.ToSummary();
         Assert.Contains("Messages exported: 0", s);
         Assert.Contains("Skipped: 2", s);
-        Assert.Contains("Inbox[7]", s);
-        Assert.Contains("SKIP Sent: folder-level", s);   // null index -> no "[]"
+        Assert.Contains("message #8", s);
+        Assert.Contains("SKIP folder: unclassified", s);   // null index -> no "[]"
         Assert.DoesNotContain("Sent[]", s);
         Assert.Contains("Warnings: 1", s);
-        Assert.Contains("dropped X", s);
+        Assert.DoesNotContain("dropped X", s);
     }
 }

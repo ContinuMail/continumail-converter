@@ -159,7 +159,7 @@ public class ConversionReport : FidelityReport
 
     private void AddWarning(string message, string code, IssueOrigin origin)
     {
-        var entry = new SkippedMessage { SourcePath = string.Empty, Identifier = string.Empty, Reason = message };
+        var entry = new SkippedMessage { Code = code, SourcePath = string.Empty, Identifier = string.Empty, Reason = message };
         lock (ReportLock)
         {
             _warnings.Add(entry);
@@ -172,7 +172,7 @@ public class ConversionReport : FidelityReport
 
     public void RecordSkipped(SourceReference source, string reason, string code, IssueOrigin origin = IssueOrigin.Converter)
     {
-        var entry = new SkippedMessage { SourcePath = source.SourcePath, Identifier = source.Identifier, Reason = reason };
+        var entry = new SkippedMessage { Code = code, SourcePath = source.SourcePath, Identifier = source.Identifier, Reason = reason };
         lock (ReportLock)
         {
             _skipped.Add(entry);
@@ -185,7 +185,7 @@ public class ConversionReport : FidelityReport
 
     public void RecordWarning(SourceReference source, string reason, string code, IssueOrigin origin = IssueOrigin.Converter)
     {
-        var entry = new SkippedMessage { SourcePath = source.SourcePath, Identifier = source.Identifier, Reason = reason };
+        var entry = new SkippedMessage { Code = code, SourcePath = source.SourcePath, Identifier = source.Identifier, Reason = reason };
         lock (ReportLock)
         {
             _warnings.Add(entry);
@@ -236,7 +236,7 @@ public class ConversionReport : FidelityReport
     public string ToJson()
     {
         string outcome;
-        object[] issues;
+        ReportIssue[] issues;
         // Single consistent snapshot under the lock, then serialize outside it.
         SkippedMessage[] skipped, warnings;
         lock (ReportLock)
@@ -266,22 +266,25 @@ public class ConversionReport : FidelityReport
             tasksConverted = TasksConverted,
             tasksSkipped = TasksSkipped,
             taskWarnings = TaskWarningCount,
-            skipped = skipped.Select(s => new { source = s.SourcePath, identifier = s.Identifier, reason = s.Reason }),
-            warnings = warnings.Select(w => new { source = w.SourcePath, identifier = w.Identifier, reason = w.Reason }),
+            skipped = skipped.Select(s => new { source = "", identifier = SafeReference(s.Identifier), reason = s.Code }),
+            warnings = warnings.Select(w => new { source = "", identifier = SafeReference(w.Identifier), reason = w.Code }),
             enrichment = EnrichmentSummary,
         }, options);
     }
 
     public string ToSummary()
     {
+        string outcome;
         SkippedMessage[] skipped, warnings;
         lock (ReportLock)
         {
+            outcome = OutcomeName;
             skipped = _skipped.ToArray();
             warnings = _warnings.ToArray();
         }
 
         var builder = new StringBuilder();
+        builder.AppendLine($"Outcome: {outcome}");
         builder.AppendLine($"Converted: {ConvertedCount}");
         builder.AppendLine($"Appointments: {AppointmentsConverted}");
         builder.AppendLine($"Tasks: {TasksConverted}");
@@ -289,14 +292,14 @@ public class ConversionReport : FidelityReport
 
         foreach (SkippedMessage skip in skipped)
         {
-            builder.AppendLine($"  SKIP {skip.SourcePath} [{skip.Identifier}]: {skip.Reason}");
+            builder.AppendLine($"  SKIP [{SafeReference(skip.Identifier)}]: {skip.Code}");
         }
 
         builder.AppendLine($"Warnings: {warnings.Length}");
 
         foreach (SkippedMessage warning in warnings)
         {
-            builder.AppendLine($"  WARN {warning.SourcePath} [{warning.Identifier}]: {warning.Reason}");
+            builder.AppendLine($"  WARN [{SafeReference(warning.Identifier)}]: {warning.Code}");
         }
 
         MsfEnrichmentSummary enr = EnrichmentSummary;

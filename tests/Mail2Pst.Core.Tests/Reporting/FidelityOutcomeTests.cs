@@ -70,8 +70,28 @@ public class FidelityOutcomeTests
         for (int i = 0; i < 2; i++)
             report.RecordIssue(new("parse-error", IssueOrigin.Converter, "user@example.com", "private subject"));
         Assert.Equal(new IssueCount("parse-error", "converter", 2), Assert.Single(report.IssueSummary));
+        Assert.All(report.Issues, issue =>
+        {
+            Assert.Empty(issue.ItemReference);
+            Assert.DoesNotContain("private subject", issue.Message);
+        });
         Assert.Contains("parse-error", report.ToJson());
         Assert.DoesNotContain("private subject", report.ToJson());
         Assert.DoesNotContain("@", report.ToJson());
+    }
+    [Fact]
+    public void Reports_NeverPersistRawDiagnostics()
+    {
+        var forward = new ConversionReport();
+        forward.RecordAppointmentSkipped("secret.ics", "secret subject");
+        forward.RecordWarning(new() { Identifier = "secret@example.com" }, "secret.pdf", "attachment-omitted");
+        var reverse = new ExportReport("out");
+        reverse.RecordWarning("secret subject", "body-omitted");
+        reverse.RecordSkipped(new("secret@example.com", 3, "secret.pdf"));
+        foreach (var text in new[] { forward.ToJson(), forward.ToSummary(), reverse.ToJson(), reverse.ToSummary() })
+        {
+            Assert.DoesNotContain("secret", text);
+            Assert.Contains("omitted", text);
+        }
     }
 }

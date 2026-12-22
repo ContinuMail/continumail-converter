@@ -8,5 +8,6 @@ public class SkippedMessage
 {
     public string SourcePath { get; set; } = string.Empty;
     public string Identifier { get; set; } = string.Empty;
+    internal string Code { get; init; } = "unclassified";
     public string Reason { get; set; } = string.Empty;
 }

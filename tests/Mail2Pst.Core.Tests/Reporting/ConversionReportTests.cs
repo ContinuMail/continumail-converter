@@ -38,8 +38,8 @@ public class ConversionReportTests
         string summary = report.ToSummary();
         Assert.Contains("Converted: 0", summary);
         Assert.Contains("Skipped: 1", summary);
-        Assert.Contains("Inbox.mbox", summary);
-        Assert.Contains("unsupported encoding", summary);
+        Assert.DoesNotContain("Inbox.mbox", summary);
+        Assert.DoesNotContain("unsupported encoding", summary);
     }
 
     [Fact]
@@ -57,8 +57,8 @@ public class ConversionReportTests
 
         string summary = report.ToSummary();
         Assert.Contains("Warnings: 1", summary);
-        Assert.Contains("Inbox.mbox", summary);
-        Assert.Contains("Dropped attachment #2", summary);
+        Assert.DoesNotContain("Inbox.mbox", summary);
+        Assert.DoesNotContain("Dropped attachment #2", summary);
     }
 
     [Fact]

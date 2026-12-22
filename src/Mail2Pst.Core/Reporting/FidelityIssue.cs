@@ -3,7 +3,7 @@
 #nullable enable
 using System.Collections.Generic;
 using System.Linq;
-using System.Text.RegularExpressions;
+using System;
 
 namespace Mail2Pst.Core.Reporting;
 
@@ -48,7 +48,7 @@ public abstract class FidelityReport
         };
         lock (ReportLock)
         {
-            _issues.Add(issue);
+            _issues.Add(issue with { ItemReference = SafeReference(issue.ItemReference), Message = issue.Code });
             if (severity > _outcome) _outcome = severity;
         }
     }
@@ -58,10 +58,16 @@ public abstract class FidelityReport
         .ToArray();
 
     // Only generated ordinals may cross the report boundary. Never copy diagnostics into issues.
-    protected object[] SerializedIssues() => Issues.Select(i => new
+    protected static string SafeReference(string? reference)
     {
-        i.Code,
-        origin = i.Origin.ToString().ToLowerInvariant(),
-        itemReference = Regex.IsMatch(i.ItemReference ?? "", @"\Amessage #[0-9]+\z") ? i.ItemReference : ""
-    }).ToArray<object>();
+        const string prefix = "message #";
+        return reference is not null && reference.StartsWith(prefix, StringComparison.Ordinal)
+            && reference.Length > prefix.Length && !reference.AsSpan(prefix.Length).ContainsAnyExceptInRange('0', '9')
+            ? reference : "";
+    }
+
+    protected sealed record ReportIssue(string Code, string Origin, string ItemReference);
+
+    protected ReportIssue[] SerializedIssues() =>
+        _issues.ConvertAll(i => new ReportIssue(i.Code, i.Origin.ToString().ToLowerInvariant(), i.ItemReference)).ToArray();
 }
