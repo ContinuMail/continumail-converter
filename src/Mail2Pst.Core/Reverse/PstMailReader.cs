@@ -337,11 +337,12 @@ public static class PstMailReader
         private bool _limitReported;
 
         public WarningCap Warnings { get; } = new(sink);
+        public CancellationToken Token => token;
 
         public bool TryEnterEmbedded(string where)
         {
             token.ThrowIfCancellationRequested();
-            if (++_embedded <= MaxEmbedded && !Exceeded(_content)) return true;
+            if (++_embedded <= MaxEmbedded && !ContentExceeded) return true;
             ReportLimit(where);
             return false;
         }
@@ -350,7 +351,7 @@ public static class PstMailReader
         public bool TryAddRow(int cost, string where)
         {
             token.ThrowIfCancellationRequested();
-            if (Exceeded(_content))
+            if (ContentExceeded)
             {
                 ReportLimit(where);
                 return false;
@@ -374,7 +375,7 @@ public static class PstMailReader
         public byte[] ReadAttachment(Func<byte[]> read, string where, ref bool counted)
         {
             token.ThrowIfCancellationRequested();
-            if (!counted && Exceeded(_attachmentBytes))
+            if (!counted && AttachmentsExceeded)
             {
                 ReportLimit(where);
                 throw new SharedContentLimitException();
@@ -391,7 +392,10 @@ public static class PstMailReader
             total.Bytes += amount;
         }
 
-        private bool Exceeded(long used) => used > _messageLimit || total.Bytes > _exportLimit;
+        // Once the whole export is over its limit, a message still gets what content stored once can
+        // use, so a few crafted messages cost the ordinary ones nothing.
+        private bool ContentExceeded => _content > (total.Bytes > _exportLimit ? 4 * fileLength : _messageLimit);
+        private bool AttachmentsExceeded => _attachmentBytes > (total.Bytes > _exportLimit ? fileLength : _messageLimit);
 
         private void ReportLimit(string where)
         {
@@ -492,7 +496,10 @@ public static class PstMailReader
             byte[] compressed = Optional(() => note.PC.GetBytesProperty(PropertyID.PidTagRtfCompressed),
                 $"the RTF body of {message}", onWarning) ?? Array.Empty<byte>();
             budget.Add(compressed);
-            RtfBody? rtf = RtfBodyConverter.Convert(compressed, onWarning);
+            RtfBody? rtf = RtfBodyConverter.Convert(compressed, onWarning, budget.Token);
+            // The converted text can be many times larger, and stays in memory with the message.
+            budget.Add(rtf?.Html);
+            budget.Add(rtf?.Plain);
             // A blank plain body next to blank RTF is simply an empty message.
             if (!string.IsNullOrEmpty(plain) && rtf is not null && !RtfBodyConverter.HasContent(rtf)) { }
             else if (rtf is null)

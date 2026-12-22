@@ -37,6 +37,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Export mail from PST folders that Outlook marks as IMAP folders. They were left out as non-mail.
 - Leave the Message-ID out of exported mail that has none. The generated ID contained the name of the computer.
 - Remove the incomplete PST and temporary attachments when the PST cannot be closed, for example on a full disk.
+- Convert large RTF message bodies in seconds instead of minutes during PST export.
 - Export large PST folders much faster on Windows. Antivirus no longer rescans the mailbox after every message.
 - Keep Thunderbird tags from standalone mbox files by reading `X-Mozilla-Keys` when no `.msf` index applies.
 - Keep the correct child reference when removing the last data block from a saved multi-level PST data tree.

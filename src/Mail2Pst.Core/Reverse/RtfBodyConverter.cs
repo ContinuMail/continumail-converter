@@ -24,22 +24,34 @@ internal sealed record RtfBody(string Html, string? Plain, bool Encapsulated, bo
 /// </summary>
 internal static class RtfBodyConverter
 {
-    public static RtfBody? Convert(byte[] compressed, Action<string>? warn)
+    public static RtfBody? Convert(byte[] compressed, Action<string>? warn, CancellationToken token = default)
     {
         string rtf;
         try
         {
             var filter = new RtfCompressedToRtf();
-            byte[] output = filter.Flush(compressed, 0, compressed.Length, out int index, out int length);
-            if (filter.CompressionMode == RtfCompressionMode.Unknown || length == 0) return null;
+            // MimeKit takes quadratic time for large input in one call: a minute for 8 MB. Pass it in slices.
+            const int slice = 4096;
+            var text = new StringBuilder();
+            for (int at = 0; ; at += slice)
+            {
+                token.ThrowIfCancellationRequested();
+                bool last = compressed.Length - at <= slice;
+                byte[] output = last
+                    ? filter.Flush(compressed, at, compressed.Length - at, out int index, out int length)
+                    : filter.Filter(compressed, at, slice, out index, out length);
+                // RTF is 7-bit text; other bytes are escaped. Latin-1 maps any stray byte one to one.
+                text.Append(Encoding.Latin1.GetString(output, index, length));
+                if (last) break;
+            }
+            if (filter.CompressionMode == RtfCompressionMode.Unknown || text.Length == 0) return null;
             if (filter.CompressionMode == RtfCompressionMode.Compressed && !filter.IsValidCrc32)
                 warn?.Invoke("RTF body checksum mismatch. Converted the readable content.");
             // Uncompressed RTF has no checksum. Compare its size with the header ([MS-OXRTFCP] 2.1.3.1.1).
             if (filter.CompressionMode == RtfCompressionMode.Uncompressed &&
                 BinaryPrimitives.ReadUInt32LittleEndian(compressed.AsSpan(4)) > compressed.Length - 16)
                 warn?.Invoke("RTF body is truncated. Converted the readable content.");
-            // RTF is 7-bit text; other bytes are escaped. Latin-1 maps any stray byte one to one.
-            rtf = Encoding.Latin1.GetString(output, index, length);
+            rtf = text.ToString();
         }
         catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or IndexOutOfRangeException or FormatException)
         {

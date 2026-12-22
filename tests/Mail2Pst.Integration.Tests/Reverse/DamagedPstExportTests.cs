@@ -784,7 +784,7 @@ public class DamagedPstExportTests
         }, measure: files => size = files.Sum(f => new FileInfo(f).Length));
         Assert.Equal(count, r.Report.MessagesExported);
         Assert.Equal(limited, r.Report.Warnings.Any(w => w.Contains("limit")));
-        Assert.True(size < 420_000_000, $"{size} bytes written.");
+        Assert.True(size < 480_000_000, $"{size} bytes written.");
     }
 
     [Fact]
@@ -814,5 +814,76 @@ public class DamagedPstExportTests
         static int Count(MimeMessage m) => m.Attachments.OfType<MessagePart>().Sum(p => 1 + Count(p.Message));
         Assert.Equal(10_000, Count(r.Get("top")));
         Assert.Contains("limit", Assert.Single(r.Report.Warnings));
+    }
+
+    // [MS-OXRTFCP] LZFu with literals only: a zero control byte before every eight bytes.
+    private static byte[] LiteralRtf(string rtf)
+    {
+        var data = new MemoryStream();
+        for (int i = 0; i < rtf.Length; i++)
+        {
+            if (i % 8 == 0) data.WriteByte(0);
+            data.WriteByte((byte)rtf[i]);
+        }
+        byte[] body = data.ToArray(), all = new byte[16 + body.Length];
+        BitConverter.GetBytes(body.Length + 12).CopyTo(all, 0);
+        BitConverter.GetBytes(rtf.Length).CopyTo(all, 4);
+        "LZFu"u8.CopyTo(all.AsSpan(8));
+        body.CopyTo(all, 16);
+        return all;
+    }
+
+    [Fact]
+    public void LargeCompressedRtf_IsConvertedQuickly()
+    {
+        var timer = System.Diagnostics.Stopwatch.StartNew();
+        var r = Rtf(LiteralRtf(@"{\rtf1\ansi\pard first {\pict\pngblip " + new string('0', 4_000_000) + "} last}"));
+        Assert.Contains("first", r.Get("RTF").TextBody);
+        Assert.Contains("last", r.Get("RTF").TextBody);
+        Assert.True(timer.Elapsed < TimeSpan.FromSeconds(8), $"Took {timer.Elapsed}.");
+    }
+
+    [Fact]
+    public void RtfSharedByAttachedEmails_CountsTheConvertedSize()
+    {
+        var r = Export(s =>
+        {
+            Note inner = s.New("inner"), top = s.New("top");
+            inner.PC.SetBytesProperty(PropertyID.PidTagRtfCompressed, UncompressedRtf(@"{\rtf1\ansi\pard " + new string('<', 1_000_000) + "}"));
+            for (int i = 0; i < 60; i++) s.Embed(top, inner, "i");
+            s.Add(top);
+            s.Add(s.New("Next"));
+        });
+        r.Get("Next");
+        Assert.InRange(r.Get("top").Attachments.Count(), 1, 20);
+        Assert.Single(r.Report.Warnings, w => w.Contains("limit"));
+    }
+
+    [Fact]
+    public void SharedContentInSomeMessages_CostsOtherMessagesNothing()
+    {
+        MimeMessage? ordinary = null;
+        var r = Export(s =>
+        {
+            Note inner = s.New("inner");
+            s.Attach(inner, "big.pdf", new byte[1_000_000]);
+            for (int i = 0; i < 5; i++)
+            {
+                Note top = s.New("crafted");
+                for (int j = 0; j < 80; j++) s.Embed(top, inner, "i");
+                s.Add(top);
+            }
+            var second = new Store(s.File, s.File.TopOfPersonalFolders.CreateChildFolder("Second", FolderItemTypeName.Note));
+            Note note = second.New("Ordinary", body: "body");
+            note.AddRecipient(new MessageRecipient("R", "r@example.com", false));
+            second.Attach(note, "a.pdf", new byte[] { 1, 2, 3 });
+            second.Add(note);
+            second.Folder.SaveChanges();
+        }, measure: files => ordinary = MimeMessage.Load(new MemoryStream(
+            File.ReadAllBytes(files.Single(f => Path.GetFileName(f) == "Second")).SkipWhile(b => b != '\n').Skip(1).ToArray())));
+        Assert.Equal(5, r.Report.Warnings.Count(w => w.Contains("limit")));
+        Assert.Equal(5, r.Report.Warnings.Count);
+        Assert.Single(ordinary!.To);
+        Assert.Single(ordinary.Attachments);
     }
 }
