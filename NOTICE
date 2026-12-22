@@ -103,7 +103,8 @@ FolkerKinzel.VCards (8.2.0) and its transitive dependencies:
 -------------------------------------------------------------------------------
 
 The developer/test-only tool tools/pst-validate depends on the "outlook-pst" crate by Microsoft,
-licensed MIT. The tool's own source is GPL-3.0-or-later (ContinuMail project code). It is used
+licensed MIT. It is vendored, with local modifications, under tools/pst-validate/vendor/outlook-pst/
+(see tools/pst-validate/vendor/outlook-pst-MODIFICATIONS.md). The tool's own source is GPL-3.0-or-later (ContinuMail project code). It is used
 solely to independently validate converter output during testing, is not linked into the engine,
 CLI, or desktop app, and is NOT shipped in ContinuMail Converter release artifacts.
 
