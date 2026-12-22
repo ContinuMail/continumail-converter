@@ -33,9 +33,9 @@ public static class PstMailReader
             ValidateStore(pst);
             ushort? keywordsId = Optional(() => PropertyNameToIDMap.ResolveStringNamedProperty(pst, 2, "Keywords"), "the list of category names", onWarning);
             var walk = new FolderWalk(onWarning);
-            var allowance = new SharedAllowance();
+            var total = new ExportTotal();
             foreach (var (child, rootName) in TopFolders(pst, walk, onWarning))
-                foreach (PstMailItem item in EnumerateFolder(child, new List<string>(), keywordsId, onWarning, onSkipped, selected, walk, allowance, token, rootName))
+                foreach (PstMailItem item in EnumerateFolder(child, new List<string>(), keywordsId, onWarning, onSkipped, selected, walk, total, token, rootName))
                     yield return item;
         }
         finally { pst.CloseFile(); }
@@ -144,15 +144,17 @@ public static class PstMailReader
         private PSTFolder Open(PSTFile file, NodeID id)
         {
             PSTNode node = file.GetNode(id) ?? throw new InvalidDataException("missing folder node");
+            // Without its property list the folder itself is unreadable. Its class and name are optional.
+            node.PC.GetRecordByPropertyID(PropertyID.PidTagContainerClass);
             PSTFolder folder;
             try { folder = PSTFolder.GetFolder(node); }
-            catch (InvalidPropertyException)
+            catch (Exception ex) when (MimeReconstructor.IsDamage(ex))
             {
                 folder = new PSTFolder(node);
                 warn?.Invoke($"Folder '{FolderName(folder)}' has an unreadable folder type. Its emails are still exported.");
             }
             try { _ = folder.DisplayName; }
-            catch (InvalidPropertyException) { warn?.Invoke($"A folder has an unreadable name. Using '{FolderName(folder)}'."); }
+            catch (Exception ex) when (MimeReconstructor.IsDamage(ex)) { warn?.Invoke($"A folder has an unreadable name. Using '{FolderName(folder)}'."); }
             return folder;
         }
     }
@@ -253,7 +255,7 @@ public static class PstMailReader
 
     private static IEnumerable<PstMailItem> EnumerateFolder(
         PSTFolder folder, List<string> parentPath, ushort? keywordsId, Action<string>? onWarning,
-        Action<ExportSkip>? onSkipped, IReadOnlySet<uint>? selected, FolderWalk walk, SharedAllowance allowance,
+        Action<ExportSkip>? onSkipped, IReadOnlySet<uint>? selected, FolderWalk walk, ExportTotal total,
         CancellationToken token, string? rootName = null)
     {
         token.ThrowIfCancellationRequested();
@@ -270,14 +272,14 @@ public static class PstMailReader
             {
                 token.ThrowIfCancellationRequested();
                 PstMailMessage? msg = null;
-                var budget = new ReadBudget(folder.File.BaseStream.Length, allowance, onWarning, token);
+                var budget = new ReadBudget(folder.File.BaseStream.Length, total, onWarning, token);
                 try
                 {
                     var note = mf.GetNote(i);
                     if (Optional(() => note.MessageClass, "", null) is { Length: > 0 } cls &&
                         IsUnsupportedClass(cls, mailFolder))
                         throw new InvalidDataException("Unsupported item class in a mixed folder.");
-                    msg = ReadNote(note, mf, keywordsId, budget.Warn, budget);
+                    msg = ReadNote(note, mf, keywordsId, budget.Warnings.Add, budget);
                 }
                 catch (Exception ex) when (MimeReconstructor.IsDamage(ex))   // bad message: structured skip or legacy warn
                 {
@@ -285,7 +287,7 @@ public static class PstMailReader
                 }
                 if (msg is not null)
                     yield return new PstMailItem(path, msg);                  // yield OUTSIDE the try/catch
-                budget.ReportOmittedWarnings();
+                budget.Warnings.Finish();
             }
         }
         else if (!mail && selected == null && RowCount(folder, onWarning) is int other && other > 0)
@@ -293,7 +295,7 @@ public static class PstMailReader
         if (rootName != null) yield break;
 
         foreach (PSTFolder c in walk.Children(folder, path))
-            foreach (PstMailItem item in EnumerateFolder(c, path, keywordsId, onWarning, onSkipped, selected, walk, allowance, token))
+            foreach (PstMailItem item in EnumerateFolder(c, path, keywordsId, onWarning, onSkipped, selected, walk, total, token))
                 yield return item;
     }
 
@@ -303,29 +305,38 @@ public static class PstMailReader
     /// <summary>One attachment too many: the budget has already reported it, once for the message.</summary>
     internal sealed class SharedContentLimitException() : Exception("Limit for shared content reached.");
 
-    // What an export may read beyond the per-message limit below. Shared by all messages, so that many
-    // crafted messages cannot each use it in full.
-    private sealed class SharedAllowance { public long Left = 64L << 20; }
-
-    // Several attachments can point at the same stored content, so a tiny crafted PST can describe
-    // billions of nested emails. Outlook may share a little; allow four times the size of the file,
-    // which content stored once can never reach, and then the allowance.
-    private sealed class ReadBudget(long fileLength, SharedAllowance allowance, Action<string>? sink, CancellationToken token)
+    /// <summary>Lists at most 1,000 warnings for one message, and then how many more there were.</summary>
+    internal sealed class WarningCap(Action<string>? sink)
     {
-        private const int MaxEmbedded = 10_000, MaxWarnings = 1_000;
-        private int _embedded, _warnings;
+        private const int Max = 1_000;
+        private int _count;
+
+        public void Add(string message)
+        {
+            if (++_count <= Max) sink?.Invoke(message);
+        }
+
+        public void Finish()
+        {
+            if (_count > Max) sink?.Invoke($"The previous message has {_count - Max} more warnings, not listed.");
+            _count = 0;
+        }
+    }
+
+    private sealed class ExportTotal { public long Bytes; }
+
+    // Several attachments or messages can point at the same stored content, so a tiny crafted PST can
+    // describe billions of nested emails. Content stored once adds up to at most the size of the file.
+    // Allow for a good deal of real sharing on top of that, per message and for the whole export.
+    private sealed class ReadBudget(long fileLength, ExportTotal total, Action<string>? sink, CancellationToken token)
+    {
+        private const int MaxEmbedded = 10_000;
+        private readonly long _messageLimit = 4 * fileLength + (64L << 20), _exportLimit = 10 * fileLength + (256L << 20);
+        private int _embedded;
         private long _content, _attachmentBytes;
         private bool _limitReported;
 
-        public void Warn(string message)
-        {
-            if (++_warnings <= MaxWarnings) sink?.Invoke(message);
-        }
-
-        public void ReportOmittedWarnings()
-        {
-            if (_warnings > MaxWarnings) sink?.Invoke($"The previous message has {_warnings - MaxWarnings} more warnings, not listed.");
-        }
+        public WarningCap Warnings { get; } = new(sink);
 
         public bool TryEnterEmbedded(string where)
         {
@@ -335,11 +346,17 @@ public static class PstMailReader
             return false;
         }
 
-        // Rows cost time and memory even when they hold nothing.
-        public void AddRow(int cost)
+        // Rows cost time and memory even when they hold nothing. False when there are too many.
+        public bool TryAddRow(int cost, string where)
         {
             token.ThrowIfCancellationRequested();
+            if (Exceeded(_content))
+            {
+                ReportLimit(where);
+                return false;
+            }
             Add(ref _content, cost);
+            return true;
         }
 
         public string? Add(string? text)
@@ -370,16 +387,15 @@ public static class PstMailReader
 
         private void Add(ref long used, long amount)
         {
-            long free = Math.Max(0, 4 * fileLength - used);
             used += amount;
-            allowance.Left -= Math.Max(0, amount - free);
+            total.Bytes += amount;
         }
 
-        private bool Exceeded(long used) => used > 4 * fileLength && allowance.Left < 0;
+        private bool Exceeded(long used) => used > _messageLimit || total.Bytes > _exportLimit;
 
         private void ReportLimit(string where)
         {
-            if (!_limitReported) sink?.Invoke($"Omitted {where} and more attachments of this message: limit for shared content reached.");
+            if (!_limitReported) sink?.Invoke($"Omitted {where} and what follows in this message: limit for shared content reached.");
             _limitReported = true;
         }
     }
@@ -409,7 +425,7 @@ public static class PstMailReader
         int recipientCount = Optional<int?>(() => note.RecipientCount, $"the recipients of {message}", onWarning) ?? 0;
         for (int i = 0; i < recipientCount; i++)
         {
-            budget.AddRow(512);
+            if (!budget.TryAddRow(256, $"recipient {i + 1} of {message}")) break;
             var table = note.RecipientsTable!;
             try
             {
@@ -447,8 +463,8 @@ public static class PstMailReader
         int attachmentCount = Optional<int?>(() => note.AttachmentCount, $"the attachments of {message}", onWarning) ?? 0;
         for (int i = 0; i < attachmentCount; i++)
         {
-            budget.AddRow(4096);
             string where = $"attachment {i + 1} in '{FolderName(folder)}', message {note.NodeID.Value}";
+            if (!budget.TryAddRow(1024, where)) break;
             try
             {
                 if (ReadAttachment(note, i, where, folder, keywordsId, onWarning, budget, depth) is { } attachment)
@@ -475,8 +491,8 @@ public static class PstMailReader
         {
             byte[] compressed = Optional(() => note.PC.GetBytesProperty(PropertyID.PidTagRtfCompressed),
                 $"the RTF body of {message}", onWarning) ?? Array.Empty<byte>();
+            budget.Add(compressed);
             RtfBody? rtf = RtfBodyConverter.Convert(compressed, onWarning);
-            budget.Add(rtf?.Html);
             // A blank plain body next to blank RTF is simply an empty message.
             if (!string.IsNullOrEmpty(plain) && rtf is not null && !RtfBodyConverter.HasContent(rtf)) { }
             else if (rtf is null)

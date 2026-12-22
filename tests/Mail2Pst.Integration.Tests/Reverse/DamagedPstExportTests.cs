@@ -5,7 +5,10 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Reflection;
 using System.Text;
+using System.Threading;
+using System.Threading.Tasks;
 using Mail2Pst.Core.Reverse;
 using MimeKit;
 using PSTFileFormat;
@@ -78,7 +81,7 @@ public class DamagedPstExportTests
         public MimeMessage Get(string subject) => Assert.Single(Messages, m => m.Subject == subject);
     }
 
-    private static Result Export(Action<Store> build, Action<string>? damage = null)
+    private static Result Export(Action<Store> build, Action<string>? damage = null, Action<IReadOnlyList<string>>? measure = null)
     {
         var dir = Directory.CreateTempSubdirectory();
         try
@@ -99,6 +102,11 @@ public class DamagedPstExportTests
 
             var report = new PstExportRunner().Run(pst, Path.Combine(dir.FullName, "out"), false);
             var messages = new List<MimeMessage>();
+            if (measure is not null)
+            {
+                measure(report.MboxFiles);
+                return new Result(report, messages);
+            }
             foreach (string mbox in report.MboxFiles)
             {
                 var bytes = new MemoryStream(File.ReadAllBytes(mbox));
@@ -320,6 +328,8 @@ public class DamagedPstExportTests
     [InlineData(@"{\rtf1\ansi\fromhtml1 {\*\htmltag64 <p>}real content}", true)]
     [InlineData(@"{\rtf1\ansi\fromhtml1 {\*\htmltag64 <img src=""https://example.com/x.png"">}}", true)]
     [InlineData(@"{\rtf1\ansi\fromhtml1 {\*\htmltag64 <p>&nbsp;</p>}}", false)]
+    [InlineData(@"{\rtf1\ansi\fromhtml1 {\*\htmltag64 <stylesheet>real</stylesheet>}}", true)]
+    [InlineData(@"{\rtf1\ansi\fromhtml1 {\*\htmltag64 <STYLE type=a>x</stylesheet>y</style >}}", false)]
     [InlineData(@"{\rtf1\ansi\pard real content}", true)]
     [InlineData(@"{\rtf1\ansi\pard\par }", false)]
     public void WhitespacePlainBody_UsesTheRtfOnlyWhenItHasContent(string rtf, bool used)
@@ -435,6 +445,8 @@ public class DamagedPstExportTests
     [InlineData(1UL << 63)]
     [InlineData(1UL << 62)]
     [InlineData(1UL << 45)]
+    [InlineData(0x7FFFFFFFFFFFF000UL)]
+    [InlineData(0x7FFFFFFFFFFFFFC0UL)]
     public void FalseBlockOffset_LosesOnlyThatAttachment(ulong offset) =>
         AssertOnlyTheAttachmentIsLost(Export(s => GoodAndBad(s, 5000), pst => SetOffset(pst, DataBlockOf, offset)));
 
@@ -656,8 +668,151 @@ public class DamagedPstExportTests
     public void ManyUnclosedStyleTags_DoNotStallTheExport()
     {
         var timer = System.Diagnostics.Stopwatch.StartNew();
-        string tags = string.Concat(Enumerable.Repeat("<style>", 80_000));
+        string tags = string.Concat(Enumerable.Repeat("<style>", 800_000));
         Rtf(UncompressedRtf(@"{\rtf1\ansi\fromhtml1 {\*\htmltag64 " + tags + "}}"), " \r\n").Get("RTF");
         Assert.True(timer.Elapsed < TimeSpan.FromSeconds(10), $"Took {timer.Elapsed}.");
+    }
+
+    // Rewrites the row index of a table: its header holds key size, entry size, level count and root.
+    private static void SetRowIndex(TableContext table, string kind)
+    {
+        const BindingFlags hidden = BindingFlags.NonPublic | BindingFlags.Instance;
+        var info = (TableContextInfo)typeof(TableContext).GetField("m_tcInfo", hidden)!.GetValue(table)!;
+        HeapOnNode heap = table.Heap;
+        byte[] header = heap.GetHeapItem(info.hidRowIndex);
+        if (kind == "no sizes") { header[1] = 0; header[2] = 0; }
+        else
+        {
+            byte[] index = new byte[8 * (kind == "repeated" ? 300 : 1)];
+            HeapID id = heap.AddItemToHeap(index);
+            HeapID next = kind == "itself" ? id : new HeapID(header, 4);
+            for (int at = 0; at < index.Length; at += 8) BitConverter.GetBytes(next.Value).CopyTo(index, at + 4);
+            Assert.Equal(id.Value, heap.ReplaceHeapItem(id, index).Value);
+            header[3] = kind == "itself" ? (byte)255 : (byte)1;
+            BitConverter.GetBytes(id.Value).CopyTo(header, 4);
+        }
+        heap.ReplaceHeapItem(info.hidRowIndex, header);
+    }
+
+    [Theory]
+    [InlineData("no sizes")]
+    [InlineData("itself")]
+    [InlineData("repeated")]
+    public async Task CraftedRowIndex_LosesOnlyThatTable(string kind)
+    {
+        Task<Result> run = Task.Run(() => Export(s =>
+        {
+            Note bad = s.New("Bad", body: "kept body");
+            s.Attach(bad, "a.pdf", new byte[] { 1 });
+            bad.AddRecipient(new MessageRecipient("R", "r@example.com", false));
+            s.Add(bad);
+            SetRowIndex(bad.AttachmentTable, kind);
+            bad.SaveChanges();
+        }));
+        Assert.Same(run, await Task.WhenAny(run, Task.Delay(TimeSpan.FromSeconds(20))));
+        Result r = await run;
+        Assert.Equal("kept body", r.Get("Bad").TextBody.Trim());
+        Assert.Single(r.Get("Bad").To);
+        Assert.Empty(r.Get("Bad").Attachments);
+        Assert.Contains("attachments", Assert.Single(r.Report.Warnings));
+    }
+
+    [Fact]
+    public void FolderWithADamagedName_KeepsItsMail()
+    {
+        var r = Export(s =>
+        {
+            s.Add(s.New("A"));
+            s.Folder.PC.SetStringProperty(PropertyID.PidTagDisplayName, new string('n', 5000));
+        }, pst =>
+        {
+            int offset;
+            var file = new PSTFile(pst, FileAccess.Read);
+            try
+            {
+                PSTFolder folder = file.TopOfPersonalFolders.GetChildFolders().Single(f => f.MessageCount == 1);
+                offset = (int)Entry(file, folder.SubnodeBTree.GetSubnode(folder.PC.GetRecordByPropertyID(PropertyID.PidTagDisplayName)
+                    .HeapOrNodeID.NodeID).DataTree.RootBlock.BlockID.Value).BREF.ib;
+            }
+            finally { file.CloseFile(); }
+            byte[] bytes = File.ReadAllBytes(pst);
+            bytes[offset + 20] ^= 0x55;
+            File.WriteAllBytes(pst, bytes);
+        });
+        r.Get("A");
+        Assert.Contains("name", Assert.Single(r.Report.Warnings));
+    }
+
+    [Theory]
+    [InlineData(252, 1)]
+    [InlineData(255, 1)]
+    [InlineData(300, 3)]
+    [InlineData(200, 200)]
+    public void LongFolderNames_AreShortenedWithAWarning(int length, int depth)
+    {
+        var r = Export(s =>
+        {
+            PSTFolder folder = s.File.TopOfPersonalFolders;
+            for (int i = 0; i < depth; i++) folder = folder.CreateChildFolder(new string((char)('a' + i % 26), length), FolderItemTypeName.Note);
+            var deepest = new Store(s.File, folder);
+            deepest.Add(deepest.New("Deep"));
+            folder.SaveChanges();
+        });
+        r.Get("Deep");
+        Assert.NotEmpty(r.Report.Warnings);
+        Assert.All(r.Report.Warnings, w => Assert.Contains("shorten", w));
+    }
+
+    [Theory]
+    [InlineData(50, false)]
+    [InlineData(100, true)]
+    public void ContentSharedByManyMessages_StopsAtALimitForTheExport(int count, bool limited)
+    {
+        var data = new byte[1_000_000];
+        new Random(1).NextBytes(data);
+        long size = 0;
+        var r = Export(s =>
+        {
+            Note inner = s.New("inner", body: "x");
+            s.Attach(inner, "big.pdf", data);
+            for (int i = 0; i < count; i++)
+            {
+                Note top = s.New("top " + i, body: "body " + i);
+                for (int j = 0; j < 4; j++) s.Embed(top, inner, "i");
+                s.Add(top);
+            }
+        }, measure: files => size = files.Sum(f => new FileInfo(f).Length));
+        Assert.Equal(count, r.Report.MessagesExported);
+        Assert.Equal(limited, r.Report.Warnings.Any(w => w.Contains("limit")));
+        Assert.True(size < 420_000_000, $"{size} bytes written.");
+    }
+
+    [Fact]
+    public void ManyWarningsFromOneMessage_AreCounted()
+    {
+        var r = Export(s =>
+        {
+            Note many = s.New("Many");
+            for (int i = 0; i < 1500; i++) s.Attach(many, "a" + i, new byte[] { 1 }, pc => pc.RemoveProperty(PropertyID.PidTagAttachMimeTag));
+            s.Add(many);
+        });
+        Assert.Equal(1500, r.Get("Many").Attachments.Count());
+        Assert.Equal(1001, r.Report.Warnings.Count);
+        Assert.Contains("500 more", r.Report.Warnings[^1]);
+    }
+
+    [Fact]
+    public void TooManyAttachedEmails_StopAtALimit()
+    {
+        var r = Export(s =>
+        {
+            Note inner = s.New("inner"), mid = s.New("mid"), top = s.New("top");
+            for (int i = 0; i < 101; i++) s.Embed(mid, inner, "i");
+            for (int i = 0; i < 100; i++) s.Embed(top, mid, "m");
+            s.Add(top);
+        });
+        static int Count(MimeMessage m) => m.Attachments.OfType<MessagePart>().Sum(p => 1 + Count(p.Message));
+        Assert.Equal(10_000, Count(r.Get("top")));
+        Assert.Contains("limit", Assert.Single(r.Report.Warnings));
     }
 }

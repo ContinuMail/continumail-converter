@@ -43,6 +43,8 @@ public sealed class MboxTreePlan
 /// </summary>
 public static class MboxTreePlanner
 {
+    private const int MaxNamedPath = 4_000;
+
     public static MboxTreePlan Plan(
         IReadOnlyList<IReadOnlyList<string>> folders, string outputRoot, Action<string>? onWarning = null)
     {
@@ -61,13 +63,19 @@ public static class MboxTreePlanner
         //    file name and its "<name>.sbd" directory, so reserve both to avoid a file/dir clash.
         var chosen = new Dictionary<string, string>(StringComparer.Ordinal);
         var usedPerParent = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
+        var pathLength = new Dictionary<string, int>(StringComparer.Ordinal);
         foreach (IReadOnlyList<string> p in allPaths.OrderBy(x => x.Count))   // stable within a depth
         {
             string parentKey = FolderPathKey.Join(p.Take(p.Count - 1).ToArray());
             if (!usedPerParent.TryGetValue(parentKey, out HashSet<string>? used))
                 usedPerParent[parentKey] = used = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
-            string baseName = MboxFolderNameSanitizer.ToFileName(p[^1]);
+            // Below a very long path, use only the hash: Windows allows about 32,000 characters in all.
+            string safe = MboxFolderNameSanitizer.Clean(p[^1]);
+            pathLength.TryGetValue(parentKey, out int parentLength);
+            string baseName = MboxFolderNameSanitizer.Shorten(safe, parentLength > MaxNamedPath ? 9 : MboxFolderNameSanitizer.MaxLength);
+            if (baseName != safe)
+                onWarning?.Invoke($"folder name '{FolderPathDisplay.Join(p.TakeLast(1).ToArray())}' is too long for the file system; shortened to '{baseName}'.");
             bool isStructural = structural.Contains(FolderPathKey.Join(p));
 
             // Thunderbird owns .msf indexes and .sbd subfolder directories.
@@ -84,6 +92,7 @@ public static class MboxTreePlanner
             used.Add(candidate);
             if (isStructural) used.Add(candidate + ".sbd");
             chosen[FolderPathKey.Join(p)] = candidate;
+            pathLength[FolderPathKey.Join(p)] = parentLength + candidate.Length + ".sbd/".Length;
         }
 
         // 3. Build absolute paths from the chosen ancestor names.

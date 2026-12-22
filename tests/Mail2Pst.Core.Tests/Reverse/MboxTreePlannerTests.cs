@@ -92,4 +92,23 @@ public class MboxTreePlannerTests
         => Assert.Equal(
             Path.Combine("r", "A.sbd", "B"),
             MboxTreePlanner.ResolveMboxPath(P("A", "B"), "r"));
+
+    [Fact]
+    public void Plan_LongNames_FitTheFileSystemAndStayDistinct()
+    {
+        // 300 characters, 100 characters of three bytes each, and characters that need a surrogate pair.
+        string a = new('x', 300), b = new string('x', 299) + "y", wide = new('\u6f22', 100), pairs = string.Concat(System.Linq.Enumerable.Repeat("\U0001F600", 100));
+        var warnings = new List<string>();
+        var plan = MboxTreePlanner.Plan(new[] { P(a), P(a, "child"), P(b), P(wide), P(pairs), P("tab\tbed\t"), P(new string('z', 240)) }, "r", warnings.Add);
+        Assert.Equal(7, new HashSet<string>(System.Linq.Enumerable.Select(plan.Folders, f => f.MboxFilePath)).Count);
+        foreach (var f in plan.Folders)
+        {
+            string name = Path.GetFileName(f.MboxFilePath) + ".sbd";
+            Assert.True(System.Text.Encoding.UTF8.GetByteCount(name) <= 255, name);
+            Assert.DoesNotContain('\uFFFD', System.Text.Encoding.UTF8.GetString(System.Text.Encoding.UTF8.GetBytes(name)));
+        }
+        Assert.Equal(4, warnings.Count);
+        Assert.All(warnings, w => Assert.Contains("shorten", w));
+        Assert.Equal(new string('z', 240), Path.GetFileName(plan.Folders[^1].MboxFilePath));
+    }
 }

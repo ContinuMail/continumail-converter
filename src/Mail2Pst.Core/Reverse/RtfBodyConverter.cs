@@ -86,10 +86,13 @@ internal static class RtfBodyConverter
             if (tag < 0) break;
             text.Append(html, at, tag - at);
             int from = tag;
-            int kind = hidden.FindIndex(h => string.Compare(html, tag, h.Open, 0, h.Open.Length, StringComparison.OrdinalIgnoreCase) == 0);
+            int kind = hidden.FindIndex(h => IsAt(html, tag, h.Open));
             if (kind >= 0)
             {
-                int close = html.IndexOf(hidden[kind].Close, tag, StringComparison.OrdinalIgnoreCase);
+                string name = hidden[kind].Close;
+                int close = html.IndexOf(name, tag, StringComparison.OrdinalIgnoreCase);
+                while (close >= 0 && !IsAt(html, close, name))
+                    close = html.IndexOf(name, close + 1, StringComparison.OrdinalIgnoreCase);
                 if (close >= 0) from = close;
                 else hidden.RemoveAt(kind);   // never closed: no later one is either
             }
@@ -98,6 +101,14 @@ internal static class RtfBodyConverter
             at = end + 1;
         }
         return text.Append(html, at, html.Length - at).ToString();
+    }
+
+    // True when the text is there as a whole name: <style>, but not <stylesheet>.
+    private static bool IsAt(string html, int at, string text)
+    {
+        if (string.Compare(html, at, text, 0, text.Length, StringComparison.OrdinalIgnoreCase) != 0) return false;
+        int next = at + text.Length;
+        return !char.IsLetter(text[^1]) || next == html.Length || html[next] is '>' or '/' || char.IsWhiteSpace(html[next]);
     }
 
     // [MS-OXRTFEX] 2.2.3.1: \fromhtml1 appears in the document header, before any text.

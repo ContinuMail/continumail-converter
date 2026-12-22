@@ -213,6 +213,15 @@ namespace PSTFileFormat
         {
             List<T> result = new List<T>();
 
+            // ContinuMail modification: a damaged header or index must not make this loop forever or
+            // repeat rows. The sizes have to match the record, and each heap item is read only once.
+            T sample = new T();
+            if (BTreeHeader.cbKey != sample.KeyLength || BTreeHeader.cbEnt != sample.DataLength)
+            {
+                throw new System.IO.InvalidDataException("Invalid BTH record size");
+            }
+            HashSet<uint> visited = new HashSet<uint>();
+
             List<byte[]> leaves = new List<byte[]>();
 
             if (BTreeHeader.bIdxLevels > 0)
@@ -228,6 +237,10 @@ namespace PSTFileFormat
                     while (offset < parentBytes.Length)
                     {
                         HeapID hid = new HeapID(parentBytes, offset + BTreeHeader.cbKey);
+                        if (!visited.Add(hid.Value))
+                        {
+                            throw new System.IO.InvalidDataException("BTH index refers to the same item twice");
+                        }
                         byte[] bytes = GetHeapItem(hid);
                         if (level == 1)
                         {

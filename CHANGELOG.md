@@ -15,9 +15,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Export S/MIME messages from PST as the original signed or encrypted message. Signed mail previously became an unreadable attachment, so its inner attachments and signature were lost. Signatures now verify in Thunderbird.
 - Keep Outlook's readable copy, with a warning, when a stored S/MIME message is incomplete or invalid. Headers stored inside the S/MIME part no longer reach the exported message.
 - Leave out only the unreadable part of a damaged PST: one attachment, body, property or folder, with a warning for each. Previously one damaged attachment or folder could stop the whole PST export, and other damage cost the whole message. A failing disk still stops the export.
-- Do not crash on a PST that lists a folder inside itself.
+- Do not crash or hang on a PST that lists a folder inside itself or has a damaged table index.
+- Shorten PST folder names that are too long for the file system, with a warning. One such name stopped the whole export.
 - Export emails attached to other emails from PST instead of omitting them, including nested ones. An incomplete attached email is kept as a file so it cannot hide the attachments after it. Attached contacts, appointments and tasks keep their title, text and attachments, with a warning about the rest.
-- Limit nested emails and shared content per message, with a warning, so a small crafted PST cannot expand without bound. Cancel also works while a large message is being read.
+- Limit nested emails and shared content per message and per export, with a warning, so a small crafted PST cannot expand without bound. Cancel also works while a large message is being read.
 - Export attached emails that Outlook marks as inline. Attached `.eml` files are exported as attached emails rather than as invalid base64 `message/rfc822` parts. Hidden recurring-meeting exceptions are no longer reported as omitted attachments.
 - Keep the original file name of an attached email when converting mbox to PST. Unnamed ones are still called `attached-message.eml`.
 - Recover stored Exchange SMTP addresses and missing From, To, CC and Date fields from available transport headers. Preserve BCC on resent messages and warn about unrecognized recipient roles. Missing optional meeting flags no longer cause a mail message to be skipped.

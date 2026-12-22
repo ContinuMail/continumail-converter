@@ -97,20 +97,23 @@ public sealed class PstExportRunner
         bool removedEmptyDestination = false;
         try
         {
-            IMimeReconstructor reconstructor = _reconstructorFactory(Collect)
+            var conversionWarnings = new PstMailReader.WarningCap(Collect);
+            IMimeReconstructor reconstructor = _reconstructorFactory(conversionWarnings.Add)
                 ?? throw new InvalidOperationException("Reconstructor factory returned null.");
             var writer = new MboxTreeWriter(reconstructor);
 
             // Progress fires from the writer AFTER a successful append, so a message that throws never ticks.
-            Action<PstMailItem, int>? written = onProgress is null
-                ? null
-                : (item, count) => onProgress(new ExportProgress(count, FolderPathDisplay.Join(item.FolderPath)));
+            void Written(PstMailItem item, int count)
+            {
+                conversionWarnings.Finish();
+                onProgress?.Invoke(new ExportProgress(count, FolderPathDisplay.Join(item.FolderPath)));
+            }
 
             // Pass 2: lazy stream straight into the writer (attachment OpenRead fires while the item is current;
             // no .ToList()). Skips flow to CollectSkip, warnings to Collect.
             MboxTreeWriteResult staged = writer.Write(
                 PstMailReader.EnumerateMessages(pstPath, w => { if (!folderWarnings.Remove(w)) Collect(w); }, CollectSkip, selected, token),
-                folders, staging, includeEmpty, Collect, written, token);
+                folders, staging, includeEmpty, Collect, Written, token);
 
             // Build the published result BEFORE the move, so the move is the final throwable op.
             string[] publishedFiles = staged.MboxFiles
