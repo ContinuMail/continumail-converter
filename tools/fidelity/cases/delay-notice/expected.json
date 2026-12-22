@@ -65,5 +65,96 @@
       "keywords": []
     }
   },
-  "knownFailures": []
+  "knownFailures": [
+    {
+      "check": "pst.recoverable[0]",
+      "expected": "4.4.1",
+      "actual": "absent",
+      "finding": "FID-011",
+      "stage": "1B"
+    },
+    {
+      "check": "pst.recoverable[1]",
+      "expected": "Fri, 08 Mar 2024 08:00:05 +0100",
+      "actual": "absent",
+      "finding": "FID-011",
+      "stage": "1B"
+    },
+    {
+      "check": "pst.recoverable[2]",
+      "expected": "Delayed subject",
+      "actual": "absent",
+      "finding": "FID-011",
+      "stage": "1B"
+    },
+    {
+      "check": "mbox.header[date]",
+      "expected": [
+        "Tue, 05 Mar 2024 11:49:00 +0100"
+      ],
+      "actual": [
+        "Tue, 05 Mar 2024 10:49:00 +0000"
+      ],
+      "finding": "FID-012",
+      "stage": "1A"
+    },
+    {
+      "check": "mbox.header-order",
+      "expected": [
+        "received",
+        "from",
+        "to",
+        "subject",
+        "date",
+        "message-id"
+      ],
+      "actual": [
+        "from",
+        "date",
+        "subject",
+        "to",
+        "message-id",
+        "received"
+      ],
+      "finding": "FID-012",
+      "stage": "1A"
+    },
+    {
+      "check": "mbox.structure",
+      "expected": "multipart/report(text/plain, message/delivery-status, text/rfc822-headers)",
+      "actual": "text/plain",
+      "finding": "FID-011",
+      "stage": "1B"
+    },
+    {
+      "check": "mbox.containers",
+      "expected": [
+        [
+          {
+            "report-type": "delivery-status"
+          },
+          {}
+        ]
+      ],
+      "actual": [],
+      "finding": "FID-011",
+      "stage": "1B"
+    },
+    {
+      "check": "mbox.parts[1].content",
+      "expected": {
+        "valueSha256": "fa13fc2f9bb9101f57be7ce077225a180156925dd0bb2d6657300fe1b5353a9c"
+      },
+      "actual": "absent",
+      "finding": "FID-011",
+      "stage": "1B"
+    },
+    {
+      "check": "mbox.parts[2].content",
+      "expected": "From: Anna Example <anna@example.com>\nTo: Slow Example <slow@example.org>\nSubject: Delayed subject\nMessage-ID: <slow@example.com>\n",
+      "actual": "absent",
+      "finding": "FID-011",
+      "stage": "1B"
+    }
+  ]
 }

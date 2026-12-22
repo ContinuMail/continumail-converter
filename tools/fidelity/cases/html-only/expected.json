@@ -51,5 +51,71 @@
       "keywords": []
     }
   },
-  "knownFailures": []
+  "knownFailures": [
+    {
+      "check": "mbox.header[date]",
+      "expected": [
+        "Tue, 05 Mar 2024 11:53:00 +0100"
+      ],
+      "actual": [
+        "Tue, 05 Mar 2024 10:53:00 +0000"
+      ],
+      "finding": "FID-012",
+      "stage": "1A"
+    },
+    {
+      "check": "mbox.header-order",
+      "expected": [
+        "received",
+        "from",
+        "to",
+        "subject",
+        "date",
+        "message-id"
+      ],
+      "actual": [
+        "from",
+        "date",
+        "subject",
+        "to",
+        "message-id",
+        "received"
+      ],
+      "finding": "FID-012",
+      "stage": "1A"
+    },
+    {
+      "check": "mbox.structure",
+      "expected": "text/html",
+      "actual": "multipart/alternative(text/plain, text/html)",
+      "finding": "NEW-added-plain-body",
+      "stage": "1B"
+    },
+    {
+      "check": "mbox.containers",
+      "expected": [],
+      "actual": [
+        [
+          {},
+          {}
+        ]
+      ],
+      "finding": "NEW-added-plain-body",
+      "stage": "1B"
+    },
+    {
+      "check": "mbox.parts[0].content",
+      "expected": "<html><body><p>Only <i>HTML</i> here</p></body></html>",
+      "actual": "Only HTML here",
+      "finding": "NEW-added-plain-body",
+      "stage": "1B"
+    },
+    {
+      "check": "mbox.parts[1].content",
+      "expected": "absent",
+      "actual": "<html><body><p>Only <i>HTML</i> here</p></body></html>\n\n",
+      "finding": "NEW-added-plain-body",
+      "stage": "1B"
+    }
+  ]
 }

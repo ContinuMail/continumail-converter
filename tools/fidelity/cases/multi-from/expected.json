@@ -66,5 +66,72 @@
       "keywords": []
     }
   },
-  "knownFailures": []
+  "knownFailures": [
+    {
+      "check": "pst.0x1000",
+      "expected": "Written together.\n",
+      "actual": "Written together.\n\n",
+      "finding": "NEW-blank-line",
+      "stage": "unassigned"
+    },
+    {
+      "check": "mbox.header[from]",
+      "expected": [
+        "\"Anna Example\" <anna@example.com>, \"Dora Example\" <dora@example.com>"
+      ],
+      "actual": [
+        "\"Anna Example\" <anna@example.com>"
+      ],
+      "finding": "FID-011",
+      "stage": "1A"
+    },
+    {
+      "check": "mbox.header[sender]",
+      "expected": [
+        "\"Anna Example\" <anna@example.com>"
+      ],
+      "actual": "absent",
+      "finding": "FID-011",
+      "stage": "1A"
+    },
+    {
+      "check": "mbox.header[date]",
+      "expected": [
+        "Tue, 05 Mar 2024 10:27:00 +0100"
+      ],
+      "actual": [
+        "Tue, 05 Mar 2024 09:27:00 +0000"
+      ],
+      "finding": "FID-012",
+      "stage": "1A"
+    },
+    {
+      "check": "mbox.header-order",
+      "expected": [
+        "received",
+        "from",
+        "to",
+        "subject",
+        "date",
+        "message-id"
+      ],
+      "actual": [
+        "from",
+        "date",
+        "subject",
+        "to",
+        "message-id",
+        "received"
+      ],
+      "finding": "FID-012",
+      "stage": "1A"
+    },
+    {
+      "check": "mbox.parts[0].content",
+      "expected": "Written together.",
+      "actual": "Written together.\n",
+      "finding": "NEW-blank-line",
+      "stage": "unassigned"
+    }
+  ]
 }

@@ -21,8 +21,14 @@
     "The budget meeting is cancelled."
   ],
   "recoverable": [
-    "uid-budget@example.com",
-    "Room Synthetic 7"
+    {
+      "text": "uid-budget@example.com",
+      "orFile": "5e5d4dd5eabd7aca857cd48575290b13084bd5114a618d44eb724139f2290710"
+    },
+    {
+      "text": "Room Synthetic 7",
+      "orFile": "5e5d4dd5eabd7aca857cd48575290b13084bd5114a618d44eb724139f2290710"
+    }
   ],
   "recipients": [
     {
@@ -64,5 +70,89 @@
       "keywords": []
     }
   },
-  "knownFailures": []
+  "knownFailures": [
+    {
+      "check": "mbox.header[date]",
+      "expected": [
+        "Tue, 05 Mar 2024 11:50:00 +0100"
+      ],
+      "actual": [
+        "Tue, 05 Mar 2024 10:50:00 +0000"
+      ],
+      "finding": "FID-012",
+      "stage": "1A"
+    },
+    {
+      "check": "mbox.header-order",
+      "expected": [
+        "received",
+        "from",
+        "to",
+        "subject",
+        "date",
+        "message-id"
+      ],
+      "actual": [
+        "from",
+        "date",
+        "subject",
+        "to",
+        "message-id",
+        "received"
+      ],
+      "finding": "FID-012",
+      "stage": "1A"
+    },
+    {
+      "check": "mbox.structure",
+      "expected": "multipart/alternative(text/plain, text/html, text/calendar)",
+      "actual": "multipart/mixed(multipart/alternative(text/plain, text/html), text/calendar)",
+      "finding": "NEW-meeting-mail",
+      "stage": "1B"
+    },
+    {
+      "check": "mbox.containers",
+      "expected": [
+        [
+          {},
+          {}
+        ]
+      ],
+      "actual": [
+        [
+          {},
+          {}
+        ],
+        [
+          {},
+          {}
+        ]
+      ],
+      "finding": "NEW-meeting-mail",
+      "stage": "1B"
+    },
+    {
+      "check": "mbox.parts[2].name",
+      "expected": null,
+      "actual": "attachment-1.calendar",
+      "finding": "NEW-meeting-mail",
+      "stage": "1B"
+    },
+    {
+      "check": "mbox.parts[2].disposition",
+      "expected": null,
+      "actual": "attachment",
+      "finding": "NEW-meeting-mail",
+      "stage": "1B"
+    },
+    {
+      "check": "mbox.parts[2].parameters",
+      "expected": {
+        "method": "CANCEL"
+      },
+      "actual": {},
+      "finding": "NEW-meeting-mail",
+      "stage": "1B"
+    }
+  ]
 }

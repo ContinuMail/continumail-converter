@@ -1,0 +1,14 @@
+{
+  "commit": "22a88ab",
+  "metrics": {
+    "inputBytes": 163494,
+    "outputBytes": 525312,
+    "decodedAttachmentBytes": 10552,
+    "attachmentOccurrences": {
+      "source": 34,
+      "pst": 31
+    },
+    "unexpectedDuplicatePayloads": 0,
+    "supplementaryBytes": 0
+  }
+}

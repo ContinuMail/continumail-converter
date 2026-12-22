@@ -56,5 +56,65 @@
       "keywords": []
     }
   },
-  "knownFailures": []
+  "knownFailures": [
+    {
+      "check": "pst.0x1000",
+      "expected": "Reply elsewhere.\n",
+      "actual": "Reply elsewhere.\n\n",
+      "finding": "NEW-blank-line",
+      "stage": "unassigned"
+    },
+    {
+      "check": "mbox.header[date]",
+      "expected": [
+        "Tue, 05 Mar 2024 11:12:00 +0100"
+      ],
+      "actual": [
+        "Tue, 05 Mar 2024 10:12:00 +0000"
+      ],
+      "finding": "FID-012",
+      "stage": "1A"
+    },
+    {
+      "check": "mbox.header[reply-to]",
+      "expected": [
+        "\"Desk Example\" <desk@example.com>, \"\" <archive@example.com>"
+      ],
+      "actual": [
+        "\"Desk Example\" <desk@example.com>, \"archive@example.com\" <archive@example.com>"
+      ],
+      "finding": "NEW-address-as-name",
+      "stage": "unassigned"
+    },
+    {
+      "check": "mbox.header-order",
+      "expected": [
+        "received",
+        "from",
+        "to",
+        "subject",
+        "date",
+        "message-id",
+        "reply-to"
+      ],
+      "actual": [
+        "from",
+        "date",
+        "subject",
+        "to",
+        "reply-to",
+        "message-id",
+        "received"
+      ],
+      "finding": "FID-012",
+      "stage": "1A"
+    },
+    {
+      "check": "mbox.parts[0].content",
+      "expected": "Reply elsewhere.",
+      "actual": "Reply elsewhere.\n",
+      "finding": "NEW-blank-line",
+      "stage": "unassigned"
+    }
+  ]
 }

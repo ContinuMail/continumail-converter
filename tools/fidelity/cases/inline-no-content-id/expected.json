@@ -64,5 +64,114 @@
       "keywords": []
     }
   },
-  "knownFailures": []
+  "knownFailures": [
+    {
+      "check": "mbox.header[date]",
+      "expected": [
+        "Tue, 05 Mar 2024 10:51:00 +0100"
+      ],
+      "actual": [
+        "Tue, 05 Mar 2024 09:51:00 +0000"
+      ],
+      "finding": "FID-012",
+      "stage": "1A"
+    },
+    {
+      "check": "mbox.header-order",
+      "expected": [
+        "received",
+        "from",
+        "to",
+        "subject",
+        "date",
+        "message-id"
+      ],
+      "actual": [
+        "from",
+        "date",
+        "subject",
+        "to",
+        "message-id",
+        "received"
+      ],
+      "finding": "FID-012",
+      "stage": "1A"
+    },
+    {
+      "check": "mbox.structure",
+      "expected": "multipart/related(text/html, image/png)",
+      "actual": "multipart/related(multipart/alternative(text/plain, text/html), image/png)",
+      "finding": "NEW-added-plain-body",
+      "stage": "1B"
+    },
+    {
+      "check": "mbox.containers",
+      "expected": [
+        [
+          {
+            "type": "text/html"
+          },
+          {}
+        ]
+      ],
+      "actual": [
+        [
+          {
+            "type": "multipart/alternative"
+          },
+          {}
+        ],
+        [
+          {},
+          {}
+        ]
+      ],
+      "finding": "NEW-added-plain-body",
+      "stage": "1B"
+    },
+    {
+      "check": "mbox.parts[0].content",
+      "expected": "<p>Logo:</p><img src=\"logo.png\"><p>End</p>",
+      "actual": "Logo: End",
+      "finding": "NEW-added-plain-body",
+      "stage": "1B"
+    },
+    {
+      "check": "mbox.parts[1].content",
+      "expected": "b1ff9c8ea3a780bad09b346c423d2d0e46815926879b18e841d928376a946640",
+      "actual": "7f348fba7333a3e409ed02e0d678bf82e9b2298ec4bf0017a637567b62844c51",
+      "finding": "NEW-added-plain-body",
+      "stage": "1B"
+    },
+    {
+      "check": "mbox.parts[1].name",
+      "expected": "logo.png",
+      "actual": null,
+      "finding": "NEW-added-plain-body",
+      "stage": "1B"
+    },
+    {
+      "check": "mbox.parts[1].disposition",
+      "expected": "inline",
+      "actual": null,
+      "finding": "NEW-added-plain-body",
+      "stage": "1B"
+    },
+    {
+      "check": "mbox.parts[1].header[content-location]",
+      "expected": [
+        "logo.png"
+      ],
+      "actual": "absent",
+      "finding": "NEW-added-plain-body",
+      "stage": "1B"
+    },
+    {
+      "check": "mbox.parts[2].content",
+      "expected": "absent",
+      "actual": "b1ff9c8ea3a780bad09b346c423d2d0e46815926879b18e841d928376a946640",
+      "finding": "NEW-added-plain-body",
+      "stage": "1B"
+    }
+  ]
 }

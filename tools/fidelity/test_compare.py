@@ -426,6 +426,13 @@ class PstComparison(unittest.TestCase):
         self.assertEqual([], compare_pst(note(props={"0x007D": headers}), expected))
         self.assertEqual(["pst.recoverable[0]", "pst.recoverable[1]"], compare_pst(note(), expected))
 
+    def test_recoverable_text_may_be_inside_a_stored_file(self):
+        # The dump has only hashes of files, so the expectation names the file that holds the text.
+        expected = {"recoverable": [{"text": "Room 7", "orFile": sha(b"\0\1\2\3")}]}
+        self.assertEqual([], compare_pst(note(), expected))
+        self.assertEqual(["pst.recoverable[0]"], compare_pst(note(attachments=[]), expected))
+        self.assertEqual([], compare_pst(note(attachments=[], props={"0x1000": "In Room 7"}), expected))
+
     def test_pending_native_check_is_listed_and_fails_only_in_release(self):
         expected = {"pst": {"0x0037": {"value": "Hello there", "pendingNative": True}}}
         self.assertEqual([], compare_pst(note(), expected))
@@ -445,6 +452,52 @@ class PstComparison(unittest.TestCase):
         self.assertEqual(["pending-native:pst.attachments[0]"], compare_pst(note(attachments=[]), expected, "release"))
         listed[0]["name"] = {"value": "b.bin", "pendingNative": True}
         self.assertEqual(["pst.attachments[0].content"], compare_pst(note(), {"attachments": listed}))
+
+    def test_known_failure_with_the_time_of_the_run(self):
+        window = (compare.filetime(1_700_000_000), compare.filetime(1_700_000_010))
+        inside, outside = str(compare.filetime(1_700_000_005)), str(compare.filetime(1_700_000_011))
+        entry = known("pst.0x0039", "absent", {"runTime": True})
+        for value, verdict in ((inside, []), (outside, ["changed:pst.0x0039"]), ("nonsense", ["changed:pst.0x0039"])):
+            checks = compare.check_pst(note(props={"0x0039": value}), {"pst": {"0x0039": "absent"}})
+            self.assertEqual(verdict, compare.judge(checks, [entry], "development", window).errors)
+        self.assertEqual(["changed:pst.0x0039"], compare.judge(checks, [entry]).errors)
+        header = dict(entry, check="mbox.header[date]")
+        for text, verdict in (("Tue, 14 Nov 2023 22:13:25 +0000", []),
+                              ("Tue, 14 Nov 2023 22:14:25 +0000", ["changed:mbox.header[date]"])):
+            check = compare.Check("mbox.header[date]", "fail", "absent", [text])
+            self.assertEqual(verdict, compare.judge([check], [header], "development", window).errors)
+
+    def test_the_time_of_the_run_is_never_an_expectation(self):
+        for bad in ({"pst": {"0x0039": {"runTime": True}}},
+                    {"knownFailures": [known("pst.0x0039", {"runTime": True}, "1")]}):
+            with self.assertRaises(ValueError):
+                compare_pst(note(), bad)
+
+    def test_value_stored_without_data_is_neither_absent_nor_a_match(self):
+        empty = note(props={"0x1013": None, "0x0037": None})
+        self.assertEqual(["pst.0x0037", "pst.0x1013"],
+                         compare_pst(empty, {"pst": {"0x0037": "Hello", "0x1013": "absent"}}))
+        self.assertEqual([], compare_pst(empty, {"pst": {"0x0037": "", "0x1013": {"size": 0, "sha256": sha(b"")}}}))
+
+    def test_a_message_error_is_unverified_and_a_notice_is_not(self):
+        self.assertEqual(["unverified:pst.readable"], compare_pst(note(error="bad"), NOTE))
+        self.assertEqual([], compare_pst(note(notices=["Missing Sub-Node Tree on message"]), NOTE))
+
+    def test_a_report_shows_its_report_text(self):
+        report = note(**{"class": "REPORT.IPM.Note.NDR"}, props={"0x1000": "other", "0x1001": "Not delivered"})
+        self.assertEqual([], compare_pst(report, {"visible": ["Not delivered"]}))
+
+    def test_attachment_type(self):
+        listed = [{"visible": True, "mimeType": "multipart/signed"}]
+        message = note()
+        message["attachments"][0]["props"]["0x370E"] = "text/plain"
+        self.assertEqual(["pst.attachments[0].type"], compare_pst(message, {"attachments": listed}))
+        message["attachments"][0]["props"]["0x370E"] = "multipart/signed"
+        self.assertEqual([], compare_pst(message, {"attachments": listed}))
+
+    def test_what_only_a_client_can_show_is_pending(self):
+        self.assertEqual(["pending-native:pst.native[0]"],
+                         compare_pst(note(), {"native": ["The signature is valid"]}, "release"))
 
     def test_named_property_guid_case_and_braces(self):
         key = "{00020329-0000-0000-C000-000000000046}:Keywords"

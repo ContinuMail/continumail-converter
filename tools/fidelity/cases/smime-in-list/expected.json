@@ -76,5 +76,102 @@
       "keywords": []
     }
   },
-  "knownFailures": []
+  "knownFailures": [
+    {
+      "check": "pst.visible[1]",
+      "expected": "_______________\nSynthetic list footer",
+      "actual": "The signed amount is 1,250.00 kr.\nBlåbær og trailing space  \n",
+      "finding": "FID-011",
+      "stage": "1A"
+    },
+    {
+      "check": "mbox.header[date]",
+      "expected": [
+        "Tue, 05 Mar 2024 10:11:00 +0100"
+      ],
+      "actual": [
+        "Tue, 05 Mar 2024 09:11:00 +0000"
+      ],
+      "finding": "FID-012",
+      "stage": "1A"
+    },
+    {
+      "check": "mbox.header-order",
+      "expected": [
+        "received",
+        "from",
+        "to",
+        "subject",
+        "date",
+        "message-id"
+      ],
+      "actual": [
+        "from",
+        "date",
+        "subject",
+        "to",
+        "message-id",
+        "received"
+      ],
+      "finding": "FID-012",
+      "stage": "1A"
+    },
+    {
+      "check": "mbox.structure",
+      "expected": "multipart/mixed(multipart/signed(text/plain, application/pkcs7-signature), text/plain)",
+      "actual": "multipart/mixed(text/plain, application/pkcs7-signature)",
+      "finding": "NEW-smime-structure",
+      "stage": "1B"
+    },
+    {
+      "check": "mbox.containers",
+      "expected": [
+        [
+          {},
+          {}
+        ],
+        [
+          {
+            "protocol": "application/pkcs7-signature",
+            "micalg": "sha-256"
+          },
+          {}
+        ]
+      ],
+      "actual": [
+        [
+          {},
+          {}
+        ]
+      ],
+      "finding": "NEW-smime-structure",
+      "stage": "1B"
+    },
+    {
+      "check": "mbox.outside-parts",
+      "expected": [
+        "This is an S/MIME signed message"
+      ],
+      "actual": [],
+      "finding": "NEW-smime-structure",
+      "stage": "1B"
+    },
+    {
+      "check": "mbox.parts[2].content",
+      "expected": "_______________\nSynthetic list footer",
+      "actual": "absent",
+      "finding": "FID-011",
+      "stage": "1A"
+    },
+    {
+      "check": "mbox.protected[1.1]",
+      "expected": "458529f37cb7a09b8cd212ab85ed9cf543581821b120a2a96f5b6592259f69a0",
+      "actual": "absent",
+      "finding": "NEW-smime-structure",
+      "stage": "1B"
+    }
+  ],
+  "native": [
+    "Outlook accepts the signature exactly as it accepts the original's"
+  ]
 }

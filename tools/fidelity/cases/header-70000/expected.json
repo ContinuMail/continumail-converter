@@ -51,5 +51,27 @@
       "keywords": []
     }
   },
-  "knownFailures": []
+  "knownFailures": [
+    {
+      "check": "pst.message",
+      "expected": "present",
+      "actual": "absent",
+      "finding": "NEW-header-limit",
+      "stage": "unassigned"
+    },
+    {
+      "check": "mbox.message",
+      "expected": "present",
+      "actual": "absent",
+      "finding": "NEW-header-limit",
+      "stage": "unassigned"
+    },
+    {
+      "check": "outcome",
+      "expected": "incomplete",
+      "actual": "complete",
+      "finding": "FID-002",
+      "stage": "1A"
+    }
+  ]
 }

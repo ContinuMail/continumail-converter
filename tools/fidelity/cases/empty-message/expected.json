@@ -32,5 +32,58 @@
       "keywords": []
     }
   },
-  "knownFailures": []
+  "knownFailures": [
+    {
+      "check": "pst.0x0039",
+      "expected": "absent",
+      "actual": {
+        "runTime": true
+      },
+      "finding": "FID-010",
+      "stage": "1A"
+    },
+    {
+      "check": "pst.0x0E06",
+      "expected": "absent",
+      "actual": {
+        "runTime": true
+      },
+      "finding": "FID-010",
+      "stage": "1A"
+    },
+    {
+      "check": "mbox.header[from]",
+      "expected": "absent",
+      "actual": [
+        ""
+      ],
+      "finding": "NEW-empty-message",
+      "stage": "unassigned"
+    },
+    {
+      "check": "mbox.header[date]",
+      "expected": "absent",
+      "actual": {
+        "runTime": true
+      },
+      "finding": "FID-010",
+      "stage": "1A"
+    },
+    {
+      "check": "mbox.header[subject]",
+      "expected": "absent",
+      "actual": [
+        ""
+      ],
+      "finding": "NEW-empty-message",
+      "stage": "unassigned"
+    },
+    {
+      "check": "mbox.state.read",
+      "expected": false,
+      "actual": true,
+      "finding": "NEW-empty-message",
+      "stage": "unassigned"
+    }
+  ]
 }

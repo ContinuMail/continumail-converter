@@ -45,9 +45,20 @@ class Corpus(unittest.TestCase):
                   "mbox", "knownFailures"}
         for case in self.cases:
             with self.subTest(case.name):
-                self.assertEqual(wanted, set(case.expected))
+                self.assertEqual(wanted, set(case.expected) - {"native"})
                 self.assertEqual({"headers", "structure", "parts", "state"}, set(case.expected["mbox"]) - {"protected"})
                 self.assertTrue(case.expected["description"])
+
+    def test_every_known_failure_fails_when_it_changes_or_disappears(self):
+        entries = [(case, entry) for case in self.cases for entry in case.expected["knownFailures"]]
+        self.assertTrue(entries)
+        for case, entry in entries:
+            with self.subTest(case.name, check=entry["check"]):
+                name = entry["check"]
+                worse = compare.Check(name, "fail", entry["expected"], ["worse", entry["actual"]])
+                self.assertEqual(["changed:" + name], compare.judge([worse], [entry]).errors)
+                self.assertEqual(["fixed:" + name], compare.judge([compare.Check(name, "pass")], [entry]).errors)
+                self.assertEqual(["not-run:" + name], compare.judge([], [entry]).errors)
 
     def test_no_expectation_passes_on_a_wrong_message(self):
         blank = {"class": "IPM.Note", "props": {}, "recipients": [], "attachments": []}

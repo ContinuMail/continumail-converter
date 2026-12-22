@@ -59,5 +59,54 @@
       "keywords": []
     }
   },
-  "knownFailures": []
+  "knownFailures": [
+    {
+      "check": "pst.0x1000",
+      "expected": "Hello Bo, Bo and Bo.\n",
+      "actual": "Hello Bo, Bo and Bo.\n\n",
+      "finding": "NEW-blank-line",
+      "stage": "unassigned"
+    },
+    {
+      "check": "mbox.header[date]",
+      "expected": [
+        "Tue, 05 Mar 2024 11:09:00 +0100"
+      ],
+      "actual": [
+        "Tue, 05 Mar 2024 10:09:00 +0000"
+      ],
+      "finding": "FID-012",
+      "stage": "1A"
+    },
+    {
+      "check": "mbox.header-order",
+      "expected": [
+        "received",
+        "from",
+        "to",
+        "cc",
+        "subject",
+        "date",
+        "message-id"
+      ],
+      "actual": [
+        "from",
+        "date",
+        "subject",
+        "to",
+        "cc",
+        "message-id",
+        "received"
+      ],
+      "finding": "FID-012",
+      "stage": "1A"
+    },
+    {
+      "check": "mbox.parts[0].content",
+      "expected": "Hello Bo, Bo and Bo.",
+      "actual": "Hello Bo, Bo and Bo.\n",
+      "finding": "NEW-blank-line",
+      "stage": "unassigned"
+    }
+  ]
 }

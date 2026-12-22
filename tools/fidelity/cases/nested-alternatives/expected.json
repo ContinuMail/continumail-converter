@@ -19,7 +19,10 @@
     "HTML text"
   ],
   "recoverable": [
-    "Enriched text"
+    {
+      "text": "Enriched text",
+      "orFile": "a9dddb4398dab6ad402bbe6cee10cfb128fb73ceda82dc5e3c512adef57eaba2"
+    }
   ],
   "recipients": [
     {
@@ -58,5 +61,84 @@
       "keywords": []
     }
   },
-  "knownFailures": []
+  "knownFailures": [
+    {
+      "check": "pst.attachments[0]",
+      "expected": "absent",
+      "actual": {
+        "name": "attachment-1.enriched",
+        "method": 1,
+        "sha256": "a9dddb4398dab6ad402bbe6cee10cfb128fb73ceda82dc5e3c512adef57eaba2"
+      },
+      "finding": "NEW-alternative-as-file",
+      "stage": "unassigned"
+    },
+    {
+      "check": "mbox.header[date]",
+      "expected": [
+        "Tue, 05 Mar 2024 10:54:00 +0100"
+      ],
+      "actual": [
+        "Tue, 05 Mar 2024 09:54:00 +0000"
+      ],
+      "finding": "FID-012",
+      "stage": "1A"
+    },
+    {
+      "check": "mbox.header-order",
+      "expected": [
+        "received",
+        "from",
+        "to",
+        "subject",
+        "date",
+        "message-id"
+      ],
+      "actual": [
+        "from",
+        "date",
+        "subject",
+        "to",
+        "message-id",
+        "received"
+      ],
+      "finding": "FID-012",
+      "stage": "1A"
+    },
+    {
+      "check": "mbox.structure",
+      "expected": "multipart/alternative(text/plain, multipart/alternative(text/enriched, text/html))",
+      "actual": "multipart/mixed(multipart/alternative(text/plain, text/html), text/enriched)",
+      "finding": "NEW-alternative-as-file",
+      "stage": "unassigned"
+    },
+    {
+      "check": "mbox.parts[1].content",
+      "expected": "<bold>Enriched text</bold>",
+      "actual": "<p>HTML text</p>",
+      "finding": "NEW-alternative-as-file",
+      "stage": "unassigned"
+    },
+    {
+      "check": "mbox.parts[2].content",
+      "expected": "<p>HTML text</p>",
+      "actual": "<bold>Enriched text</bold>",
+      "finding": "NEW-alternative-as-file",
+      "stage": "unassigned"
+    },
+    {
+      "check": "mbox.parts[2].name",
+      "expected": null,
+      "actual": "attachment-1.enriched",
+      "finding": "NEW-alternative-as-file",
+      "stage": "unassigned"
+    },
+    {
+      "check": "mbox.parts[2].disposition",
+      "expected": null,
+      "actual": "attachment",
+      "finding": "NEW-alternative-as-file",
+      "stage": "unassigned"
+    }
+  ]
 }

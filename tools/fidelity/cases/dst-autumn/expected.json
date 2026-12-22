@@ -49,5 +49,52 @@
       "keywords": []
     }
   },
-  "knownFailures": []
+  "knownFailures": [
+    {
+      "check": "pst.0x1000",
+      "expected": "Autumn.\n",
+      "actual": "Autumn.\n\n",
+      "finding": "NEW-blank-line",
+      "stage": "unassigned"
+    },
+    {
+      "check": "mbox.header[date]",
+      "expected": [
+        "Sun, 27 Oct 2024 02:59:59 +0200"
+      ],
+      "actual": [
+        "Sun, 27 Oct 2024 00:59:59 +0000"
+      ],
+      "finding": "FID-012",
+      "stage": "1A"
+    },
+    {
+      "check": "mbox.header-order",
+      "expected": [
+        "received",
+        "from",
+        "to",
+        "subject",
+        "date",
+        "message-id"
+      ],
+      "actual": [
+        "from",
+        "date",
+        "subject",
+        "to",
+        "message-id",
+        "received"
+      ],
+      "finding": "FID-012",
+      "stage": "1A"
+    },
+    {
+      "check": "mbox.parts[0].content",
+      "expected": "Autumn.",
+      "actual": "Autumn.\n",
+      "finding": "NEW-blank-line",
+      "stage": "unassigned"
+    }
+  ]
 }

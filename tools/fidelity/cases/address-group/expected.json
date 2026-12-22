@@ -64,5 +64,63 @@
       "keywords": []
     }
   },
-  "knownFailures": []
+  "knownFailures": [
+    {
+      "check": "pst.0x1000",
+      "expected": "Dear board.\n",
+      "actual": "Dear board.\n\n",
+      "finding": "NEW-blank-line",
+      "stage": "unassigned"
+    },
+    {
+      "check": "mbox.header[to]",
+      "expected": [
+        "group \"The Board\", \"Bo Example\" <bo@example.org>, \"\" <cara@example.org>, end of group, \"Dan Example\" <dan@example.org>"
+      ],
+      "actual": [
+        "\"Bo Example\" <bo@example.org>, \"cara@example.org\" <cara@example.org>, \"Dan Example\" <dan@example.org>"
+      ],
+      "finding": "NEW-address-group",
+      "stage": "unassigned"
+    },
+    {
+      "check": "mbox.header[date]",
+      "expected": [
+        "Tue, 05 Mar 2024 10:41:00 +0100"
+      ],
+      "actual": [
+        "Tue, 05 Mar 2024 09:41:00 +0000"
+      ],
+      "finding": "FID-012",
+      "stage": "1A"
+    },
+    {
+      "check": "mbox.header-order",
+      "expected": [
+        "received",
+        "from",
+        "to",
+        "subject",
+        "date",
+        "message-id"
+      ],
+      "actual": [
+        "from",
+        "date",
+        "subject",
+        "to",
+        "message-id",
+        "received"
+      ],
+      "finding": "FID-012",
+      "stage": "1A"
+    },
+    {
+      "check": "mbox.parts[0].content",
+      "expected": "Dear board.",
+      "actual": "Dear board.\n",
+      "finding": "NEW-blank-line",
+      "stage": "unassigned"
+    }
+  ]
 }

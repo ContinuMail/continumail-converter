@@ -6,14 +6,11 @@
     "0x0037": "Unfinished",
     "0x0042": "Anna Example",
     "0x0065": "anna@example.com",
-    "0x0039": "133541055000000000",
+    "0x0039": "absent",
     "0x1035": "<draft@example.com>",
     "0x0E07": {
-      "value": {
-        "mask": 8,
-        "value": 8
-      },
-      "pendingNative": true
+      "mask": 8,
+      "value": 8
     },
     "0x1000": "Dear Bo, I wanted to\r\n",
     "0x1013": "absent",
@@ -22,7 +19,9 @@
   "visible": [
     "Dear Bo, I wanted to"
   ],
-  "recoverable": [],
+  "recoverable": [
+    "Tue, 05 Mar 2024 10:45:00 +0100"
+  ],
   "recipients": [
     {
       "type": 1,
@@ -55,5 +54,86 @@
       "keywords": []
     }
   },
-  "knownFailures": []
+  "knownFailures": [
+    {
+      "check": "pst.0x0039",
+      "expected": "absent",
+      "actual": "133541055000000000",
+      "finding": "NEW-draft",
+      "stage": "1B"
+    },
+    {
+      "check": "pst.0x0E07",
+      "expected": {
+        "mask": 8,
+        "value": 8
+      },
+      "actual": {
+        "mask": 8,
+        "value": 0
+      },
+      "finding": "NEW-draft",
+      "stage": "1B"
+    },
+    {
+      "check": "pst.0x1000",
+      "expected": "Dear Bo, I wanted to\n",
+      "actual": "Dear Bo, I wanted to\n\n",
+      "finding": "NEW-blank-line",
+      "stage": "unassigned"
+    },
+    {
+      "check": "pst.0x0E06",
+      "expected": "absent",
+      "actual": "133541055000000000",
+      "finding": "NEW-draft",
+      "stage": "1B"
+    },
+    {
+      "check": "mbox.header[date]",
+      "expected": [
+        "Tue, 05 Mar 2024 10:45:00 +0100"
+      ],
+      "actual": [
+        "Tue, 05 Mar 2024 09:45:00 +0000"
+      ],
+      "finding": "FID-012",
+      "stage": "1A"
+    },
+    {
+      "check": "mbox.header[x-mozilla-draft-info]",
+      "expected": [
+        "internal/draft; vcard=0; receipt=0; DSN=0; uuencode=0; attachmentreminder=0; deliveryformat=4"
+      ],
+      "actual": "absent",
+      "finding": "FID-012",
+      "stage": "1A"
+    },
+    {
+      "check": "mbox.header-order",
+      "expected": [
+        "from",
+        "to",
+        "subject",
+        "date",
+        "message-id"
+      ],
+      "actual": [
+        "from",
+        "date",
+        "subject",
+        "to",
+        "message-id"
+      ],
+      "finding": "FID-012",
+      "stage": "1A"
+    },
+    {
+      "check": "mbox.parts[0].content",
+      "expected": "Dear Bo, I wanted to",
+      "actual": "Dear Bo, I wanted to\n",
+      "finding": "NEW-blank-line",
+      "stage": "unassigned"
+    }
+  ]
 }

@@ -54,5 +54,66 @@
       "keywords": []
     }
   },
-  "knownFailures": []
+  "knownFailures": [
+    {
+      "check": "pst.0x1000",
+      "expected": "Popular mail.\n",
+      "actual": "Popular mail.\n\n",
+      "finding": "NEW-blank-line",
+      "stage": "unassigned"
+    },
+    {
+      "check": "pst.0x1082",
+      "expected": "absent",
+      "actual": "133541090400000000",
+      "finding": "FID-005",
+      "stage": "1A"
+    },
+    {
+      "check": "mbox.header[date]",
+      "expected": [
+        "Tue, 05 Mar 2024 11:44:00 +0100"
+      ],
+      "actual": [
+        "Tue, 05 Mar 2024 10:44:00 +0000"
+      ],
+      "finding": "FID-012",
+      "stage": "1A"
+    },
+    {
+      "check": "mbox.header-order",
+      "expected": [
+        "received",
+        "from",
+        "to",
+        "subject",
+        "date",
+        "message-id"
+      ],
+      "actual": [
+        "from",
+        "date",
+        "subject",
+        "to",
+        "message-id",
+        "received"
+      ],
+      "finding": "FID-012",
+      "stage": "1A"
+    },
+    {
+      "check": "mbox.parts[0].content",
+      "expected": "Popular mail.",
+      "actual": "Popular mail.\n",
+      "finding": "NEW-blank-line",
+      "stage": "unassigned"
+    },
+    {
+      "check": "mbox.state.forwarded",
+      "expected": true,
+      "actual": false,
+      "finding": "NEW-second-action",
+      "stage": "unassigned"
+    }
+  ]
 }

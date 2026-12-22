@@ -71,5 +71,109 @@
       "keywords": []
     }
   },
-  "knownFailures": []
+  "knownFailures": [
+    {
+      "check": "pst.attachments[1].visible",
+      "expected": true,
+      "actual": false,
+      "finding": "FID-028",
+      "stage": "unassigned"
+    },
+    {
+      "check": "mbox.header[date]",
+      "expected": [
+        "Tue, 05 Mar 2024 10:17:00 +0100"
+      ],
+      "actual": [
+        "Tue, 05 Mar 2024 09:17:00 +0000"
+      ],
+      "finding": "FID-012",
+      "stage": "1A"
+    },
+    {
+      "check": "mbox.header-order",
+      "expected": [
+        "received",
+        "from",
+        "to",
+        "subject",
+        "date",
+        "message-id"
+      ],
+      "actual": [
+        "from",
+        "date",
+        "subject",
+        "to",
+        "message-id",
+        "received"
+      ],
+      "finding": "FID-012",
+      "stage": "1A"
+    },
+    {
+      "check": "mbox.structure",
+      "expected": "multipart/encrypted(application/pgp-encrypted, application/octet-stream)",
+      "actual": "multipart/mixed(multipart/related(text/plain, application/octet-stream), application/pgp-encrypted)",
+      "finding": "NEW-pgp-structure",
+      "stage": "1B"
+    },
+    {
+      "check": "mbox.containers",
+      "expected": [
+        [
+          {
+            "protocol": "application/pgp-encrypted"
+          },
+          {}
+        ]
+      ],
+      "actual": [
+        [
+          {},
+          {}
+        ],
+        [
+          {
+            "type": "text/plain"
+          },
+          {}
+        ]
+      ],
+      "finding": "NEW-pgp-structure",
+      "stage": "1B"
+    },
+    {
+      "check": "mbox.parts[0].content",
+      "expected": "771a7e027f9c9914c7e60a3b59ec73cda422d88e9f2e5915b87a67fe14c81675",
+      "actual": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "finding": "NEW-pgp-structure",
+      "stage": "1B"
+    },
+    {
+      "check": "mbox.parts[0].header[content-description]",
+      "expected": [
+        "PGP/MIME version identification"
+      ],
+      "actual": "absent",
+      "finding": "NEW-pgp-structure",
+      "stage": "1B"
+    },
+    {
+      "check": "mbox.parts[1].header[content-description]",
+      "expected": [
+        "OpenPGP encrypted message"
+      ],
+      "actual": "absent",
+      "finding": "NEW-pgp-structure",
+      "stage": "1B"
+    },
+    {
+      "check": "mbox.parts[2].content",
+      "expected": "absent",
+      "actual": "771a7e027f9c9914c7e60a3b59ec73cda422d88e9f2e5915b87a67fe14c81675",
+      "finding": "NEW-pgp-structure",
+      "stage": "1B"
+    }
+  ]
 }

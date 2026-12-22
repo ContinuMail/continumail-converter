@@ -1,10 +1,7 @@
 {
   "description": "A non-delivery report with diagnostics and the returned message.",
   "outcome": "complete",
-  "class": {
-    "value": "REPORT.IPM.Note.NDR",
-    "pendingNative": true
-  },
+  "class": "REPORT.IPM.Note.NDR",
   "pst": {
     "0x0037": "Undelivered Mail Returned to Sender",
     "0x0042": "Mail Delivery System",
@@ -15,7 +12,8 @@
     "0x0E07": {
       "mask": 1,
       "value": 1
-    }
+    },
+    "0x1001": "Your message could not be delivered to gone@example.org."
   },
   "visible": [
     "Your message could not be delivered to gone@example.org."
@@ -32,19 +30,29 @@
       "address": "anna@example.com"
     }
   ],
-  "attachments": {
-    "value": [
-      {
-        "visible": true,
-        "message": {
-          "pst": {
-            "0x0037": "Returned subject"
+  "attachments": [
+    {
+      "visible": true,
+      "message": {
+        "class": "IPM.Note",
+        "pst": {
+          "0x0037": "Returned subject",
+          "0x1035": "<returned@example.com>"
+        },
+        "visible": [
+          "Returned message text"
+        ],
+        "recipients": [
+          {
+            "type": 1,
+            "name": "Gone Example",
+            "address": "gone@example.org"
           }
-        }
+        ],
+        "attachments": []
       }
-    ],
-    "pendingNative": true
-  },
+    }
+  ],
   "mbox": {
     "headers": {
       "Subject": [
@@ -90,5 +98,117 @@
       "keywords": []
     }
   },
-  "knownFailures": []
+  "knownFailures": [
+    {
+      "check": "pst.class",
+      "expected": "REPORT.IPM.Note.NDR",
+      "actual": "IPM.Note",
+      "finding": "FID-011",
+      "stage": "1B"
+    },
+    {
+      "check": "pst.0x1001",
+      "expected": "Your message could not be delivered to gone@example.org.",
+      "actual": "absent",
+      "finding": "FID-011",
+      "stage": "1B"
+    },
+    {
+      "check": "pst.attachments[0]",
+      "expected": "present",
+      "actual": "absent",
+      "finding": "FID-011",
+      "stage": "1B"
+    },
+    {
+      "check": "pst.recoverable[0]",
+      "expected": "550 5.1.1 No such mailbox",
+      "actual": "absent",
+      "finding": "FID-011",
+      "stage": "1B"
+    },
+    {
+      "check": "pst.recoverable[1]",
+      "expected": "Returned subject",
+      "actual": "absent",
+      "finding": "FID-011",
+      "stage": "1B"
+    },
+    {
+      "check": "pst.recoverable[2]",
+      "expected": "Returned message text",
+      "actual": "absent",
+      "finding": "FID-011",
+      "stage": "1B"
+    },
+    {
+      "check": "mbox.header[date]",
+      "expected": [
+        "Tue, 05 Mar 2024 10:23:00 +0100"
+      ],
+      "actual": [
+        "Tue, 05 Mar 2024 09:23:00 +0000"
+      ],
+      "finding": "FID-012",
+      "stage": "1A"
+    },
+    {
+      "check": "mbox.header-order",
+      "expected": [
+        "received",
+        "from",
+        "to",
+        "subject",
+        "date",
+        "message-id"
+      ],
+      "actual": [
+        "from",
+        "date",
+        "subject",
+        "to",
+        "message-id",
+        "received"
+      ],
+      "finding": "FID-012",
+      "stage": "1A"
+    },
+    {
+      "check": "mbox.structure",
+      "expected": "multipart/report(text/plain, message/delivery-status, message/rfc822)",
+      "actual": "text/plain",
+      "finding": "FID-011",
+      "stage": "1B"
+    },
+    {
+      "check": "mbox.containers",
+      "expected": [
+        [
+          {
+            "report-type": "delivery-status"
+          },
+          {}
+        ]
+      ],
+      "actual": [],
+      "finding": "FID-011",
+      "stage": "1B"
+    },
+    {
+      "check": "mbox.parts[1].content",
+      "expected": {
+        "valueSha256": "aa8c33198ee8772d53df10478699d3090bd33d7a242af974eddf3d727b1fe1c4"
+      },
+      "actual": "absent",
+      "finding": "FID-011",
+      "stage": "1B"
+    },
+    {
+      "check": "mbox.parts[2].content",
+      "expected": "529770efec145ecfb3e0d1a31db130188ed97df7df1b78005eb702d955bcbb74",
+      "actual": "absent",
+      "finding": "FID-011",
+      "stage": "1B"
+    }
+  ]
 }

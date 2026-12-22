@@ -57,5 +57,61 @@
       "keywords": []
     }
   },
-  "knownFailures": []
+  "knownFailures": [
+    {
+      "check": "pst.0x1000",
+      "expected": "The provider signed  this body.\n\nTwo  spaces and a blank line count.\n",
+      "actual": "The provider signed  this body.\n\nTwo  spaces and a blank line count.\n\n",
+      "finding": "NEW-blank-line",
+      "stage": "unassigned"
+    },
+    {
+      "check": "mbox.header[dkim-signature]",
+      "expected": {
+        "valueSha256": "54602e4002cbd56df27a03ea8878c97ce2989094c2b6bd7035fdafcd91f3e687"
+      },
+      "actual": "absent",
+      "finding": "FID-012",
+      "stage": "1A"
+    },
+    {
+      "check": "mbox.header[date]",
+      "expected": [
+        "Tue, 05 Mar 2024 10:15:00 +0100"
+      ],
+      "actual": [
+        "Tue, 05 Mar 2024 09:15:00 +0000"
+      ],
+      "finding": "FID-012",
+      "stage": "1A"
+    },
+    {
+      "check": "mbox.header-order",
+      "expected": [
+        "received",
+        "from",
+        "to",
+        "subject",
+        "date",
+        "message-id"
+      ],
+      "actual": [
+        "from",
+        "date",
+        "subject",
+        "to",
+        "message-id",
+        "received"
+      ],
+      "finding": "FID-012",
+      "stage": "1A"
+    },
+    {
+      "check": "mbox.parts[0].content",
+      "expected": "The provider signed  this body.\n\nTwo  spaces and a blank line count.",
+      "actual": "The provider signed  this body.\n\nTwo  spaces and a blank line count.\n",
+      "finding": "NEW-blank-line",
+      "stage": "unassigned"
+    }
+  ]
 }

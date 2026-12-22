@@ -204,7 +204,8 @@ jobs:
             relevant:
               - 'src/**'
               - 'tests/**'
-              - 'tools/pst-validate/**'
+              - 'vendor/**'
+              - 'tools/**'
               - 'fixtures/**'
               - 'Mail2Pst.sln'
               - '.github/workflows/ci.yml'
@@ -244,6 +245,59 @@ jobs:
       # Run ONLY the independent-validation gate, with the validator wired in. These tests skip in
       # the build-test matrix (env unset there); here they execute against real converter output.
       - name: Independent-reader gate
+        # shell: bash turns on pipefail, so a failing test run is not hidden by tee. A filter that finds no
+        # tests, or a test that skips itself, must not look like a pass either.
+        shell: bash
         env:
           MAIL2PST_PST_VALIDATOR: ${{ github.workspace }}/tools/pst-validate/target/release/pst-validate
-        run: dotnet test tests/Mail2Pst.Integration.Tests -c Release --filter "Category=IndependentValidation"
+          DOTNET_CLI_UI_LANGUAGE: en
+        run: |
+          dotnet test tests/Mail2Pst.Integration.Tests -c Release --filter "Category=IndependentValidation" \
+            -- RunConfiguration.TreatNoTestsAsError=true | tee validation.log
+          grep -Eq 'Skipped: +0,' validation.log
+
+  # Mandatory: judges converted mail against the originals with tools that share no code with the converter.
+  # It has no path filter, because a job skipped by a filter counts as passed. One command per step, because
+  # PowerShell only reports the exit code of the last command.
+  fidelity:
+    name: Mail fidelity
+    runs-on: windows-latest
+    env:
+      MAIL2PST_FIDELITY_REQUIRED: '1'
+      MAIL2PST_CLI: ${{ github.workspace }}\src\Mail2Pst.Cli\bin\Release\net8.0\Mail2Pst.Cli.exe
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up .NET 8 SDK
+        uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache cargo (pst-validate)
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: tools/pst-validate
+
+      - name: Test the comparison (fails when no test is found)
+        run: python -m unittest discover tools/fidelity
+
+      - name: Build the converter
+        run: dotnet build src/Mail2Pst.Cli -c Release
+
+      - name: Test the PST reader against converter output
+        run: cargo test --locked --manifest-path tools/pst-validate/Cargo.toml
+
+      - name: Build the PST reader
+        run: cargo build --locked --release --manifest-path tools/pst-validate/Cargo.toml
+
+      - name: Compare the corpus with the converter's output
+        run: python tools/fidelity/run.py --cli $env:MAIL2PST_CLI --validator tools/pst-validate/target/release/pst-validate.exe

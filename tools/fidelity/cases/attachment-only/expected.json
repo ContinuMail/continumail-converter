@@ -53,5 +53,85 @@
       "keywords": []
     }
   },
-  "knownFailures": []
+  "knownFailures": [
+    {
+      "check": "mbox.header[date]",
+      "expected": [
+        "Tue, 05 Mar 2024 10:50:00 +0100"
+      ],
+      "actual": [
+        "Tue, 05 Mar 2024 09:50:00 +0000"
+      ],
+      "finding": "FID-012",
+      "stage": "1A"
+    },
+    {
+      "check": "mbox.header-order",
+      "expected": [
+        "received",
+        "from",
+        "to",
+        "subject",
+        "date",
+        "message-id"
+      ],
+      "actual": [
+        "from",
+        "date",
+        "subject",
+        "to",
+        "message-id",
+        "received"
+      ],
+      "finding": "FID-012",
+      "stage": "1A"
+    },
+    {
+      "check": "mbox.structure",
+      "expected": "application/pdf",
+      "actual": "multipart/mixed(text/plain, application/pdf)",
+      "finding": "NEW-empty-text-part",
+      "stage": "unassigned"
+    },
+    {
+      "check": "mbox.containers",
+      "expected": [],
+      "actual": [
+        [
+          {},
+          {}
+        ]
+      ],
+      "finding": "NEW-empty-text-part",
+      "stage": "unassigned"
+    },
+    {
+      "check": "mbox.parts[0].content",
+      "expected": "3fa4e3112ecb3402696385ad6f0c43a75dfd2eb6d95f7f1ef8d44d992bf446a8",
+      "actual": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "finding": "NEW-empty-text-part",
+      "stage": "unassigned"
+    },
+    {
+      "check": "mbox.parts[0].name",
+      "expected": "only.pdf",
+      "actual": null,
+      "finding": "NEW-empty-text-part",
+      "stage": "unassigned"
+    },
+    {
+      "check": "mbox.parts[0].disposition",
+      "expected": "attachment",
+      "actual": null,
+      "finding": "NEW-empty-text-part",
+      "stage": "unassigned"
+    },
+    {
+      "check": "mbox.parts[1].content",
+      "expected": "absent",
+      "actual": "3fa4e3112ecb3402696385ad6f0c43a75dfd2eb6d95f7f1ef8d44d992bf446a8",
+      "finding": "NEW-empty-text-part",
+      "stage": "unassigned"
+    }
+  ]
 }

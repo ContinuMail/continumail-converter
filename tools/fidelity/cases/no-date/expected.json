@@ -50,5 +50,64 @@
       "keywords": []
     }
   },
-  "knownFailures": []
+  "knownFailures": [
+    {
+      "check": "pst.0x1000",
+      "expected": "Undated.\n",
+      "actual": "Undated.\n\n",
+      "finding": "NEW-blank-line",
+      "stage": "unassigned"
+    },
+    {
+      "check": "pst.0x0039",
+      "expected": "absent",
+      "actual": {
+        "runTime": true
+      },
+      "finding": "FID-010",
+      "stage": "1A"
+    },
+    {
+      "check": "pst.0x0E06",
+      "expected": "absent",
+      "actual": {
+        "runTime": true
+      },
+      "finding": "FID-010",
+      "stage": "1A"
+    },
+    {
+      "check": "mbox.header[date]",
+      "expected": "absent",
+      "actual": {
+        "runTime": true
+      },
+      "finding": "FID-010",
+      "stage": "1A"
+    },
+    {
+      "check": "mbox.header-order",
+      "expected": [
+        "from",
+        "to",
+        "subject",
+        "message-id"
+      ],
+      "actual": [
+        "from",
+        "subject",
+        "to",
+        "message-id"
+      ],
+      "finding": "FID-012",
+      "stage": "1A"
+    },
+    {
+      "check": "mbox.parts[0].content",
+      "expected": "Undated.",
+      "actual": "Undated.\n",
+      "finding": "NEW-blank-line",
+      "stage": "unassigned"
+    }
+  ]
 }

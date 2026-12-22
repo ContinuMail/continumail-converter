@@ -3,10 +3,7 @@
   "outcome": "complete",
   "class": "IPM.Note",
   "pst": {
-    "0x0037": {
-      "value": "Quarterly figures Quarterly figures Quarterly figures Quarterly figures Quarterly figures Quarterly figures Quarterly figures Quarterly figures Quarterly figures Quarterly figures Quarterly figures Quarterly figures Quarterly figures Quarterly figures 📈 end",
-      "pendingNative": true
-    },
+    "0x0037": "Quarterly figures Quarterly figures Quarterly figures Quarterly figures Quarterly figures Quarterly figures Quarterly figures Quarterly figures Quarterly figures Quarterly figures Quarterly figures Quarterly figures Quarterly figures Quarterly figures 📈 end",
     "0x0042": "Anna Example",
     "0x0065": "anna@example.com",
     "0x0E06": "133541046650000000",
@@ -17,7 +14,8 @@
       "value": 1
     },
     "0x1000": "Emoji subject.\r\n",
-    "0x1013": "absent"
+    "0x1013": "absent",
+    "0x0070": "Quarterly figures Quarterly figures Quarterly figures Quarterly figures Quarterly figures Quarterly figures Quarterly figures Quarterly figures Quarterly figures Quarterly figures Quarterly figures Quarterly figures Quarterly figures Quarterly figures 📈 end"
   },
   "visible": [
     "Emoji subject."
@@ -54,5 +52,85 @@
       "keywords": []
     }
   },
-  "knownFailures": []
+  "knownFailures": [
+    {
+      "check": "pst.0x0037",
+      "expected": {
+        "valueSha256": "66d13d5925441b7af7fa54a7082c601101b1addd2f01bdb7c904cb3ef401b782"
+      },
+      "actual": {
+        "valueSha256": "5a4df39abdc620be9891f45e48193cd5d196e8a503452634dde2c2df58d7fe78"
+      },
+      "finding": "FID-004",
+      "stage": "1B"
+    },
+    {
+      "check": "pst.0x1000",
+      "expected": "Emoji subject.\n",
+      "actual": "Emoji subject.\n\n",
+      "finding": "NEW-blank-line",
+      "stage": "unassigned"
+    },
+    {
+      "check": "pst.0x0070",
+      "expected": {
+        "valueSha256": "66d13d5925441b7af7fa54a7082c601101b1addd2f01bdb7c904cb3ef401b782"
+      },
+      "actual": {
+        "valueSha256": "5a4df39abdc620be9891f45e48193cd5d196e8a503452634dde2c2df58d7fe78"
+      },
+      "finding": "FID-004",
+      "stage": "1B"
+    },
+    {
+      "check": "mbox.header[subject]",
+      "expected": {
+        "valueSha256": "0bfab7be1fb178cbb69647bba5f2a03ae79fac11fdcc74e7a38d737ab26fcbd1"
+      },
+      "actual": {
+        "valueSha256": "771a3f8e0a6c362f95b492e7206cc4d3bad0b6b502bc71a9fb2d7323fa320c3b"
+      },
+      "finding": "FID-004",
+      "stage": "1B"
+    },
+    {
+      "check": "mbox.header[date]",
+      "expected": [
+        "Tue, 05 Mar 2024 10:31:00 +0100"
+      ],
+      "actual": [
+        "Tue, 05 Mar 2024 09:31:00 +0000"
+      ],
+      "finding": "FID-012",
+      "stage": "1A"
+    },
+    {
+      "check": "mbox.header-order",
+      "expected": [
+        "received",
+        "from",
+        "to",
+        "subject",
+        "date",
+        "message-id"
+      ],
+      "actual": [
+        "from",
+        "date",
+        "subject",
+        "to",
+        "message-id",
+        "received"
+      ],
+      "finding": "FID-012",
+      "stage": "1A"
+    },
+    {
+      "check": "mbox.parts[0].content",
+      "expected": "Emoji subject.",
+      "actual": "Emoji subject.\n",
+      "finding": "NEW-blank-line",
+      "stage": "unassigned"
+    }
+  ]
 }

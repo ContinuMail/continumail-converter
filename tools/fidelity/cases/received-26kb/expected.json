@@ -52,5 +52,42 @@
       "keywords": []
     }
   },
-  "knownFailures": []
+  "knownFailures": [
+    {
+      "check": "pst.0x1000",
+      "expected": "Many hops.\n",
+      "actual": "Many hops.\n\n",
+      "finding": "NEW-blank-line",
+      "stage": "unassigned"
+    },
+    {
+      "check": "mbox.header[date]",
+      "expected": [
+        "Tue, 05 Mar 2024 11:55:00 +0100"
+      ],
+      "actual": [
+        "Tue, 05 Mar 2024 10:55:00 +0000"
+      ],
+      "finding": "FID-012",
+      "stage": "1A"
+    },
+    {
+      "check": "mbox.header-order",
+      "expected": {
+        "valueSha256": "ce2438976165bc2701f1194194d2eab58245a6ac526101a86a1ee7d6333b248a"
+      },
+      "actual": {
+        "valueSha256": "1b158f9d3ee03ce657a667cc50759483a5e30e3ed577443042d59b86a2f672c6"
+      },
+      "finding": "FID-012",
+      "stage": "1A"
+    },
+    {
+      "check": "mbox.parts[0].content",
+      "expected": "Many hops.",
+      "actual": "Many hops.\n",
+      "finding": "NEW-blank-line",
+      "stage": "unassigned"
+    }
+  ]
 }

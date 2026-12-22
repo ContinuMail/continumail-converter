@@ -1,10 +1,7 @@
 {
   "description": "S/MIME clear-signed: the signed bytes and the signature stay exact.",
   "outcome": "complete",
-  "class": {
-    "value": "IPM.Note.SMIME.MultipartSigned",
-    "pendingNative": true
-  },
+  "class": "IPM.Note.SMIME.MultipartSigned",
   "pst": {
     "0x0037": "S/MIME signed",
     "0x0042": "Anna Example",
@@ -18,10 +15,7 @@
     "0x0E06": "133541034050000000"
   },
   "visible": [
-    {
-      "value": "The signed amount is 1,250.00 kr.",
-      "pendingNative": true
-    }
+    "The signed amount is 1,250.00 kr."
   ],
   "recoverable": [
     "The signed amount is 1,250.00 kr."
@@ -33,15 +27,19 @@
       "address": "bo@example.org"
     }
   ],
-  "attachments": {
-    "value": [
-      {
-        "name": "smime.p7m",
-        "visible": true
-      }
-    ],
-    "pendingNative": true
-  },
+  "attachments": [
+    {
+      "name": {
+        "value": "smime.p7m",
+        "pendingNative": true
+      },
+      "visible": {
+        "value": true,
+        "pendingNative": true
+      },
+      "mimeType": "multipart/signed"
+    }
+  ],
   "mbox": {
     "headers": {
       "Subject": [
@@ -75,5 +73,98 @@
       "keywords": []
     }
   },
-  "knownFailures": []
+  "knownFailures": [
+    {
+      "check": "pst.class",
+      "expected": "IPM.Note.SMIME.MultipartSigned",
+      "actual": "IPM.Note",
+      "finding": "NEW-smime-structure",
+      "stage": "1B"
+    },
+    {
+      "check": "pst.attachments[0].type",
+      "expected": "multipart/signed",
+      "actual": "application/pkcs7-signature",
+      "finding": "NEW-smime-structure",
+      "stage": "1B"
+    },
+    {
+      "check": "mbox.header[date]",
+      "expected": [
+        "Tue, 05 Mar 2024 10:10:00 +0100"
+      ],
+      "actual": [
+        "Tue, 05 Mar 2024 09:10:00 +0000"
+      ],
+      "finding": "FID-012",
+      "stage": "1A"
+    },
+    {
+      "check": "mbox.header-order",
+      "expected": [
+        "received",
+        "from",
+        "to",
+        "subject",
+        "date",
+        "message-id"
+      ],
+      "actual": [
+        "from",
+        "date",
+        "subject",
+        "to",
+        "message-id",
+        "received"
+      ],
+      "finding": "FID-012",
+      "stage": "1A"
+    },
+    {
+      "check": "mbox.structure",
+      "expected": "multipart/signed(text/plain, application/pkcs7-signature)",
+      "actual": "multipart/mixed(text/plain, application/pkcs7-signature)",
+      "finding": "NEW-smime-structure",
+      "stage": "1B"
+    },
+    {
+      "check": "mbox.containers",
+      "expected": [
+        [
+          {
+            "protocol": "application/pkcs7-signature",
+            "micalg": "sha-256"
+          },
+          {}
+        ]
+      ],
+      "actual": [
+        [
+          {},
+          {}
+        ]
+      ],
+      "finding": "NEW-smime-structure",
+      "stage": "1B"
+    },
+    {
+      "check": "mbox.outside-parts",
+      "expected": [
+        "This is an S/MIME signed message"
+      ],
+      "actual": [],
+      "finding": "NEW-smime-structure",
+      "stage": "1B"
+    },
+    {
+      "check": "mbox.protected[1]",
+      "expected": "458529f37cb7a09b8cd212ab85ed9cf543581821b120a2a96f5b6592259f69a0",
+      "actual": "904234301038324673f581a6871debecdfe098a1920f94911ce53d559aacd50a",
+      "finding": "NEW-smime-structure",
+      "stage": "1B"
+    }
+  ],
+  "native": [
+    "Outlook accepts the signature exactly as it accepts the original's"
+  ]
 }

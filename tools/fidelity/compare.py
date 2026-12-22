@@ -15,6 +15,7 @@ failure nobody has recorded. Prefixes:
 """
 
 import base64
+import email.utils
 import hashlib
 import html.parser
 import json
@@ -41,6 +42,7 @@ RULES = {
 }
 
 ABSENT = "absent"
+EMPTY = "stored without data"
 ADDRESS_HEADERS = {"from", "sender", "reply-to", "to", "cc", "bcc", "resent-from", "resent-sender", "resent-to",
                    "resent-cc", "resent-bcc", "disposition-notification-to", "return-receipt-to"}
 # Compared as MIME parts or as state instead of as headers.
@@ -72,13 +74,30 @@ def value_hash(value):
     return hashlib.sha256(json.dumps(value, sort_keys=True, ensure_ascii=False).encode("utf-8")).hexdigest()
 
 
-def _same(recorded, value):
+def filetime(seconds):
+    return int(seconds * 10_000_000) + 116_444_736_000_000_000
+
+
+def _in_run(value, window):
+    """Whether a FILETIME or a one-item Date header lies inside the run, given as two FILETIMEs."""
+    try:
+        if isinstance(value, list):
+            value = filetime(email.utils.parsedate_to_datetime(*value).timestamp())
+        return window is not None and window[0] <= int(value) <= window[1]
+    except (TypeError, ValueError):
+        return False
+
+
+def _same(recorded, value, window=None):
+    if recorded == {"runTime": True}:  # The converter wrote "now", so no exact value can be recorded.
+        return _in_run(value, window)
     if isinstance(recorded, dict) and set(recorded) == {"valueSha256"}:
         return recorded["valueSha256"] == value_hash(value)
     return recorded == value
 
 
-def judge(checks, known_failures, mode="development"):
+def judge(checks, known_failures, mode="development", window=None):
+    """window: start and end of the run as FILETIMEs, for known failures recorded as {"runTime": true}."""
     if mode not in ("development", "release"):
         raise ValueError(f"unknown mode {mode}")
     verdict, recorded, seen = Verdict(), {k["check"]: k for k in known_failures}, set()
@@ -99,7 +118,7 @@ def judge(checks, known_failures, mode="development"):
                 verdict.errors.append("fixed:" + check.id)
         elif entry is None:
             verdict.errors.append(check.id)
-        elif not (_same(entry["expected"], check.expected) and _same(entry["actual"], check.actual)):
+        elif not (_same(entry["expected"], check.expected) and _same(entry["actual"], check.actual, window)):
             verdict.errors.append("changed:" + check.id)
         else:
             verdict.known.append(check.id)
@@ -126,10 +145,10 @@ def compare_pst(dump, expected, mode="development"):
 
 _KEYS = {
     "": {"description", "class", "pst", "visible", "recoverable", "recipients", "attachments", "mbox", "outcome",
-         "knownFailures", "match"},
+         "knownFailures", "match", "native"},
     "mbox": {"headers", "structure", "parts", "protected", "state"},
     "part": {"type", "text", "sha256", "name", "disposition", "damaged", "message"},
-    "attachment": {"name", "visible", "sha256", "message"},
+    "attachment": {"name", "visible", "sha256", "message", "mimeType"},
     "known": {"check", "expected", "actual", "finding", "stage"},
     "protected": {"part", "sha256"},
 }
@@ -153,6 +172,9 @@ def validate(expected):
             raise ValueError("unknown state in expectation")
 
     keys("", expected)
+    if '"runTime"' in json.dumps([{k: v for k, v in expected.items() if k != "knownFailures"},
+                                  [entry.get("expected") for entry in expected.get("knownFailures", [])]]):
+        raise ValueError("runTime describes a known failure, never an expectation")
     mbox(expected.get("mbox", {}))
     for attachment in _pending(expected.get("attachments", []))[0]:
         keys("attachment", attachment)
@@ -637,9 +659,11 @@ class _ShownText(html.parser.HTMLParser):
 
 def _html(props):
     """(text or None, error) for the HTML body as a user sees it."""
-    value = props.get("0X1013")
-    if value is None:
+    if "0X1013" not in props:
         return None, None
+    value = props["0X1013"]
+    if value is None:
+        return "", None
     if _error(value) or "base64" not in value:
         return None, _error(value) or "the dump has no HTML bytes"
     try:
@@ -653,8 +677,10 @@ def _html(props):
     return " ".join("".join(parser.out).split()), None
 
 
-def _shown(props):
-    """(text, error, is HTML). Outlook shows the HTML body when there is one."""
+def _shown(props, kind):
+    """(text, error, is HTML). Outlook shows the HTML body when there is one, and the report text of a report."""
+    if str(kind).startswith("REPORT."):
+        return (props.get("0X1001") or "").replace("\r\n", "\n"), None, False
     text, error = _html(props)
     if text is not None or error:
         return text, error, True
@@ -689,6 +715,8 @@ def check_pst(message, expected, prefix="pst"):
     if message is None:
         return [Check(f"{prefix}.message", "fail", "present", ABSENT)]
     checks = [Check(f"{prefix}.message", "pass")] if prefix == "pst" else []
+    problem = message.get("error")
+    checks.append(Check(f"{prefix}.readable", "unverified" if problem else "pass", "readable", problem))
 
     def compare(name, value, actual, error=None, pending=False):
         status = "unverified" if error else "pending" if pending else "pass" if value == actual else "fail"
@@ -701,10 +729,13 @@ def check_pst(message, expected, prefix="pst"):
     props = {_property_key(k): v for k, v in message.get("props", {}).items()}
     for key, wanted in expected.get("pst", {}).items():
         value, pending = _pending(wanted)
-        actual = props.get(_property_key(key))
-        actual, error = ABSENT if actual is None else actual, _error(actual)
+        actual = props.get(_property_key(key), ABSENT)
+        error = _error(actual)
+        if actual is None:
+            actual = {"size": 0, "sha256": hashlib.sha256(b"").hexdigest()} if isinstance(value, dict) else \
+                "" if value == "" else EMPTY
         if not error and isinstance(value, dict) and "mask" in value:
-            actual = {"mask": value["mask"], "value": int(actual) & value["mask"]} if actual != ABSENT else ABSENT
+            actual = {"mask": value["mask"], "value": actual & value["mask"]} if isinstance(actual, int) else ABSENT
         elif not error and isinstance(value, dict) and "sha256" in value and isinstance(actual, dict):
             actual = {name: actual.get(name) for name in value}
         elif key == "0x0037" and isinstance(actual, str):
@@ -714,7 +745,7 @@ def check_pst(message, expected, prefix="pst"):
         compare(key, value, actual, error, pending)
 
     if expected.get("visible"):
-        text, error, is_html = _shown(props)
+        text, error, is_html = _shown(props, message.get("class"))
         position = 0
         for i, wanted in enumerate(expected["visible"]):
             value, pending = _pending(wanted)
@@ -734,7 +765,12 @@ def check_pst(message, expected, prefix="pst"):
     if expected.get("recoverable"):
         haystack = searchable(message)
         for i, value in enumerate(expected["recoverable"]):
-            compare(f"recoverable[{i}]", value, value if any(value in text for text in haystack) else ABSENT)
+            file = value["orFile"] if isinstance(value, dict) else None
+            value = value["text"] if isinstance(value, dict) else value
+            found = any(value in text for text in haystack) or (file is not None and file in haystack)
+            compare(f"recoverable[{i}]", value, value if found else ABSENT)
+    for i, fact in enumerate(expected.get("native", [])):
+        compare(f"native[{i}]", fact, "only a mail client can show this", None, True)
     return checks
 
 
@@ -779,6 +815,9 @@ def _check_attachments(message, wanted, compare, checks, prefix):
         hidden = props.get("0X7FFE")
         value, pending = _pending(entry["visible"])
         compare(f"{name}.visible", value, not hidden, _error(hidden), pending or all_pending)
+        if "mimeType" in entry:
+            compare(f"{name}.type", entry["mimeType"], props.get("0X370E", ABSENT), _error(props.get("0X370E")),
+                    all_pending)
         if "sha256" in entry:
             digest = found.get("sha256")
             missing = None if isinstance(digest, str) else "the dump has no attachment hash"

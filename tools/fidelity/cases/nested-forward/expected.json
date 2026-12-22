@@ -110,5 +110,71 @@
       "keywords": []
     }
   },
-  "knownFailures": []
+  "knownFailures": [
+    {
+      "check": "pst.attachments[0]",
+      "expected": "present",
+      "actual": "absent",
+      "finding": "FID-001",
+      "stage": "1B"
+    },
+    {
+      "check": "mbox.header[date]",
+      "expected": [
+        "Tue, 05 Mar 2024 10:56:00 +0100"
+      ],
+      "actual": [
+        "Tue, 05 Mar 2024 09:56:00 +0000"
+      ],
+      "finding": "FID-012",
+      "stage": "1A"
+    },
+    {
+      "check": "mbox.header-order",
+      "expected": [
+        "received",
+        "from",
+        "to",
+        "subject",
+        "date",
+        "message-id"
+      ],
+      "actual": [
+        "from",
+        "date",
+        "subject",
+        "to",
+        "message-id",
+        "received"
+      ],
+      "finding": "FID-012",
+      "stage": "1A"
+    },
+    {
+      "check": "mbox.structure",
+      "expected": "multipart/mixed(text/plain, message/rfc822)",
+      "actual": "text/plain",
+      "finding": "FID-001",
+      "stage": "1B"
+    },
+    {
+      "check": "mbox.containers",
+      "expected": [
+        [
+          {},
+          {}
+        ]
+      ],
+      "actual": [],
+      "finding": "FID-001",
+      "stage": "1B"
+    },
+    {
+      "check": "mbox.parts[1].content",
+      "expected": "c864a6fd1a0e6b25c5917acf10451306b1d567f49cce2b5cc73edd1798fffff3",
+      "actual": "absent",
+      "finding": "FID-001",
+      "stage": "1B"
+    }
+  ]
 }

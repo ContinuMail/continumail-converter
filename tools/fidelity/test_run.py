@@ -76,7 +76,8 @@ class RunTests(unittest.TestCase):
         self.environment = {}
         self.case("one", message(1, "First"), expectation(1, "First"))
         self.case("two", message(2, "Second"), expectation(2, "Second"))
-        self.dump = {"schemaVersion": 1, "unverified": 0, "messages": [dumped(1, "First"), dumped(2, "Second")]}
+        self.dump = {"schemaVersion": 1, "opened": True, "unverified": 0, "errors": [], "associatedMessages": [],
+                     "messages": [dumped(1, "First"), dumped(2, "Second")]}
 
     def case(self, name, original, expected):
         folder = self.root / "cases" / name
@@ -149,6 +150,11 @@ class RunTests(unittest.TestCase):
     def test_empty_or_unknown_selection_is_an_error(self):
         self.assertEqual(2, self.run_it("--case", "three")[0])
 
+    def test_a_mandatory_run_refuses_a_part_of_the_corpus(self):
+        self.environment["MAIL2PST_FIDELITY_REQUIRED"] = "1"
+        self.assertEqual(2, self.run_it("--case", "one")[0])
+        self.assertEqual(0, self.run_it()[0])
+
     def test_single_case(self):
         self.dump["messages"].pop()
         code, text = self.run_it("--case", "one")
@@ -194,6 +200,52 @@ class RunTests(unittest.TestCase):
         code, text = self.run_it()
         self.assertEqual(0, code, text)
         self.assertRegex(text, r"FID-004.*one")
+
+    def test_a_known_failure_that_gets_worse_fails(self):
+        self.case("one", message(1, "First"), expectation(1, "First", knownFailures=[
+            {"check": "mbox.parts[0].content", "expected": "First", "actual": "Fir", "finding": "X", "stage": "1B"}]))
+        self.environment["FAKE_REPLACE"] = "First|Fir"
+        self.assertEqual(0, self.run_it()[0])
+        self.environment["FAKE_REPLACE"] = "First|F"
+        code, text = self.run_it()
+        self.assertEqual(1, code)
+        self.assertIn("one: changed:mbox.parts[0].content", text)
+        self.environment["FAKE_REPLACE"] = "|"
+        code, text = self.run_it()
+        self.assertEqual(1, code)
+        self.assertIn("one: fixed:mbox.parts[0].content", text)
+
+    def test_notices_are_printed_and_never_fail(self):
+        self.dump["notices"] = [{"stage": "message", "notice": "whole file"}]
+        self.dump["messages"][0]["notices"] = ["the message has no recipient table"]
+        self.dump["associatedMessages"] = [{"folder": ["Calendar"], "class": "IPM.X", "props": {}, "recipients": [],
+                                            "attachments": [], "notices": ["Missing Sub-Node Tree on message"]}]
+        code, text = self.run_it()
+        self.assertEqual(0, code, text)
+        for notice in ("whole file", "the message has no recipient table", "Missing Sub-Node Tree on message"):
+            self.assertIn(notice, text)
+        self.assertNotIn("notice", self.run_it("--mode", "release")[1].lower().split("failed:")[1])
+
+    def test_an_error_in_a_hidden_item_fails(self):
+        self.dump["associatedMessages"] = [{"folder": ["Calendar"], "class": "IPM.X", "props": {}, "error": "bad"}]
+        self.dump["unverified"] = 1
+        code, text = self.run_it()
+        self.assertEqual(1, code)
+        self.assertIn("run.hidden-item: Calendar/IPM.X: bad", text)
+
+    def test_unreadable_values_outside_the_checks_fail_in_release(self):
+        self.dump["messages"][0]["props"]["0x1234"] = {"error": "bad"}
+        self.dump["unverified"] = 1
+        code, text = self.run_it()
+        self.assertEqual(0, code, text)
+        self.assertIn("one: props.0x1234: bad", text)
+        self.assertIn("run.unreadable", self.run_it("--mode", "release")[1])
+
+    def test_errors_of_the_whole_file_and_a_wrong_count_fail(self):
+        self.dump["errors"], self.dump["unverified"] = [{"stage": "folder table", "error": "bad"}], 1
+        self.assertIn("run.dump-error: folder table: bad", self.run_it()[1])
+        self.dump["errors"], self.dump["unverified"] = [], 3
+        self.assertIn("run.unreadable-count", self.run_it()[1])
 
     def test_known_failure_with_an_unknown_prefix_is_an_error(self):
         self.case("one", message(1, "First"), expectation(1, "First", knownFailures=[

@@ -60,5 +60,82 @@
       "keywords": []
     }
   },
-  "knownFailures": []
+  "knownFailures": [
+    {
+      "check": "pst.recoverable[0]",
+      "expected": "<asked@example.com>",
+      "actual": "absent",
+      "finding": "FID-011",
+      "stage": "1B"
+    },
+    {
+      "check": "pst.recoverable[1]",
+      "expected": "manual-action/MDN-sent-manually",
+      "actual": "absent",
+      "finding": "FID-011",
+      "stage": "1B"
+    },
+    {
+      "check": "mbox.header[date]",
+      "expected": [
+        "Tue, 05 Mar 2024 11:48:00 +0100"
+      ],
+      "actual": [
+        "Tue, 05 Mar 2024 10:48:00 +0000"
+      ],
+      "finding": "FID-012",
+      "stage": "1A"
+    },
+    {
+      "check": "mbox.header-order",
+      "expected": [
+        "received",
+        "from",
+        "to",
+        "subject",
+        "date",
+        "message-id"
+      ],
+      "actual": [
+        "from",
+        "date",
+        "subject",
+        "to",
+        "message-id",
+        "received"
+      ],
+      "finding": "FID-012",
+      "stage": "1A"
+    },
+    {
+      "check": "mbox.structure",
+      "expected": "multipart/report(text/plain, message/disposition-notification)",
+      "actual": "text/plain",
+      "finding": "FID-011",
+      "stage": "1B"
+    },
+    {
+      "check": "mbox.containers",
+      "expected": [
+        [
+          {
+            "report-type": "disposition-notification"
+          },
+          {}
+        ]
+      ],
+      "actual": [],
+      "finding": "FID-011",
+      "stage": "1B"
+    },
+    {
+      "check": "mbox.parts[1].content",
+      "expected": {
+        "valueSha256": "e44f74e1f071df9623e033e2b1e3575b6db329c0fcd05335a6cf80c0330d39f3"
+      },
+      "actual": "absent",
+      "finding": "FID-011",
+      "stage": "1B"
+    }
+  ]
 }

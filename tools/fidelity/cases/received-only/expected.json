@@ -50,5 +50,55 @@
       "keywords": []
     }
   },
-  "knownFailures": []
+  "knownFailures": [
+    {
+      "check": "pst.0x1000",
+      "expected": "No sent time.\n",
+      "actual": "No sent time.\n\n",
+      "finding": "NEW-blank-line",
+      "stage": "unassigned"
+    },
+    {
+      "check": "pst.0x0039",
+      "expected": "absent",
+      "actual": "133541068250000000",
+      "finding": "FID-010",
+      "stage": "1A"
+    },
+    {
+      "check": "mbox.header[date]",
+      "expected": "absent",
+      "actual": [
+        "Tue, 05 Mar 2024 10:07:05 +0000"
+      ],
+      "finding": "FID-010",
+      "stage": "1A"
+    },
+    {
+      "check": "mbox.header-order",
+      "expected": [
+        "received",
+        "from",
+        "to",
+        "subject",
+        "message-id"
+      ],
+      "actual": [
+        "from",
+        "subject",
+        "to",
+        "message-id",
+        "received"
+      ],
+      "finding": "FID-012",
+      "stage": "1A"
+    },
+    {
+      "check": "mbox.parts[0].content",
+      "expected": "No sent time.",
+      "actual": "No sent time.\n",
+      "finding": "NEW-blank-line",
+      "stage": "unassigned"
+    }
+  ]
 }

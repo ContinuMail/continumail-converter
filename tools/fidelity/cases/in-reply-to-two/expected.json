@@ -59,5 +59,67 @@
       "keywords": []
     }
   },
-  "knownFailures": []
+  "knownFailures": [
+    {
+      "check": "pst.0x1000",
+      "expected": "Both answered.\n",
+      "actual": "Both answered.\n\n",
+      "finding": "NEW-blank-line",
+      "stage": "unassigned"
+    },
+    {
+      "check": "mbox.header[date]",
+      "expected": [
+        "Tue, 05 Mar 2024 10:29:00 +0100"
+      ],
+      "actual": [
+        "Tue, 05 Mar 2024 09:29:00 +0000"
+      ],
+      "finding": "FID-012",
+      "stage": "1A"
+    },
+    {
+      "check": "mbox.header[in-reply-to]",
+      "expected": [
+        "<q1@example.com> <q2@example.com>"
+      ],
+      "actual": [
+        "<q1@example.com>"
+      ],
+      "finding": "NEW-in-reply-to",
+      "stage": "1A"
+    },
+    {
+      "check": "mbox.header-order",
+      "expected": [
+        "received",
+        "from",
+        "to",
+        "subject",
+        "date",
+        "message-id",
+        "in-reply-to",
+        "references"
+      ],
+      "actual": [
+        "from",
+        "date",
+        "subject",
+        "to",
+        "in-reply-to",
+        "references",
+        "message-id",
+        "received"
+      ],
+      "finding": "FID-012",
+      "stage": "1A"
+    },
+    {
+      "check": "mbox.parts[0].content",
+      "expected": "Both answered.",
+      "actual": "Both answered.\n",
+      "finding": "NEW-blank-line",
+      "stage": "unassigned"
+    }
+  ]
 }

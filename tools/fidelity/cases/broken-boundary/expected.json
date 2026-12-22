@@ -53,5 +53,66 @@
       "keywords": []
     }
   },
-  "knownFailures": []
+  "knownFailures": [
+    {
+      "check": "pst.recoverable[0]",
+      "expected": "Text behind a wrong boundary",
+      "actual": "absent",
+      "finding": "FID-029",
+      "stage": "unassigned"
+    },
+    {
+      "check": "mbox.header[date]",
+      "expected": [
+        "Tue, 05 Mar 2024 10:59:00 +0100"
+      ],
+      "actual": [
+        "Tue, 05 Mar 2024 09:59:00 +0000"
+      ],
+      "finding": "FID-012",
+      "stage": "1A"
+    },
+    {
+      "check": "mbox.header-order",
+      "expected": [
+        "received",
+        "from",
+        "to",
+        "subject",
+        "date",
+        "message-id"
+      ],
+      "actual": [
+        "from",
+        "date",
+        "subject",
+        "to",
+        "message-id",
+        "received"
+      ],
+      "finding": "FID-012",
+      "stage": "1A"
+    },
+    {
+      "check": "mbox.structure",
+      "expected": "multipart/mixed",
+      "actual": "text/plain",
+      "finding": "FID-029",
+      "stage": "unassigned"
+    },
+    {
+      "check": "mbox.parts[0].content",
+      "expected": "da213e693b681448f20a4a7769badf62c3125870fad64b501088b5e877549b54",
+      "actual": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "finding": "FID-029",
+      "stage": "unassigned"
+    },
+    {
+      "check": "outcome",
+      "expected": "source-damaged",
+      "actual": "complete",
+      "finding": "FID-029",
+      "stage": "unassigned"
+    }
+  ]
 }

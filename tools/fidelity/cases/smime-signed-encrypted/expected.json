@@ -59,5 +59,97 @@
       "keywords": []
     }
   },
-  "knownFailures": []
+  "knownFailures": [
+    {
+      "check": "mbox.header[date]",
+      "expected": [
+        "Tue, 05 Mar 2024 10:14:00 +0100"
+      ],
+      "actual": [
+        "Tue, 05 Mar 2024 09:14:00 +0000"
+      ],
+      "finding": "FID-012",
+      "stage": "1A"
+    },
+    {
+      "check": "mbox.header-order",
+      "expected": [
+        "received",
+        "from",
+        "to",
+        "subject",
+        "date",
+        "message-id"
+      ],
+      "actual": [
+        "from",
+        "date",
+        "subject",
+        "to",
+        "message-id",
+        "received"
+      ],
+      "finding": "FID-012",
+      "stage": "1A"
+    },
+    {
+      "check": "mbox.structure",
+      "expected": "application/pkcs7-mime",
+      "actual": "multipart/mixed(text/plain, application/pkcs7-mime)",
+      "finding": "NEW-smime-structure",
+      "stage": "1B"
+    },
+    {
+      "check": "mbox.containers",
+      "expected": [],
+      "actual": [
+        [
+          {},
+          {}
+        ]
+      ],
+      "finding": "NEW-smime-structure",
+      "stage": "1B"
+    },
+    {
+      "check": "mbox.parts[0].content",
+      "expected": "717d4b85f6ed5cb3ef7b3f1d61908e7cdc05aa6e47ae9f83d3eba217356082dd",
+      "actual": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "finding": "NEW-smime-structure",
+      "stage": "1B"
+    },
+    {
+      "check": "mbox.parts[0].name",
+      "expected": "smime.p7m",
+      "actual": null,
+      "finding": "NEW-smime-structure",
+      "stage": "1B"
+    },
+    {
+      "check": "mbox.parts[0].disposition",
+      "expected": "attachment",
+      "actual": null,
+      "finding": "NEW-smime-structure",
+      "stage": "1B"
+    },
+    {
+      "check": "mbox.parts[0].parameters",
+      "expected": {
+        "smime-type": "enveloped-data"
+      },
+      "actual": {},
+      "finding": "NEW-smime-structure",
+      "stage": "1B"
+    },
+    {
+      "check": "mbox.parts[1].content",
+      "expected": "absent",
+      "actual": "717d4b85f6ed5cb3ef7b3f1d61908e7cdc05aa6e47ae9f83d3eba217356082dd",
+      "finding": "NEW-smime-structure",
+      "stage": "1B"
+    }
+  ],
+  "native": [
+    "Outlook accepts the signature exactly as it accepts the original's"
+  ]
 }

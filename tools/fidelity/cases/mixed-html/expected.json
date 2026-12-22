@@ -57,5 +57,85 @@
       "keywords": []
     }
   },
-  "knownFailures": []
+  "knownFailures": [
+    {
+      "check": "pst.visible[1]",
+      "expected": "Middle bold",
+      "actual": "Before: a < b & c > d",
+      "finding": "FID-011",
+      "stage": "1A"
+    },
+    {
+      "check": "pst.visible[2]",
+      "expected": "After: <not a tag>",
+      "actual": "Before: a < b & c > d",
+      "finding": "FID-011",
+      "stage": "1A"
+    },
+    {
+      "check": "mbox.header[date]",
+      "expected": [
+        "Tue, 05 Mar 2024 10:21:00 +0100"
+      ],
+      "actual": [
+        "Tue, 05 Mar 2024 09:21:00 +0000"
+      ],
+      "finding": "FID-012",
+      "stage": "1A"
+    },
+    {
+      "check": "mbox.header-order",
+      "expected": [
+        "received",
+        "from",
+        "to",
+        "subject",
+        "date",
+        "message-id"
+      ],
+      "actual": [
+        "from",
+        "date",
+        "subject",
+        "to",
+        "message-id",
+        "received"
+      ],
+      "finding": "FID-012",
+      "stage": "1A"
+    },
+    {
+      "check": "mbox.structure",
+      "expected": "multipart/mixed(text/plain, text/html, text/plain)",
+      "actual": "text/plain",
+      "finding": "FID-011",
+      "stage": "1A"
+    },
+    {
+      "check": "mbox.containers",
+      "expected": [
+        [
+          {},
+          {}
+        ]
+      ],
+      "actual": [],
+      "finding": "FID-011",
+      "stage": "1A"
+    },
+    {
+      "check": "mbox.parts[1].content",
+      "expected": "<p>Middle <b>bold</b></p>",
+      "actual": "absent",
+      "finding": "FID-011",
+      "stage": "1A"
+    },
+    {
+      "check": "mbox.parts[2].content",
+      "expected": "After: <not a tag>",
+      "actual": "absent",
+      "finding": "FID-011",
+      "stage": "1A"
+    }
+  ]
 }

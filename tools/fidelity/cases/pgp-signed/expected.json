@@ -71,5 +71,81 @@
       "keywords": []
     }
   },
-  "knownFailures": []
+  "knownFailures": [
+    {
+      "check": "mbox.header[date]",
+      "expected": [
+        "Tue, 05 Mar 2024 10:16:00 +0100"
+      ],
+      "actual": [
+        "Tue, 05 Mar 2024 09:16:00 +0000"
+      ],
+      "finding": "FID-012",
+      "stage": "1A"
+    },
+    {
+      "check": "mbox.header-order",
+      "expected": [
+        "received",
+        "from",
+        "to",
+        "subject",
+        "date",
+        "message-id"
+      ],
+      "actual": [
+        "from",
+        "date",
+        "subject",
+        "to",
+        "message-id",
+        "received"
+      ],
+      "finding": "FID-012",
+      "stage": "1A"
+    },
+    {
+      "check": "mbox.structure",
+      "expected": "multipart/signed(text/plain, application/pgp-signature)",
+      "actual": "multipart/mixed(text/plain, application/pgp-signature)",
+      "finding": "NEW-pgp-structure",
+      "stage": "1B"
+    },
+    {
+      "check": "mbox.containers",
+      "expected": [
+        [
+          {
+            "micalg": "pgp-sha256",
+            "protocol": "application/pgp-signature"
+          },
+          {}
+        ]
+      ],
+      "actual": [
+        [
+          {},
+          {}
+        ]
+      ],
+      "finding": "NEW-pgp-structure",
+      "stage": "1B"
+    },
+    {
+      "check": "mbox.parts[1].header[content-description]",
+      "expected": [
+        "OpenPGP digital signature"
+      ],
+      "actual": "absent",
+      "finding": "NEW-pgp-structure",
+      "stage": "1B"
+    },
+    {
+      "check": "mbox.protected[1]",
+      "expected": "458529f37cb7a09b8cd212ab85ed9cf543581821b120a2a96f5b6592259f69a0",
+      "actual": "904234301038324673f581a6871debecdfe098a1920f94911ce53d559aacd50a",
+      "finding": "NEW-pgp-structure",
+      "stage": "1B"
+    }
+  ]
 }
