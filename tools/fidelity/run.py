@@ -419,12 +419,20 @@ class Judge:
             self.problem(f"run.unreadable-count: the dump counts {count} errors and shows {found}")
         return messages
 
-    def read_export(self, run, files, folder):
+    def read_export(self, run, files, folder, fixture_case=None):
         """The messages of an export, or None. An export that is not complete fails, even with all mail in it."""
         if run is None:
             return None
         claimed = (run.events[-1] if run.events else {}).get("outcome", "complete" if run.exit == 0 else None)
-        if run.exit != 0 or claimed != "complete":
+        if fixture_case is not None:
+            # A native PST has one run outcome. Compare its complete issue counts separately
+            # from every message-content check. A changed or fixed finding must be reviewed.
+            terminal = run.events[-1] if run.events else {}
+            expected = dict(exit=0, type="done", outcome="complete", issues=[], skipped=0)
+            actual = dict(exit=run.exit, **{k: terminal.get(k) for k in expected if k != "exit"})
+            self.add(fixture_case, [same("export.outcome", expected, actual)])
+            self.finish([fixture_case])
+        elif run.exit != 0 or claimed != "complete":
             self.problem(f"run.export-outcome: exit code {run.exit}, outcome {claimed}. Expected 0, complete")
         if not files:
             return None
@@ -587,7 +595,9 @@ def run_native(source, fixture, cases, pipeline, judge):
     mbox.parent.mkdir()
     index = source.with_suffix(".msf")
     if source.suffix == ".pst":
-        exported = judge.read_export(*pipeline.export(source), folder)
+        fixture_case = (Case(f"native/{source.parent.name}/export", None, fixture, None)
+                        if "knownFailures" in fixture else None)
+        exported = judge.read_export(*pipeline.export(source), folder, fixture_case)
         judge.add_mbox(cases, exported)
         if exported is None:
             judge.add_pst(cases, None, [folder])

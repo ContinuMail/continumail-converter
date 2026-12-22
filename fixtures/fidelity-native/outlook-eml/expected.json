@@ -1,6 +1,21 @@
 {
   "description": "Outlook 16.0.20625.20232 opened 78 of the synthetic cases itself (outlook.exe /eml) and stored a copy of each in this PST. outlookChange lists what Outlook made different, with the value it stored.",
   "folder": "Eml",
+  "knownFailures": [
+    {
+      "check": "export.outcome",
+      "finding": "FID-108",
+      "stage": "1A",
+      "expected": {"exit": 0, "type": "done", "outcome": "complete", "issues": [], "skipped": 0},
+      "actual": {
+        "exit": 4, "type": "incomplete", "outcome": "incomplete", "skipped": 0,
+        "issues": [
+          {"code": "transport-headers-omitted", "origin": "converter", "count": 1},
+          {"code": "address-reconstruction-failed", "origin": "converter", "count": 1}
+        ]
+      }
+    }
+  ],
   "hiddenItems": {
     "Calendar/IPM.Configuration.CategoryList": {
       "0x7C08": 244

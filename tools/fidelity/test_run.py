@@ -512,6 +512,26 @@ class RunTests(unittest.TestCase):
             self.assertIn(f"native/tb does not state {key}", self.run_it()[1])
 
 
+class NativeOutcome(unittest.TestCase):
+    def test_known_export_is_exact_and_still_blocks_release(self):
+        issues = [{"origin": "converter", "code": "header-omitted", "count": 1}]
+        terminal = {"type": "incomplete", "outcome": "incomplete", "issues": issues, "skipped": 0}
+        failed = run.Run(4, [terminal], {}, "", 0, 0)
+        expected = {"knownFailures": [{"check": "export.outcome", "finding": "FID-108", "stage": "1A",
+            "expected": {"exit": 0, "type": "done", "outcome": "complete", "issues": [], "skipped": 0},
+            "actual": dict(terminal, exit=4)}]}
+        for mode, result, errors in [
+                ("development", failed, False), ("release", failed, True),
+                ("development", failed._replace(exit=3), True),
+                ("development", failed._replace(events=[dict(terminal, issues=issues * 2)]), True),
+                ("development", failed._replace(events=[dict(terminal, skipped=1)]), True),
+                ("development", failed._replace(exit=0, events=[{"type": "done", "outcome": "complete",
+                                                               "issues": [], "skipped": 0}]), True)]:
+            judge = run.Judge(mode, False)
+            judge.read_export(result, {}, "Inbox", run.Case("fixture", None, expected, None))
+            self.assertEqual(errors, bool(judge.failures), judge.failures)
+
+
 class Matching(unittest.TestCase):
     @staticmethod
     def key(message_id=None, subject=None, text="", same=None):
