@@ -22,7 +22,7 @@ public class ExportCommandE2ETests
     // Concurrent async reads + an enforced timeout: reading one stream to end while the child fills
     // the other can deadlock, and Process.WaitForExit(ms) does NOT bound ReadToEnd(). Start both reads
     // first, await exit under a CancellationTokenSource, kill the tree AND drain the exit on timeout.
-    private static async Task<(int exit, string stdout, string stderr)> RunCliAsync(params string[] cliArgs)
+    internal static async Task<(int exit, string stdout, string stderr)> RunCliAsync(params string[] cliArgs)
     {
         var psi = new ProcessStartInfo("dotnet")
         {
@@ -63,7 +63,7 @@ public class ExportCommandE2ETests
         return doc.RootElement.Clone();
     }
 
-    private static JsonElement[] Events(string stdout) =>
+    internal static JsonElement[] Events(string stdout) =>
         stdout.Split('\n').Select(l => l.Trim()).Where(l => l.Length > 0).Select(ParseObject).ToArray();
 
     private static string Type(JsonElement e) => e.GetProperty("type").GetString()!;

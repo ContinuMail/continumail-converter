@@ -14,7 +14,7 @@ namespace Mail2Pst.Cli;
 /// assembly even for explicit-config mode where synthesis was never attempted.
 /// <paramref name="NoAppointments"/> reflects the <c>--no-appointments</c> flag; the runner uses this
 /// to skip appointment assembly even for explicit-config mode.</summary>
-internal sealed record ConvertResolution(ConversionConfig? Config, string? OutputDir, string? InputLabel, string? Error, int ExpectedTotal = -1, bool NoTasks = false, bool NoAppointments = false);
+internal sealed record ConvertResolution(ConversionConfig? Config, string? OutputDir, string? InputLabel, string? Error, int ExpectedTotal = -1, bool NoTasks = false, bool NoAppointments = false, DiscoveryResult? Discovery = null);
 
 /// <summary>
 /// Resolves `convert` arguments into a ConversionConfig (or an error), supporting --config (existing),
@@ -91,7 +91,7 @@ internal static class ConvertInput
                 DiscoveryResult discovery = MailProfileDiscovery.Discover(profileDir);
                 ConversionConfig config = ConfigFromDiscovery.Build(discovery, template,
                     includeContacts: !noContacts, includeTasks: !noTasks, includeAppointments: !noAppointments);
-                return new(config, outputDir, profileDir, null, expectedTotal, NoTasks: noTasks, NoAppointments: noAppointments);
+                return new(config, outputDir, profileDir, null, expectedTotal, NoTasks: noTasks, NoAppointments: noAppointments, Discovery: discovery);
             }
             catch (Exception ex)
             {

@@ -60,6 +60,20 @@ mail2pst-cli convert --profile "profiles/example.default" --output "out/profile"
 - `scan` parses mbox files without creating a PST. The JSON result includes message counts, date ranges, raw file sizes (`sourceBytes`) and estimated output sizes (`bytes`). For long lists, use `--input-list paths.txt` with one path per line.
 - `convert --profile` discovers the profile and uses one output group by default. Use `--config` to specify conversion options.
 
+### Conversion and export results
+
+For `convert` and non-preview `export`, check the process exit code and the last JSON line.
+
+| Exit | Event | Meaning |
+| --- | --- | --- |
+| 0 | `done` | `complete` or `complete-with-limitations` |
+| 1 | `error` | Fatal failure. Check `outputs` for known finished parts before retrying. |
+| 2 | `cancelled` | The run was interrupted. |
+| 3 | `incomplete` | `source-damaged` means confirmed source damage requires review and acceptance. |
+| 4 | `incomplete` | `incomplete` means the converter omitted, changed or could not verify data. |
+
+Both `done` and `incomplete` include `outcome`, `outputs`, the report path in `report`, and an `issues` array grouped by `code` and `origin` with a `count` for each pair. Converter issues take precedence over source damage. Profile discovery omissions can cause exit 4 even when every discovered message converted. Keep the originals and review the report before using partial output.
+
 ### Configure an archive conversion
 
 Save the following as `config.json`. Relative source paths resolve from the working directory where you run the CLI.

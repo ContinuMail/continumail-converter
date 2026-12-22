@@ -10,6 +10,7 @@ using System.Threading;
 using Mail2Pst.Core;
 using Mail2Pst.Core.Config;
 using Mail2Pst.Core.Progress;
+using Mail2Pst.Core.Reporting;
 
 namespace Mail2Pst.Cli;
 
@@ -85,6 +86,7 @@ internal static class ConvertCommand
             cts.Cancel();
         });
 
+        IReadOnlyList<string> completed = Array.Empty<string>();
         var stopwatch = System.Diagnostics.Stopwatch.StartNew();
 
         try
@@ -109,8 +111,8 @@ internal static class ConvertCommand
                             tasksConverted = p.TasksConverted,
                             tasksTotal = p.TasksTotal });
                         break;
-                    case WarningEvent w:
-                        CliArgs.WriteJsonLine(new { type = "warning", source = w.Source, identifier = w.Identifier, reason = w.Reason });
+                    case WarningEvent:
+                        CliArgs.WriteJsonLine(new { type = "warning", source = "", identifier = "", reason = "Conversion warning." });
                         break;
                 }
             }, cts.Token, precomputedTotalMessages: resolved.ExpectedTotal, skipTasks: resolved.NoTasks, skipAppointments: resolved.NoAppointments);
@@ -134,6 +136,22 @@ internal static class ConvertCommand
                 return 2;
             }
 
+            completed = report.OutputFiles;
+            if (resolved.Discovery is { } discovery)
+            {
+                // Most skips have a matching warning. Count each omitted entry once.
+                foreach (var skip in discovery.Skipped)
+                {
+                    if (skip.Code == "metadata-files-skipped") continue;
+                    report.RecordIssue(new("profile-" + skip.Code, IssueOrigin.Converter, "", "Profile entry skipped."));
+                }
+                foreach (var warning in discovery.Warnings)
+                {
+                    if (warning.Code == "custom-mail-location")
+                        report.RecordIssue(new("profile-custom-mail-location", IssueOrigin.Converter, "", "Custom mail location outside profile."));
+                }
+            }
+
             string reportJsonPath = Path.Combine(outputDir, "conversion-report.json");
             File.WriteAllText(reportJsonPath, report.ToJson());
 
@@ -148,7 +166,9 @@ internal static class ConvertCommand
 
             CliArgs.WriteJsonLine(new
             {
-                type = "done",
+                type = report.ExitCode == 0 ? "done" : "incomplete",
+                outcome = report.OutcomeName,
+                issues = report.IssueSummary,
                 converted = report.ConvertedCount,
                 skipped = report.SkippedCount,
                 warnings = report.WarningCount,
@@ -171,18 +191,13 @@ internal static class ConvertCommand
                 taskWarnings = report.TaskWarningCount,
             });
 
-            return 0;
-        }
-        catch (ConfigValidationException ex)
-        {
-            CliArgs.WriteJsonLine(new { type = "error", stage = "convert", message = ex.Message, fatal = true });
-            Console.Error.WriteLine($"Config error: {ex.Message}");
-            return 1;
+            return report.ExitCode;
         }
         catch (Exception ex)
         {
-            CliArgs.WriteJsonLine(new { type = "error", stage = "convert", message = ex.Message, fatal = true });
-            Console.Error.WriteLine($"Fatal error: {ex.Message}");
+            var outputs = ex.Data["CompletedOutputs"] as string[] ?? completed;
+            CliArgs.WriteJsonLine(new { type = "error", stage = "convert", message = "Conversion failed.", fatal = true, outputs });
+            Console.Error.WriteLine("Conversion failed.");
             return 1;
         }
         finally

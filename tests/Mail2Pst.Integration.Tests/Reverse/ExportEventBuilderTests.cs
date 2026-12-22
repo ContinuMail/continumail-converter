@@ -27,9 +27,9 @@ public class ExportEventBuilderTests
         JsonElement e = Serialize(ExportCommand.BuildSkippedEvent(new ExportSkip("Parent / Inbox", 4, "InvalidDataException: bad node")));
         Assert.Equal("skipped", e.GetProperty("type").GetString());
         Assert.Equal("export", e.GetProperty("command").GetString());
-        Assert.Equal("Parent / Inbox", e.GetProperty("folderPath").GetString());
+        Assert.Equal("", e.GetProperty("folderPath").GetString());
         Assert.Equal(4, e.GetProperty("messageIndex").GetInt32());
-        Assert.Equal("InvalidDataException: bad node", e.GetProperty("reason").GetString());
+        Assert.Equal("Item skipped.", e.GetProperty("reason").GetString());
         Assert.False(e.TryGetProperty("message", out _));   // NOT a warning
     }
 
@@ -39,7 +39,7 @@ public class ExportEventBuilderTests
         JsonElement e = Serialize(ExportCommand.BuildWarningEvent("reconstructor warning"));
         Assert.Equal("warning", e.GetProperty("type").GetString());
         Assert.Equal("export", e.GetProperty("command").GetString());
-        Assert.Equal("reconstructor warning", e.GetProperty("message").GetString());
+        Assert.Equal("Export warning.", e.GetProperty("message").GetString());
         Assert.False(e.TryGetProperty("folderPath", out _));   // NOT a skip
         Assert.False(e.TryGetProperty("reason", out _));
     }
