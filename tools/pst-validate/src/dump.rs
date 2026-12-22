@@ -32,6 +32,10 @@ const MAX_DEPTH: usize = 64;
 const ATTACH_DATA: u16 = 0x3701;
 const ATTACH_METHOD: u16 = 0x3705;
 const MESSAGE_CLASS: u16 = 0x001A;
+const MESSAGE_FLAGS: u16 = 0x0E07;
+const HAS_ATTACHMENT: i32 = 0x10; // MSGFLAG_HASATTACH
+const HAS_ATTACHMENTS: u16 = 0x0E1B;
+const DISPLAY_RECIPIENTS: [u16; 3] = [0x0E04, 0x0E03, 0x0E02]; // To, Cc, Bcc
 const HTML: u16 = 0x1013;
 
 pub fn dump(path: &str) -> Value {
@@ -325,15 +329,32 @@ impl Dumper {
         }
         let class = props.get("0x001A").cloned().unwrap_or(Value::Null);
 
+        // What the message says it holds. An absent structure is only harmless if it claims nothing.
+        let value = |id| message.properties().get(id);
+        let has_attachments = matches!(value(MESSAGE_FLAGS),
+                Some(PropertyValue::Integer32(flags)) if flags & HAS_ATTACHMENT != 0)
+            || matches!(value(HAS_ATTACHMENTS), Some(PropertyValue::Boolean(true)));
+        let names_recipients = DISPLAY_RECIPIENTS.iter().any(|&id| match value(id) {
+            Some(PropertyValue::Unicode(names)) => !names.buffer().is_empty(),
+            Some(PropertyValue::String8(names)) => !names.buffer().is_empty(),
+            _ => false,
+        });
+
+        // What is missing or unreadable in the message as a whole. The rest of it is still read.
+        let mut problems = Vec::new();
         // Outlook itself writes messages without these: absent, not unreadable, so not counted.
         let mut notices = Vec::new();
         if !message.has_sub_node_tree() {
             notices.push("Missing Sub-Node Tree on message");
-        } else if message.recipient_table().is_none() {
-            notices.push("the message has no recipient table");
         }
-        // What could not be read about the message as a whole. The rest of it is still read.
-        let mut problems = Vec::new();
+        if message.recipient_table().is_none() {
+            if names_recipients {
+                problems
+                    .push("the message names recipients, but has no recipient table".to_string());
+            } else if message.has_sub_node_tree() {
+                notices.push("the message has no recipient table");
+            }
+        }
         let tables = [
             ("recipient table", message.recipient_table()),
             ("attachment table", message.attachment_table()),
@@ -344,6 +365,9 @@ impl Dumper {
             }
         }
         let rows = row_ids(message.attachment_table());
+        if has_attachments && rows.is_empty() {
+            problems.push("the message says it has attachments, but none can be found".to_string());
+        }
         for node in message.attachment_nodes() {
             if !rows.contains(&u32::from(node)) {
                 problems.push(format!(

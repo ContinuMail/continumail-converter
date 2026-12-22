@@ -397,6 +397,109 @@ public class PstDumpReaderTests
         Assert.True(dump.RootElement.GetProperty("unverified").GetInt32() >= 1);
     }
 
+    // Too long for the heap, so the message gets a sub-node tree without any table in it.
+    private static readonly string LongBody = new('b', 5000);
+
+    private const string LostAttachments = "the message says it has attachments, but none can be found";
+    private const string LostRecipients = "the message names recipients, but has no recipient table";
+
+    [SkippableTheory]
+    [InlineData(0x0E07, "no tree")]
+    [InlineData(0x0E1B, "no tree")]
+    [InlineData(0x0E07, "no table")]
+    [InlineData(0x0E1B, "no table")]
+    [InlineData(0x0E07, "empty table")]
+    public void Dump_ReportsAttachmentsTheMessageSaysItHas_ButCannotBeFound(int flag, string shape)
+    {
+        Skip.If(PstValidatorRunner.ValidatorPath is null, SkipReason);
+
+        using JsonDocument dump = BuildAndDump((file, folder) =>
+        {
+            Note note = shape == "no tree" ? Bare(file, folder) : NewNote(file, folder, "Lost");
+            if (shape == "empty table") note.CreateAttachmentTableIfNotExist();
+            ClaimAttachments(note, flag);
+            return note;
+        });
+
+        JsonElement message = OnlyMessage(dump);
+        Assert.Equal(LostAttachments, message.GetProperty("error").GetString());
+        Assert.Equal(1, dump.RootElement.GetProperty("unverified").GetInt32());
+    }
+
+    [SkippableFact]
+    public void Dump_ReportsLostAttachmentsOfAnAttachedMessage()
+    {
+        Skip.If(PstValidatorRunner.ValidatorPath is null, SkipReason);
+
+        using JsonDocument dump = BuildAndDump((file, folder) =>
+        {
+            Note outer = NewNote(file, folder, "Outer");
+            Note inner = NewNote(file, folder, "Inner");
+            ClaimAttachments(inner, 0x0E07);
+            inner.SaveChanges();
+            Embed(file, outer, inner);
+            return outer;
+        });
+
+        JsonElement inner = Assert.Single(OnlyMessage(dump).GetProperty("attachments").EnumerateArray())
+            .GetProperty("message");
+        Assert.Equal(LostAttachments, inner.GetProperty("error").GetString());
+        Assert.Equal(1, dump.RootElement.GetProperty("unverified").GetInt32());
+    }
+
+    [SkippableTheory]
+    [InlineData(0x0E04)]
+    [InlineData(0x0E03)]
+    [InlineData(0x0E02)]
+    public void Dump_ReportsNamedRecipientsWithoutARecipientTable(int property)
+    {
+        Skip.If(PstValidatorRunner.ValidatorPath is null, SkipReason);
+
+        using JsonDocument dump = BuildAndDump((file, folder) =>
+        {
+            Note note = NewNote(file, folder, "Unaddressed", LongBody, recipient: false);
+            note.PC.SetStringProperty((PropertyID)property, "R");
+            return note;
+        });
+
+        JsonElement message = OnlyMessage(dump);
+        Assert.Equal(LostRecipients, message.GetProperty("error").GetString());
+        Assert.False(message.TryGetProperty("notices", out _), message.GetRawText());
+        Assert.Equal(1, dump.RootElement.GetProperty("unverified").GetInt32());
+    }
+
+    [SkippableFact]
+    public void Dump_OnlyNotesAbsentStructures_WhenTheMessageClaimsNothing()
+    {
+        Skip.If(PstValidatorRunner.ValidatorPath is null, SkipReason);
+
+        using JsonDocument dump = BuildAndDump((file, folder) =>
+        {
+            Note note = NewNote(file, folder, "Plain", LongBody, recipient: false);
+            note.PC.SetStringProperty(PropertyID.PidTagDisplayTo, "");
+            note.PC.SetBooleanProperty((PropertyID)0x0E1B, false);
+            return note;
+        });
+
+        AssertNotice(OnlyMessage(dump), "the message has no recipient table");
+        Assert.Equal(0, dump.RootElement.GetProperty("unverified").GetInt32());
+    }
+
+    private static Note Bare(PSTFile file, PSTFolder folder)
+    {
+        Note note = Note.CreateNewNote(file, folder.NodeID);
+        note.Subject = "Bare";
+        return note;
+    }
+
+    private static void ClaimAttachments(Note note, int flag)
+    {
+        if (flag == 0x0E07)
+            note.PC.SetInt32Property(PropertyID.PidTagMessageFlags, 0x10);
+        else
+            note.PC.SetBooleanProperty((PropertyID)flag, true);
+    }
+
     private static void AssertNotice(JsonElement message, string text)
     {
         Assert.False(message.TryGetProperty("error", out _), message.GetRawText());

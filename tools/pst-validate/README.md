@@ -59,6 +59,10 @@ Prints one JSON object with every message property the reader can see:
   not counted in `unverified`: `Missing Sub-Node Tree on message` (no recipients or attachments
   to read) and `the message has no recipient table`. Outlook writes such messages itself. The
   field is left out when there is nothing to note.
+- An absence the message itself contradicts is a counted error, attached messages included:
+  `the message says it has attachments, but none can be found` (`0x0E07` bit `0x10` or
+  `0x0E1B`, and no attachment table or an empty one) and `the message names recipients, but has
+  no recipient table` (`0x0E04`, `0x0E03` or `0x0E02` non-empty).
 - A string's one trailing NUL, if it has one, is removed.
 - Errors are also raised for: a folder table or has-subfolders flag that cannot be read; a row
   index that disagrees with the rows, or bytes left over after them; an attachment with no row
