@@ -70,13 +70,6 @@
   },
   "knownFailures": [
     {
-      "check": "outcome",
-      "expected": "incomplete",
-      "actual": "complete",
-      "finding": "FID-002",
-      "stage": "1A"
-    },
-    {
       "check": "pst.message",
       "expected": "present",
       "actual": "absent",

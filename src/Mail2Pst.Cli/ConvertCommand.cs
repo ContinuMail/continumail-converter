@@ -130,6 +130,7 @@ internal static class ConvertCommand
                     outputs = report.OutputFiles,
                     converted = report.ConvertedCount,
                     skipped = report.SkippedCount,
+                    sourcesSkipped = report.SourcesSkipped,
                     warnings = report.WarningCount,
                     elapsedMs = stopwatch.ElapsedMilliseconds,
                 });

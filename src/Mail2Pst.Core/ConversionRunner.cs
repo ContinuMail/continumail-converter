@@ -364,6 +364,12 @@ public class ConversionRunner
             // deletion and any surviving completed parts on the report.
             report.MarkCancelled();
         }
+        catch (Exception ex)
+        {
+            // Keep the original exception and include completed parts from earlier output groups.
+            ex.Data["CompletedOutputs"] = report.OutputFiles.ToArray();
+            throw;
+        }
 
         return report;
     }

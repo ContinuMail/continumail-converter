@@ -257,6 +257,7 @@ public class PstWriter
         if (fatal is not null)
         {
             DiscardPart(recordDeletion: false);
+            report.AddOutputFiles(partManager.OutputFiles.Where(p => !string.Equals(p, partManager.CurrentPath, StringComparison.Ordinal)));
             fatal.Throw();
         }
 

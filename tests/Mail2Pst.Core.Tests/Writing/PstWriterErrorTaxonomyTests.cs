@@ -175,6 +175,7 @@ public class PstWriterErrorTaxonomyTests
                 writer.WritePlan(plan, messages, outputDir, report));
 
             string part1 = Path.Combine(outputDir, "Archive-1.pst");
+            Assert.Equal(part1, Assert.Single(report.OutputFiles));
             Assert.True(File.Exists(part1), "completed part 1 must remain on disk");
             Assert.False(File.Exists(part2), "in-progress part 2 must be deleted");
             // Belt-and-suspenders against split-naming assumptions: the ONLY surviving .pst
