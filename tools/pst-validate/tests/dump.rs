@@ -67,6 +67,11 @@ fn dump_reports_subject_recipient_and_attachment_hash() {
         .matches("\"error\"")
         .count();
     assert_eq!(dump["unverified"], hidden, "{text}");
+    // Named even though the reader cannot open it: the folder's table row gives the class.
+    assert_eq!(
+        dump["associatedMessages"][0]["class"], "IPM.Configuration.CategoryList",
+        "{text}"
+    );
     let message = messages
         .iter()
         .find(|m| {

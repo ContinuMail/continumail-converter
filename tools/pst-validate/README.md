@@ -10,7 +10,8 @@ walks the folder tree, and prints one JSON object with per-folder message counts
 - **Not** part of the ContinuMail Converter product. Not linked into the engine, CLI, or desktop app.
 - **Not** included in product **release artifacts** (the source lives in the repo; it is just never
   packaged/shipped).
-- The MIT `outlook-pst` dependency is acknowledged in the repo `NOTICE`.
+- The MIT `outlook-pst` dependency is acknowledged in the repo `NOTICE`. It is vendored in
+  `vendor/outlook-pst` with local fixes, listed in `vendor/outlook-pst-MODIFICATIONS.md`.
 
 ## Build / test (reproducible)
 
@@ -44,6 +45,8 @@ Prints one JSON object with every message property the reader can see:
 - Strings are raw text (a subject keeps its `\u0001` prefix marker). Times are FILETIME
   integers as strings. Numbers and booleans are JSON values. Binaries are
   `{"size":n,"sha256":"..."}`; PidTagHtml (`0x1013`) on a message also has `base64`.
+- An attached message (method 5) is under `message`, in the same shape, and its
+  attachment property `0x3701` is `{"object":{"size":n}}`.
   A stored error code is `{"errorCode":n}`.
 - `null` is what the reader returns for a string or binary stored with no data, and for a
   missing `class`, recipient field, or attachment `size` and `sha256`.
@@ -61,20 +64,15 @@ The test against real converter output needs `MAIL2PST_CLI` (the built
 
 ## Known limitations
 
-- **Properties can be missing from the dump without an error (`outlook-pst 1.2.0`).** The
-  crate cannot parse `PtypObject` (0x000D) or any other type outside its list, and stops
-  reading a property list at the first such record. That property and all with higher IDs
-  are then absent and nothing is reported. An expected value shows as missing; a check that
-  a property is absent is not proof on its own. The converter writes `PtypObject` only on
-  attached-message attachments, where the loss is noticed (next item).
-- **Attached messages (method 5) and OLE objects (method 6) cannot be opened**, because of
-  the above. The attachment has its `method` from the table row, an `error`, and no
-  `message`, `size`, `sha256` or properties.
-- **A zero-byte attachment cannot be opened.** The crate rejects its empty data, so it is
-  an `error` without properties.
-- **A message without a sub-node tree cannot be opened.** The converter's hidden category
-  list in Calendar is one, so each dump of its output counts one unverified item in
-  `associatedMessages`.
+- **A message without a sub-node tree cannot be opened**, so none of its properties are
+  dumped. It has an `error` and, from the folder's table row, its `class`. Converter output
+  has such items: the hidden `IPM.Configuration.CategoryList` in Calendar (in
+  `associatedMessages`), and any message with neither recipients nor attachments.
+- **A property of a type the reader does not know** (for example PtypServerId, 0x00FB) is
+  an `error` naming the type; its value is not read. In a recipient, attachment or folder
+  table, such a column makes the whole table unreadable.
+- **OLE object attachments (method 6) cannot be opened**: the attachment has `method` and
+  `error` only.
 - An unreadable associated contents table looks like an empty one, so its hidden items are
   missing from `associatedMessages` without an error.
 - **A string with an embedded NUL ends there**, and an odd trailing byte of a Unicode
@@ -85,7 +83,7 @@ The test against real converter output needs `MAIL2PST_CLI` (the built
 - An unavailable contents table is accepted only for a folder declaring zero messages.
   The library cannot distinguish an absent table from an unreadable one.
 
-- **Corrupt hierarchy table is read as a leaf (bounded by `outlook-pst 1.2.0`).** The crate's public
+- **Corrupt hierarchy table is read as a leaf (bounded by `outlook-pst`).** The crate's public
   `Folder::hierarchy_table()` returns `Option` and collapses both "no hierarchy table" and "hierarchy
   table present but unreadable" into `None` (its internal `read_table(..).ok()?` discards the read
   error). There is no `Result`-returning table accessor, so this tool cannot distinguish a corrupt

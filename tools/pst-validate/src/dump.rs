@@ -27,7 +27,11 @@ use std::{
     rc::Rc,
 };
 
+/// Attached messages nest; a corrupt file must not recurse without end.
+const MAX_DEPTH: usize = 64;
+const ATTACH_DATA: u16 = 0x3701;
 const ATTACH_METHOD: u16 = 0x3705;
+const MESSAGE_CLASS: u16 = 0x001A;
 const HTML: u16 = 0x1013;
 
 pub fn dump(path: &str) -> Value {
@@ -194,11 +198,11 @@ impl Dumper {
             }
         }
         for id in row_ids(folder.contents_table()) {
-            let message = self.folder_message(store, id, path);
+            let message = self.folder_message(store, folder.contents_table(), id, path);
             self.messages.push(message);
         }
         for id in row_ids(folder.associated_table()) {
-            let message = self.folder_message(store, id, path);
+            let message = self.folder_message(store, folder.associated_table(), id, path);
             self.associated.push(message);
         }
 
@@ -230,22 +234,34 @@ impl Dumper {
         }
     }
 
-    fn folder_message(&mut self, store: &Rc<UnicodeStore>, id: u32, path: &[String]) -> Value {
+    fn folder_message(
+        &mut self,
+        store: &Rc<UnicodeStore>,
+        table: Option<&Rc<dyn TableContext>>,
+        id: u32,
+        path: &[String],
+    ) -> Value {
         let read = guard(|| {
             let entry_id = store.properties().make_entry_id(NodeId::from(id))?;
             UnicodeMessage::read(store.clone(), &entry_id, None)
         });
         match read {
-            Ok(message) => self.message(message, path),
+            Ok(message) => self.message(message, path, 0),
             Err(e) => {
                 self.unverified += 1;
-                json!({"folder": path, "class": null, "props": {}, "recipients": [],
+                // The table row still says what kind of item could not be opened.
+                let class = match table.and_then(|t| table_cell(t.as_ref(), id, MESSAGE_CLASS)) {
+                    Some(PropertyValue::Unicode(class)) => Some(class.to_string()),
+                    Some(PropertyValue::String8(class)) => Some(class.to_string()),
+                    _ => None,
+                };
+                json!({"folder": path, "class": class, "props": {}, "recipients": [],
                     "attachments": [], "error": e})
             }
         }
     }
 
-    fn message(&mut self, message: Rc<UnicodeMessage>, path: &[String]) -> Value {
+    fn message(&mut self, message: Rc<UnicodeMessage>, path: &[String], depth: usize) -> Value {
         let mut props = Map::new();
         for (id, value) in message.properties().iter() {
             self.property(&mut props, *id, value);
@@ -269,7 +285,7 @@ impl Dumper {
         };
         let attachments: Vec<Value> = row_ids(message.attachment_table())
             .into_iter()
-            .map(|id| self.attachment(&message, id))
+            .map(|id| self.attachment(&message, id, path, depth))
             .collect();
 
         json!({"folder": path, "class": class, "props": props, "recipients": recipients,
@@ -313,23 +329,40 @@ impl Dumper {
         json!({"type": field("0x0C15"), "name": field("0x3001"), "address": address, "props": props})
     }
 
-    fn attachment(&mut self, message: &Rc<UnicodeMessage>, id: u32) -> Value {
+    fn attachment(
+        &mut self,
+        message: &Rc<UnicodeMessage>,
+        id: u32,
+        path: &[String],
+        depth: usize,
+    ) -> Value {
         let attachment =
             match guard(|| UnicodeAttachment::read(message.clone(), NodeId::from(id), None)) {
                 Ok(attachment) => attachment,
                 Err(e) => {
                     self.unverified += 1;
                     // The table row still says which kind of attachment could not be read.
-                    let method = message
+                    let cell = message
                         .attachment_table()
                         .and_then(|table| table_cell(table.as_ref(), id, ATTACH_METHOD));
+                    let method = match cell {
+                        Some(PropertyValue::Integer32(method)) => Some(method),
+                        _ => None,
+                    };
                     return json!({"method": method, "props": {}, "size": null, "sha256": null,
                     "message": null, "error": e});
                 }
             };
         let mut props = Map::new();
         for (id, value) in attachment.properties().iter() {
-            self.property(&mut props, *id, value);
+            match (*id, value) {
+                // The object itself is read into `message` or `sha256`.
+                (ATTACH_DATA, PropertyValue::Object(object)) => {
+                    let object = json!({"object": {"size": object.size()}});
+                    props.insert(format!("0x{ATTACH_DATA:04X}"), object);
+                }
+                _ => self.property(&mut props, *id, value),
+            }
         }
         let method = props.get("0x3705").cloned().unwrap_or(Value::Null);
         let (mut size, mut hash, mut embedded) = (Value::Null, Value::Null, Value::Null);
@@ -338,10 +371,12 @@ impl Dumper {
                 size = json!(data.buffer().len());
                 hash = json!(sha256(data.buffer()));
             }
-            // Unreachable with outlook-pst 1.2.0, which cannot parse the property that points at an
-            // attached message. A version that can must nest it here.
-            Some(AttachmentData::Message(_)) => {
-                embedded = self.error("attached message not dumped")
+            Some(AttachmentData::Message(inner)) => {
+                embedded = match inner.clone().into_any().downcast::<UnicodeMessage>() {
+                    Ok(inner) if depth < MAX_DEPTH => self.message(inner, path, depth + 1),
+                    Ok(_) => self.error("attached messages are nested too deeply"),
+                    Err(_) => self.error("attached message is not from a Unicode PST"),
+                };
             }
             // By reference, by web reference or none: the PST holds no content to hash.
             None => {}
@@ -378,6 +413,7 @@ impl Dumper {
         match value {
             // Also how the crate returns a string or binary stored with no data.
             P::Null => Value::Null,
+            P::Unsupported(t) => self.error(format!("unsupported property type 0x{t:04X}")),
             P::Integer16(v) => json!(v),
             P::Integer32(v) => json!(v),
             P::Integer64(v) | P::Currency(v) => json!(v),
@@ -440,8 +476,8 @@ fn row_ids(table: Option<&Rc<dyn TableContext>>) -> Vec<u32> {
     })
 }
 
-/// An integer from a table row, or `None` if the row or cell cannot be read.
-fn table_cell(table: &dyn TableContext, row: u32, property: u16) -> Option<i32> {
+/// One value of a table row, or `None` if the row has no readable value for the property.
+fn table_cell(table: &dyn TableContext, row: u32, property: u16) -> Option<PropertyValue> {
     let context = table.context();
     let row = table.rows_matrix().find(|r| u32::from(r.id()) == row)?;
     let cells = guard(|| row.columns(context)).ok()?;
@@ -449,10 +485,13 @@ fn table_cell(table: &dyn TableContext, row: u32, property: u16) -> Option<i32> 
         .columns()
         .iter()
         .position(|c| c.prop_id() == property)?;
-    match cells.get(index)? {
-        Some(TableRowColumnValue::Small(PropertyValue::Integer32(value))) => Some(*value),
-        _ => None,
-    }
+    let column = &context.columns()[index];
+    guard(|| {
+        table
+            .read_column(cells[index].as_ref().ok_or("empty")?, column.prop_type())
+            .map_err(|e| e.to_string())
+    })
+    .ok()
 }
 
 #[cfg(test)]
