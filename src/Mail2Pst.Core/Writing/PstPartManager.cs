@@ -269,11 +269,13 @@ internal sealed class PstPartManager
         _file!.EndSavingChanges();
     }
 
-    /// <summary>Closes the current handle. Idempotent: nulls the field so a double Close() is a no-op.</summary>
+    /// <summary>Closes the current handle. Idempotent: nulls the field first, so a second Close() is a
+    /// no-op even when the first one failed (the last buffered write happens on close).</summary>
     public void Close()
     {
-        _file?.CloseFile();
+        PSTFile? file = _file;
         _file = null;
+        file?.CloseFile();
     }
 
     public bool DeleteCurrentPart() => TryDeletePart(_currentPath);
@@ -295,8 +297,7 @@ internal sealed class PstPartManager
     // the last-good part intact rather than half-initialised.
     private void StartNextPartAfterFlush()
     {
-        _file!.CloseFile();
-        _file = null;
+        Close();   // on failure _currentPath still names this part, so the caller removes it
 
         // The just-closed part is complete. There is no in-progress part until the next one
         // opens; clear _currentPath so an abort mid-split targets nothing (see DeleteCurrentPart).
@@ -356,7 +357,8 @@ internal sealed class PstPartManager
                 // handle and delete the orphan template copy (if StartNewFile got that far) so
                 // a failed split leaves no stray blank part. _currentPath stays "" so the
                 // completed parts already on disk are preserved by the caller's fatal cleanup.
-                nextFile?.CloseFile();
+                try { nextFile?.CloseFile(); }
+                catch (IOException) { /* The failure that stopped the split is already propagating. */ }
                 if (nextPath.Length > 0) TryDeletePart(nextPath);
             }
         }

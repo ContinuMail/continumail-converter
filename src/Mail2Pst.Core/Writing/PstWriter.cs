@@ -165,6 +165,7 @@ public class PstWriter
 
         bool cancelled = false;
         ExceptionDispatchInfo? faultCapture = null;
+        ExceptionDispatchInfo? closeFault = null;
         try
         {
             // Pre-create all folders via the typed inventory so every source type gets the
@@ -211,7 +212,10 @@ public class PstWriter
         finally
         {
             producer.Wait();
-            partManager.Close();
+            // Closing writes the last buffered bytes, so it can fail on a full disk or a locked file.
+            // Finish the cleanup first; without a closed file the part is incomplete.
+            try { partManager.Close(); }
+            catch (Exception ex) { closeFault = ExceptionDispatchInfo.Capture(ex); }
 
             // Drain any messages still queued after a fatal error and dispose their
             // (possibly temp-backed) attachments so temp files don't linger.
@@ -244,11 +248,12 @@ public class PstWriter
             throw new OperationCanceledException(cancellationToken);
         }
 
-        // Fatal path: consumer fault (faultCapture) or producer/parse fault. Handle closed,
+        // Fatal path: consumer fault (faultCapture), producer/parse fault or a failed close. Handle closed,
         // so delete only the in-progress part (CurrentPath is always the newest part), keep
         // completed parts, rethrow the ORIGINAL exception so ConversionRunner emits `error`.
         ExceptionDispatchInfo? fatal = faultCapture
-            ?? (producerException is not null ? ExceptionDispatchInfo.Capture(producerException) : null);
+            ?? (producerException is not null ? ExceptionDispatchInfo.Capture(producerException) : null)
+            ?? closeFault;
         if (fatal is not null)
         {
             DiscardPart(recordDeletion: false);
