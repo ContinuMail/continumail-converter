@@ -266,7 +266,7 @@ public class MimeMessageMapper
                 }
                 catch (Exception ex) when (ex is not (AttachmentSpillException or OutOfMemoryException))
                 {
-                    warnings.Add(FormatDroppedAttachmentWarning(index, embeddedFileName, embeddedMimeType, ex));
+                    warnings.Warn("embedded-message-omitted", FormatDroppedAttachmentWarning(index, embeddedFileName, embeddedMimeType, ex));
                 }
 
                 continue;
@@ -317,7 +317,7 @@ public class MimeMessageMapper
 
             if (part.Content is null)
             {
-                warnings.Add(FormatDroppedAttachmentWarning(index, fileName, mimeType,
+                warnings.Warn("attachment-content-missing", FormatDroppedAttachmentWarning(index, fileName, mimeType,
                     new InvalidOperationException("attachment part has no content data")));
                 continue;
             }
@@ -346,7 +346,7 @@ public class MimeMessageMapper
             }
             catch (Exception ex) when (ex is not (AttachmentSpillException or OutOfMemoryException))
             {
-                warnings.Add(FormatDroppedAttachmentWarning(index, fileName, mimeType, ex));
+                warnings.Warn("attachment-decode-failed", FormatDroppedAttachmentWarning(index, fileName, mimeType, ex));
             }
         }
     }

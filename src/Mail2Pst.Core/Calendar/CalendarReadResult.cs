@@ -155,5 +155,5 @@ public sealed class RawCalendarRead
 public sealed class CalendarReadResult
 {
     public List<RawCalendarRead> Calendars { get; set; } = new();
-    public List<string> Warnings { get; set; } = new();
+    public List<string> Warnings { get; set; } = new ForwardWarnings();
 }

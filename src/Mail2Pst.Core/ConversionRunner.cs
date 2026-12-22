@@ -48,9 +48,9 @@ public class ConversionRunner
         // Mirror-mode planning warnings (folder-name sanitization / collision disambiguation). Recorded
         // into the report now; the live WarningEvents are emitted after the ScanEvent below so the
         // documented event order (scan before any warning) is preserved.
-        var planningWarnings = plans.SelectMany(p => p.PlanningWarnings).ToList();
-        foreach (string planningWarning in planningWarnings)
-            report.RecordWarning(new SourceReference { SourcePath = "", Identifier = "(mapping)" }, planningWarning);
+        var planningWarnings = plans.SelectMany(p => p.PlanningWarnings.Classified()).ToList();
+        foreach (var planningWarning in planningWarnings)
+            report.RecordWarning(new SourceReference { SourcePath = "", Identifier = "(mapping)" }, planningWarning.Message, planningWarning.Code, planningWarning.Origin);
 
         var enrichmentOptions = new MsfEnrichmentOptions
         {
@@ -98,8 +98,8 @@ public class ConversionRunner
             }
             onProgress(new ScanEvent(total));
 
-            foreach (string planningWarning in planningWarnings)
-                onProgress(new WarningEvent("", "(mapping)", planningWarning));
+            foreach (var planningWarning in planningWarnings)
+                onProgress(new WarningEvent("", "(mapping)", planningWarning.Message));
         }
 
         // Track whether the "X disabled by --no-X" warning has already been emitted
@@ -143,21 +143,25 @@ public class ConversionRunner
                     };
                     IEnumerable<ContactReadResult> results;
                     try { results = reader.Read(book).ToList(); }
-                    catch (Exception ex) when (ex is IOException or SqliteException)
+                    catch (Exception ex) when (ex is IOException or SqliteException or UnauthorizedAccessException)
                     {
-                        report.RecordContactWarning($"Address book skipped [{book.DisplayName}]: {ex.Message}");
+                        report.RecordSourceSkipped(book.Path, $"Address book skipped [{book.DisplayName}]: {ex.Message}", "address-book-read-failed");
                         continue;
                     }
                     foreach (ContactReadResult r in results)
                     {
                         if (r.Success)
                         {
-                            foreach (string w in r.Warnings) report.RecordContactWarning($"[{book.DisplayName}] {w}");
+                            foreach (var w in r.Warnings.Classified())
+                                report.RecordContactWarning($"[{book.DisplayName}] {w.Message}", w.Code, w.Origin);
                             planned.Add(new PlannedContact { Contact = r.Contact!, TargetFolderPath = cm.TargetFolderPath });
                         }
                         else
                         {
-                            report.RecordContactSkipped(r.Source, r.Error!);
+                            if (r.BookFailed)
+                                report.RecordSourceSkipped(book.Path, $"Address book skipped [{book.DisplayName}]: {r.Error}", "address-book-read-failed");
+                            else
+                                report.RecordContactSkipped(r.Source, r.Error!, "contact-read-failed");
                         }
                     }
                 }
@@ -168,17 +172,23 @@ public class ConversionRunner
                 var calendarReadCache = new Dictionary<string, CalendarReadResult>(
                     OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
 
-                CalendarReadResult ReadCalendarStore(string storePath, Action<string> recordStoreWarning)
+                CalendarReadResult ReadCalendarStore(string storePath, Action<ForwardWarning> recordStoreWarning)
                 {
                     string key = Path.GetFullPath(storePath);
                     if (!calendarReadCache.TryGetValue(key, out var r))
                     {
-                        r = new SqliteCalendarReader().Read(storePath);
+                        try { r = new SqliteCalendarReader().Read(storePath); }
+                        catch (Exception ex) when (ex is IOException or SqliteException or UnauthorizedAccessException)
+                        {
+                            report.RecordSourceSkipped(storePath, $"Calendar store skipped [{storePath}]: {ex.Message}", "calendar-store-read-failed");
+                            // Cache the failure too, so tasks and appointments count this store once.
+                            return calendarReadCache[key] = new CalendarReadResult();
+                        }
                         calendarReadCache[key] = r;
                         // Record store-level warnings once (not per-mapping). For a store backing BOTH a task
                         // and an appointment mapping, warnings are recorded via the first caller (task loop) —
                         // the appointment loop skips the cache miss branch entirely. Intentional, not a bug.
-                        foreach (string warn in r.Warnings)
+                        foreach (var warn in r.Warnings.Classified())
                             recordStoreWarning(warn);
                     }
                     return r;
@@ -190,7 +200,7 @@ public class ConversionRunner
 
                 if (skipTasks && plan.TaskMappings.Count > 0 && !noTasksWarned)
                 {
-                    report.RecordTaskWarning("tasks disabled by --no-tasks");
+                    report.RecordTaskWarning("tasks disabled by --no-tasks", "tasks-excluded", IssueOrigin.Notice);
                     noTasksWarned = true;
                 }
                 else if (!skipTasks && plan.TaskMappings.Count > 0)
@@ -198,13 +208,8 @@ public class ConversionRunner
                     foreach (TaskMapping tm in plan.TaskMappings)
                     {
                         taskFolders.Add(tm.TargetFolderPath);
-                        CalendarReadResult read;
-                        try { read = ReadCalendarStore(tm.Source.StorePath, w => report.RecordTaskWarning(w)); }
-                        catch (Exception ex) when (ex is IOException or SqliteException or UnauthorizedAccessException)
-                        {
-                            report.RecordTaskWarning($"Calendar store skipped [{tm.Source.StorePath}]: {ex.Message}");
-                            continue;
-                        }
+                        var read = ReadCalendarStore(tm.Source.StorePath,
+                            w => report.RecordTaskWarning(w.Message, w.Code, w.Origin));
 
                         // Filter to the specified calendar (or all calendars when CalId is empty).
                         IEnumerable<RawCalendarRead> cals = string.IsNullOrEmpty(tm.Source.CalId)
@@ -222,18 +227,19 @@ public class ConversionRunner
                                 try
                                 {
                                     TaskRecord? mapped = CalendarTaskMapper.Map(group, out IReadOnlyList<string> warns);
-                                    foreach (string w in warns)
-                                        report.RecordTaskWarning(w);
+                                    foreach (var w in warns.Classified())
+                                        report.RecordTaskWarning(w.Message, w.Code, w.Origin);
                                     if (mapped is null)
                                     {
                                         // Map returned null; the first warning (if any) describes the reason.
                                         report.RecordTaskSkipped(
                                             tm.Source.StorePath,
-                                            warns.Count > 0 ? warns[0] : "unmappable task");
+                                            warns.Count > 0 ? warns[0] : "unmappable task", "task-unmappable");
                                     }
                                     else
                                     {
-                                        ApplyCalendarAttachments(mapped, group.Master?.Attachments ?? new List<RawSideText>(), taskAttResolver, report.RecordTaskWarning);
+                                        ApplyCalendarAttachments(mapped, group.Master?.Attachments ?? new List<RawSideText>(), taskAttResolver,
+                                            w => report.RecordTaskWarning(w.Message, w.Code, w.Origin));
                                         report.RecordCalendarCategories(mapped.Categories);
                                         plannedTasks.Add(new PlannedTask
                                         {
@@ -245,7 +251,7 @@ public class ConversionRunner
                                 catch (Exception ex) when (ex is not OperationCanceledException)
                                 {
                                     report.RecordTaskSkipped(tm.Source.StorePath,
-                                        $"task '{group.Master?.Id ?? "(unknown)"}' skipped: {ex.Message}");
+                                        $"task '{group.Master?.Id ?? "(unknown)"}' skipped: {ex.Message}", "task-mapping-failed");
                                 }
                             }
                         }
@@ -258,7 +264,7 @@ public class ConversionRunner
 
                 if (skipAppointments && plan.AppointmentMappings.Count > 0 && !noAppointmentsWarned)
                 {
-                    report.RecordAppointmentWarning("appointments disabled by --no-appointments");
+                    report.RecordAppointmentWarning("appointments disabled by --no-appointments", "appointments-excluded", IssueOrigin.Notice);
                     noAppointmentsWarned = true;
                 }
                 else if (!skipAppointments && plan.AppointmentMappings.Count > 0)
@@ -266,13 +272,8 @@ public class ConversionRunner
                     foreach (AppointmentMapping am in plan.AppointmentMappings)
                     {
                         appointmentFolders.Add(am.TargetFolderPath);
-                        CalendarReadResult read;
-                        try { read = ReadCalendarStore(am.Source.StorePath, w => report.RecordAppointmentWarning(w)); }
-                        catch (Exception ex) when (ex is IOException or SqliteException or UnauthorizedAccessException)
-                        {
-                            report.RecordAppointmentWarning($"Calendar store skipped [{am.Source.StorePath}]: {ex.Message}");
-                            continue;
-                        }
+                        var read = ReadCalendarStore(am.Source.StorePath,
+                            w => report.RecordAppointmentWarning(w.Message, w.Code, w.Origin));
 
                         // Filter to the specified calendar (or all calendars when CalId is empty).
                         IEnumerable<RawCalendarRead> cals = string.IsNullOrEmpty(am.Source.CalId)
@@ -290,18 +291,19 @@ public class ConversionRunner
                                 try
                                 {
                                     AppointmentRecord? mapped = CalendarEventMapper.Map(group, out IReadOnlyList<string> warns);
-                                    foreach (string w in warns)
-                                        report.RecordAppointmentWarning(w);
+                                    foreach (var w in warns.Classified())
+                                        report.RecordAppointmentWarning(w.Message, w.Code, w.Origin);
                                     if (mapped is null)
                                     {
                                         // Map returned null; the first warning (if any) describes the reason.
                                         report.RecordAppointmentSkipped(
                                             am.Source.StorePath,
-                                            warns.Count > 0 ? warns[0] : "unmappable event");
+                                            warns.Count > 0 ? warns[0] : "unmappable event", "appointment-unmappable");
                                     }
                                     else
                                     {
-                                        ApplyCalendarAttachments(mapped, group.Master?.Attachments ?? new List<RawSideText>(), apptAttResolver, report.RecordAppointmentWarning);
+                                        ApplyCalendarAttachments(mapped, group.Master?.Attachments ?? new List<RawSideText>(), apptAttResolver,
+                                            w => report.RecordAppointmentWarning(w.Message, w.Code, w.Origin));
                                         report.RecordCalendarCategories(mapped.Categories);
                                         plannedAppointments.Add(new PlannedAppointment
                                         {
@@ -313,7 +315,7 @@ public class ConversionRunner
                                 catch (Exception ex) when (ex is not OperationCanceledException)
                                 {
                                     report.RecordAppointmentSkipped(am.Source.StorePath,
-                                        $"event '{group.Master?.Id ?? "(unknown)"}' skipped: {ex.Message}");
+                                        $"event '{group.Master?.Id ?? "(unknown)"}' skipped: {ex.Message}", "appointment-mapping-failed");
                                 }
                             }
                         }
@@ -378,24 +380,34 @@ public class ConversionRunner
         return Path.GetDirectoryName(calDataDir);
     }
 
+    internal static void ApplyCalendarAttachments(
+        AppointmentRecord record, IEnumerable<RawSideText> raw,
+        CalendarAttachmentResolver resolver, Action<string> recordWarning) =>
+        ApplyCalendarAttachments(record, raw, resolver, (ForwardWarning w) => recordWarning(w.Message));
+
+    internal static void ApplyCalendarAttachments(
+        TaskRecord record, IEnumerable<RawSideText> raw,
+        CalendarAttachmentResolver resolver, Action<string> recordWarning) =>
+        ApplyCalendarAttachments(record, raw, resolver, (ForwardWarning w) => recordWarning(w.Message));
+
     // The resolve seam (unit-testable). subject used only for warning locality.
     internal static void ApplyCalendarAttachments(
         AppointmentRecord record, IEnumerable<RawSideText> raw,
-        CalendarAttachmentResolver resolver, Action<string> recordWarning)
+        CalendarAttachmentResolver resolver, Action<ForwardWarning> recordWarning)
     {
         var (atts, warns) = resolver.ResolveAll(raw, record.Subject);
         record.Attachments = atts;
-        foreach (string w in warns) recordWarning(w);
+        foreach (var w in warns.Classified()) recordWarning(w);
     }
 
     // Overload for TaskRecord (same body; TaskRecord.Attachments / record.Subject).
     internal static void ApplyCalendarAttachments(
         TaskRecord record, IEnumerable<RawSideText> raw,
-        CalendarAttachmentResolver resolver, Action<string> recordWarning)
+        CalendarAttachmentResolver resolver, Action<ForwardWarning> recordWarning)
     {
         var (atts, warns) = resolver.ResolveAll(raw, record.Subject);
         record.Attachments = atts;
-        foreach (string w in warns) recordWarning(w);
+        foreach (var w in warns.Classified()) recordWarning(w);
     }
 
     private static IEnumerable<PlannedMessage> EnumeratePlannedMessages(
@@ -435,9 +447,7 @@ public class ConversionRunner
                     }
                     catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
                     {
-                        report.RecordSkipped(
-                            new SourceReference { SourcePath = mapping.Source.Path, Identifier = "(source)" },
-                            ex.Message);
+                        report.RecordSourceSkipped(mapping.Source.Path, ex.Message, "mailbox-read-failed");
                         break;
                     }
 
@@ -447,14 +457,14 @@ public class ConversionRunner
 
                     if (!result.Success)
                     {
-                        report.RecordSkipped(result.Source, result.Error!);
+                        report.RecordSkipped(result.Source, result.Error!, result.ErrorCode!);
                         continue;
                     }
 
-                    foreach (string warning in result.Warnings)
+                    foreach (var warning in result.Warnings.Classified())
                     {
-                        report.RecordWarning(result.Source, warning);
-                        onProgress?.Invoke(new WarningEvent(result.Source.SourcePath, result.Source.Identifier, warning));
+                        report.RecordWarning(result.Source, warning.Message, warning.Code, warning.Origin);
+                        onProgress?.Invoke(new WarningEvent(result.Source.SourcePath, result.Source.Identifier, warning.Message));
                     }
 
                     MailMessage message = result.Message!;

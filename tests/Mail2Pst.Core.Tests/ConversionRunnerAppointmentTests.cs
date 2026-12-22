@@ -54,6 +54,7 @@ public class ConversionRunnerAppointmentTests
             var report = new ConversionRunner().Run(config, dir, skipAppointments: true);
 
             Assert.Equal(0, report.AppointmentsConverted);
+            Assert.Contains(report.Issues, i => i.Code == "appointments-excluded" && i.Origin == Mail2Pst.Core.Reporting.IssueOrigin.Notice);
 
             int warnCount = report.Warnings.Count(w =>
                 w.Reason.Contains("appointments disabled by --no-appointments", StringComparison.Ordinal));
@@ -70,7 +71,7 @@ public class ConversionRunnerAppointmentTests
     /// and does not throw.
     /// </summary>
     [Fact]
-    public void Run_NonExistentStorePath_RecordsWarningAndDoesNotThrow()
+    public void Run_NonExistentStorePath_CountsSharedStoreOnce()
     {
         string dir = Path.Combine(Path.GetTempPath(), $"m2p-runappt-{Guid.NewGuid():N}");
         Directory.CreateDirectory(dir);
@@ -91,7 +92,8 @@ public class ConversionRunnerAppointmentTests
                                 StorePath = Path.Combine(dir, "missing.sqlite"), // does not exist
                                 CalId = "cal-guid-1",
                                 IncludeAppointments = true,
-                                IncludeTasks = false,
+                                IncludeTasks = true,
+                                TaskFolderPath = new[] { "Tasks", "MyTasks" },
                                 AppointmentFolderPath = new[] { "Calendars", "MyCalendar" },
                             },
                         },
@@ -102,7 +104,10 @@ public class ConversionRunnerAppointmentTests
             var report = new ConversionRunner().Run(config, dir);
 
             Assert.Equal(0, report.AppointmentsConverted);
-            Assert.True(report.AppointmentWarningCount > 0);
+            Assert.Empty(report.Skipped);
+            Assert.Equal(1, report.SourcesSkipped);
+            Assert.Equal(Assert.Single(report.Issues).Code, Assert.Single(report.Warnings).Code);
+            Assert.Equal("calendar-store-read-failed", Assert.Single(report.Issues).Code);
         }
         finally
         {

@@ -171,7 +171,7 @@ public static class ICalTextParser
     /// </summary>
     public static ParseResult<IReadOnlyList<ParsedAttendee>> ParseAttendees(IReadOnlyList<string> icalLines)
     {
-        var warnings = new List<string>();
+        var warnings = new ForwardWarnings();
         var result   = new List<ParsedAttendee>();
 
         // Attempt: load all lines in one VEVENT so organizer + attendees coexist.
@@ -185,7 +185,7 @@ public static class ICalTextParser
         }
         catch (Exception ex)
         {
-            warnings.Add($"Combined ATTENDEE/ORGANIZER load failed, falling back to per-line: {ex.Message}");
+            warnings.Warn("attendee-parse-retry", $"Combined ATTENDEE/ORGANIZER load failed, falling back to per-line: {ex.Message}", Reporting.IssueOrigin.Notice);
 
             // Per-line fallback — collect whatever parses.
             foreach (var line in icalLines)
@@ -199,7 +199,7 @@ public static class ICalTextParser
                 }
                 catch (Exception lineEx)
                 {
-                    warnings.Add($"Attendee line parse failed: {lineEx.Message} (line: {line})");
+                    warnings.Warn("attendee-parse-failed", $"Attendee line parse failed: {lineEx.Message} (line: {line})");
                 }
             }
         }

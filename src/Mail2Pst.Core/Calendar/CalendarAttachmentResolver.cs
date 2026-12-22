@@ -23,7 +23,7 @@ public sealed class CalendarAttachmentResolver
         ResolveAll(IEnumerable<RawSideText> rawAttachLines, string subjectForWarnings)
     {
         var atts = new List<CalendarAttachment>();
-        var warns = new List<string>();
+        var warns = new ForwardWarnings();
         foreach (RawSideText raw in rawAttachLines)
         {
             if (string.IsNullOrWhiteSpace(raw.IcalString)) continue;
@@ -31,7 +31,7 @@ public sealed class CalendarAttachmentResolver
             if (parsed.Value is null)
             {
                 var errorMsg = parsed.Warnings.Count > 0 ? parsed.Warnings[0] : "parse error";
-                warns.Add($"attachment on '{subjectForWarnings}': parse failed ({errorMsg}) — preserved raw ATTACH text in body");
+                warns.Warn("calendar-attachment-parse-failed", $"attachment on '{subjectForWarnings}': parse failed ({errorMsg}) — preserved raw ATTACH text in body");
                 atts.Add(new CalendarAttachment(CalendarAttachmentKind.LinkOnly,
                     FileNameOrDefault(null), "application/octet-stream", null, null, raw.IcalString));
                 continue;
@@ -45,7 +45,7 @@ public sealed class CalendarAttachmentResolver
                 if (p.InlineData.Length > _maxEmbedBytes)
                 {
                     // Inline data has no external reference, so it is dropped (not "preserved as link").
-                    warns.Add($"attachment on '{subjectForWarnings}': inline attachment too large to embed — dropped");
+                    warns.Warn("calendar-attachment-size-limit", $"attachment on '{subjectForWarnings}': inline attachment too large to embed — dropped");
                     atts.Add(new CalendarAttachment(CalendarAttachmentKind.LinkOnly, fileName, mime, null, null, null));
                     continue;
                 }
@@ -70,14 +70,14 @@ public sealed class CalendarAttachmentResolver
                 }
                 else
                 {
-                    warns.Add($"attachment on '{subjectForWarnings}': {reason} — preserved as link");
+                    warns.Warn("calendar-local-link", $"attachment on '{subjectForWarnings}': {reason} — preserved as link");
                     atts.Add(new CalendarAttachment(CalendarAttachmentKind.LinkOnly, fileName, mime, null, null, uri));
                 }
                 continue;
             }
 
             // Remote URL (http/https/webcal/…): never fetched.
-            warns.Add($"attachment on '{subjectForWarnings}': remote URL preserved as link, not fetched");
+            warns.Warn("calendar-remote-link", $"attachment on '{subjectForWarnings}': remote URL preserved as link, not fetched");
             atts.Add(new CalendarAttachment(CalendarAttachmentKind.LinkOnly, fileName, mime, null, null, uri));
         }
         return (atts, warns);

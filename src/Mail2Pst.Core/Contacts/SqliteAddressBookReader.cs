@@ -45,7 +45,7 @@ public class SqliteAddressBookReader : IAddressBookReader
                 try
                 {
                     Dictionary<string, string> dict = cards[card];
-                    var warnings = new List<string>();
+                    var warnings = new ForwardWarnings();
                     ContactRecord? rec = null;
 
                     if (dict.TryGetValue("_vCard", out string? raw) && !string.IsNullOrWhiteSpace(raw))
@@ -56,11 +56,11 @@ public class SqliteAddressBookReader : IAddressBookReader
                             if (vc is not null)
                                 rec = _vcard.Map(vc, card, warnings);
                             else
-                                warnings.Add($"[{book.DisplayName}#{card}] _vCard could not be parsed; using index fields");
+                                warnings.Warn("vcard-parse-fallback", $"[{book.DisplayName}#{card}] _vCard could not be parsed; using index fields");
                         }
                         catch (Exception ex) when (IsExpectedVCardParseError(ex))
                         {
-                            warnings.Add($"[{book.DisplayName}#{card}] _vCard parse failed: {ex.Message}; using index fields");
+                            warnings.Warn("vcard-parse-fallback", $"[{book.DisplayName}#{card}] _vCard parse failed: {ex.Message}; using index fields");
                         }
                     }
 
@@ -70,7 +70,7 @@ public class SqliteAddressBookReader : IAddressBookReader
                     if (rec is null || (string.IsNullOrWhiteSpace(rec.DisplayName) && rec.Emails.Count == 0))
                     {
                         if (rec is not null)
-                            warnings.Add($"[{book.DisplayName}#{card}] _vCard had no usable identity; using index fields");
+                            warnings.Warn("vcard-identity-fallback", $"[{book.DisplayName}#{card}] _vCard had no usable identity; using index fields");
                         ContactRecord eav = _eav.Map(dict, card);
                         // prefer the richer vCard record if it had ANY data; else use EAV whole
                         rec = (rec is not null && (rec.CompanyName ?? rec.JobTitle ?? rec.Notes) is not null) ? rec : eav;

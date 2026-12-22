@@ -83,7 +83,7 @@ public class VCardContactMapper
                                   || Parts(adr.Value.Extended).Any(s => !string.IsNullOrWhiteSpace(s));
             bool streetEmpty = !Parts(adr.Value.Street).Any(s => !string.IsNullOrWhiteSpace(s));
             if (hasBoxOrExtended && streetEmpty)
-                warnings.Add($"Contact '{c.DisplayName ?? cardId}': PO-Box/extended-address folded into the street field.");
+                warnings.Warn("contact-address-folded", $"Contact '{c.DisplayName ?? cardId}': PO-Box/extended-address folded into the street field.");
             if (adr.Parameters.PropertyClass.IsSet(PCl.Work)) c.BusinessAddress ??= pa;
             else                                               c.HomeAddress     ??= pa;
         }
@@ -143,18 +143,18 @@ public class VCardContactMapper
 
         if (isExternal)
         {
-            warnings.Add($"[{c.SourceCardId}] contact photo is an external URI; skipped");
+            warnings.Warn("contact-photo-external", $"[{c.SourceCardId}] contact photo is an external URI; skipped");
             return;
         }
         if (isTextEncoded)
         {
-            warnings.Add($"[{c.SourceCardId}] contact photo is in an unsupported encoding; skipped");
+            warnings.Warn("contact-photo-encoding", $"[{c.SourceCardId}] contact photo is in an unsupported encoding; skipped");
             return;
         }
         if (bytes is null || bytes.Length == 0) return;
         if (bytes.Length > ContactPhotoPolicy.MaxContactPhotoBytes)
         {
-            warnings.Add($"[{c.SourceCardId}] contact photo {bytes.Length} bytes exceeds {ContactPhotoPolicy.MaxContactPhotoBytes}; skipped");
+            warnings.Warn("contact-photo-size-limit", $"[{c.SourceCardId}] contact photo {bytes.Length} bytes exceeds {ContactPhotoPolicy.MaxContactPhotoBytes}; skipped");
             return;
         }
         c.Photo = new ContactPhoto

@@ -19,14 +19,14 @@ public static class CalendarTaskMapper
 
     public static TaskRecord? Map(RawTodoGroup group, out IReadOnlyList<string> warnings)
     {
-        var w = new List<string>();
+        var w = new ForwardWarnings();
         warnings = w;
 
         RawTodo? master = group.Master;
         string title = master?.Title ?? "";
-        if (master is null) { w.Add("orphan task override (no master) skipped"); return null; }
+        if (master is null) { w.Warn("task-orphan-override", "orphan task override (no master) skipped"); return null; }
         // A task with RecurrenceId is an override row that got mis-grouped as a master; skip it.
-        if (master.RecurrenceId is not null) { w.Add("task override row mis-grouped as master; skipped"); return null; }
+        if (master.RecurrenceId is not null) { w.Warn("task-misgrouped-override", "task override row mis-grouped as master; skipped"); return null; }
 
         var t = new TaskRecord { Subject = title, SourceId = master.Id ?? "" };
 
@@ -83,7 +83,7 @@ public static class CalendarTaskMapper
 
         // Reminder — map first VALARM; warn if multiple alarms present
         if (master.Alarms.Count > 1)
-            w.Add($"task '{title}': multiple Thunderbird alarms — only the first is converted");
+            w.Warn("alarms-truncated", $"task '{title}': multiple Thunderbird alarms — only the first is converted");
 
         if (master.Alarms.Count > 0)
         {
@@ -91,7 +91,7 @@ public static class CalendarTaskMapper
             var alarmResult = ICalTextParser.ParseAlarm(rawBlock);
 
             foreach (var aw in alarmResult.Warnings)
-                w.Add(aw);
+                w.Warn("alarm-parse-failed", aw);
 
             if (alarmResult.Value is { } alarm)
             {
@@ -113,7 +113,7 @@ public static class CalendarTaskMapper
 
                     if (anchor is null)
                     {
-                        w.Add($"task '{title}': alarm has no anchor date — not converted");
+                        w.Warn("alarm-anchor-missing", $"task '{title}': alarm has no anchor date — not converted");
                         AppendRawTriggerToBody(t, rawBlock);
                     }
                     else if (offset < TimeSpan.Zero)
@@ -125,7 +125,7 @@ public static class CalendarTaskMapper
                     else
                     {
                         // Zero or positive — fires at/after anchor; skip reminder
-                        w.Add($"task '{title}': reminder fires at/after the anchor — not converted");
+                        w.Warn("reminder-omitted", $"task '{title}': reminder fires at/after the anchor — not converted");
                         AppendRawTriggerToBody(t, rawBlock);
                     }
                 }
@@ -146,7 +146,7 @@ public static class CalendarTaskMapper
             .Select(s => s!)
             .ToList();
         foreach (var rel in t.Relations)
-            w.Add($"relation on '{t.Subject}': preserved (not natively converted)");
+            w.Warn("relation-not-native", $"relation on '{t.Subject}': preserved (not natively converted)");
 
         // Task attendees/assignment deferred: Outlook task assignment is a separate MAPI surface (not PR6).
 
@@ -165,11 +165,11 @@ public static class CalendarTaskMapper
             // then rule-degrade. Short-circuit so only one reason is reported.
             if (hasExdateOrRdate || hasOverrides)
             {
-                w.Add($"recurring task '{title}': deletions/exceptions not supported — wrote a single task");
+                w.Warn("task-recurrence-exceptions", $"recurring task '{title}': deletions/exceptions not supported — wrote a single task");
             }
             else if (t.Status == TaskStatusKind.Complete && !CompletedRecurringSupported)
             {
-                w.Add($"recurring task '{title}': completed recurring tasks not supported — wrote a single completed task");
+                w.Warn("task-completed-recurrence", $"recurring task '{title}': completed recurring tasks not supported — wrote a single completed task");
             }
             else
             {
@@ -177,7 +177,7 @@ public static class CalendarTaskMapper
                 var anchor = t.DueDate ?? t.StartDate;
                 if (anchor is null)
                 {
-                    w.Add($"recurring task '{title}': no due/start date to anchor recurrence — wrote a single task");
+                    w.Warn("task-recurrence-anchor-missing", $"recurring task '{title}': no due/start date to anchor recurrence — wrote a single task");
                 }
                 else
                 {
@@ -194,10 +194,10 @@ public static class CalendarTaskMapper
                     var (spec, reason) = RecurrenceMapping.FromIcal(
                         lines, utcMidnight, utcMidnight, TimeZoneInfo.Utc, originatingTzId: null);
                     if (reason is not null)
-                        w.Add($"recurring task '{title}': {reason}; wrote a single task");
+                        w.Warn("task-recurrence-unsupported", $"recurring task '{title}': {reason}; wrote a single task");
                     else if (spec is null)
                         // hasRrule is true, so RRULE was present — (null,null) uniquely means parse failure.
-                        w.Add($"recurring task '{title}': RRULE could not be parsed — wrote a single task");
+                        w.Warn("task-recurrence-parse-failed", $"recurring task '{title}': RRULE could not be parsed — wrote a single task");
                     else
                         t.Recurrence = spec;
                 }

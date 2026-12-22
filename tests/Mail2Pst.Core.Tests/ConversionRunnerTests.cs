@@ -223,7 +223,10 @@ public class ConversionRunnerTests
             ConversionReport report = runner.Run(config, outputDir);
 
             Assert.Equal(0, report.ConvertedCount);
-            Assert.Single(report.Skipped);
+            Assert.Empty(report.Skipped);
+            Assert.Equal(1, report.SourcesSkipped);
+            Assert.Equal(Assert.Single(report.Issues).Code, Assert.Single(report.Warnings).Code);
+            Assert.Equal("mailbox-read-failed", Assert.Single(report.Issues).Code);
         }
         finally
         {
@@ -268,7 +271,10 @@ public class ConversionRunnerTests
             ConversionReport report = runner.Run(config, outputDir);
 
             Assert.Equal(0, report.ConvertedCount);
-            Assert.Single(report.Skipped);
+            Assert.Empty(report.Skipped);
+            Assert.Equal(1, report.SourcesSkipped);
+            Assert.Equal(Assert.Single(report.Issues).Code, Assert.Single(report.Warnings).Code);
+            Assert.Equal("mailbox-read-failed", Assert.Single(report.Issues).Code);
         }
         finally
         {

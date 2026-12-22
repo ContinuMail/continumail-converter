@@ -81,7 +81,7 @@ public sealed class SqliteCalendarReader : ICalendarReader
                 string? id    = rdr.IsDBNull(oId)    ? null : rdr.GetString(oId);
                 if (calId is null || id is null)
                 {
-                    outp.Warnings.Add("event row skipped: null cal_id or id");
+                    outp.Warnings.Warn("event-id-missing", "event row skipped: null cal_id or id");
                     continue;
                 }
                 try
@@ -128,13 +128,13 @@ public sealed class SqliteCalendarReader : ICalendarReader
                 }
                 catch (Exception ex)
                 {
-                    outp.Warnings.Add($"event {id} (cal {calId}) skipped: {ex.Message}");
+                    outp.Warnings.Warn("event-read-failed", $"event {id} (cal {calId}) skipped: {ex.Message}");
                 }
             }
         }
         catch (Exception ex)
         {
-            outp.Warnings.Add($"cal_events could not be read: {ex.Message}");
+            outp.Warnings.Warn("events-table-unreadable", $"cal_events could not be read: {ex.Message}");
         }
 
         foreach (var (key, grp) in eventGroups)
@@ -177,7 +177,7 @@ public sealed class SqliteCalendarReader : ICalendarReader
                 string? id    = rdr.IsDBNull(oId)    ? null : rdr.GetString(oId);
                 if (calId is null || id is null)
                 {
-                    outp.Warnings.Add("todo row skipped: null cal_id or id");
+                    outp.Warnings.Warn("task-id-missing", "todo row skipped: null cal_id or id");
                     continue;
                 }
                 try
@@ -225,13 +225,13 @@ public sealed class SqliteCalendarReader : ICalendarReader
                 }
                 catch (Exception ex)
                 {
-                    outp.Warnings.Add($"todo {id} (cal {calId}) skipped: {ex.Message}");
+                    outp.Warnings.Warn("task-read-failed", $"todo {id} (cal {calId}) skipped: {ex.Message}");
                 }
             }
         }
         catch (Exception ex)
         {
-            outp.Warnings.Add($"cal_todos could not be read: {ex.Message}");
+            outp.Warnings.Warn("tasks-table-unreadable", $"cal_todos could not be read: {ex.Message}");
         }
 
         foreach (var (key, grp) in todoGroups)
@@ -275,7 +275,7 @@ public sealed class SqliteCalendarReader : ICalendarReader
         }
         catch (Exception ex)
         {
-            warnings.Add($"{table} could not be read: {ex.Message}");
+            warnings.Warn("calendar-side-table-unreadable", $"{table} could not be read: {ex.Message}");
         }
         return dict;
     }
@@ -327,7 +327,7 @@ public sealed class SqliteCalendarReader : ICalendarReader
         }
         catch (Exception ex)
         {
-            warnings.Add($"cal_properties could not be read: {ex.Message}");
+            warnings.Warn("calendar-properties-unreadable", $"cal_properties could not be read: {ex.Message}");
         }
         return dict;
     }
@@ -368,7 +368,7 @@ public sealed class SqliteCalendarReader : ICalendarReader
         }
         catch (Exception ex)
         {
-            warnings.Add($"cal_parameters could not be read: {ex.Message}");
+            warnings.Warn("calendar-parameters-unreadable", $"cal_parameters could not be read: {ex.Message}");
         }
         return dict;
     }

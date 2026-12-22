@@ -12,6 +12,10 @@ public class ContactReadResult
     public string? Error { get; private init; }
     public string Source { get; private init; } = string.Empty;
     public List<string> Warnings { get; private init; } = new();
+    internal bool BookFailed { get; private init; }
+    internal static ContactReadResult FailedBook(string source, string error) =>
+        new() { Source = source, Error = error, BookFailed = true };
+
     public bool Success => Error is null;
 
     public static ContactReadResult Ok(ContactRecord c, List<string>? warnings = null) =>
