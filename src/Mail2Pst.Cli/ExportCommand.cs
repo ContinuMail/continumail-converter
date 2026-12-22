@@ -89,7 +89,7 @@ internal static class ExportCommand
             {
                 string stamp = Stamp(input);
                 var warnings = new List<string>();
-                var folders = PstMailReader.InspectFolders(input, warnings.Add, token: token);
+                var folders = PstMailReader.InspectFolders(input, _ => warnings.Add("Export warning."), token: token);
                 CliArgs.WriteJsonLine(new { type = "preview", command = "export", folders, warnings, stamp });
                 return 0;
             }
@@ -116,10 +116,10 @@ internal static class ExportCommand
             CliArgs.WriteJsonLine(new { type = "cancelled", command = "export" });
             return 2;
         }
-        catch (Exception ex)
+        catch (Exception)
         {
-            CliArgs.WriteJsonLine(new { type = "error", command = "export", stage = "export", message = ex.Message, fatal = true });
-            Console.Error.WriteLine($"Export failed: {ex.Message}");
+            CliArgs.WriteJsonLine(new { type = "error", command = "export", stage = "export", message = "Export failed.", fatal = true });
+            Console.Error.WriteLine("Export failed.");
             return 1;
         }
 
@@ -144,23 +144,26 @@ internal static class ExportCommand
             jsonPublished = true;
             File.Move(tmpTxt, reportTxtPath);
         }
-        catch (Exception ex)
+        catch (Exception)
         {
             TryDelete(tmpJson);
             TryDelete(tmpTxt);
             if (jsonPublished) TryDelete(reportJsonPath);   // roll back the first final file on a partial publish
             CliArgs.WriteJsonLine(new
             {
-                type = "error", command = "export", stage = "report", message = ex.Message, fatal = true,
+                type = "error", command = "export", stage = "report", message = "Export report could not be saved.", fatal = true,
+                outputs = new[] { report.OutputRoot },
                 outputDirectory = report.OutputRoot, outputPreserved = Directory.Exists(report.OutputRoot),
             });
-            Console.Error.WriteLine($"Report write failed (mbox tree preserved): {ex.Message}");
+            Console.Error.WriteLine("Report write failed (mbox tree preserved).");
             return 1;
         }
 
         CliArgs.WriteJsonLine(new
         {
-            type = "done", command = "export",
+            type = report.ExitCode == 0 ? "done" : "incomplete", command = "export",
+            outcome = report.OutcomeName,
+            issues = report.IssueSummary,
             messagesExported = report.MessagesExported,
             foldersWritten = report.FoldersWritten,
             mboxFileCount = report.MboxFiles.Count,
@@ -171,19 +174,19 @@ internal static class ExportCommand
             report = reportJsonPath,
             elapsedMs = (long)report.Elapsed.TotalMilliseconds,
         });
-        return 0;
+        return report.ExitCode;
     }
 
     // Event factories: one place that owns the discriminated wire shape of each streamed event, so a
     // skip and a warning are provably disjoint and each is unit-testable without a PST.
     internal static object BuildWarningEvent(string message) =>
-        new { type = "warning", command = "export", message };
+        new { type = "warning", command = "export", message = "Export warning." };
 
     internal static object BuildProgressEvent(ExportProgress p) =>
         new { type = "progress", command = "export", messagesExported = p.MessagesExported, currentFolder = p.CurrentFolder };
 
     internal static object BuildSkippedEvent(ExportSkip s) =>
-        new { type = "skipped", command = "export", folderPath = s.FolderPath, messageIndex = s.MessageIndex, reason = s.Reason };
+        new { type = "skipped", command = "export", folderPath = "", messageIndex = s.MessageIndex, reason = "Item skipped." };
 
     private static bool PathExists(string path) => File.Exists(path) || Directory.Exists(path);
 
