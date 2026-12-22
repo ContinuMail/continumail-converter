@@ -1,3 +1,5 @@
+mod dump;
+
 use outlook_pst::{
     messaging::{
         folder::Folder,
@@ -37,6 +39,16 @@ struct Report {
 
 fn main() -> ExitCode {
     let path = std::env::args().nth(1).unwrap_or_default();
+    if path == "--dump" {
+        // Unverified values still exit 0: the consumer judges them.
+        let dump = dump::dump(&std::env::args().nth(2).unwrap_or_default());
+        println!("{dump}");
+        return if dump["opened"] == true {
+            ExitCode::SUCCESS
+        } else {
+            ExitCode::FAILURE
+        };
+    }
     let report = open_and_report(&path);
     let ok = report.opened && report.errors.is_empty();
     println!("{}", serde_json::to_string(&report).expect("serialize report"));

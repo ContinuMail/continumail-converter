@@ -27,7 +27,60 @@ For each reported folder, the reader counts contents table rows, verifies that e
 resolves through the index to the same row, and compares the total with the declared
 folder count. These checks do not verify bodies or attachment bytes.
 
+## Dump
+
+    pst-validate --dump <path-to.pst>
+
+Prints one JSON object with every message property the reader can see:
+
+    {"schemaVersion":1,"opened":true,"unverified":0,"errors":[],"associatedMessages":[],
+     "messages":[{"folder":["Inbox"],"class":"IPM.Note","props":{"0x0037":"..."},
+       "recipients":[{"type":1,"name":"","address":"","props":{}}],
+       "attachments":[{"method":1,"props":{},"size":4,"sha256":"...","message":null}]}]}
+
+- Property keys are `0x` and four uppercase hex digits. A named property is
+  `{guid}:name`, braces included and GUID in lowercase; a numeric one is
+  `{00062008-0000-0000-c000-000000000046}:0x8510`.
+- Strings are raw text (a subject keeps its `\u0001` prefix marker). Times are FILETIME
+  integers as strings. Numbers and booleans are JSON values. Binaries are
+  `{"size":n,"sha256":"..."}`; PidTagHtml (`0x1013`) on a message also has `base64`.
+  A stored error code is `{"errorCode":n}`.
+- `null` is what the reader returns for a string or binary stored with no data, and for a
+  missing `class`, recipient field, or attachment `size` and `sha256`.
+- `recipients[].address` is `0x3003`, or `0x39FE` when that is absent; `props` has every
+  column of the row.
+- `associatedMessages` holds the hidden (folder associated) items, in the same shape.
+- Anything unreadable is `{"error":"..."}` or has an `error` field, and is counted in
+  `unverified`. Problems that belong to no single value are in `errors`, also counted.
+- Exit code 1 only when the file cannot be opened (`opened` is false). With `unverified`
+  above zero it still exits 0: the consumer judges.
+
+The test against real converter output needs `MAIL2PST_CLI` (the built
+`continumail-convert`). Without it that test is skipped, or fails when
+`MAIL2PST_FIDELITY_REQUIRED=1`.
+
 ## Known limitations
+
+- **Properties can be missing from the dump without an error (`outlook-pst 1.2.0`).** The
+  crate cannot parse `PtypObject` (0x000D) or any other type outside its list, and stops
+  reading a property list at the first such record. That property and all with higher IDs
+  are then absent and nothing is reported. An expected value shows as missing; a check that
+  a property is absent is not proof on its own. The converter writes `PtypObject` only on
+  attached-message attachments, where the loss is noticed (next item).
+- **Attached messages (method 5) and OLE objects (method 6) cannot be opened**, because of
+  the above. The attachment has its `method` from the table row, an `error`, and no
+  `message`, `size`, `sha256` or properties.
+- **A zero-byte attachment cannot be opened.** The crate rejects its empty data, so it is
+  an `error` without properties.
+- **A message without a sub-node tree cannot be opened.** The converter's hidden category
+  list in Calendar is one, so each dump of its output counts one unverified item in
+  `associatedMessages`.
+- An unreadable associated contents table looks like an empty one, so its hidden items are
+  missing from `associatedMessages` without an error.
+- **A string with an embedded NUL ends there**, and an odd trailing byte of a Unicode
+  string is dropped, both inside the crate.
+- 8-bit strings outside ASCII are reported as errors: the dump does not decode code pages.
+- The crate loads each attachment whole, so memory use grows with the largest one.
 
 - An unavailable contents table is accepted only for a folder declaring zero messages.
   The library cannot distinguish an absent table from an unreadable one.
