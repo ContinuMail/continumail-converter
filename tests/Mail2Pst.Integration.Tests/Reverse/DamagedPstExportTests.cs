@@ -173,6 +173,8 @@ public class DamagedPstExportTests
         Assert.Equal("kept body", damaged.TextBody.Trim());
         Assert.Equal("kept.pdf", Assert.Single(damaged.Attachments.Cast<MimePart>()).FileName);
         Assert.Contains("lost.pdf", Assert.Single(r.Report.Warnings));
+        Assert.Equal("pst-checksum-mismatch", Assert.Single(r.Report.Issues).Code);
+        Assert.Equal(3, r.Report.ExitCode);
         Assert.Contains("'Inbox'", r.Report.Warnings[0]);
         Assert.Empty(r.Report.Skipped);
     }
@@ -369,6 +371,37 @@ public class DamagedPstExportTests
     }
 
     private static BlockBTreeEntry Entry(PSTFile file, ulong bid) => file.FindBlockEntryByBlockID(new BlockID(bid).LookupValue);
+
+    [Fact]
+    public void UnsupportedItemInMailFolder_IsIncomplete()
+    {
+        var r = Export(s => s.Add(s.New("Contact", "IPM.Contact")));
+        Assert.Single(r.Report.Skipped);
+        Assert.Equal(4, r.Report.ExitCode);
+        Assert.Equal("item-class-unsupported", Assert.Single(r.Report.Issues).Code);
+    }
+
+    [Fact]
+    public void MessageBlockChecksumMismatch_SkipsOnlyDamagedMessage()
+    {
+        var r = Export(s =>
+        {
+            s.Add(s.New("Bad"));
+            s.Add(s.New("Good"));
+        }, pst =>
+        {
+            int offset = Read(pst, "Bad", (f, n) => (int)Entry(f, n.DataTree.RootBlock.BlockID.Value).BREF.ib);
+            byte[] bytes = File.ReadAllBytes(pst);
+            bytes[offset + 20] ^= 0x55; // Leave the original block CRC intact.
+            File.WriteAllBytes(pst, bytes);
+        });
+
+        Assert.Equal("Good", Assert.Single(r.Messages).Subject);
+        Assert.Contains("InvalidChecksumException", Assert.Single(r.Report.Skipped).Reason);
+        Assert.Empty(r.Report.Warnings);
+        Assert.Equal(3, r.Report.ExitCode);
+        Assert.Equal("pst-checksum-mismatch", r.Report.Issues[0].Code);
+    }
 
     private static ulong DataBlockOf(Note note)
     {
@@ -761,6 +794,8 @@ public class DamagedPstExportTests
         r.Get("Deep");
         Assert.NotEmpty(r.Report.Warnings);
         Assert.All(r.Report.Warnings, w => Assert.Contains("shorten", w));
+        Assert.Equal(4, r.Report.ExitCode);
+        Assert.Equal("folder-name-shortened", r.Report.Issues[0].Code);
     }
 
     [Theory]

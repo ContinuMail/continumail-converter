@@ -46,7 +46,7 @@ public sealed class MimeReconstructor : IMimeReconstructor
         // S/MIME items keep the original secure entity; everything else gets a regenerated tree.
         mime.Body = StoredSmimeBody(message) ?? WrapWithAttachments(BuildBody(message), message);
         if (message.ReplyRecipientEntries is { Length: > 0 } entries && !TryApplyReplyEntries(mime, entries, message.MessageCodepage))
-            _onWarning?.Invoke("Invalid or unsupported Outlook Reply-To entries. Checking transport headers.");
+            _onWarning?.Report("reply-entries-invalid", "Invalid or unsupported Outlook Reply-To entries. Checking transport headers.");
         ApplyTransportHeaders(mime, message);  // trace/thread from transport, non-contradicting only
         if (mime.From.Count == 0 && PstMailReader.IsMailbox(message.FallbackSender))
             TryAddMailbox(mime.From, message.FallbackSenderName, message.FallbackSender!, "from");
@@ -82,7 +82,7 @@ public sealed class MimeReconstructor : IMimeReconstructor
         }
 
         if (repaired is null) return subject;
-        _onWarning?.Invoke("Recovered probable Windows-1252 punctuation in an exported message subject.");
+        _onWarning?.Report("subject-encoding-inferred", "Recovered probable Windows-1252 punctuation in an exported message subject.");
         return new string(repaired);
     }
 
@@ -151,13 +151,13 @@ public sealed class MimeReconstructor : IMimeReconstructor
             return null;
         if (m.Attachments.Count != 1)
         {
-            _onWarning?.Invoke("S/MIME message without exactly one stored entity. Exported Outlook's decoded copy.");
+            _onWarning?.Report("smime-entity-count", "S/MIME message without exactly one stored entity. Exported Outlook's decoded copy.");
             return null;
         }
         PstAttachment a = m.Attachments[0];
         if (a.EmbeddedMessage is not null)
         {
-            _onWarning?.Invoke("Unrecognized stored S/MIME entity. Exported Outlook's decoded copy.");
+            _onWarning?.Report("smime-entity-unrecognized", "Unrecognized stored S/MIME entity. Exported Outlook's decoded copy.");
             return null;
         }
         ContentType.TryParse(a.ContentType ?? string.Empty, out ContentType? type);
@@ -165,7 +165,7 @@ public sealed class MimeReconstructor : IMimeReconstructor
         try { content = ReadAll(a); }
         catch (Exception ex) when (IsDamage(ex))
         {
-            _onWarning?.Invoke("Could not read the stored S/MIME entity. Exported Outlook's decoded copy.");
+            _onWarning?.ReadFailure(ex, "smime-entity-unreadable", "Could not read the stored S/MIME entity. Exported Outlook's decoded copy.");
             return null;
         }
 
@@ -184,13 +184,13 @@ public sealed class MimeReconstructor : IMimeReconstructor
                         .Select(h => h.Field).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
                     foreach (string field in foreign) signed.Headers.RemoveAll(field);
                     if (foreign.Count > 0)
-                        _onWarning?.Invoke("Ignored message headers stored inside an S/MIME entity. The signed content is unchanged.");
+                        _onWarning?.Report("smime-headers-ignored", "Ignored message headers stored inside an S/MIME entity. The signed content is unchanged.");
                     return signed;
                 }
             }
             catch (FormatException) { }
             content.Dispose();
-            _onWarning?.Invoke("Incomplete or invalid S/MIME signed message. Exported Outlook's decoded copy with the entity as an attachment.");
+            _onWarning?.Report("smime-signed-invalid", "Incomplete or invalid S/MIME signed message. Exported Outlook's decoded copy with the entity as an attachment.");
             return null;
         }
 
@@ -199,7 +199,7 @@ public sealed class MimeReconstructor : IMimeReconstructor
             return new ApplicationPkcs7Mime(SecureType(type, content), content);
 
         content.Dispose();
-        _onWarning?.Invoke("Unrecognized stored S/MIME entity. Exported Outlook's decoded copy.");
+        _onWarning?.Report("smime-entity-unrecognized", "Unrecognized stored S/MIME entity. Exported Outlook's decoded copy.");
         return null;
     }
 
@@ -304,7 +304,7 @@ public sealed class MimeReconstructor : IMimeReconstructor
         try { return enc.GetString(bytes); }
         catch (DecoderFallbackException)
         {
-            _onWarning?.Invoke($"failed to decode HTML body with code page {codepage}; falling back to UTF-8.");
+            _onWarning?.Report("html-decoding-fallback", $"failed to decode HTML body with code page {codepage}; falling back to UTF-8.");
             return TolerantUtf8.GetString(bytes);
         }
     }
@@ -320,7 +320,7 @@ public sealed class MimeReconstructor : IMimeReconstructor
         try { return Encoding.GetEncoding(codepage.Value, EncoderFallback.ExceptionFallback, DecoderFallback.ExceptionFallback); }
         catch (Exception ex) when (ex is ArgumentException or NotSupportedException)   // unknown/unsupported code page
         {
-            _onWarning?.Invoke($"unknown/unsupported InternetCodepage {codepage}; decoding HTML body as UTF-8.");
+            _onWarning?.Report("html-codepage-unsupported", $"unknown/unsupported InternetCodepage {codepage}; decoding HTML body as UTF-8.");
             return StrictUtf8;
         }
     }
@@ -398,7 +398,7 @@ public sealed class MimeReconstructor : IMimeReconstructor
         catch (PstMailReader.SharedContentLimitException) { return null; }   // already reported
         catch (Exception ex) when (IsDamage(ex))
         {
-            _onWarning?.Invoke($"Omitted {a.Location ?? "attachment"} ('{a.FileName}'): unreadable data ({ex.GetType().Name}).");
+            _onWarning?.ReadFailure(ex, "attachment-data-omitted", $"Omitted {a.Location ?? "attachment"} ('{a.FileName}'): unreadable data ({ex.GetType().Name}).");
             return null;
         }
     }
@@ -435,7 +435,7 @@ public sealed class MimeReconstructor : IMimeReconstructor
                 var bytes = new MemoryStream();
                 message.WriteTo(bytes);
                 bytes.Position = 0;
-                _onWarning?.Invoke("Kept an incomplete attached email as a file attachment.");
+                _onWarning?.Report("attached-email-fallback", "Kept an incomplete attached email as a file attachment.");
                 return BuildPart(a with { FileName = EmailFileName(a.FileName), ContentType = "application/octet-stream", OpenRead = () => bytes }, inlinePart: false);
             }
         }
@@ -451,7 +451,7 @@ public sealed class MimeReconstructor : IMimeReconstructor
             }
             catch (FormatException) { }
         }
-        _onWarning?.Invoke("Kept an incomplete or invalid attached email as a file attachment.");
+        _onWarning?.Report("attached-email-fallback", "Kept an incomplete or invalid attached email as a file attachment.");
         return BuildPart(a with { ContentType = "application/octet-stream" }, inlinePart: false);
     }
 
@@ -517,7 +517,7 @@ public sealed class MimeReconstructor : IMimeReconstructor
             try { part.ContentId = StripAngle(a.ContentId); }
             catch (Exception ex) when (ex is ArgumentException or FormatException or ParseException)
             {
-                _onWarning?.Invoke("Omitted invalid attachment Content-ID. Kept the attachment data.");
+                _onWarning?.Report("content-id-omitted", "Omitted invalid attachment Content-ID. Kept the attachment data.");
             }
         }
         if (!string.IsNullOrWhiteSpace(a.ContentLocation))
@@ -525,7 +525,7 @@ public sealed class MimeReconstructor : IMimeReconstructor
             if (Uri.TryCreate(a.ContentLocation, UriKind.RelativeOrAbsolute, out Uri? location))
                 part.ContentLocation = location;
             else
-                _onWarning?.Invoke($"attachment '{a.FileName}' has an invalid Content-Location '{a.ContentLocation}'; omitting it.");
+                _onWarning?.Report("content-location-omitted", $"attachment '{a.FileName}' has an invalid Content-Location '{a.ContentLocation}'; omitting it.");
         }
     }
 
@@ -565,7 +565,7 @@ public sealed class MimeReconstructor : IMimeReconstructor
             else
             {
                 ct = new ContentType("application", "octet-stream");
-                _onWarning?.Invoke($"attachment '{a.FileName}' has an invalid MIME type '{a.ContentType}'; using application/octet-stream.");
+                _onWarning?.Report("attachment-type-fallback", $"attachment '{a.FileName}' has an invalid MIME type '{a.ContentType}'; using application/octet-stream.");
             }
             // Multipart types may not be base64-encoded (RFC 2045 6.4). Readers drop such a part.
             if (ct.IsMimeType("multipart", "*")) ct = new ContentType("application", "octet-stream");
@@ -624,7 +624,7 @@ public sealed class MimeReconstructor : IMimeReconstructor
         }
         if (!data.IsEmpty) return false;
         if (omittedName)
-            _onWarning?.Invoke("Could not decode a legacy Reply-To display name. Kept the SMTP address.");
+            _onWarning?.Report("reply-name-undecodable", "Could not decode a legacy Reply-To display name. Kept the SMTP address.");
         mime.ReplyTo.AddRange(targets);
         return true;
     }
@@ -677,7 +677,7 @@ public sealed class MimeReconstructor : IMimeReconstructor
         HeaderList? headers = TryParseHeaders(m.TransportHeaders!);
         if (headers is null)
         {
-            _onWarning?.Invoke("could not parse PidTagTransportMessageHeaders; skipping transport-header carry.");
+            _onWarning?.Report("transport-headers-omitted", "could not parse PidTagTransportMessageHeaders; skipping transport-header carry.");
             return;
         }
 
@@ -708,7 +708,7 @@ public sealed class MimeReconstructor : IMimeReconstructor
             if (field is null) return;
             if (!InternetAddressList.TryParse(field.RawValue, out var list))
             {
-                _onWarning?.Invoke($"Could not parse {role} in the transport headers.");
+                _onWarning?.Report("transport-address-invalid", $"Could not parse {role} in the transport headers.");
                 return;
             }
             foreach (var mailbox in list.Mailboxes)
@@ -729,11 +729,11 @@ public sealed class MimeReconstructor : IMimeReconstructor
                 foreach (var target in addresses.Mailboxes)
                 {
                     if (PstMailReader.IsMailbox(target.Address)) mime.ReplyTo.Add(target);
-                    else _onWarning?.Invoke("Omitted invalid Reply-To mailbox from transport headers.");
+                    else _onWarning?.Report("reply-address-omitted", "Omitted invalid Reply-To mailbox from transport headers.");
                 }
             }
             else
-                _onWarning?.Invoke("Could not parse Reply-To in the transport headers.");
+                _onWarning?.Report("reply-header-invalid", "Could not parse Reply-To in the transport headers.");
         }
 
         // Received: no discrete equivalent — carry every occurrence, preserving order.
@@ -769,7 +769,7 @@ public sealed class MimeReconstructor : IMimeReconstructor
         try { set(); return true; }
         catch (Exception ex) when (ex is ArgumentException or FormatException)
         {
-            _onWarning?.Invoke($"could not set {what} header: {ex.GetType().Name}");
+            _onWarning?.Report("header-write-failed", $"could not set {what} header: {ex.GetType().Name}");
             return false;
         }
     }
@@ -780,13 +780,13 @@ public sealed class MimeReconstructor : IMimeReconstructor
     {
         if (!PstMailReader.IsMailbox(address))
         {
-            _onWarning?.Invoke($"could not reconstruct {role} address from PST properties.");
+            _onWarning?.Report("address-reconstruction-failed", $"could not reconstruct {role} address from PST properties.");
             return;
         }
         try { target.Add(new MailboxAddress(displayName ?? string.Empty, address)); }
         catch (Exception ex) when (ex is ParseException or ArgumentException)
         {
-            _onWarning?.Invoke($"could not reconstruct {role} address ({ex.GetType().Name}).");
+            _onWarning?.Report("address-reconstruction-failed", $"could not reconstruct {role} address ({ex.GetType().Name}).");
         }
     }
 

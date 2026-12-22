@@ -102,7 +102,7 @@ public sealed class MboxTreeWriter
                     // Defensive: an item whose folder was not declared in `folders`. Best-effort path (no
                     // collision suffixing) so a message is never dropped; a correct orchestrator declares
                     // every folder, so this branch is not expected in practice.
-                    onWarning?.Invoke(
+                    onWarning?.Report("undeclared-folder",
                         $"message in undeclared folder '{FolderPathDisplay.Join(item.FolderPath)}'; creating it best-effort.");
                     mboxPath = MboxTreePlanner.ResolveMboxPath(item.FolderPath, outputRoot);
                 }

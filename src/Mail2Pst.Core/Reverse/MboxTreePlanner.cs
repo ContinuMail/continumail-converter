@@ -75,7 +75,7 @@ public static class MboxTreePlanner
             pathLength.TryGetValue(parentKey, out int parentLength);
             string baseName = MboxFolderNameSanitizer.Shorten(safe, parentLength > MaxNamedPath ? 9 : MboxFolderNameSanitizer.MaxLength);
             if (baseName != safe)
-                onWarning?.Invoke($"folder name '{FolderPathDisplay.Join(p.TakeLast(1).ToArray())}' is too long for the file system; shortened to '{baseName}'.");
+                onWarning?.Report("folder-name-shortened", $"folder name '{FolderPathDisplay.Join(p.TakeLast(1).ToArray())}' is too long for the file system; shortened to '{baseName}'.");
             bool isStructural = structural.Contains(FolderPathKey.Join(p));
 
             // Thunderbird owns .msf indexes and .sbd subfolder directories.
@@ -86,7 +86,7 @@ public static class MboxTreePlanner
                 candidate = $"{baseName} ({n++})";
 
             if (!string.Equals(candidate, baseName, StringComparison.Ordinal))
-                onWarning?.Invoke(
+                onWarning?.Report("folder-name-collision",
                     $"folder name '{FolderPathDisplay.Join(p)}' collides on disk; using '{candidate}'.");
 
             used.Add(candidate);

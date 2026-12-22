@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #nullable enable
 using System;
+using Mail2Pst.Core.Reporting;
 using System.Collections.Generic;
 using System.IO;
 using System.Text;
@@ -112,12 +113,12 @@ public static class PstMailReader
             }
             catch (Exception ex) when (path.Count > 0 && MimeReconstructor.IsDamage(ex))
             {
-                warn?.Invoke($"could not read subfolders of {where}: {ex.GetType().Name}: {ex.Message}");
+                warn?.ReadFailure(ex, "subfolders-unreadable", $"could not read subfolders of {where}: {ex.GetType().Name}: {ex.Message}");
                 return result;
             }
             if (rows > 0 && path.Count >= MaxDepth)
             {
-                warn?.Invoke($"Skipped the subfolders of {where}: nested more than {MaxDepth} levels deep.");
+                warn?.Report("folder-depth-limit", $"Skipped the subfolders of {where}: nested more than {MaxDepth} levels deep.");
                 return result;
             }
             for (int i = 0; i < rows; i++)
@@ -128,14 +129,14 @@ public static class PstMailReader
                     if (id.nidType != NodeTypeName.NID_TYPE_NORMAL_FOLDER) continue;
                     if (!_seen.Add(id.Value))
                     {
-                        warn?.Invoke($"Skipped a folder in {where}: the PST lists it more than once.");
+                        warn?.Report("duplicate-folder-skipped", $"Skipped a folder in {where}: the PST lists it more than once.");
                         continue;
                     }
                     result.Add(Open(folder.File, id));
                 }
                 catch (Exception ex) when (MimeReconstructor.IsDamage(ex))
                 {
-                    warn?.Invoke($"Skipped unreadable folder {i + 1} in {where} and everything in it ({ex.GetType().Name}).");
+                    warn?.ReadFailure(ex, "folder-unreadable", $"Skipped unreadable folder {i + 1} in {where} and everything in it ({ex.GetType().Name}).");
                 }
             }
             return result;
@@ -151,10 +152,10 @@ public static class PstMailReader
             catch (Exception ex) when (MimeReconstructor.IsDamage(ex))
             {
                 folder = new PSTFolder(node);
-                warn?.Invoke($"Folder '{FolderName(folder)}' has an unreadable folder type. Its emails are still exported.");
+                warn?.ReadFailure(ex, "folder-type-unreadable", $"Folder '{FolderName(folder)}' has an unreadable folder type. Its emails are still exported.");
             }
             try { _ = folder.DisplayName; }
-            catch (Exception ex) when (MimeReconstructor.IsDamage(ex)) { warn?.Invoke($"A folder has an unreadable name. Using '{FolderName(folder)}'."); }
+            catch (Exception ex) when (MimeReconstructor.IsDamage(ex)) { warn?.ReadFailure(ex, "folder-name-unreadable", $"A folder has an unreadable name. Using '{FolderName(folder)}'."); }
             return folder;
         }
     }
@@ -173,7 +174,7 @@ public static class PstMailReader
         try { return folder.GetContentsTable()?.RowCount ?? 0; }
         catch (Exception ex) when (MimeReconstructor.IsDamage(ex))
         {
-            warn?.Invoke($"Cannot read contents count for '{FolderName(folder)}' ({ex.GetType().Name}).");
+            warn?.ReadFailure(ex, "folder-count-unreadable", $"Cannot read contents count for '{FolderName(folder)}' ({ex.GetType().Name}).");
             return null;
         }
     }
@@ -204,7 +205,7 @@ public static class PstMailReader
             acc.Add(new PstFolderInfo(folder.NodeID.Value, path, count));
         }
         else if (countMessages && RowCount(folder, onWarning) is int other && other > 0)
-            onWarning?.Invoke($"Folder '{FolderPathDisplay.Join(path)}' contains {other} non-mail item(s) excluded from mail export.");
+            onWarning?.Report("non-mail-folder-excluded", $"Folder '{FolderPathDisplay.Join(path)}' contains {other} non-mail item(s) excluded from mail export.");
         if (rootName != null) return;
 
         foreach (PSTFolder c in walk.Children(folder, path))
@@ -218,14 +219,15 @@ public static class PstMailReader
     /// human-readable warning is emitted instead. Reason carries the exception type name + message.
     /// </summary>
     internal static void ReportMessageReadFailure(
-        IReadOnlyList<string> path, int index, Exception ex, Action<string>? onWarning, Action<ExportSkip>? onSkipped)
+        IReadOnlyList<string> path, int index, Exception ex, Action<string>? onWarning, Action<ExportSkip>? onSkipped,
+        string code = "message-unreadable")
     {
         string display = string.Join(" / ", path);
         string reason = $"{ex.GetType().Name}: {ex.Message}";
         if (onSkipped is not null)
-            onSkipped(new ExportSkip(display, index, reason));
+            onSkipped.ReadFailure(ex, code, new ExportSkip(display, index, reason));
         else
-            onWarning?.Invoke($"skipped message {index} in '{display}': {reason}");
+            onWarning?.ReadFailure(ex, code, $"skipped message {index} in '{display}': {reason}");
     }
 
     private static bool IsClass(string value, string type) =>
@@ -250,7 +252,7 @@ public static class PstMailReader
         try { cached = folder.PC.GetInt32Property(PropertyID.PidTagContentCount); }
         catch (Exception ex) when (MimeReconstructor.IsDamage(ex)) { cached = null; }
         if (cached != rows)
-            warn($"Folder '{FolderName(folder)}' has a missing or stale message count. Using {rows} contents rows.");
+            warn.Report("folder-count-recovered", $"Folder '{FolderName(folder)}' has a missing or stale message count. Using {rows} contents rows.", IssueOrigin.Notice);
     }
 
     private static IEnumerable<PstMailItem> EnumerateFolder(
@@ -278,7 +280,11 @@ public static class PstMailReader
                     var note = mf.GetNote(i);
                     if (Optional(() => note.MessageClass, "", null) is { Length: > 0 } cls &&
                         IsUnsupportedClass(cls, mailFolder))
-                        throw new InvalidDataException("Unsupported item class in a mixed folder.");
+                    {
+                        ReportMessageReadFailure(path, i, new InvalidDataException("Unsupported item class in a mixed folder."),
+                            onWarning, onSkipped, "item-class-unsupported");
+                        continue;
+                    }
                     msg = ReadNote(note, mf, keywordsId, budget.Warnings.Add, budget);
                 }
                 catch (Exception ex) when (MimeReconstructor.IsDamage(ex))   // bad message: structured skip or legacy warn
@@ -291,7 +297,7 @@ public static class PstMailReader
             }
         }
         else if (!mail && selected == null && RowCount(folder, onWarning) is int other && other > 0)
-            onWarning?.Invoke($"Folder '{FolderPathDisplay.Join(path)}' is not a mail folder. Skipping {other} item(s).");
+            onWarning?.Report("non-mail-folder-excluded", $"Folder '{FolderPathDisplay.Join(path)}' is not a mail folder. Skipping {other} item(s).");
         if (rootName != null) yield break;
 
         foreach (PSTFolder c in walk.Children(folder, path))
@@ -311,14 +317,16 @@ public static class PstMailReader
         private const int Max = 1_000;
         private int _count;
 
-        public void Add(string message)
+        public Action<string> Add => ExportIssues.Sink<string>(Forward);
+
+        private void Forward(string message, string code, IssueOrigin origin)
         {
-            if (++_count <= Max) sink?.Invoke(message);
+            if (++_count <= Max) sink?.Report(code, message, origin);
         }
 
         public void Finish()
         {
-            if (_count > Max) sink?.Invoke($"The previous message has {_count - Max} more warnings, not listed.");
+            if (_count > Max) sink?.Report("warnings-suppressed", $"The previous message has {_count - Max} more warnings, not listed.");
             _count = 0;
         }
     }
@@ -399,7 +407,7 @@ public static class PstMailReader
 
         private void ReportLimit(string where)
         {
-            if (!_limitReported) sink?.Invoke($"Omitted {where} and what follows in this message: limit for shared content reached.");
+            if (!_limitReported) sink?.Report("shared-content-limit", $"Omitted {where} and what follows in this message: limit for shared content reached.");
             _limitReported = true;
         }
     }
@@ -410,7 +418,7 @@ public static class PstMailReader
         try { return read(); }
         catch (Exception ex) when (MimeReconstructor.IsDamage(ex))
         {
-            warn?.Invoke($"Could not read {what} ({ex.GetType().Name}). Continued without it.");
+            warn?.ReadFailure(ex, "property-unreadable", $"Could not read {what} ({ex.GetType().Name}). Continued without it.");
             return default;
         }
     }
@@ -451,7 +459,7 @@ public static class PstMailReader
                     {
                         smtp = name;
                         name = null;
-                        onWarning?.Invoke("Used a literal mailbox from an unresolved recipient display name.");
+                        onWarning?.Report("recipient-address-inferred", "Used a literal mailbox from an unresolved recipient display name.");
                     }
                     address = smtp;
                 }
@@ -459,7 +467,7 @@ public static class PstMailReader
             }
             catch (Exception ex) when (MimeReconstructor.IsDamage(ex))
             {
-                onWarning?.Invoke($"Omitted unreadable recipient row {i + 1}.");
+                onWarning?.ReadFailure(ex, "recipient-row-omitted", $"Omitted unreadable recipient row {i + 1}.");
             }
         }
 
@@ -476,7 +484,7 @@ public static class PstMailReader
             }
             catch (Exception ex) when (MimeReconstructor.IsDamage(ex))
             {
-                onWarning?.Invoke($"Omitted {where}: unreadable attachment ({ex.GetType().Name}).");
+                onWarning?.ReadFailure(ex, "attachment-omitted", $"Omitted {where}: unreadable attachment ({ex.GetType().Name}).");
             }
         }
 
@@ -503,14 +511,14 @@ public static class PstMailReader
             // A blank plain body next to blank RTF is simply an empty message.
             if (!string.IsNullOrEmpty(plain) && rtf is not null && !RtfBodyConverter.HasContent(rtf)) { }
             else if (rtf is null)
-                onWarning?.Invoke($"Message {note.NodeID.Value} has an unreadable RTF body. Exported with an empty body.");
+                onWarning?.Report("rtf-body-omitted", $"Message {note.NodeID.Value} has an unreadable RTF body. Exported with an empty body.");
             else
             {
                 html = Encoding.UTF8.GetBytes(rtf.Html);
                 htmlCodepage = 65001;
                 plain = rtf.Plain;
                 if (!rtf.Encapsulated)
-                    onWarning?.Invoke($"Message {note.NodeID.Value} has only an RTF body. Converted it; formatting may differ.");
+                    onWarning?.Report("rtf-body-converted", $"Message {note.NodeID.Value} has only an RTF body. Converted it; formatting may differ.");
             }
         }
         DateTimeOffset? date = null;
@@ -587,7 +595,7 @@ public static class PstMailReader
         if (data?.wPropType != PropertyTypeName.PtypBinary)
         {
             string reason = data is null ? "missing data" : "unsupported attachment format";
-            onWarning?.Invoke($"Omitted {where}: {reason}.");
+            onWarning?.Report(data is null ? "attachment-data-missing" : "attachment-method-unsupported", $"Omitted {where}: {reason}.");
             return null;
         }
         bool hidden = Optional(() => att.PC.GetBooleanProperty(PropertyID.PidTagAttachmentHidden), $"a property of {where}", onWarning) ?? false;
@@ -614,7 +622,7 @@ public static class PstMailReader
     {
         if (depth >= MaxEmbeddedDepth)
         {
-            onWarning?.Invoke($"Omitted {where}: attached emails nested more than {MaxEmbeddedDepth} levels deep.");
+            onWarning?.Report("embedded-depth-limit", $"Omitted {where}: attached emails nested more than {MaxEmbeddedDepth} levels deep.");
             return null;
         }
         if (!budget.TryEnterEmbedded(where)) return null;
@@ -630,11 +638,11 @@ public static class PstMailReader
                 return null;
             message = ReadNote(inner, folder, keywordsId, onWarning, budget, depth + 1);
             if (!string.IsNullOrEmpty(cls) && IsUnsupportedClass(cls, mailFolder: false))
-                onWarning?.Invoke($"Exported only the title, text and attachments of {where}: it is an Outlook item ({cls}), not an email.");
+                onWarning?.Report("embedded-item-partial", $"Exported only the title, text and attachments of {where}: it is an Outlook item ({cls}), not an email.");
         }
         catch (Exception ex) when (MimeReconstructor.IsDamage(ex))
         {
-            onWarning?.Invoke($"Omitted {where}: unreadable attached email ({ex.GetType().Name}).");
+            onWarning?.ReadFailure(ex, "embedded-message-omitted", $"Omitted {where}: unreadable attached email ({ex.GetType().Name}).");
             return null;
         }
         string name = text(PropertyID.PidTagDisplayName)
@@ -654,7 +662,7 @@ public static class PstMailReader
         }
         catch (Exception ex) when (MimeReconstructor.IsDamage(ex))
         {
-            warn?.Invoke("Invalid PST delivery time. Ignoring the delivery property.");
+            warn?.ReadFailure(ex, "delivery-time-invalid", "Invalid PST delivery time. Ignoring the delivery property.");
             return null;
         }
     }
@@ -670,7 +678,7 @@ public static class PstMailReader
         }
         catch (Exception ex) when (MimeReconstructor.IsDamage(ex))
         {
-            warn?.Invoke("Unexpected message code page property type.");
+            warn?.Report("message-codepage-invalid", "Unexpected message code page property type.");
             return null;
         }
     }
@@ -680,7 +688,7 @@ public static class PstMailReader
         try { return note.PC.GetBytesProperty((PropertyID)0x004F); }
         catch (Exception ex) when (MimeReconstructor.IsDamage(ex))
         {
-            warn?.Invoke("Unexpected Reply-To property type. Checking transport headers.");
+            warn?.Report("reply-entries-invalid", "Unexpected Reply-To property type. Checking transport headers.");
             return null;
         }
     }
@@ -700,7 +708,7 @@ public static class PstMailReader
             case 3: return PstRecipientKind.Bcc;
             case 0: return null; // originator
             default:
-                onWarning?.Invoke($"Omitted recipient with missing or unsupported recipient type ({raw}).");
+                onWarning?.Report("recipient-type-unsupported", $"Omitted recipient with missing or unsupported recipient type ({raw}).");
                 return null;
         }
     }

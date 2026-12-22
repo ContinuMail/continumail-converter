@@ -5,6 +5,7 @@ using System.Buffers.Binary;
 using System.Net;
 using System.Text;
 using System.Text.RegularExpressions;
+using Mail2Pst.Core.Reporting;
 using MimeKit.Text;
 using MimeKit.Tnef;
 
@@ -46,11 +47,11 @@ internal static class RtfBodyConverter
             }
             if (filter.CompressionMode == RtfCompressionMode.Unknown || text.Length == 0) return null;
             if (filter.CompressionMode == RtfCompressionMode.Compressed && !filter.IsValidCrc32)
-                warn?.Invoke("RTF body checksum mismatch. Converted the readable content.");
+                warn?.Report("rtf-checksum-mismatch", "RTF body checksum mismatch. Converted the readable content.", IssueOrigin.Source);
             // Uncompressed RTF has no checksum. Compare its size with the header ([MS-OXRTFCP] 2.1.3.1.1).
             if (filter.CompressionMode == RtfCompressionMode.Uncompressed &&
                 BinaryPrimitives.ReadUInt32LittleEndian(compressed.AsSpan(4)) > compressed.Length - 16)
-                warn?.Invoke("RTF body is truncated. Converted the readable content.");
+                warn?.Report("rtf-length-mismatch", "RTF body is truncated. Converted the readable content.", IssueOrigin.Source);
             rtf = text.ToString();
         }
         catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or IndexOutOfRangeException or FormatException)
