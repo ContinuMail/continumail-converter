@@ -46,11 +46,11 @@ public static class MozillaStatusMapper
             }
             string? key = MozillaKeywordSanitizer.Sanitize(category);
             if (key is null)
-                onWarning?.Invoke("A category has no usable Thunderbird keyword and was omitted.");
+                onWarning?.Report("category-omitted", "A category has no usable Thunderbird keyword and was omitted.");
             else if (seen.TryAdd(key, category))
                 keys.Add(key);
             else if (seen[key] != category)
-                onWarning?.Invoke("Distinct categories map to the same Thunderbird keyword.");
+                onWarning?.Report("category-collision", "Distinct categories map to the same Thunderbird keyword.");
         }
 
         uint status = 0;

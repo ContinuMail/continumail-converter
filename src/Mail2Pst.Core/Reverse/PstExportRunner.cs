@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #nullable enable
 using System;
+using Mail2Pst.Core.Reporting;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
@@ -72,10 +73,15 @@ public sealed class PstExportRunner
         // Two DISTINCT sinks: Collect writes report.Warnings (+ live warning stream). CollectSkip writes
         // report.Skipped ONLY (never report.Warnings — no double count) and forwards the STRUCTURED skip to
         // the live skip sink, so a consumer's warning and skip counts stay disjoint and match the report.
-        void Collect(string message) { report.RecordWarning(message); onWarning?.Invoke(message); }
-        void CollectSkip(ExportSkip skip)
+        void Collect(string message, string code, IssueOrigin origin)
         {
-            report.RecordSkipped(skip);
+            report.RecordWarning(message, code, origin);
+            onWarning?.Invoke(message);
+        }
+        var warnings = ExportIssues.Sink<string>(Collect);
+        void CollectSkip(ExportSkip skip, string code, IssueOrigin origin)
+        {
+            report.RecordSkipped(skip, code, origin);
             onSkipped?.Invoke(skip);
         }
 
@@ -86,7 +92,11 @@ public sealed class PstExportRunner
         token.ThrowIfCancellationRequested();
         // Both passes walk the folders, so report a damaged folder only the first time.
         var folderWarnings = new HashSet<string>();
-        var inventory = PstMailReader.InspectFolders(pstPath, w => { folderWarnings.Add(w); Collect(w); }, countMessages: false, token);
+        var inventory = PstMailReader.InspectFolders(pstPath, ExportIssues.Sink<string>((w, code, origin) =>
+        {
+            folderWarnings.Add(w);
+            Collect(w, code, origin);
+        }), countMessages: false, token);
         var folders = inventory.Where(f => selected == null || selected.Contains(f.Id)).Select(f => f.Path).ToList();
         if (selected != null && (selected.Count == 0 || folders.Count != selected.Count))
             throw new ArgumentException("Folder selection is empty or out of date. Preview the PST again.");
@@ -97,7 +107,7 @@ public sealed class PstExportRunner
         bool removedEmptyDestination = false;
         try
         {
-            var conversionWarnings = new PstMailReader.WarningCap(Collect);
+            var conversionWarnings = new PstMailReader.WarningCap(warnings);
             IMimeReconstructor reconstructor = _reconstructorFactory(conversionWarnings.Add)
                 ?? throw new InvalidOperationException("Reconstructor factory returned null.");
             var writer = new MboxTreeWriter(reconstructor);
@@ -112,8 +122,11 @@ public sealed class PstExportRunner
             // Pass 2: lazy stream straight into the writer (attachment OpenRead fires while the item is current;
             // no .ToList()). Skips flow to CollectSkip, warnings to Collect.
             MboxTreeWriteResult staged = writer.Write(
-                PstMailReader.EnumerateMessages(pstPath, w => { if (!folderWarnings.Remove(w)) Collect(w); }, CollectSkip, selected, token),
-                folders, staging, includeEmpty, Collect, Written, token);
+                PstMailReader.EnumerateMessages(pstPath, ExportIssues.Sink<string>((w, code, origin) =>
+                {
+                    if (!folderWarnings.Remove(w)) Collect(w, code, origin);
+                }), ExportIssues.Sink<ExportSkip>(CollectSkip), selected, token),
+                folders, staging, includeEmpty, warnings, Written, token);
 
             // Build the published result BEFORE the move, so the move is the final throwable op.
             string[] publishedFiles = staged.MboxFiles
@@ -131,7 +144,7 @@ public sealed class PstExportRunner
                 Directory.Delete(fullOutput, recursive: false);
                 removedEmptyDestination = true;
             }
-            Publish(staging, fullOutput, Collect, token);
+            Publish(staging, fullOutput, warnings, token);
             return report;
         }
         catch
@@ -145,7 +158,7 @@ public sealed class PstExportRunner
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
                 // Preserve the original exception, including cancellation, if the warning sink fails.
-                try { Collect($"Temporary mail files may remain in '{staging}'. Check after closing open files."); }
+                try { Collect($"Temporary mail files may remain in '{staging}'. Check after closing open files.", "staging-cleanup-failed", IssueOrigin.Converter); }
                 catch { }
             }
             throw;
@@ -173,7 +186,7 @@ public sealed class PstExportRunner
                     throw new IOException($"Could not publish the exported mail to '{destination}' after {attempt + 1} attempts. " +
                         $"Close any open files and check folder permissions (0x{ex.HResult:X8}).", ex);
                 if (attempt == 0)
-                    warn($"Windows blocked the final export folder rename (0x{ex.HResult:X8}). Retrying.");
+                    warn.Report("publish-retry", $"Windows blocked the final export folder rename (0x{ex.HResult:X8}). Retrying.", IssueOrigin.Notice);
                 if (token.WaitHandle.WaitOne(delays[attempt]))
                     token.ThrowIfCancellationRequested();
             }
