@@ -221,6 +221,13 @@ internal static class ConvertCommand
             foreach (var skip in discovery.Skipped)
             {
                 if (skip.Code == "metadata-files-skipped") continue;
+                // Mail that was never downloaded is only on the server. Nothing stored on this computer is missing.
+                if (skip.Code == "orphan-msf" && Path.GetRelativePath(discovery.Root, skip.Path).StartsWith("ImapMail" + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)
+                    && discovery.Warnings.Any(w => w.Code == skip.Code && w.Path == skip.Path))   // no such warning: the folder is a Maildir
+                {
+                    report.RecordIssue(new("profile-orphan-msf", IssueOrigin.Notice, "", "An IMAP folder has no downloaded mail. Its mail is only on the server."));
+                    continue;
+                }
                 report.RecordSourceSkipped("", "Profile entry skipped.", "profile-" + skip.Code);
             }
             // Every other warning is an issue too. A new code counts as a loss until someone decides otherwise.

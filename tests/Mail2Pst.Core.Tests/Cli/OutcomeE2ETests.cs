@@ -164,6 +164,25 @@ public sealed class OutcomeE2ETests : IDisposable
         Assert.Contains(blocked, run.stderr);
     }
 
+    // A server folder that was never downloaded has an index and no mail file. No local mail is missing.
+    // For a local folder the same thing means that the mail itself is gone or stored elsewhere.
+    [Theory]
+    [InlineData("ImapMail", 0)]
+    [InlineData("Mail", 4)]
+    public async Task Convert_IndexWithoutMail_IsALossOnlyForALocalFolder(string store, int exit)
+    {
+        var profile = root.CreateSubdirectory("profile");
+        var account = profile.CreateSubdirectory(store).CreateSubdirectory("mail.example.com").FullName;
+        File.WriteAllText(Path.Combine(account, "Inbox"), Mail);
+        File.WriteAllText(Path.Combine(account, "Archive.msf"), "// <!-- <mdb:mork:z v=\"1.4\"/> -->");
+        var run = await RunCliAsync("convert", "--profile", profile.FullName, "--output", Path.Combine(root.FullName, "out"));
+        Assert.Equal(exit, run.exit);
+        var issue = Assert.Single(Events(run.stdout).Last().GetProperty("issues").EnumerateArray(),
+            i => i.GetProperty("code").GetString() == "profile-orphan-msf");
+        Assert.Equal(exit == 0 ? "notice" : "converter", issue.GetProperty("origin").GetString(), ignoreCase: true);
+        Assert.Equal(1, issue.GetProperty("count").GetInt32());
+    }
+
     private static JsonElement Terminal(string stdout, string outcome)
     {
         var events = Events(stdout);
