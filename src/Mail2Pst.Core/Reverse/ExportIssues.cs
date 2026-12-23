@@ -10,14 +10,18 @@ namespace Mail2Pst.Core.Reverse;
 // runner's own adapters accept metadata. Plain callbacks still receive the original value.
 internal static class ExportIssues
 {
-    private sealed class Adapter<T>(Action<T, string, IssueOrigin> collect)
+    private sealed class Adapter<T>(Action<T, string, IssueOrigin> collect, Action<string?, int?>? locate)
     {
+        public void Locate(string? folder, int? index) => locate?.Invoke(folder, index);
         public void Legacy(T value) => collect(value, "unclassified", IssueOrigin.Converter);
         public void Record(T value, string code, IssueOrigin origin) => collect(value, code, origin);
     }
 
-    internal static Action<T> Sink<T>(Action<T, string, IssueOrigin> collect) =>
-        new Adapter<T>(collect).Legacy;
+    internal static Action<T> Sink<T>(Action<T, string, IssueOrigin> collect, Action<string?, int?>? locate = null) =>
+        new Adapter<T>(collect, locate).Legacy;
+
+    internal static void Locate(this Action<string> sink, string? folder, int? index) =>
+        (sink.Target as Adapter<string>)?.Locate(folder, index);
 
     internal static void Report<T>(this Action<T> sink, string code, T value,
         IssueOrigin origin = IssueOrigin.Converter)

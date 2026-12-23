@@ -47,7 +47,7 @@ public class ExportReportTests
         Assert.Equal(50, root.GetProperty("elapsedMs").GetInt64());
         Assert.Equal(1, root.GetProperty("skippedCount").GetInt32());
         Assert.Equal(1, root.GetProperty("warningCount").GetInt32());
-        Assert.Equal("", root.GetProperty("skipped")[0].GetProperty("folderPath").GetString());
+        Assert.StartsWith("source #", root.GetProperty("skipped")[0].GetProperty("folderPath").GetString());
         Assert.Equal("unclassified", root.GetProperty("warnings")[0].GetString());
         Assert.Equal(@"C:\out\Inbox", root.GetProperty("mboxFiles")[0].GetString());
     }
