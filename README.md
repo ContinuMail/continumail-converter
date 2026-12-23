@@ -67,12 +67,12 @@ For `convert` and non-preview `export`, check the process exit code and the last
 | Exit | Event | Meaning |
 | --- | --- | --- |
 | 0 | `done` | `complete` or `complete-with-limitations` |
-| 1 | `error` | Fatal failure. Check `outputs` for known finished parts before retrying. |
+| 1 | `error` | Fatal failure. `outputs` lists parts that were written to the end but not verified. Do not use files listed in `unverifiedOutputs`. |
 | 2 | `cancelled` | The run was interrupted. |
 | 3 | `incomplete` | `source-damaged` means confirmed source damage requires review and acceptance. |
 | 4 | `incomplete` | `incomplete` means the converter omitted, changed or could not verify data. |
 
-Both `done` and `incomplete` include `outcome`, `outputs`, the report path in `report`, and an `issues` array grouped by `code` and `origin` with a `count` for each pair. Converter issues take precedence over source damage. Profile discovery omissions can cause exit 4 even when every discovered message converted. Keep the originals and review the report before using partial output.
+Both `done` and `incomplete` include `outcome`, `outputs`, the report path in `report`, and an `issues` array grouped by `code` and `origin` with a `count` for each pair. Converter issues take precedence over source damage. `skipped` counts messages. Mailboxes, address books and calendars that could not be read are counted in `sourcesSkipped`, and PST folders in `foldersUnreadable`, because how much they held is unknown. In the report, `sources` names the folder behind each `source #N`. Profile discovery omissions can cause exit 4 even when every discovered message converted. Keep the originals and review the report before using partial output.
 
 ### Configure an archive conversion
 

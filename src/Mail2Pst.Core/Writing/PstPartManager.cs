@@ -10,6 +10,7 @@ using Mail2Pst.Core;
 using Mail2Pst.Core.Config;
 using Mail2Pst.Core.Models;
 using Mail2Pst.Core.OutlookCategories;
+using Mail2Pst.Core.Reporting;
 using PSTFileFormat;
 
 namespace Mail2Pst.Core.Writing;
@@ -319,7 +320,7 @@ internal sealed class PstPartManager
                 // clear, attributable message instead of a bare File.Move failure. The initial
                 // part still exists under its original name (the move failed) and is kept.
                 throw new IOException(
-                    $"Failed to rename '{completedPath}' to '{part1}' while starting split part 2.", ex);
+                    $"Failed to rename '{completedPath}' to '{part1}' while starting split part 2.", ex).Shown();
             }
             _outputFiles[0] = part1;
         }

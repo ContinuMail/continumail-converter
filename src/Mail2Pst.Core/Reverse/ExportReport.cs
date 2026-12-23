@@ -31,6 +31,9 @@ public sealed class ExportReport : FidelityReport
     internal string? CurrentFolder { get; set; }
     internal int? CurrentIndex { get; set; }
 
+    /// <summary>Folders whose messages or subfolders could not be listed, so how much is missing is unknown.</summary>
+    public int FoldersUnreadable { get; private set; }
+
     public ExportReport(string outputRoot) => OutputRoot = outputRoot;
 
     public string OutputRoot { get; }
@@ -53,6 +56,10 @@ public sealed class ExportReport : FidelityReport
         lock (ReportLock)
         {
             _warnings.Add((message, code));
+            if (code.StartsWith("folder-unreadable", StringComparison.Ordinal) ||
+                code.StartsWith("folder-count-unreadable", StringComparison.Ordinal) ||
+                code.StartsWith("subfolders-unreadable", StringComparison.Ordinal))
+                FoldersUnreadable++;
             RecordIssue(new(code, origin, CurrentIndex is int i ? $"message #{i + 1}" : "", message), CurrentFolder ?? "");
         }
     }
@@ -83,12 +90,14 @@ public sealed class ExportReport : FidelityReport
     {
         string outcome;
         ReportIssue[] issues;
+        ReportSource[] sources;
         string[] warnings;
         ExportSkip[] skipped;
         lock (ReportLock)
         {
             outcome = OutcomeName;
             issues = SerializedIssues();
+            sources = SerializedSources();
             warnings = _warnings.Select(w => w.Code).ToArray();
             skipped = SafeSkips();
         }
@@ -102,6 +111,8 @@ public sealed class ExportReport : FidelityReport
         {
             outcome,
             issues,
+            sources,
+            foldersUnreadable = FoldersUnreadable,
             outputRoot = OutputRoot,
             messagesExported = MessagesExported,
             foldersWritten = FoldersWritten,
@@ -133,6 +144,7 @@ public sealed class ExportReport : FidelityReport
         var builder = new StringBuilder();
         builder.AppendLine($"Outcome: {outcome}");
         builder.Append(issueText);
+        builder.AppendLine($"Folders unreadable: {FoldersUnreadable}");
         builder.AppendLine($"Output root: {OutputRoot}");
         builder.AppendLine($"Messages exported: {MessagesExported}");
         builder.AppendLine($"Folders written: {FoldersWritten}");

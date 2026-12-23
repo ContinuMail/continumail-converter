@@ -24,22 +24,22 @@ public class ExportEventBuilderTests
     [Fact]
     public void BuildSkippedEvent_IsDiscriminatedSkip_NotAWarning()
     {
-        JsonElement e = Serialize(ExportCommand.BuildSkippedEvent(new ExportSkip("Parent / Inbox", 4, "InvalidDataException: bad node")));
+        JsonElement e = Serialize(ExportCommand.BuildSkippedEvent(new ExportSkip("Parent / Inbox", 4, "InvalidDataException: bad node"), "message-unreadable"));
         Assert.Equal("skipped", e.GetProperty("type").GetString());
         Assert.Equal("export", e.GetProperty("command").GetString());
-        Assert.Equal("", e.GetProperty("folderPath").GetString());
+        Assert.Equal("Parent / Inbox", e.GetProperty("folderPath").GetString());
         Assert.Equal(4, e.GetProperty("messageIndex").GetInt32());
-        Assert.Equal("Item skipped.", e.GetProperty("reason").GetString());
+        Assert.Equal("message-unreadable", e.GetProperty("reason").GetString());
         Assert.False(e.TryGetProperty("message", out _));   // NOT a warning
     }
 
     [Fact]
     public void BuildWarningEvent_IsDiscriminatedWarning_NotASkip()
     {
-        JsonElement e = Serialize(ExportCommand.BuildWarningEvent("reconstructor warning"));
+        JsonElement e = Serialize(ExportCommand.BuildWarningEvent("private subject", "attachment-omitted"));
         Assert.Equal("warning", e.GetProperty("type").GetString());
         Assert.Equal("export", e.GetProperty("command").GetString());
-        Assert.Equal("Export warning.", e.GetProperty("message").GetString());
+        Assert.Equal("Export warning: attachment-omitted.", e.GetProperty("message").GetString());
         Assert.False(e.TryGetProperty("folderPath", out _));   // NOT a skip
         Assert.False(e.TryGetProperty("reason", out _));
     }

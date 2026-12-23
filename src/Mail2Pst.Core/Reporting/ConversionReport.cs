@@ -170,13 +170,16 @@ public class ConversionReport : FidelityReport
         }
     }
 
+    /// <summary>The address book or calendar being read. Empty outside that phase, which is single-threaded.</summary>
+    internal string CurrentStore { get; set; } = "";
+
     private void AddWarning(string message, string code, IssueOrigin origin)
     {
-        var entry = new SkippedMessage { Code = code, SourcePath = string.Empty, Identifier = string.Empty, Reason = message };
+        var entry = new SkippedMessage { Code = code, SourcePath = CurrentStore, Identifier = string.Empty, Reason = message };
         lock (ReportLock)
         {
             _warnings.Add(entry);
-            RecordIssue(new(code, origin, "", message));
+            RecordIssue(new(code, origin, "", message), CurrentStore);
         }
     }
 
@@ -250,12 +253,14 @@ public class ConversionReport : FidelityReport
     {
         string outcome;
         ReportIssue[] issues;
+        ReportSource[] sources;
         // Single consistent snapshot under the lock, then serialize outside it.
         SkippedMessage[] skipped, warnings;
         lock (ReportLock)
         {
             outcome = OutcomeName;
             issues = SerializedIssues();
+            sources = SerializedSources();
             skipped = _skipped.ToArray();
             warnings = _warnings.ToArray();
         }
@@ -269,6 +274,7 @@ public class ConversionReport : FidelityReport
         {
             outcome,
             issues,
+            sources,
             sourcesSkipped = SourcesSkipped,
             converted = ConvertedCount,
             contactsConverted = ContactsConverted,

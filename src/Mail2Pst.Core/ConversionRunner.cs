@@ -66,6 +66,7 @@ public class ConversionRunner
             foreach (SourceMapping mapping in plan.SourceMappings)
             {
                 ParserRegistry.Get(mapping.Source.Type);
+                report.NameSource(mapping.Source.Path, FolderPathDisplay.Join(mapping.TargetFolderPath));
             }
         }
 
@@ -99,7 +100,7 @@ public class ConversionRunner
             onProgress(new ScanEvent(total));
 
             foreach (var planningWarning in planningWarnings)
-                onProgress(new WarningEvent("", "(mapping)", planningWarning.Message));
+                onProgress(new WarningEvent("", "(mapping)", planningWarning.Message, planningWarning.Code));
         }
 
         // Track whether the "X disabled by --no-X" warning has already been emitted
@@ -110,6 +111,12 @@ public class ConversionRunner
         // Phase-1 assembly bundle: everything WritePlan needs for one output group, gathered
         // before ANY group is written, so the baked colour FAI (computed once, after all groups
         // are assembled) can be handed to every group's WritePlan call in phase 2.
+        void EnterStore(string key, IReadOnlyList<string> folder)
+        {
+            report.NameSource(key, FolderPathDisplay.Join(folder));
+            report.CurrentStore = key;
+        }
+
         var bundles = new List<(
             PstOutputPlan Plan,
             IEnumerable<PlannedMessage> PlannedMessages,
@@ -120,6 +127,7 @@ public class ConversionRunner
             List<PlannedAppointment> PlannedAppointments,
             List<IReadOnlyList<string>> AppointmentFolders)>();
 
+        bool verifying = false;
         try
         {
             foreach (PstOutputPlan plan in plans)
@@ -132,6 +140,7 @@ public class ConversionRunner
                 foreach (ContactMapping cm in plan.ContactMappings)
                 {
                     contactFolders.Add(cm.TargetFolderPath);
+                    EnterStore(cm.Source.Path, cm.TargetFolderPath);
                     IAddressBookReader reader = cm.Format == AddressBookFormat.ThunderbirdMab
                         ? new MorkAddressBookReader()
                         : new SqliteAddressBookReader();
@@ -166,6 +175,8 @@ public class ConversionRunner
                     }
                 }
 
+                report.CurrentStore = "";
+
                 // Shared per-plan calendar read cache: reads each SQLite store at most once
                 // regardless of whether it is accessed by the task loop, the appointment loop,
                 // or both. Cross-platform key: normalize path; on Windows fold case.
@@ -180,7 +191,7 @@ public class ConversionRunner
                         try { r = new SqliteCalendarReader().Read(storePath); }
                         catch (Exception ex) when (ex is IOException or SqliteException or UnauthorizedAccessException)
                         {
-                            report.RecordSourceSkipped(storePath, $"Calendar store skipped [{storePath}]: {ex.Message}", "calendar-store-read-failed");
+                            report.RecordSourceSkipped(report.CurrentStore, $"Calendar store skipped [{storePath}]: {ex.Message}", "calendar-store-read-failed");
                             // Cache the failure too, so tasks and appointments count this store once.
                             return calendarReadCache[key] = new CalendarReadResult();
                         }
@@ -208,6 +219,7 @@ public class ConversionRunner
                     foreach (TaskMapping tm in plan.TaskMappings)
                     {
                         taskFolders.Add(tm.TargetFolderPath);
+                        EnterStore(tm.Source.StorePath + "\0" + FolderPathKey.Join(tm.TargetFolderPath), tm.TargetFolderPath);
                         var read = ReadCalendarStore(tm.Source.StorePath,
                             w => report.RecordTaskWarning(w.Message, w.Code, w.Origin));
 
@@ -258,6 +270,8 @@ public class ConversionRunner
                     }
                 }
 
+                report.CurrentStore = "";
+
                 // Assemble appointments for this output group.
                 var plannedAppointments = new List<PlannedAppointment>();
                 var appointmentFolders = new List<IReadOnlyList<string>>();
@@ -272,6 +286,7 @@ public class ConversionRunner
                     foreach (AppointmentMapping am in plan.AppointmentMappings)
                     {
                         appointmentFolders.Add(am.TargetFolderPath);
+                        EnterStore(am.Source.StorePath + "\0" + FolderPathKey.Join(am.TargetFolderPath), am.TargetFolderPath);
                         var read = ReadCalendarStore(am.Source.StorePath,
                             w => report.RecordAppointmentWarning(w.Message, w.Code, w.Origin));
 
@@ -322,6 +337,7 @@ public class ConversionRunner
                     }
                 }
 
+                report.CurrentStore = "";
                 bundles.Add((plan, plannedMessages, planned, contactFolders, plannedTasks, taskFolders, plannedAppointments, appointmentFolders));
             }
 
@@ -356,6 +372,7 @@ public class ConversionRunner
             // it propagates out of Run to the CLI's fatal error path. Runs only here, on the
             // fully-successful path: cancellation throws out of the loop above and never reaches
             // this line, and the writer's own fatal aborts have already propagated.
+            verifying = true;
             PstOutputVerifier.Verify(report.OutputFiles, report.TotalWrittenItems);
         }
         catch (OperationCanceledException)
@@ -367,7 +384,10 @@ public class ConversionRunner
         catch (Exception ex)
         {
             // Keep the original exception and include completed parts from earlier output groups.
-            ex.Data["CompletedOutputs"] = report.OutputFiles.ToArray();
+            // A failed check does not say which file is bad, so none of them counts as completed.
+            string[] files = report.OutputFiles.ToArray();
+            ex.Data["CompletedOutputs"] = verifying ? Array.Empty<string>() : files;
+            if (verifying) ex.Data["UnverifiedOutputs"] = files;
             throw;
         }
 
@@ -470,7 +490,7 @@ public class ConversionRunner
                     foreach (var warning in result.Warnings.Classified())
                     {
                         report.RecordWarning(result.Source, warning.Message, warning.Code, warning.Origin);
-                        onProgress?.Invoke(new WarningEvent(result.Source.SourcePath, result.Source.Identifier, warning.Message));
+                        onProgress?.Invoke(new WarningEvent(result.Source.SourcePath, result.Source.Identifier, warning.Message, warning.Code));
                     }
 
                     MailMessage message = result.Message!;

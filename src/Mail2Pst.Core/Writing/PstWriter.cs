@@ -237,7 +237,7 @@ public class PstWriter
             }
             string warning = $"Could not remove incomplete PST '{path}'.";
             report.RecordWarning(new SourceReference { SourcePath = path, Identifier = "cleanup" }, warning, "output-cleanup-failed");
-            try { onProgress?.Invoke(new WarningEvent(path, "cleanup", warning)); }
+            try { onProgress?.Invoke(new WarningEvent(path, "cleanup", warning, "output-cleanup-failed")); }
             catch (Exception) { /* Preserve the original failure if the progress pipe closed. */ }
         }
 

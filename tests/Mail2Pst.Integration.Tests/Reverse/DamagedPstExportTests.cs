@@ -173,7 +173,7 @@ public class DamagedPstExportTests
         Assert.Equal("kept body", damaged.TextBody.Trim());
         Assert.Equal("kept.pdf", Assert.Single(damaged.Attachments.Cast<MimePart>()).FileName);
         Assert.Contains("lost.pdf", Assert.Single(r.Report.Warnings));
-        Assert.Equal("pst-checksum-mismatch", Assert.Single(r.Report.Issues).Code);
+        Assert.Equal("attachment-data-omitted-checksum", Assert.Single(r.Report.Issues).Code);
         Assert.Equal(3, r.Report.ExitCode);
         Assert.Contains("'Inbox'", r.Report.Warnings[0]);
         Assert.Empty(r.Report.Skipped);
@@ -400,7 +400,7 @@ public class DamagedPstExportTests
         Assert.Contains("InvalidChecksumException", Assert.Single(r.Report.Skipped).Reason);
         Assert.Empty(r.Report.Warnings);
         Assert.Equal(3, r.Report.ExitCode);
-        Assert.Equal("pst-checksum-mismatch", r.Report.Issues[0].Code);
+        Assert.Equal("message-unreadable-checksum", r.Report.Issues[0].Code);
     }
 
     private static ulong DataBlockOf(Note note)

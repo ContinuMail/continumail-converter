@@ -385,6 +385,32 @@ public class ConversionRunnerTests
     }
 
     [Fact]
+    public void Run_VerificationFailure_DoesNotListTheFilesAsFinished()
+    {
+        string fixturePath = Path.Combine(AppContext.BaseDirectory, "fixtures", "sample.mbox");
+        string outputDir = Directory.CreateTempSubdirectory().FullName;
+        try
+        {
+            OutputGroupConfig Group(string name) => new()
+            {
+                Name = name, MaxSizeMB = 100, FolderMapping = FolderMappingMode.Mirror,
+                Sources = new List<SourceConfig> { new() { Type = "mbox", Path = fixturePath } },
+            };
+            string first = Path.Combine(outputDir, "First.pst");
+            // Damage the finished first output while the second is being written.
+            var ex = Assert.Throws<InvalidDataException>(() => new ConversionRunner().Run(
+                new ConversionConfig { Outputs = new List<OutputGroupConfig> { Group("First"), Group("Second") } }, outputDir,
+                onProgress: e =>
+                {
+                    if (e is ProgressEvent && File.Exists(Path.Combine(outputDir, "Second.pst"))) File.WriteAllBytes(first, new byte[10]);
+                }));
+            Assert.Empty((string[])ex.Data["CompletedOutputs"]!);
+            Assert.Equal(new[] { first, Path.Combine(outputDir, "Second.pst") }, (string[]?)ex.Data["UnverifiedOutputs"]);
+        }
+        finally { Directory.Delete(outputDir, true); }
+    }
+
+    [Fact]
     public void Run_WithoutPrecomputedTotal_CountsOnDemand()
     {
         string fixturePath = Path.Combine(AppContext.BaseDirectory, "fixtures", "sample.mbox");

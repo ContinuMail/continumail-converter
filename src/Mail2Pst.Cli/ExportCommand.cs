@@ -7,6 +7,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Text.Json;
 using System.Threading;
+using Mail2Pst.Core.Reporting;
 using Mail2Pst.Core.Reverse;
 
 namespace Mail2Pst.Cli;
@@ -89,7 +90,7 @@ internal static class ExportCommand
             {
                 string stamp = Stamp(input);
                 var warnings = new List<string>();
-                var folders = PstMailReader.InspectFolders(input, _ => warnings.Add("Export warning."), token: token);
+                var folders = PstMailReader.InspectFolders(input, warnings.Add, token: token);
                 CliArgs.WriteJsonLine(new { type = "preview", command = "export", folders, warnings, stamp });
                 return 0;
             }
@@ -97,29 +98,30 @@ internal static class ExportCommand
             HashSet<uint>? selected = null;
             if (CliArgs.HasFlag(args, "--selection"))
             {
-                string path = CliArgs.Flag(args, "--selection") ?? throw new ArgumentException("Missing selection file.");
+                string path = CliArgs.Flag(args, "--selection") ?? throw new ArgumentException("Missing selection file.").Shown();
                 var selection = JsonSerializer.Deserialize<Selection>(File.ReadAllText(path), new JsonSerializerOptions(JsonSerializerDefaults.Web));
                 if (selection?.Ids is not { Count: > 0 } || selection.Stamp != Stamp(input))
-                    throw new ArgumentException("No folders selected or the PST has changed. Preview it again.");
+                    throw new ArgumentException("No folders selected or the PST has changed. Preview it again.").Shown();
                 selected = selection.Ids;
             }
             CliArgs.WriteJsonLine(new { type = "started", command = "export", input, outputDirectory = output, includeEmpty });
             var progressGate = new ExportProgressGate(TimeSpan.FromMilliseconds(100));
             report = runner.Run(
                 input, output!, includeEmpty,
-                onWarning: w => CliArgs.WriteJsonLine(BuildWarningEvent(w)),
+                onWarning: ExportIssues.Sink<string>((w, code, _) => CliArgs.WriteJsonLine(BuildWarningEvent(w, code))),
                 onProgress: p => { if (progressGate.ShouldEmit(p)) CliArgs.WriteJsonLine(BuildProgressEvent(p)); },
-                onSkipped: s => CliArgs.WriteJsonLine(BuildSkippedEvent(s)), selected: selected, token: token);
+                onSkipped: ExportIssues.Sink<ExportSkip>((s, code, _) => CliArgs.WriteJsonLine(BuildSkippedEvent(s, code))), selected: selected, token: token);
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested)
         {
             CliArgs.WriteJsonLine(new { type = "cancelled", command = "export" });
             return 2;
         }
-        catch (Exception)
+        catch (Exception ex)
         {
-            CliArgs.WriteJsonLine(new { type = "error", command = "export", stage = "export", message = "Export failed.", fatal = true });
-            Console.Error.WriteLine("Export failed.");
+            string message = UserMessage.ForError(ex, "Export failed.");
+            CliArgs.WriteJsonLine(new { type = "error", command = "export", stage = "export", message, fatal = true });
+            Console.Error.WriteLine(message);
             return 1;
         }
 
@@ -137,25 +139,26 @@ internal static class ExportCommand
         try
         {
             if (PathExists(reportJsonPath) || PathExists(reportTxtPath))
-                throw new IOException($"Export report destinations already exist beside '{report.OutputRoot}'.");
+                throw new IOException($"Export report destinations already exist beside '{report.OutputRoot}'.").Shown();
             File.WriteAllText(tmpJson, report.ToJson());
             File.WriteAllText(tmpTxt, report.ToSummary());
             File.Move(tmpJson, reportJsonPath);
             jsonPublished = true;
             File.Move(tmpTxt, reportTxtPath);
         }
-        catch (Exception)
+        catch (Exception ex)
         {
+            string message = UserMessage.ForError(ex, "Export report could not be saved.");
             TryDelete(tmpJson);
             TryDelete(tmpTxt);
             if (jsonPublished) TryDelete(reportJsonPath);   // roll back the first final file on a partial publish
             CliArgs.WriteJsonLine(new
             {
-                type = "error", command = "export", stage = "report", message = "Export report could not be saved.", fatal = true,
+                type = "error", command = "export", stage = "report", message, fatal = true,
                 outputs = new[] { report.OutputRoot },
                 outputDirectory = report.OutputRoot, outputPreserved = Directory.Exists(report.OutputRoot),
             });
-            Console.Error.WriteLine("Report write failed (mbox tree preserved).");
+            Console.Error.WriteLine($"Report write failed (mbox tree preserved): {message}");
             return 1;
         }
 
@@ -168,6 +171,7 @@ internal static class ExportCommand
             foldersWritten = report.FoldersWritten,
             mboxFileCount = report.MboxFiles.Count,
             skipped = report.SkippedCount,
+            foldersUnreadable = report.FoldersUnreadable,
             warnings = report.WarningCount,
             outputs = new[] { report.OutputRoot },
             outputDirectory = report.OutputRoot,
@@ -179,14 +183,14 @@ internal static class ExportCommand
 
     // Event factories: one place that owns the discriminated wire shape of each streamed event, so a
     // skip and a warning are provably disjoint and each is unit-testable without a PST.
-    internal static object BuildWarningEvent(string message) =>
-        new { type = "warning", command = "export", message = "Export warning." };
+    internal static object BuildWarningEvent(string message, string code = "unclassified") =>
+        new { type = "warning", command = "export", message = UserMessage.ForWarning(code, message, "Export warning"), code };
 
     internal static object BuildProgressEvent(ExportProgress p) =>
         new { type = "progress", command = "export", messagesExported = p.MessagesExported, currentFolder = p.CurrentFolder };
 
-    internal static object BuildSkippedEvent(ExportSkip s) =>
-        new { type = "skipped", command = "export", folderPath = "", messageIndex = s.MessageIndex, reason = "Item skipped." };
+    internal static object BuildSkippedEvent(ExportSkip s, string code = "unclassified") =>
+        new { type = "skipped", command = "export", folderPath = FidelityReport.HideAddresses(s.FolderPath), messageIndex = s.MessageIndex, reason = code };
 
     private static bool PathExists(string path) => File.Exists(path) || Directory.Exists(path);
 

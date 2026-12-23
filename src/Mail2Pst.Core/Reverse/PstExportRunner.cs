@@ -62,11 +62,11 @@ public sealed class PstExportRunner
 
         // Reject an existing FILE, and a non-empty existing DIR, before doing any work (MboxTreeWriter APPENDS).
         if (File.Exists(fullOutput))
-            throw new IOException($"Output path '{fullOutput}' is an existing file.");
+            throw new IOException($"Output path '{fullOutput}' is an existing file.").Shown();
         bool allowEmptyDestination = Directory.Exists(fullOutput);
         if (allowEmptyDestination && Directory.EnumerateFileSystemEntries(fullOutput).Any())
             throw new IOException(
-                $"Output directory '{fullOutput}' already exists and is not empty; refusing to export into it.");
+                $"Output directory '{fullOutput}' already exists and is not empty; refusing to export into it.").Shown();
 
         var report = new ExportReport(fullOutput);
 
@@ -76,13 +76,20 @@ public sealed class PstExportRunner
         void Collect(string message, string code, IssueOrigin origin)
         {
             report.RecordWarning(message, code, origin);
-            onWarning?.Invoke(message);
+            onWarning?.Report(code, message, origin);
         }
         var warnings = ExportIssues.Sink<string>(Collect);
         void CollectSkip(ExportSkip skip, string code, IssueOrigin origin)
         {
             report.RecordSkipped(skip, code, origin);
-            onSkipped?.Invoke(skip);
+            onSkipped?.Report(code, skip, origin);
+        }
+
+        void Locate(string? folder, int? index, string? name)
+        {
+            if (folder != null && name != null) report.NameSource(folder, name);
+            report.CurrentFolder = folder;
+            report.CurrentIndex = index;
         }
 
         var stopwatch = Stopwatch.StartNew();
@@ -96,10 +103,11 @@ public sealed class PstExportRunner
         {
             folderWarnings.Add(w);
             Collect(w, code, origin);
-        }), countMessages: false, token);
+        }, Locate), countMessages: false, token);
+        Locate(null, null, null);
         var folders = inventory.Where(f => selected == null || selected.Contains(f.Id)).Select(f => f.Path).ToList();
         if (selected != null && (selected.Count == 0 || folders.Count != selected.Count))
-            throw new ArgumentException("Folder selection is empty or out of date. Preview the PST again.");
+            throw new ArgumentException("Folder selection is empty or out of date. Preview the PST again.").Shown();
 
         string parent = Path.GetDirectoryName(fullOutput) ?? fullOutput;
         string staging = Path.Combine(parent, Path.GetFileName(fullOutput) + ".partial-" + Guid.NewGuid().ToString("N"));
@@ -125,11 +133,7 @@ public sealed class PstExportRunner
                 PstMailReader.EnumerateMessages(pstPath, ExportIssues.Sink<string>((w, code, origin) =>
                 {
                     if (!folderWarnings.Remove(w)) Collect(w, code, origin);
-                }, (folder, index) =>
-                {
-                    report.CurrentFolder = folder;
-                    report.CurrentIndex = index;
-                }), ExportIssues.Sink<ExportSkip>(CollectSkip), selected, token),
+                }, Locate), ExportIssues.Sink<ExportSkip>(CollectSkip), selected, token),
                 folders, staging, includeEmpty, warnings, Written, token);
 
             // Build the published result BEFORE the move, so the move is the final throwable op.
@@ -188,7 +192,7 @@ public sealed class PstExportRunner
             {
                 if (attempt == delays.Length)
                     throw new IOException($"Could not publish the exported mail to '{destination}' after {attempt + 1} attempts. " +
-                        $"Close any open files and check folder permissions (0x{ex.HResult:X8}).", ex);
+                        $"Close any open files and check folder permissions (0x{ex.HResult:X8}).", ex).Shown();
                 if (attempt == 0)
                     warn.Report("publish-retry", $"Windows blocked the final export folder rename (0x{ex.HResult:X8}). Retrying.", IssueOrigin.Notice);
                 if (token.WaitHandle.WaitOne(delays[attempt]))

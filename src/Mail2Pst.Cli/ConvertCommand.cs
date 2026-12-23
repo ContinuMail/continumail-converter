@@ -5,6 +5,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Runtime.InteropServices;
 using System.Threading;
 using Mail2Pst.Core;
@@ -112,8 +113,9 @@ internal static class ConvertCommand
                             tasksConverted = p.TasksConverted,
                             tasksTotal = p.TasksTotal });
                         break;
-                    case WarningEvent:
-                        CliArgs.WriteJsonLine(new { type = "warning", source = "", identifier = "", reason = "Conversion warning." });
+                    case WarningEvent w:
+                        CliArgs.WriteJsonLine(new { type = "warning", source = "", identifier = FidelityReport.SafeReference(w.Identifier),
+                            reason = UserMessage.ForWarning(w.Code, w.Reason, "Conversion warning"), code = w.Code });
                         break;
                 }
             }, cts.Token, precomputedTotalMessages: resolved.ExpectedTotal, skipTasks: resolved.NoTasks, skipAppointments: resolved.NoAppointments);
@@ -147,15 +149,20 @@ internal static class ConvertCommand
                     if (skip.Code == "metadata-files-skipped") continue;
                     report.RecordSourceSkipped("", "Profile entry skipped.", "profile-" + skip.Code);
                 }
+                // Every other warning is an issue too. A new code counts as a loss until someone decides otherwise.
+                var skipped = discovery.Skipped.Select(s => (s.Code, s.Path)).ToHashSet();
+                var storesRead = resolved.Config!.Outputs.SelectMany(o => o.Calendars).Select(c => Path.GetFullPath(c.StorePath))
+                    .ToHashSet(StringComparer.OrdinalIgnoreCase);
+                bool calendars = !resolved.NoTasks || !resolved.NoAppointments;
                 foreach (var warning in discovery.Warnings)
                 {
-                    if (warning.Code is "calendar-reader-warning" or "calendar-both-stores-ignored")
-                    {
-                        if (!resolved.NoTasks || !resolved.NoAppointments)
-                            report.RecordIssue(new("profile-" + warning.Code, IssueOrigin.Converter, "", "Calendar data may be missing."));
-                    }
-                    else if (warning.Code == "custom-mail-location")
-                        report.RecordIssue(new("profile-custom-mail-location", IssueOrigin.Converter, "", "Custom mail location outside profile."));
+                    if (skipped.Contains((warning.Code, warning.Path))) continue;
+                    if (warning.Code.Contains("calendar", StringComparison.Ordinal) && !calendars) continue;
+                    // The run read this store itself and recorded the same warnings.
+                    if (warning.Code == "calendar-reader-warning" && storesRead.Contains(Path.GetFullPath(warning.Path))) continue;
+                    // Imported in full, only without a name or an account to file it under.
+                    bool harmless = warning.Code is "unregistered-calendar" or "calendar-ambiguous-account" or "addressbook-ambiguous-account";
+                    report.RecordIssue(new("profile-" + warning.Code, harmless ? IssueOrigin.Notice : IssueOrigin.Converter, "", warning.Message));
                 }
             }
 
@@ -210,9 +217,11 @@ internal static class ConvertCommand
         }
         catch (Exception ex)
         {
+            string message = UserMessage.ForError(ex, "Conversion failed.");
             var outputs = ex.Data["CompletedOutputs"] as string[] ?? completed;
-            CliArgs.WriteJsonLine(new { type = "error", stage = "convert", message = "Conversion failed.", fatal = true, outputs });
-            Console.Error.WriteLine("Conversion failed.");
+            CliArgs.WriteJsonLine(new { type = "error", stage = "convert", message, fatal = true, outputs,
+                unverifiedOutputs = ex.Data["UnverifiedOutputs"] as string[] ?? Array.Empty<string>() });
+            Console.Error.WriteLine(message);
             return 1;
         }
         finally

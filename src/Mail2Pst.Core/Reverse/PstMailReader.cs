@@ -72,7 +72,7 @@ public static class PstMailReader
     private static void ValidateStore(PSTFile pst)
     {
         if (pst.Header == null || pst.Header.wVerClient != (int)PSTHeader.ClientVersion.PersonalFolders)
-            throw new InvalidDataException("Invalid or unsupported archive. Choose a Unicode Outlook PST (version 23). Legacy ANSI PSTs and OSTs are unsupported.");
+            throw new InvalidDataException("Invalid or unsupported archive. Choose a Unicode Outlook PST (version 23). Legacy ANSI PSTs and OSTs are unsupported.").Shown();
     }
 
     // The IPM root can contain messages as well as folders. Give only those
@@ -198,6 +198,7 @@ public static class PstMailReader
     {
         token.ThrowIfCancellationRequested();
         var path = new List<string>(parentPath) { rootName ?? FolderName(folder) };
+        onWarning?.Locate(FolderKey(folder), null, FolderPathDisplay.Join(path));
         if (CanContainMail(folder, rootName))
         {
             int? count = countMessages ? RowCount(folder, onWarning) : null;
@@ -251,9 +252,15 @@ public static class PstMailReader
         int? cached;
         try { cached = folder.PC.GetInt32Property(PropertyID.PidTagContentCount); }
         catch (Exception ex) when (MimeReconstructor.IsDamage(ex)) { cached = null; }
-        if (cached != rows)
+        // More promised than listed can mean lost messages. Nothing here proves the count is merely old.
+        if (cached > rows)
+            warn.Report("folder-count-mismatch", $"Folder '{FolderName(folder)}' says it holds {cached} messages but lists {rows}. Some may be missing.");
+        else if (cached != rows)
             warn.Report("folder-count-recovered", $"Folder '{FolderName(folder)}' has a missing or stale message count. Using {rows} contents rows.", IssueOrigin.Notice);
     }
+
+    private static string FolderKey(PSTFolder folder) =>
+        folder.NodeID.Value.ToString(System.Globalization.CultureInfo.InvariantCulture);
 
     private static IEnumerable<PstMailItem> EnumerateFolder(
         PSTFolder folder, List<string> parentPath, ushort? keywordsId, Action<string>? onWarning,
@@ -263,13 +270,14 @@ public static class PstMailReader
         token.ThrowIfCancellationRequested();
         var path = new List<string>(parentPath) { rootName ?? FolderName(folder) };
 
-        string folderKey = folder.NodeID.Value.ToString(System.Globalization.CultureInfo.InvariantCulture);
-        onWarning?.Locate(folderKey, null);
+        string folderKey = FolderKey(folder);
+        onWarning?.Locate(folderKey, null, FolderPathDisplay.Join(path));
         bool mail = CanContainMail(folder, rootName);
         if (mail && (selected == null || selected.Contains(folder.NodeID.Value)))
         {
-            int count = RowCount(folder, onWarning) ?? 0;
-            CheckCachedCount(folder, count, onWarning);
+            int? rows = RowCount(folder, onWarning);
+            if (rows.HasValue) CheckCachedCount(folder, rows.Value, onWarning);
+            int count = rows ?? 0;
             var mf = folder as MailFolder ?? new MailFolder(folder);
             bool mailFolder = rootName == null && (folder is MailFolder || IsImapFolder(folder));
             for (int i = 0; i < count; i++)
@@ -299,7 +307,8 @@ public static class PstMailReader
                 budget.Warnings.Finish();
             }
         }
-        else if (!mail && selected == null && RowCount(folder, onWarning) is int other && other > 0)
+        // Also with a selection: the preview offers only mail folders, so the user did not leave these out.
+        else if (!mail && RowCount(folder, onWarning) is int other && other > 0)
             onWarning?.Report("non-mail-folder-excluded", $"Folder '{FolderPathDisplay.Join(path)}' is not a mail folder. Skipping {other} item(s).");
         onWarning?.Locate(null, null);
         if (rootName != null) yield break;

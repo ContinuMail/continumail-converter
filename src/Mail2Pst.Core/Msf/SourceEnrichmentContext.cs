@@ -121,7 +121,7 @@ internal sealed class SourceEnrichmentContext
         ConversionReport report, Action<ConversionProgressEvent>? onProgress, SourceReference sourceRef, string code, string warning)
     {
         report.RecordWarning(sourceRef, warning, code);
-        onProgress?.Invoke(new WarningEvent(sourceRef.SourcePath, sourceRef.Identifier, warning));
+        onProgress?.Invoke(new WarningEvent(sourceRef.SourcePath, sourceRef.Identifier, warning, code));
         report.RecordEnrichmentSource(attempted: true, enriched: false, degraded: true);
     }
 }

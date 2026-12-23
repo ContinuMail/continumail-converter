@@ -40,7 +40,25 @@ public abstract class FidelityReport
         _ => 4
     };
 
-    private readonly Dictionary<string, string> _sources = new(StringComparer.Ordinal);
+    private sealed class Source(int number, string name)
+    {
+        public string Reference { get; } = $"source #{number}";
+        public string Name { get; } = name;
+        public bool Used { get; set; }
+    }
+
+    private readonly Dictionary<string, Source> _sources = new(StringComparer.Ordinal);
+
+    /// <summary>Registers a source in input order, with the folder name that lets the user find it again.
+    /// Only sources with an issue are listed in the report. The first name given to a key stays.</summary>
+    internal void NameSource(string key, string name)
+    {
+        lock (ReportLock)
+            _sources.TryAdd(key, new Source(_sources.Count + 1, HideAddresses(name)));
+    }
+
+    internal static string HideAddresses(string name) =>
+        System.Text.RegularExpressions.Regex.Replace(name, @"[^\s/@]+@[^\s/@]+", "[address]");
 
     // An empty key means the source is unknown. Say nothing rather than invent one.
     protected string SourceId(string key)
@@ -48,9 +66,10 @@ public abstract class FidelityReport
         if (key.Length == 0) return "";
         lock (ReportLock)
         {
-            if (!_sources.TryGetValue(key, out var id))
-                _sources[key] = id = $"source #{_sources.Count + 1}";
-            return id;
+            if (!_sources.TryGetValue(key, out var source))
+                _sources[key] = source = new Source(_sources.Count + 1, "");
+            source.Used = true;
+            return source.Reference;
         }
     }
 
@@ -83,7 +102,7 @@ public abstract class FidelityReport
         .ToArray();
 
     // Only generated ordinals may cross the report boundary. Never copy diagnostics into issues.
-    protected static string SafeReference(string? reference)
+    internal static string SafeReference(string? reference)
     {
         const string prefix = "message #";
         return reference is not null && reference.StartsWith(prefix, StringComparison.Ordinal)
@@ -93,9 +112,16 @@ public abstract class FidelityReport
 
     protected sealed record ReportIssue(string Code, string Origin, string ItemReference, string SourceReference);
 
+    protected sealed record ReportSource(string Reference, string Name);
+
+    protected ReportSource[] SerializedSources() => _sources.Values
+        .Where(s => s.Used && s.Name.Length > 0).Select(s => new ReportSource(s.Reference, s.Name)).ToArray();
+
     protected string IssueText()
     {
         var text = new System.Text.StringBuilder();
+        foreach (var source in SerializedSources())
+            text.AppendLine($"  {source.Reference}: {source.Name}");
         foreach (var group in IssueSummary)
             text.AppendLine($"  {group.Code} ({group.Origin}): {group.Count}");
         foreach (var issue in _issues)

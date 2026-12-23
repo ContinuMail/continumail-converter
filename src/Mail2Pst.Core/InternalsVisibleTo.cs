@@ -5,3 +5,4 @@ using System.Runtime.CompilerServices;
 
 [assembly: InternalsVisibleTo("Mail2Pst.Core.Tests")]
 [assembly: InternalsVisibleTo("Mail2Pst.Integration.Tests")]
+[assembly: InternalsVisibleTo("Mail2Pst.Cli")]
