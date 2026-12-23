@@ -94,7 +94,7 @@ public class ConversionRunnerEnrichmentTests
     }
 
     [Fact]
-    public void UnreadableMbox_WithMsf_OneSkip_NoMsfWarning_NotDegraded()
+    public void UnreadableMbox_WithMsf_OneFailedSource_NoMsfWarning_NotDegraded()
     {
         string msf = WriteTemp(MsfText, ".msf");
         string outDir = NewOutDir();
@@ -102,8 +102,11 @@ public class ConversionRunnerEnrichmentTests
         {
             var (read, report) = Convert("no-such.mbox", msf, outDir);
             Assert.Empty(read);
-            Assert.Equal(1, report.SkippedCount);     // the single source skip
-            Assert.Equal(0, report.WarningCount);     // no .msf degradation warning
+            Assert.Equal(1, report.SourcesSkipped);
+            Assert.Equal(0, report.SkippedCount);     // how many messages it held is unknown, so none are counted
+            Assert.Equal(RunOutcome.Incomplete, report.Outcome);
+            // The only warning is the failed source itself, not .msf degradation.
+            Assert.Equal("mailbox-read-failed", Assert.Single(report.Warnings).Code);
             Assert.Equal(1, report.EnrichmentSummary.SourcesAttempted);
             Assert.Equal(0, report.EnrichmentSummary.SourcesDegraded);
             Assert.Equal(0, report.EnrichmentSummary.SourcesEnriched);

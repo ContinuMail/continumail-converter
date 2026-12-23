@@ -38,12 +38,12 @@ internal static class ConvertCommand
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
         {
-            CliArgs.WriteJsonLine(new { type = "error", stage = "convert", message = "Failed to create output directory.", fatal = true });
-            Console.Error.WriteLine("Failed to create output directory.");
+            CliArgs.WriteJsonLine(new { type = "error", stage = "convert", message = $"Failed to create output directory: {ex.Message}", fatal = true });
+            Console.Error.WriteLine($"Failed to create output directory: {ex.Message}");
             return 1;
         }
 
-        CliArgs.WriteJsonLine(new { type = "started", input = resolved.Discovery is null ? "config" : "profile", outputDirectory = outputDir });
+        CliArgs.WriteJsonLine(new { type = "started", input = resolved.InputLabel, outputDirectory = outputDir });
 
         // Output PSTs are built from scratch by PSTFile.CreateEmptyStore — no template seed
         // is copied or read, so nothing needs to be extracted here.
@@ -101,7 +101,8 @@ internal static class ConvertCommand
                     case ProgressEvent p:
                         CliArgs.WriteJsonLine(new { type = "progress", converted = p.Converted, total = p.TotalMessages,
                             warnings = p.Warnings, skipped = p.Skipped, bytes = p.EstimatedOutputBytes,
-                            currentSource = "", currentFolder = "",
+                            // CurrentSource is a contact or calendar item id, which can hold an address.
+                            currentSource = "", currentFolder = p.CurrentFolder,
                             // additive, non-breaking (schemaVersion stays 1):
                             contactsConverted = p.ContactsConverted,
                             contactsTotal = p.ContactsTotal,
@@ -199,6 +200,13 @@ internal static class ConvertCommand
             });
 
             return report.ExitCode;
+        }
+        catch (ConfigValidationException ex)
+        {
+            // Describes the caller's own configuration, never mail content.
+            CliArgs.WriteJsonLine(new { type = "error", stage = "convert", message = ex.Message, fatal = true, outputs = completed });
+            Console.Error.WriteLine($"Config error: {ex.Message}");
+            return 1;
         }
         catch (Exception ex)
         {

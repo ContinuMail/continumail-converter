@@ -140,7 +140,7 @@ public class ExportCommandE2ETests
             Assert.False(events[0].GetProperty("includeEmpty").GetBoolean());  // flag defaults off
 
             Assert.All(events.Where(e => Type(e) == "progress"), e =>
-                Assert.Equal("", e.GetProperty("currentFolder").GetString()));
+                Assert.NotEqual("", e.GetProperty("currentFolder").GetString()));   // the desktop shows it
             Assert.Contains("progress", types);                               // sample has ≥1 message
             string[] terminals = types.Where(t => t is "done" or "error" or "cancelled").ToArray();
             Assert.Single(terminals);

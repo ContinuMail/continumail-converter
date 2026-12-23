@@ -31,8 +31,24 @@ public sealed class OutcomeE2ETests : IDisposable
             File.WriteAllText(Path.Combine(account.Parent!.FullName, "SentinelEntry"), "unexpected");
         var run = await RunCliAsync("convert", "--profile", profile.FullName, "--output", Path.Combine(root.FullName, "out"));
         Assert.Equal(exit, run.exit);
-        Assert.DoesNotContain("Sentinel", run.stdout + run.stderr);
-        return Terminal(run.stdout, exit == 0 ? "complete" : "incomplete");
+        AssertProblemsArePrivate(run.stdout, run.stderr);
+        var last = Terminal(run.stdout, exit == 0 ? "complete" : "incomplete");
+        if (last.GetProperty("converted").GetInt32() > 0)
+            Assert.Contains(Events(run.stdout), e => e.GetProperty("type").GetString() == "progress"
+                && e.GetProperty("currentFolder").GetString() == "Local Folders / SentinelFolder");
+        return last;
+    }
+
+    // Live progress names the folder being written, and "started" repeats the caller's own argument.
+    // Everything that describes a problem, and both saved reports, must stay free of names.
+    private static void AssertProblemsArePrivate(string stdout, string stderr)
+    {
+        var events = Events(stdout);
+        Assert.All(events.Where(e => e.GetProperty("type").GetString() is not ("started" or "progress")),
+            e => Assert.DoesNotContain("Sentinel", e.GetRawText()));
+        Assert.DoesNotContain("Sentinel", stderr);
+        string report = events.Last().GetProperty("report").GetString()!;
+        Assert.DoesNotContain("Sentinel", File.ReadAllText(report) + File.ReadAllText(Path.ChangeExtension(report, ".txt")));
     }
 
     [Theory]
@@ -50,23 +66,44 @@ public sealed class OutcomeE2ETests : IDisposable
     [InlineData("convert", "--config")]
     [InlineData("convert", "--profile")]
     [InlineData("export", "--input")]
-    public async Task MissingInput_IsPrivate(string command, string flag)
+    public async Task MissingInput_NamesThePathTheCallerGave(string command, string flag)
     {
-        var run = await RunCliAsync(command, flag, Path.Combine(root.FullName, "SentinelMissing"), "--output", root.FullName);
+        string missing = Path.Combine(root.FullName, "missing");
+        var run = await RunCliAsync(command, flag, missing, "--output", root.FullName);
         Assert.Equal(1, run.exit);
-        Assert.DoesNotContain("Sentinel", run.stdout + run.stderr);
+        Assert.Contains(missing, run.stderr);
     }
 
     [Fact]
-    public async Task Convert_OutputCreationFailure_HidesExceptionDetails()
+    public async Task Convert_UnknownOption_IsNamed()
     {
-        string blocked = Path.Combine(root.FullName, "SentinelBlocked");
+        var run = await RunCliAsync("convert", "--no-such-option", "--output", root.FullName);
+        Assert.Equal(1, run.exit);
+        Assert.Contains("--no-such-option", run.stderr);
+    }
+
+    [Fact]
+    public async Task Convert_InvalidConfig_ExplainsWhatIsWrong()
+    {
+        string config = Path.Combine(root.FullName, "config.json");
+        File.WriteAllText(config, "{\"outputs\":[]}");
+        var run = await RunCliAsync("convert", "--config", config, "--output", Path.Combine(root.FullName, "out"));
+        Assert.Equal(1, run.exit);
+        Assert.Contains("at least one output group is required", run.stdout);
+        Assert.Contains("at least one output group is required", run.stderr);
+    }
+
+    [Fact]
+    public async Task Convert_OutputCreationFailure_NamesTheOutputPath()
+    {
+        string blocked = Path.Combine(root.FullName, "blocked");
         File.WriteAllText(blocked, "");
         var run = await RunCliAsync("convert", "--config", "fixtures/sample-config.json", "--output", blocked);
         Assert.Equal(1, run.exit);
-        Assert.Contains("Failed to create output directory", run.stdout);
-        Assert.DoesNotContain("Sentinel", run.stdout + run.stderr);
+        Assert.Contains("Failed to create output directory", run.stderr);
+        Assert.Contains(blocked, run.stderr);
     }
+
     [Fact]
     public async Task Convert_ReportFailure_ListsFinishedParts()
     {
@@ -154,7 +191,7 @@ public sealed class OutcomeE2ETests : IDisposable
         var events = Events(run.stdout);
         Assert.Equal(1, events.Last().GetProperty("skipped").GetInt32());
         Assert.Equal(3, run.exit);
-        Assert.DoesNotContain("Sentinel", run.stdout + run.stderr);
+        AssertProblemsArePrivate(run.stdout, run.stderr);
         Assert.NotEmpty(Terminal(run.stdout, "source-damaged").GetProperty("issues").EnumerateArray());
     }
 }

@@ -42,8 +42,10 @@ public abstract class FidelityReport
 
     private readonly Dictionary<string, string> _sources = new(StringComparer.Ordinal);
 
+    // An empty key means the source is unknown. Say nothing rather than invent one.
     protected string SourceId(string key)
     {
+        if (key.Length == 0) return "";
         lock (ReportLock)
         {
             if (!_sources.TryGetValue(key, out var id))
@@ -97,7 +99,7 @@ public abstract class FidelityReport
         foreach (var group in IssueSummary)
             text.AppendLine($"  {group.Code} ({group.Origin}): {group.Count}");
         foreach (var issue in _issues)
-            text.AppendLine($"  [{issue.SourceReference}, {issue.ItemReference}] {issue.Code}");
+            text.AppendLine($"  [{(issue.SourceReference.Length == 0 ? "" : issue.SourceReference + ", ")}{issue.ItemReference}] {issue.Code}");
         return text.ToString();
     }
 

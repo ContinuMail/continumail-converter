@@ -118,6 +118,8 @@ public class FidelityOutcomeTests
                 Assert.Contains($"source #{i + 1}", text);
             }
             Assert.Contains("direct-loss", text);
+            Assert.Equal("", issues[2].GetProperty("sourceReference").GetString());   // no source known, none invented
+            Assert.DoesNotContain("source #3", json + text);
             Assert.DoesNotContain("secret", json + text);
         }
     }
