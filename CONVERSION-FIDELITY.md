@@ -8,8 +8,10 @@ The v0.4.0 development build exports mail from Unicode PST files. It reconstruct
 | --- | --- | --- |
 | Mail folders | One mbox per populated folder with nested `.sbd` directories | Empty folders are optional. Each selected folder retains its own copies. |
 | Read state and last action | Read, replied and forwarded bits in `X-Mozilla-Status` | The last recorded action cannot reconstruct a full action history. |
-| Categories | Sanitized keywords in `X-Mozilla-Keys` | The special `Star` category becomes the marked bit. Tag names and colours may need configuration in Thunderbird. |
-| Sender and recipients | From, To, CC, BCC and Reply-To | Directory-only Exchange addresses may be unavailable offline. Check warnings. |
+| Categories | Sanitized keywords in `X-Mozilla-Keys` | The `Star` category becomes the marked bit only when it is known to come from a Thunderbird star. Otherwise it stays a tag. PST files do not carry that proof yet. Tag names and colours may need configuration in Thunderbird. |
+| Internet headers | All stored headers in their original order | BCC, MIME structure and `X-Mozilla-*` state are never taken from stored headers. If a stored header disagrees with the PST, the PST wins. |
+| Importance and sensitivity | `Importance`, `X-Priority` and `Sensitivity` | Nothing is written for normal importance. |
+| Sender and recipients | From, Sender, To, CC, BCC and Reply-To | Directory-only Exchange addresses may be unavailable offline. Check warnings. |
 | Submission and delivery times | Date, Received and Delivery-Date | A distinct MAPI delivery time can supply Delivery-Date when transport timestamps are unavailable. |
 | Conversation identifiers | Message-ID, In-Reply-To and References | Thread grouping depends on the client and available IDs. |
 | Message body and files | Plain text, HTML, attachments and inline resources | RTF-only bodies are converted and formatting may differ. Attached emails are kept. Attached contacts, appointments and tasks keep only their title, text and attachments. A damaged attachment is left out with a warning. |

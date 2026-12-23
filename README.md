@@ -127,28 +127,22 @@ mail2pst-cli export --input "archives/Personal.pst" --output "out/thunderbird"
 
 For a subset, add `--selection selection.json` to the export command. The file must contain the preview's `stamp` string and a nonempty `ids` array of numeric folder IDs. Preview again if the PST changes. Use **Cancel export**, Ctrl+C or a line containing `cancel` on standard input to stop before the output directory is published.
 
-The exporter writes one mbox file per populated mail folder and uses `.sbd` directories for subfolders. Add `--include-empty` to keep empty mail folders. The example writes `out/thunderbird.export-report.json` and `out/thunderbird.export-report.txt` alongside the output directory. A report error can leave the exported mail in place.
+The exporter writes one mbox file per populated mail folder and uses `.sbd` directories for subfolders. Add `--include-empty` to keep empty mail folders. The example writes `out/thunderbird.export-report.json` and `out/thunderbird.export-report.txt` alongside the output directory. If those names are taken, the reports get the next free number. A report error leaves the exported mail in place.
 
-This operation reconstructs MIME messages from PST properties. It exports mail only. Check the reports for skipped messages, missing or damaged attachments and attached Outlook items. An attached contact, appointment or task keeps only its title, text and attachments. For Exchange addresses the exporter checks stored SMTP properties. If From, To or CC has no usable mailbox, it checks the corresponding transport header. It does not guess addresses from names, merge a partial list with a header or restore BCC from transport headers. Check warnings for unresolved recipients and verify reply addresses before using exported mail. Messages with only a compressed RTF body are converted to HTML and plain text, and formatting may differ.
+This operation reconstructs MIME messages from PST properties. It exports mail only. Check the reports for skipped messages, missing or damaged attachments and attached Outlook items. An attached contact, appointment or task keeps only its title, text and attachments. For Exchange addresses the exporter checks stored SMTP properties. If From, To or CC has no usable mailbox, it checks the corresponding transport header. It does not guess addresses from names, merge a partial list with a header or restore BCC from transport headers. Other stored internet headers are exported unchanged and in their original order. If a stored header disagrees with the PST, the PST wins. Follow-up flags are not exported yet, and each one is reported. Check warnings for unresolved recipients and verify reply addresses before using exported mail. Messages with only a compressed RTF body are converted to HTML and plain text, and formatting may differ.
 
 ### Automation and reports
 
-`convert` writes one JSON event per line to standard output. Send `cancel` on standard input or press Ctrl+C to request cancellation. Check the output directory for completed parts after an interrupted run.
+`convert` writes one JSON event per line to standard output. Send `cancel` on standard input or press Ctrl+C to request cancellation. After an interrupted run, completed parts are in the folder named in `partial`. The [exit codes](#conversion-and-export-results) are the same for `convert` and `export`.
 
-| Exit code | Meaning |
-| --- | --- |
-| `0` | Completed. Review warnings and skipped items. |
-| `1` | Fatal error |
-| `2` | Cancelled |
-
-The output directory contains `conversion-report.txt` and `conversion-report.json`. Reports and diagnostic output can include local paths, folder names and message details. Redact sensitive information before sharing them. See [security and privacy](SECURITY.md).
+The output directory contains `conversion-report.txt` and `conversion-report.json`. Earlier reports are kept, and later ones are numbered. Reports and diagnostic output can include local paths, folder names and message details. Redact sensitive information before sharing them. See [security and privacy](SECURITY.md).
 
 ## Verification and limitations
 
 Open the destination in classic Outlook or in a separate Thunderbird test profile with mbox storage. Compare folder counts with the source and check representative messages, including dates, HTML bodies, inline images and attachment contents. Keep the original archive until you have verified the result.
 
 - **Counts.** An mbox can contain obsolete copies of messages. Profile conversion can use the Thunderbird index to exclude them. Raw scan counts can therefore differ from the number written. Check the report for skipped items.
-- **Message state.** Profile conversion uses `.msf` indexes for flags, tags and junk status. Standalone mbox files may retain some flags in `X-Mozilla-Status` headers. Thunderbird tags map to Outlook categories and stars map to a `Star` category.
+- **Message state.** Profile conversion uses `.msf` indexes for flags, tags and junk status. Standalone mbox files may retain some flags in `X-Mozilla-Status` headers. Thunderbird tags map to Outlook categories and stars map to a `Star` category. When a PST is exported, a `Star` category currently comes back as a tag named `Star`, not as a star.
 - **Category colours.** Classic Outlook uses the primary store's category list. A secondary PST may show names without colours. See [viewing category colours](VIEWING-CATEGORY-COLOURS.md) and [how colours are stored](HOW-CATEGORY-COLOURS-WORK.md).
 - **Message content.** Malformed MIME can result in missing attachments or skipped messages. Plain text generated from HTML is approximate.
 - **Large folders.** In tests with 65,536 messages in one folder, ScanPST reported an index count error for both converter output and an Outlook-created control. An independent reader verified all rows in both files. See [test methods and results](TESTING.md).
@@ -163,7 +157,7 @@ A separate offline test used a temporary PST populated with sender and recipient
 
 One source Message-ID contained unquoted semicolons. Export preserved it in full, although Python's email parser read only the prefix. In an offline mbox to PST to mbox test, Thunderbird 140.17.0 kept all 12 synthetic IDs intact and grouped all nine replies under the expected parents in three conversations. The test included two 325-character IDs with the same prefix and replies with only In-Reply-To. Other clients may interpret malformed IDs differently.
 
-The exporter preserves Received and Delivery-Date headers. If neither supplies a usable timestamp and the PST delivery time differs from the submit time, the exporter writes Delivery-Date without adding a Received hop. If the submit time is missing, Date falls back to the PST delivery time. In a four-message synthetic test, Thunderbird 140.17.0 showed the expected Date and Received columns in all four cases, including a message delivered 20 minutes after submission across midnight UTC.
+The exporter preserves Received and Delivery-Date headers. If neither supplies a usable timestamp and the PST delivery time differs from the submit time, the exporter writes Delivery-Date without adding a Received hop. If the submit time is missing, Date falls back to the PST delivery time. A message without any date gets no Date header. In a four-message synthetic test, Thunderbird 140.17.0 showed the expected Date and Received columns in all four cases, including a message delivered 20 minutes after submission across midnight UTC.
 
 Once the fixes are in place, run an extended [fuzz and reliability campaign](TESTING.md#extended-fuzz-and-reliability-testing) across both conversion directions and the desktop workflow. The checks above cover a limited sample.
 
