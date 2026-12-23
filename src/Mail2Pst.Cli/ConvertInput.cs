@@ -51,7 +51,7 @@ internal static class ConvertInput
             (!int.TryParse(expectedTotalRaw, System.Globalization.NumberStyles.Integer,
                 System.Globalization.CultureInfo.InvariantCulture, out expectedTotal) || expectedTotal < 0))
         {
-            return new(null, null, null, $"Invalid --expected-total value: {expectedTotalRaw}");
+            return new(null, null, null, "Invalid --expected-total value.");
         }
 
         if (outputDir is null)
@@ -62,7 +62,7 @@ internal static class ConvertInput
         if (profileDir is not null)
         {
             if (!Directory.Exists(profileDir))
-                return new(null, null, null, $"Profile directory not found: {profileDir}");
+                return new(null, null, null, "Profile directory not found.");
 
             // --no-contacts opts out of automatic contact synthesis from discovered address books.
             // It only applies on the profile/discovery path; explicit --config contacts are unaffected.
@@ -81,9 +81,9 @@ internal static class ConvertInput
             if (configPath is not null)
             {
                 if (!File.Exists(configPath))
-                    return new(null, null, null, $"Config not found: {configPath}");
+                    return new(null, null, null, "Config not found.");
                 try { template = ConfigLoader.Load(configPath); }
-                catch (Exception ex) { return new(null, null, null, $"Failed to load config: {ex.Message}"); }
+                catch (Exception) { return new(null, null, null, "Failed to load config."); }
             }
 
             try
@@ -93,9 +93,9 @@ internal static class ConvertInput
                     includeContacts: !noContacts, includeTasks: !noTasks, includeAppointments: !noAppointments);
                 return new(config, outputDir, profileDir, null, expectedTotal, NoTasks: noTasks, NoAppointments: noAppointments, Discovery: discovery);
             }
-            catch (Exception ex)
+            catch (Exception)
             {
-                return new(null, null, null, ex.Message);
+                return new(null, null, null, "Could not discover or configure the mail profile.");
             }
         }
 
@@ -107,7 +107,7 @@ internal static class ConvertInput
         bool noAppointmentsExplicit = args.Contains("--no-appointments", StringComparer.Ordinal);
         bool noContactsExplicit = args.Contains("--no-contacts", StringComparer.Ordinal);
         if (!File.Exists(configPath!))
-            return new(null, null, null, $"Config not found: {configPath}");
+            return new(null, null, null, "Config not found.");
         try
         {
             ConversionConfig config = ConfigLoader.Load(configPath!);
@@ -115,9 +115,9 @@ internal static class ConvertInput
                 foreach (OutputGroupConfig o in config.Outputs) o.Contacts.Clear();
             return new(config, outputDir, configPath, null, expectedTotal, NoTasks: noTasksExplicit, NoAppointments: noAppointmentsExplicit);
         }
-        catch (Exception ex)
+        catch (Exception)
         {
-            return new(null, null, null, $"Failed to load config: {ex.Message}");
+            return new(null, null, null, "Failed to load config.");
         }
     }
 
@@ -131,11 +131,11 @@ internal static class ConvertInput
         {
             string arg = args[i];
             if (!arg.StartsWith("--", StringComparison.Ordinal))
-                return $"Unexpected argument: {arg}";
+                return "Unexpected argument.";
             if (ValuelessFlags.Contains(arg))
                 continue; // no value token consumed
             if (!ValuedFlags.Contains(arg))
-                return $"Unknown option: {arg}";
+                return "Unknown option.";
             if (i + 1 >= args.Length || args[i + 1].StartsWith("--", StringComparison.Ordinal))
                 return $"Missing value for {arg}.";
             i++; // consume the value
