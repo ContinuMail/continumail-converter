@@ -25,7 +25,7 @@ internal static class MailInventory
         // A part that could not be read has its own warning.
         int known = warnings.Classified().Count(w => w.Code is "embedded-message-omitted" or "attachment-decode-failed");
         int omitted = 0, changed = 0, added = 0;
-        bool unreadable = People.Append(HeaderId.Subject).Any(field => original.Headers.Where(h => h.Id == field).Any(h => !CharsetCheck.Fits(h.RawValue)));
+        bool unreadable = People.Append(HeaderId.Subject).Any(field => original.Headers.Where(h => h.Id == field).Any(h => !CharsetCheck.HeaderFits(h.RawValue, h.Value)));
         var text = new Body(mapped.TextBody);
         var html = new Body(mapped.HtmlBody);
         var files = mapped.Attachments;
@@ -34,20 +34,26 @@ internal static class MailInventory
         int next = 0;
 
         string? shown = null;   // the text of the HTML without any space
-        foreach (var (leaf, version) in Leaves(original.Body))
+        var leaves = Leaves(original.Body).ToList();
+        // How many parts with this name did not become a file. One of them can be the body.
+        var bodies = leaves.Select(l => NameOf(l.Part)).OfType<string>().GroupBy(n => n).ToDictionary(g => g.Key, g => g.Count());
+        foreach (MailAttachment stored in files)
+            if (bodies.ContainsKey(stored.FileName ?? "")) bodies[stored.FileName!]--;
+        foreach (var (leaf, version) in leaves)
         {
             if (leaf is Multipart undivided)   // no usable boundary
             {
                 if (!text.Take(undivided.Preamble)) omitted++;
+                unreadable |= !CharsetCheck.Fits(undivided);
                 continue;
             }
             string? name = NameOf(leaf);
             bool attached = leaf.ContentDisposition?.Disposition.Equals(ContentDisposition.Attachment, StringComparison.OrdinalIgnoreCase) == true;
             bool file = leaf is MessagePart || name is not null || attached;
             // A named text can be the body. Then the note about the arrangement has its name.
-            if (!attached && name is not null && leaf is TextPart body && !files.Any(f => f.FileName == name) &&
+            if (!attached && name is not null && leaf is TextPart && bodies[name] > 0 &&
                 mapped.Layout?.Contains(name, StringComparison.Ordinal) == true) file = false;
-            if (name is not null && leaf.Headers.Any(h => h.Id is HeaderId.ContentType or HeaderId.ContentDisposition && !CharsetCheck.Fits(h.RawValue))) unreadable = true;
+            if (name is not null && leaf.Headers.Any(h => h.Id is HeaderId.ContentType or HeaderId.ContentDisposition && !CharsetCheck.HeaderFits(h.RawValue, name))) unreadable = true;
             if (!file && leaf is TextPart { IsHtml: true } rich && html.Take(TextOf(rich)))
             {
                 unreadable |= !CharsetCheck.Fits(rich, rich.Text);

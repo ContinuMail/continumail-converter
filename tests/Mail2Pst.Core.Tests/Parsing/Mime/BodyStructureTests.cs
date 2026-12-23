@@ -118,6 +118,42 @@ public class BodyStructureTests
         Assert.Empty(Map("Content-Type: text/plain\nContent-Disposition: attachment; filename=\"notes.txt\"\n\nNotes").TextBody ?? "");
     }
 
+    private const string Notes = "Content-Type: text/plain; name=\"notes.txt\"\n\nNOTES", Offer = "Content-Type: application/pdf; name=\"a.pdf\"\n\nPDF";
+    private const string NamedBody = "Content-Type: text/plain; name=\"body.txt\"\n\nHi";
+
+    // A named text never takes the place of the text, however deep it lies.
+    public static TheoryData<string, string?, string[]> NamedFilesInAlternatives => new()
+    {
+        { Multi("alternative", Plain + "Hi", Multi("mixed", Notes, Offer)), null, new[] { "notes.txt", "a.pdf" } },
+        { Multi("alternative", Plain + "Hi", Html + "<p>Hi</p>", Multi("mixed", Notes, Offer)), "<p>Hi</p>", new[] { "notes.txt", "a.pdf" } },
+        { Multi("alternative", Plain + "Hi", Html + "<p>Hi</p>", Multi("related", Notes, Offer)), "<p>Hi</p>", new[] { "notes.txt", "a.pdf" } },
+        { Multi("alternative", Multi("mixed", NamedBody), Html + "<p>Hi</p>", Notes), "<p>Hi</p>", new[] { "notes.txt" } },
+        { Multi("alternative", NamedBody.Replace("body", "notes"), Html + "<p>Hi</p>", Notes), "<p>Hi</p>", new[] { "notes.txt" } },
+        { Multi("alternative", NamedBody, Multi("mixed", Html + "<p>Hi</p>", Plain + "footer")), "<p>Hi</p><div>footer</div>", Array.Empty<string>() },
+    };
+
+    [Theory, MemberData(nameof(NamedFilesInAlternatives))]
+    public void NamedTextInAnAlternative_NeverReplacesTheText(string mail, string? html, string[] files)
+    {
+        MailMessage m = Map(mail);
+        Assert.Equal(("Hi", html), (m.TextBody, m.HtmlBody));
+        Assert.Equal(files, m.Attachments.Select(a => a.FileName));
+        using MimeMessage original = Load(mail);
+        var warnings = new List<string>();
+        MailInventory.Compare(original, m, warnings);
+        Assert.Empty(warnings);
+    }
+
+    // The work must not grow with the square of the number of parts.
+    [Fact]
+    public void AlternativeWithThousandsOfNamedTexts_IsQuick()
+    {
+        using MimeMessage mail = Load(Multi("alternative", Enumerable.Range(0, 20_000).Select(i => $"Content-Type: text/x{i}; name=\"n{i}\"\n\nx").Append(Plain + "Hi").ToArray()));
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        new BodyMapper(_ => null).Build(mail.Body);
+        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(5), $"{clock.Elapsed}");
+    }
+
     [Theory]
     [InlineData("Content-Type: text/plain\n\nHi")]
     [InlineData("Content-Type: text/plain; name=\"body.txt\"\n\nHi")]

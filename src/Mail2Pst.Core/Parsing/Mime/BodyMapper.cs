@@ -36,7 +36,8 @@ internal sealed class BodyMapper(Func<MimeEntity, MailAttachment?> addFile)
 
     private readonly List<MailAttachment> _files = new();
     private readonly HashSet<TextPart> _namedBodies = new(ReferenceEqualityComparer.Instance);
-    private readonly Dictionary<(MimeEntity, bool), bool> _shows = new();
+    private readonly Dictionary<(MimeEntity, bool), bool> _hasText = new();
+    private readonly Dictionary<MimeEntity, Kinds> _unnamed = new(ReferenceEqualityComparer.Instance);
     private bool _changed;   // something is missing, so the tree cannot be rebuilt as it was
 
     public string? Text { get; private set; }
@@ -46,7 +47,7 @@ internal sealed class BodyMapper(Func<MimeEntity, MailAttachment?> addFile)
     public void Build(MimeEntity? body)
     {
         if (body is null) return;
-        FindNamedBodies(body, needed: true);
+        FindNamedBodies(body, needed: true, Kinds.None);
         var top = new List<Shape>();
         Item item = Walk(body, top, inAlternative: false, asFile: false);
         var places = new Dictionary<TextPart, BodyLayout.Text>(ReferenceEqualityComparer.Instance);
@@ -96,39 +97,79 @@ internal sealed class BodyMapper(Func<MimeEntity, MailAttachment?> addFile)
     private static bool IsAttachment(MimeEntity entity) =>
         entity.ContentDisposition?.Disposition.Equals(ContentDisposition.Attachment, StringComparison.OrdinalIgnoreCase) == true;
 
+    [Flags]
+    private enum Kinds { None = 0, Plain = 1, Html = 2 }
+
+    private static Kinds KindOf(MimeEntity entity) =>
+        entity is TextPart text && !IsAttachment(text) ? text.IsHtml ? Kinds.Html : text.IsPlain ? Kinds.Plain : Kinds.None : Kinds.None;
+
     // Some programs give the text itself a file name. Such a part is the body when it is one of several versions, the
     // root of a related group, or the first text of a mail that shows no other. Beside other text it is a file, also
     // among several versions when another one has the same kind of text.
-    // Returns whether the entity shows text.
-    private bool FindNamedBodies(MimeEntity entity, bool needed)
+    // Taken: the kinds that another version already has. Returns those with the ones found here.
+    private Kinds FindNamedBodies(MimeEntity entity, bool needed, Kinds taken)
     {
-        if (_shows.TryGetValue((entity, needed), out bool known)) return known;
-        return _shows[(entity, needed)] = entity switch
+        switch (entity)
         {
-            TextPart { IsPlain: false, IsHtml: false } => false,
-            TextPart text when IsAttachment(text) => false,
-            TextPart text when !string.IsNullOrEmpty(text.FileName) => needed && (_namedBodies.Add(text) || true),
-            TextPart => true,
-            MultipartRelated related => related.Root is { } root && FindNamedBodies(root, needed: true),
-            MultipartAlternative versions => versions.Count(v => !IsSecondOfItsKind(v, versions) && FindNamedBodies(v, needed: true)) > 0,
-            Multipart group => group.Count(part => FindNamedBodies(part, needed: false)) > 0 || (needed && group.Any(part => FindNamedBodies(part, needed: true))),
+            case TextPart text:
+                Kinds kind = KindOf(text);
+                if (!needed || string.IsNullOrEmpty(text.FileName) || (kind & ~taken) == 0) return taken;
+                _namedBodies.Add(text);
+                return taken | kind;
+            case MultipartRelated related:
+                return related.Root is { } root ? FindNamedBodies(root, needed: true, taken) : taken;
+            case MultipartAlternative versions:
+                taken |= Unnamed(versions);
+                foreach (MimeEntity version in versions) taken = FindNamedBodies(version, needed: true, taken);
+                return taken;
+            case Multipart group:
+                if (needed && !group.Any(part => HasText(part, named: false)))
+                    return group.FirstOrDefault(part => HasText(part, named: true)) is { } first ? FindNamedBodies(first, needed: true, taken) : taken;
+                foreach (MimeEntity part in group) taken = FindNamedBodies(part, needed: false, taken);
+                return taken;
+            default:
+                return taken;
+        }
+    }
+
+    // Whether the entity shows text. Named: also when that is only a named text beside no other.
+    private bool HasText(MimeEntity entity, bool named)
+    {
+        if (_hasText.TryGetValue((entity, named), out bool known)) return known;
+        return _hasText[(entity, named)] = entity switch
+        {
+            TextPart text => KindOf(text) != Kinds.None && (named || string.IsNullOrEmpty(text.FileName)),
+            MultipartRelated related => related.Root is { } root && HasText(root, named: true),
+            MultipartAlternative versions => versions.Any(version => HasText(version, named: true)),
+            Multipart group => group.Any(part => HasText(part, named)),
             _ => false,
         };
     }
 
-    private static bool IsSecondOfItsKind(MimeEntity entity, MultipartAlternative versions)
+    // The kinds of text that the entity shows without the help of a named text.
+    private Kinds Unnamed(MimeEntity entity)
     {
-        if (entity is not TextPart { FileName.Length: > 0 } named) return false;
-        return versions.TakeWhile(v => v != entity).Any(v => v is TextPart earlier && IsSame(earlier)) || versions.Any(v => v != entity && Shows(v));
-
-        bool IsSame(TextPart text) => !IsAttachment(text) && text.ContentType.IsMimeType("text", named.ContentType.MediaSubtype);
-        bool Shows(MimeEntity? other) => other switch
+        if (_unnamed.TryGetValue(entity, out Kinds known)) return known;
+        Kinds kinds = Kinds.None;
+        switch (entity)
         {
-            TextPart text => string.IsNullOrEmpty(text.FileName) && IsSame(text),
-            MultipartRelated related => Shows(related.Root),
-            Multipart group => group.Any(Shows),
-            _ => false,
-        };
+            case TextPart text when string.IsNullOrEmpty(text.FileName):
+                kinds = KindOf(text);
+                break;
+            case MultipartRelated related when related.Root is { } root:
+                kinds = Unnamed(root);
+                break;
+            case MultipartAlternative versions:
+                foreach (MimeEntity version in versions) kinds |= Unnamed(version);
+                break;
+            case Multipart group and not MultipartRelated:
+                var shown = group.Select(Unnamed).Where(k => k != Kinds.None).ToList();
+                foreach (Kinds k in shown) kinds |= k;
+                // Plain text below HTML is a part of that version. It is no plain version of the whole.
+                if (kinds.HasFlag(Kinds.Html) && shown.Contains(Kinds.Html)) kinds = Kinds.Html;
+                break;
+        }
+        return _unnamed[entity] = kinds;
     }
 
     private Item WalkMultipart(Multipart multipart, List<Shape> shapes, bool asFile)

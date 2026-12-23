@@ -189,14 +189,45 @@ public class MailInventoryTests
     [InlineData("Content-Disposition: attachment; filename*=utf-8''bl%C3%A5.txt\n\nx", 0)]
     [InlineData("Content-Disposition: attachment; filename*0*=utf-8''bl%C3; filename*1*=%A5.txt\n\nx", 0)]
     [InlineData("Content-Disposition: attachment; filename=\"bl\u00e5.txt\"\n\nx", 1)]
+    [InlineData("Content-Disposition: attachment; filename * = utf-8''bl%E5.txt\n\nx", 1)]
+    // The byte order mark says that the bytes are the other way round.
+    [InlineData("Content-Type: text/plain; charset=utf-16\n\n\u00fe\u00ff\0H\0\u00e5", 1)]
+    [InlineData("Subject: =?utf-16?B?/v8ASADl?=\n\nascii", 1)]
+    [InlineData("Content-Type: text/plain; charset=utf-16le\n\nH\0\u00e5\0", 0)]
+    // Bytes that the character set does not define.
+    [InlineData("Content-Type: text/plain; charset=iso-8859-7\n\n10 \u00a4", 1)]
+    [InlineData("Content-Type: text/plain; charset=windows-1253\n\n10 \u00aa", 1)]
+    [InlineData("Content-Type: text/plain; charset=windows-1255\n\n10 \u00d9", 1)]
+    [InlineData("Content-Type: text/plain; charset=windows-1257\n\n10 \u00a1", 1)]
+    [InlineData("Content-Type: text/plain; charset=windows-874\n\n10 \u00db", 1)]
+    [InlineData("Content-Type: text/plain; charset=iso-8859-3\n\n10 \u00a5", 1)]
+    [InlineData("Content-Type: text/plain; charset=iso-8859-6\n\n10 \u00a1", 1)]
+    [InlineData("Content-Type: text/plain; charset=iso-8859-8\n\n10 \u00a1", 1)]
+    [InlineData("Content-Type: text/plain; charset=shift_jis\n\n10 \u00fd", 1)]
+    [InlineData("Content-Type: text/plain; charset=iso-8859-7\n\n\u00e1\u00e2", 0)]
+    [InlineData("Content-Type: text/plain; charset=utf-8\n\nicon \u00ee\u0080\u0080", 0)]
+    // Encoded words that are written in odd ways.
+    [InlineData("Subject: =?us-ascii?Q?Hvad_koster_=E5l??=\n\nascii", 1)]
+    [InlineData("Subject: =?utf-8?Q?bl=E5\n a?=\n\nascii", 1)]
+    [InlineData("Subject: =?utf-8?B?w6?=\n\nascii", 1)]
+    [InlineData("Subject: =?utf-8?Q?=C3?= =?utf-8?B?pQ==?=\n\nascii", 1)]
+    [InlineData("Subject: =?utf-8?Q?what??= =?utf-8?Q?_bl=C3=A5?=\n\nascii", 0)]
+    [InlineData("Subject: =?windows-1252?Q?5_=80?= =?koi8-r?B?8NLJ18XU?=\n\nascii", 0)]
+    [InlineData("Subject: =?iso-2022-jp?B?GyRCJDMkcxsoQg==?=\n\nascii", 0)]
+    [InlineData("Subject: =?iso-8859-7?Q?=A4?=\n\nascii", 1)]
+    [InlineData("Content-Disposition: attachment; filename*=windows-1252''5%80.txt\n\nx", 0)]
+    [InlineData("Subject: kept =?utf-8?Q?=EF=BF=BD?=\n\nascii", 0)]
+    // The text that could not be divided into parts names no character set.
+    [InlineData("Content-Type: multipart/mixed; boundary=x\n\nbl\u00e5", 1)]
+    [InlineData("Content-Type: multipart/mixed; boundary=x\n\nbl\u00c3\u00a5", 0)]
     public void TextThatDoesNotFitItsCharset_IsReported(string mail, int expected)
     {
         using var mime = MimeMessage.Load(new MemoryStream(Encoding.Latin1.GetBytes(mail)));
         var warnings = new ForwardWarnings();
         MailMessage mapped = new MimeMessageMapper().Map(mime, new SourceReference(), new List<string>());
         MailInventory.Compare(mime, mapped, warnings);
-        if (expected == 0) Assert.DoesNotContain('\uFFFD', mapped.Subject + mapped.HtmlBody + string.Concat(mapped.Attachments.Select(a => a.FileName)));
-        Assert.Equal(Enumerable.Repeat("charset-unsupported", expected), warnings.Classified().Select(w => w.Code));
+        if (expected == 0 && !mail.Contains("=EF=BF=BD")) Assert.DoesNotContain('\uFFFD', mapped.Subject + mapped.HtmlBody + string.Concat(mapped.Attachments.Select(a => a.FileName)));
+        Assert.Equal(Enumerable.Repeat("charset-unsupported", expected), warnings.Classified().Select(w => w.Code).Where(c => c != "source-data-damaged"));
     }
 
     [Fact]

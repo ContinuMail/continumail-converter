@@ -31,15 +31,33 @@ internal static class CharsetCheck
     }
 
     /// <param name="value">The value of a header field as it is in the mail.</param>
-    internal static bool Fits(byte[] value)
+    /// <param name="decoded">What the parser made of it.</param>
+    internal static bool HeaderFits(byte[] value, string? decoded)
     {
         string field = Encoding.Latin1.GetString(value);
-        return Fits(value, charset: null) && Words(field).Concat(Parameters(field)).All(t => Fits(t.Bytes, t.Charset));
+        var texts = Words(field).Concat(Parameters(field)).ToList();
+        if (!Fits(value, charset: null) || !texts.All(t => Fits(t.Bytes, t.Charset))) return false;
+        // The parser can divide the field in another way than this class. Its sign for a lost letter must be in the mail.
+        const char lost = '\uFFFD';
+        return decoded?.Contains(lost) != true || Encoding.UTF8.GetString(value).Contains(lost) ||
+            texts.Any(t => (t.Charset is null ? Encoding.UTF8 : EncodingOf(t.Charset))?.GetString(t.Bytes).Contains(lost) == true);
+    }
+
+    /// <summary>For a multipart that could not be divided. It names no character set.</summary>
+    internal static bool Fits(Multipart undivided)
+    {
+        if (undivided.Preamble is not { } text || Ascii.IsValid(text)) return true;
+        using var stream = new MemoryStream();
+        undivided.WriteTo(stream, contentOnly: true);
+        return Fits(stream.GetBuffer().AsSpan(0, (int)stream.Length), charset: null);
     }
 
     private static bool Fits(ReadOnlySpan<byte> bytes, string? charset)
     {
         if (!bytes.ContainsAnyExceptInRange((byte)0, (byte)0x7F) && (charset is null || IsAsciiBased(charset))) return true;
+        // Without "le" or "be" only the mark at the start tells the order. The parser always reads the low byte first.
+        if (charset is not null && Regex.IsMatch(charset, @"^(utf-?(16|32)|ucs-?[24]|iso-10646-ucs-[24]|unicode)\z", RegexOptions.IgnoreCase) &&
+            !bytes.StartsWith((ReadOnlySpan<byte>)[0xFF, 0xFE])) return false;
         return (charset is null ? Encoding.UTF8 : EncodingOf(charset)) is { } encoding && Fits(bytes, encoding);
     }
 
@@ -50,8 +68,10 @@ internal static class CharsetCheck
         try
         {
             string text = strict.GetString(bytes);
+            if (strict.CodePage is 65001 or 65000 or 1200 or 1201 or 12000 or 12001 or 54936) return true;   // all of Unicode
             // Nobody writes these control characters. They are letters of another character set, such as the euro sign.
-            return !strict.IsSingleByte || !text.AsSpan().ContainsAnyInRange('\u0080', '\u009F');
+            // For a byte without a meaning .NET gives a character for private use.
+            return !text.AsSpan().ContainsAnyInRange('\u0080', '\u009F') && !text.AsSpan().ContainsAnyInRange('\uE000', '\uF8FF');
         }
         catch (DecoderFallbackException) { return false; }
     }
@@ -60,18 +80,18 @@ internal static class CharsetCheck
     private static IEnumerable<(string Charset, byte[] Bytes)> Words(string field)
     {
         var bytes = new List<byte>();
-        string charset = "";
+        string charset = "", encoding = "";
         int end = -1;
-        foreach (Match word in Regex.Matches(field, @"=\?(?<charset>[^?*\s]+)(?:\*[^?\s]*)?\?(?<encoding>[bqBQ])\?(?<text>[^?\r\n]*)\?="))
+        foreach (Match word in Regex.Matches(field, @"=\?(?<charset>[^?*\s]+)(?:\*[^?\s]*)?\?(?<encoding>[bqBQ])\?(?<text>(?:[^?\r\n]|\r?\n[ \t]|\?(?!=))*)\?="))
         {
-            string name = word.Groups["charset"].Value;
-            if (end >= 0 && (!name.Equals(charset, StringComparison.OrdinalIgnoreCase) || !string.IsNullOrWhiteSpace(field[end..word.Index])))
+            string name = word.Groups["charset"].Value, form = word.Groups["encoding"].Value.ToLowerInvariant();
+            if (end >= 0 && (!name.Equals(charset, StringComparison.OrdinalIgnoreCase) || form != encoding || !string.IsNullOrWhiteSpace(field[end..word.Index])))
             {
                 yield return (charset, bytes.ToArray());
                 bytes.Clear();
             }
-            (charset, end) = (name, word.Index + word.Length);
-            IMimeDecoder decoder = word.Groups["encoding"].Value is "b" or "B" ? new Base64Decoder() : new QuotedPrintableDecoder(rfc2047: true);
+            (charset, encoding, end) = (name, form, word.Index + word.Length);
+            IMimeDecoder decoder = form == "b" ? new Base64Decoder() : new QuotedPrintableDecoder(rfc2047: true);
             byte[] input = Encoding.Latin1.GetBytes(word.Groups["text"].Value), output = new byte[decoder.EstimateOutputLength(input.Length)];
             bytes.AddRange(output[..decoder.Decode(input, 0, input.Length, output)]);
         }
@@ -80,7 +100,7 @@ internal static class CharsetCheck
 
     // File names in the form of RFC 2231: filename*=utf-8''name, or filename*0*=... in several pieces.
     private static IEnumerable<(string? Charset, byte[] Bytes)> Parameters(string field) =>
-        Regex.Matches(field, @"\b(?<name>filename|name)\*(?:(?<number>\d{1,4})(?<coded>\*)?)?\s*=\s*(?:""(?<value>[^""]*)""|(?<value>[^;\s]*))", RegexOptions.IgnoreCase)
+        Regex.Matches(field, @"\b(?<name>filename|name)\s*\*(?:(?<number>\d{1,4})(?<coded>\*)?)?\s*=\s*(?:""(?<value>[^""]*)""|(?<value>[^;\s]*))", RegexOptions.IgnoreCase)
             .GroupBy(m => m.Groups["name"].Value.ToLowerInvariant()).Select(pieces =>
             {
                 var bytes = new List<byte>();
