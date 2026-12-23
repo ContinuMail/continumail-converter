@@ -6,13 +6,30 @@
       "check": "export.outcome",
       "finding": "FID-108",
       "stage": "1A",
-      "expected": {"exit": 0, "type": "done", "outcome": "complete", "issues": [], "skipped": 0},
+      "expected": {
+        "exit": 0,
+        "type": "done",
+        "outcome": "complete",
+        "issues": [],
+        "skipped": 0
+      },
       "actual": {
-        "exit": 4, "type": "incomplete", "outcome": "incomplete", "skipped": 0,
+        "exit": 4,
+        "type": "incomplete",
+        "outcome": "incomplete",
         "issues": [
-          {"code": "transport-headers-omitted", "origin": "converter", "count": 1},
-          {"code": "address-reconstruction-failed", "origin": "converter", "count": 1}
-        ]
+          {
+            "code": "stored-value-unverified",
+            "origin": "destination",
+            "count": 1
+          },
+          {
+            "code": "address-reconstruction-failed",
+            "origin": "converter",
+            "count": 1
+          }
+        ],
+        "skipped": 0
       }
     }
   ],
@@ -38,46 +55,12 @@
           "stage": "unassigned"
         },
         {
-          "check": "mbox.header[date]",
-          "expected": [
-            "Tue, 05 Mar 2024 10:41:00 +0100"
-          ],
-          "actual": [
-            "Tue, 05 Mar 2024 09:41:00 +0000"
-          ],
-          "finding": "FID-012",
-          "stage": "1A"
-        },
-        {
-          "check": "mbox.header-order",
-          "expected": [
-            "received",
-            "from",
-            "to",
-            "subject",
-            "date",
-            "message-id",
-            "mime-version"
-          ],
-          "actual": [
-            "from",
-            "date",
-            "subject",
-            "to",
-            "message-id",
-            "received",
-            "mime-version"
-          ],
-          "finding": "FID-012",
-          "stage": "1A"
-        },
-        {
           "check": "pst.0x007D",
           "expected": {
             "headersSha256": "7f79408e7d394f5b9f50cb72e492f3641a03e21a50daad9cac81c1c24991774d"
           },
           "actual": {
-            "valueSha256": "7160575e076ff3f284159c6e21e5e04d04ae454d859df139d961b58bb9fcb012"
+            "valueSha256": "30671c0acf4a0aed0bfaf444027b25835d5951223a66375ad28151310ecf3b5c"
           },
           "finding": "FID-012",
           "stage": "1A"
@@ -133,46 +116,12 @@
       ],
       "knownFailures": [
         {
-          "check": "mbox.header[date]",
-          "expected": [
-            "Tue, 05 Mar 2024 10:47:00 +0100"
-          ],
-          "actual": [
-            "Tue, 05 Mar 2024 09:47:00 +0000"
-          ],
-          "finding": "FID-012",
-          "stage": "1A"
-        },
-        {
-          "check": "mbox.header-order",
-          "expected": [
-            "received",
-            "from",
-            "to",
-            "subject",
-            "date",
-            "message-id",
-            "mime-version"
-          ],
-          "actual": [
-            "from",
-            "date",
-            "subject",
-            "to",
-            "message-id",
-            "received",
-            "mime-version"
-          ],
-          "finding": "FID-012",
-          "stage": "1A"
-        },
-        {
           "check": "pst.0x007D",
           "expected": {
             "headersSha256": "68e6771b86d85306851a06b57af827f7a50c469712cbee8696029f274596a207"
           },
           "actual": {
-            "valueSha256": "549dd050000233112e75da3fd6b3f62ff3f31797970678d9cb3298365a95225e"
+            "valueSha256": "87f68d656829ad264cd86806f9a92779ed9e76ff7d4b2c5d68082eea3af22fff"
           },
           "finding": "FID-012",
           "stage": "1A"
@@ -190,40 +139,6 @@
       "case": "attachment-only",
       "outcome": "complete",
       "knownFailures": [
-        {
-          "check": "mbox.header[date]",
-          "expected": [
-            "Tue, 05 Mar 2024 10:50:00 +0100"
-          ],
-          "actual": [
-            "Tue, 05 Mar 2024 09:50:00 +0000"
-          ],
-          "finding": "FID-012",
-          "stage": "1A"
-        },
-        {
-          "check": "mbox.header-order",
-          "expected": [
-            "received",
-            "from",
-            "to",
-            "subject",
-            "date",
-            "message-id",
-            "mime-version"
-          ],
-          "actual": [
-            "from",
-            "date",
-            "subject",
-            "to",
-            "message-id",
-            "received",
-            "mime-version"
-          ],
-          "finding": "FID-012",
-          "stage": "1A"
-        },
         {
           "check": "mbox.structure",
           "expected": "application/pdf",
@@ -292,7 +207,7 @@
             "headersSha256": "f0c76d7cbf2804d156e35388175d62e176210d5db0b83359dee3244334572e6e"
           },
           "actual": {
-            "valueSha256": "cd4015433ec8a3e0a429aedd76203f50ef7680d2651d92bb89e8ca41a1e6ae15"
+            "valueSha256": "e7f27c980f4b7e1e41832977d7e428c6d3ec43a50f14749880914737ca279156"
           },
           "finding": "FID-012",
           "stage": "1A"
@@ -311,46 +226,12 @@
       "outcome": "complete",
       "knownFailures": [
         {
-          "check": "mbox.header[date]",
-          "expected": [
-            "Tue, 05 Mar 2024 10:48:00 +0100"
-          ],
-          "actual": [
-            "Tue, 05 Mar 2024 09:48:00 +0000"
-          ],
-          "finding": "FID-012",
-          "stage": "1A"
-        },
-        {
-          "check": "mbox.header-order",
-          "expected": [
-            "received",
-            "from",
-            "to",
-            "subject",
-            "date",
-            "message-id",
-            "mime-version"
-          ],
-          "actual": [
-            "from",
-            "date",
-            "subject",
-            "to",
-            "message-id",
-            "received",
-            "mime-version"
-          ],
-          "finding": "FID-012",
-          "stage": "1A"
-        },
-        {
           "check": "pst.0x007D",
           "expected": {
             "headersSha256": "6146803fe37b9e1113c566cd216f0d0e32b3f2b12441444fc239ef2ff33355f7"
           },
           "actual": {
-            "valueSha256": "d984299a64c0b8a93a1e4eaf4ea0b87a35c60433707f00f1ba028795f2b5302f"
+            "valueSha256": "74c9abe93e0ec7a0092c0ddf4f0f74cd6cab768441ccc8fbb18bdd2ace42b661"
           },
           "finding": "FID-012",
           "stage": "1A"
@@ -368,49 +249,6 @@
       "case": "bcc-only",
       "outcome": "complete",
       "knownFailures": [
-        {
-          "check": "mbox.header[date]",
-          "expected": [
-            "Tue, 05 Mar 2024 11:10:00 +0100"
-          ],
-          "actual": [
-            "Tue, 05 Mar 2024 10:10:00 +0000"
-          ],
-          "finding": "FID-012",
-          "stage": "1A"
-        },
-        {
-          "check": "mbox.header-order",
-          "expected": [
-            "from",
-            "bcc",
-            "subject",
-            "date",
-            "message-id",
-            "mime-version"
-          ],
-          "actual": [
-            "from",
-            "date",
-            "subject",
-            "bcc",
-            "message-id",
-            "mime-version"
-          ],
-          "finding": "FID-012",
-          "stage": "1A"
-        },
-        {
-          "check": "pst.0x007D",
-          "expected": {
-            "headersSha256": "25bf6a71a61134389a825ed5c3b6dd1fb75e2a02e48aff38359fb87d80f90844"
-          },
-          "actual": {
-            "valueSha256": "c74051ea6ce35969b79b3517dd1223d216d913991c770e2093c3dd9b63ff674f"
-          },
-          "finding": "FID-012",
-          "stage": "1A"
-        },
         {
           "check": "pst.0x1000",
           "expected": "Secretly.\n",
@@ -448,40 +286,6 @@
         }
       ],
       "knownFailures": [
-        {
-          "check": "mbox.header[date]",
-          "expected": [
-            "Tue, 05 Mar 2024 10:23:00 +0100"
-          ],
-          "actual": [
-            "Tue, 05 Mar 2024 09:23:00 +0000"
-          ],
-          "finding": "FID-012",
-          "stage": "1A"
-        },
-        {
-          "check": "mbox.header-order",
-          "expected": [
-            "received",
-            "from",
-            "to",
-            "subject",
-            "date",
-            "message-id",
-            "mime-version"
-          ],
-          "actual": [
-            "from",
-            "date",
-            "subject",
-            "to",
-            "message-id",
-            "received",
-            "mime-version"
-          ],
-          "finding": "FID-012",
-          "stage": "1A"
-        },
         {
           "check": "mbox.structure",
           "expected": "multipart/report(text/plain, message/delivery-status, message/rfc822)",
@@ -528,36 +332,6 @@
           "stage": "unassigned"
         },
         {
-          "check": "mbox.parts[2].message.header[date]",
-          "expected": [
-            "Tue, 05 Mar 2024 08:00:00 +0100"
-          ],
-          "actual": [
-            "Tue, 05 Mar 2024 07:00:00 +0000"
-          ],
-          "finding": "FID-012",
-          "stage": "1A"
-        },
-        {
-          "check": "mbox.parts[2].message.header-order",
-          "expected": [
-            "from",
-            "to",
-            "subject",
-            "date",
-            "message-id"
-          ],
-          "actual": [
-            "from",
-            "date",
-            "subject",
-            "to",
-            "message-id"
-          ],
-          "finding": "FID-012",
-          "stage": "1A"
-        },
-        {
           "check": "mbox.parts[2].message.parts[0].content",
           "expected": "Returned message text",
           "actual": "Returned message text\n",
@@ -570,7 +344,7 @@
             "headersSha256": "b48347af5f23df73e16544ad3f116ae2b50456d7b28e83a1e636047f012974ac"
           },
           "actual": {
-            "valueSha256": "81271f7ee2a417710467caa6a6e7e83db4db9cfe90231d0fd6fa3c714875e8cd"
+            "valueSha256": "06a4738219b97a563ee8532ec85b8873e1995046f53a157eb440ef05c8839b10"
           },
           "finding": "FID-012",
           "stage": "1A"
@@ -608,7 +382,7 @@
           "expected": "message",
           "actual": {
             "method": 1,
-            "sha256": "d7985384c97c6c6be605f1740aa90b06ee113cf652d536bbc5760585e46047ee",
+            "sha256": "64ade774cbdb3f7415e2ce5fd231db305b9ebccc835d44a27ee0c5a7cb9ef228",
             "size": 263
           },
           "finding": "FID-011",
@@ -635,40 +409,6 @@
       ],
       "knownFailures": [
         {
-          "check": "mbox.header[date]",
-          "expected": [
-            "Tue, 05 Mar 2024 10:59:00 +0100"
-          ],
-          "actual": [
-            "Tue, 05 Mar 2024 09:59:00 +0000"
-          ],
-          "finding": "FID-012",
-          "stage": "1A"
-        },
-        {
-          "check": "mbox.header-order",
-          "expected": [
-            "received",
-            "from",
-            "to",
-            "subject",
-            "date",
-            "message-id",
-            "mime-version"
-          ],
-          "actual": [
-            "from",
-            "date",
-            "subject",
-            "to",
-            "message-id",
-            "received",
-            "mime-version"
-          ],
-          "finding": "FID-012",
-          "stage": "1A"
-        },
-        {
           "check": "mbox.structure",
           "expected": "multipart/mixed",
           "actual": "text/plain",
@@ -690,7 +430,7 @@
             "headersSha256": "efb6ac1cd4df5a0ea992a6547082a9b5862bd3b6e2b211dfe194611a0ed689ef"
           },
           "actual": {
-            "valueSha256": "9478c2d6532de64658a529ad4bbf68e7f4ac52330615c1458c429b82bd3da8ab"
+            "valueSha256": "e27e19b6d800be86b7296460f3fca8b321435acccab60fdb776b0f3b21e497a5"
           },
           "finding": "FID-012",
           "stage": "1A"
@@ -757,40 +497,6 @@
           ],
           "finding": "FID-052",
           "stage": "1B"
-        },
-        {
-          "check": "mbox.header[date]",
-          "expected": [
-            "Tue, 05 Mar 2024 11:50:00 +0100"
-          ],
-          "actual": [
-            "Tue, 05 Mar 2024 10:50:00 +0000"
-          ],
-          "finding": "FID-012",
-          "stage": "1A"
-        },
-        {
-          "check": "mbox.header-order",
-          "expected": [
-            "received",
-            "from",
-            "to",
-            "subject",
-            "date",
-            "message-id",
-            "mime-version"
-          ],
-          "actual": [
-            "from",
-            "date",
-            "subject",
-            "to",
-            "message-id",
-            "received",
-            "mime-version"
-          ],
-          "finding": "FID-012",
-          "stage": "1A"
         },
         {
           "check": "mbox.structure",
@@ -860,7 +566,7 @@
             "headersSha256": "8eb816f5920a73c735ef6db3878fa5866a832a26a220661dc0a81bbb193fa294"
           },
           "actual": {
-            "valueSha256": "31971a927314d73a5838be35ecea7f076040c897349248955b042e504dfe94a8"
+            "valueSha256": "05d057818ad527f8050e7202e1df12949d775ab4660ddb6655ed7f9194bc9819"
           },
           "finding": "FID-012",
           "stage": "1A"
@@ -924,51 +630,6 @@
       "outcome": "complete",
       "knownFailures": [
         {
-          "check": "mbox.header[date]",
-          "expected": [
-            "Tue, 05 Mar 2024 11:08:00 +0100"
-          ],
-          "actual": [
-            "Tue, 05 Mar 2024 10:08:00 +0000"
-          ],
-          "finding": "FID-012",
-          "stage": "1A"
-        },
-        {
-          "check": "mbox.header-order",
-          "expected": [
-            "received",
-            "from",
-            "to",
-            "subject",
-            "date",
-            "message-id",
-            "mime-version"
-          ],
-          "actual": [
-            "from",
-            "date",
-            "subject",
-            "to",
-            "message-id",
-            "received",
-            "mime-version"
-          ],
-          "finding": "FID-012",
-          "stage": "1A"
-        },
-        {
-          "check": "pst.0x007D",
-          "expected": {
-            "headersSha256": "a2b74c0a89f667e9dc094d7ac2987f7475c57eec34a4b1236a6a9a0f84cd53c8"
-          },
-          "actual": {
-            "valueSha256": "c303330689d296875c2cc6d79a682c8e810db64a342e837c042905bc440d08d3"
-          },
-          "finding": "FID-012",
-          "stage": "1A"
-        },
-        {
           "check": "pst.0x1000",
           "expected": "Wrong clock.\n",
           "actual": "Wrong clock.\n\n",
@@ -1016,40 +677,6 @@
       ],
       "knownFailures": [
         {
-          "check": "mbox.header[date]",
-          "expected": [
-            "Tue, 05 Mar 2024 11:49:00 +0100"
-          ],
-          "actual": [
-            "Tue, 05 Mar 2024 10:49:00 +0000"
-          ],
-          "finding": "FID-012",
-          "stage": "1A"
-        },
-        {
-          "check": "mbox.header-order",
-          "expected": [
-            "received",
-            "from",
-            "to",
-            "subject",
-            "date",
-            "message-id",
-            "mime-version"
-          ],
-          "actual": [
-            "from",
-            "date",
-            "subject",
-            "to",
-            "message-id",
-            "received",
-            "mime-version"
-          ],
-          "finding": "FID-012",
-          "stage": "1A"
-        },
-        {
           "check": "mbox.structure",
           "expected": "multipart/report(text/plain, message/delivery-status, text/rfc822-headers)",
           "actual": "multipart/mixed(text/plain, message/delivery-status, text/rfc822-headers)",
@@ -1093,7 +720,7 @@
             "headersSha256": "2fc358d6d5246b816c19ded0b7deca39ca195f4c5572051616948c69be4d85e5"
           },
           "actual": {
-            "valueSha256": "20f6dae50fea123e2c02b73779ec25c8886cc4d9eb9c1c630ca2623b4d50834d"
+            "valueSha256": "1b217a013a68c0a5e838048b61a88d9c7bd4f0630099e27dda8dab7b3652efbc"
           },
           "finding": "FID-012",
           "stage": "1A"
@@ -1112,60 +739,6 @@
       "outcome": "complete",
       "knownFailures": [
         {
-          "check": "mbox.header[dkim-signature]",
-          "expected": {
-            "valueSha256": "54602e4002cbd56df27a03ea8878c97ce2989094c2b6bd7035fdafcd91f3e687"
-          },
-          "actual": "absent",
-          "finding": "FID-012",
-          "stage": "1A"
-        },
-        {
-          "check": "mbox.header[date]",
-          "expected": [
-            "Tue, 05 Mar 2024 10:15:00 +0100"
-          ],
-          "actual": [
-            "Tue, 05 Mar 2024 09:15:00 +0000"
-          ],
-          "finding": "FID-012",
-          "stage": "1A"
-        },
-        {
-          "check": "mbox.header-order",
-          "expected": [
-            "received",
-            "from",
-            "to",
-            "subject",
-            "date",
-            "message-id",
-            "mime-version"
-          ],
-          "actual": [
-            "from",
-            "date",
-            "subject",
-            "to",
-            "message-id",
-            "received",
-            "mime-version"
-          ],
-          "finding": "FID-012",
-          "stage": "1A"
-        },
-        {
-          "check": "pst.0x007D",
-          "expected": {
-            "headersSha256": "40b6218e483012d0db42e5b2dc23e58e0c48bdd6108bdb5735e638282150a065"
-          },
-          "actual": {
-            "valueSha256": "2e4b03cfdeac34e3852788ff6353963eae8e71ccd6bfd89e9ba7f7244bbe6dd1"
-          },
-          "finding": "FID-012",
-          "stage": "1A"
-        },
-        {
           "check": "pst.0x1000",
           "expected": "The provider signed  this body.\n\nTwo  spaces and a blank line count.\n",
           "actual": "The provider signed  this body.\n\nTwo  spaces and a blank line count.\n\n",
@@ -1178,13 +751,6 @@
           "actual": 1255,
           "finding": "FID-046",
           "stage": "unassigned"
-        },
-        {
-          "check": "pst.recoverable[0]",
-          "expected": "v=1; a=rsa-sha256; c=relaxed/simple",
-          "actual": "absent",
-          "finding": "FID-012",
-          "stage": "1A"
         }
       ]
     },
@@ -1213,58 +779,6 @@
       ],
       "knownFailures": [
         {
-          "check": "mbox.header[date]",
-          "expected": [
-            "Tue, 05 Mar 2024 10:45:00 +0100"
-          ],
-          "actual": [
-            "Tue, 05 Mar 2024 09:45:00 +0000"
-          ],
-          "finding": "FID-012",
-          "stage": "1A"
-        },
-        {
-          "check": "mbox.header[x-mozilla-draft-info]",
-          "expected": [
-            "internal/draft; vcard=0; receipt=0; DSN=0; uuencode=0; attachmentreminder=0; deliveryformat=4"
-          ],
-          "actual": "absent",
-          "finding": "FID-012",
-          "stage": "1A"
-        },
-        {
-          "check": "mbox.header-order",
-          "expected": [
-            "from",
-            "to",
-            "subject",
-            "date",
-            "message-id",
-            "mime-version"
-          ],
-          "actual": [
-            "from",
-            "date",
-            "subject",
-            "to",
-            "message-id",
-            "mime-version"
-          ],
-          "finding": "FID-012",
-          "stage": "1A"
-        },
-        {
-          "check": "pst.0x007D",
-          "expected": {
-            "headersSha256": "4decdb753b212f96aed078803bbe7037eca540ceab5cb2080176b35222e98b33"
-          },
-          "actual": {
-            "valueSha256": "b629951a0daea2578efa464b885a13bf35b2cc5ac295f114c0e7337ffbcc6f07"
-          },
-          "finding": "FID-012",
-          "stage": "1A"
-        },
-        {
           "check": "pst.0x1000",
           "expected": "Dear Bo, I wanted to\n",
           "actual": "Dear Bo, I wanted to\n\n",
@@ -1277,13 +791,6 @@
           "actual": 1255,
           "finding": "FID-046",
           "stage": "unassigned"
-        },
-        {
-          "check": "pst.recoverable[0]",
-          "expected": "Tue, 05 Mar 2024 10:45:00 +0100",
-          "actual": "absent",
-          "finding": "FID-012",
-          "stage": "1A"
         }
       ]
     },
@@ -1291,51 +798,6 @@
       "case": "dst-autumn",
       "outcome": "complete",
       "knownFailures": [
-        {
-          "check": "mbox.header[date]",
-          "expected": [
-            "Sun, 27 Oct 2024 02:59:59 +0200"
-          ],
-          "actual": [
-            "Sun, 27 Oct 2024 00:59:59 +0000"
-          ],
-          "finding": "FID-012",
-          "stage": "1A"
-        },
-        {
-          "check": "mbox.header-order",
-          "expected": [
-            "received",
-            "from",
-            "to",
-            "subject",
-            "date",
-            "message-id",
-            "mime-version"
-          ],
-          "actual": [
-            "from",
-            "date",
-            "subject",
-            "to",
-            "message-id",
-            "received",
-            "mime-version"
-          ],
-          "finding": "FID-012",
-          "stage": "1A"
-        },
-        {
-          "check": "pst.0x007D",
-          "expected": {
-            "headersSha256": "279bf2cf1354cb28f4f3e27b3c216da0a373343b1d62792446085768d3a5e4f9"
-          },
-          "actual": {
-            "valueSha256": "2d1b5a0d1865653ed92f912d5b40e248528ff5b69b39cf3c7ec44c70263dbc33"
-          },
-          "finding": "FID-012",
-          "stage": "1A"
-        },
         {
           "check": "pst.0x1000",
           "expected": "Autumn.\n",
@@ -1357,51 +819,6 @@
       "outcome": "complete",
       "knownFailures": [
         {
-          "check": "mbox.header[date]",
-          "expected": [
-            "Sun, 31 Mar 2024 01:59:59 +0100"
-          ],
-          "actual": [
-            "Sun, 31 Mar 2024 00:59:59 +0000"
-          ],
-          "finding": "FID-012",
-          "stage": "1A"
-        },
-        {
-          "check": "mbox.header-order",
-          "expected": [
-            "received",
-            "from",
-            "to",
-            "subject",
-            "date",
-            "message-id",
-            "mime-version"
-          ],
-          "actual": [
-            "from",
-            "date",
-            "subject",
-            "to",
-            "message-id",
-            "received",
-            "mime-version"
-          ],
-          "finding": "FID-012",
-          "stage": "1A"
-        },
-        {
-          "check": "pst.0x007D",
-          "expected": {
-            "headersSha256": "a39796a0cd17d41b4bef4f074d87b7781d458b2249108bf3cf3d799a94422b99"
-          },
-          "actual": {
-            "valueSha256": "3a48c1e7f73278c8ab2671181b13160348bb49d0737a1d0b3c89ececfef08ff1"
-          },
-          "finding": "FID-012",
-          "stage": "1A"
-        },
-        {
           "check": "pst.0x1000",
           "expected": "Spring.\n",
           "actual": "Spring.\n\n",
@@ -1422,46 +839,12 @@
       "outcome": "complete",
       "knownFailures": [
         {
-          "check": "mbox.header[date]",
-          "expected": [
-            "Tue, 05 Mar 2024 10:46:00 +0100"
-          ],
-          "actual": [
-            "Tue, 05 Mar 2024 09:46:00 +0000"
-          ],
-          "finding": "FID-012",
-          "stage": "1A"
-        },
-        {
-          "check": "mbox.header-order",
-          "expected": [
-            "received",
-            "from",
-            "to",
-            "subject",
-            "date",
-            "message-id",
-            "mime-version"
-          ],
-          "actual": [
-            "from",
-            "date",
-            "subject",
-            "to",
-            "message-id",
-            "received",
-            "mime-version"
-          ],
-          "finding": "FID-012",
-          "stage": "1A"
-        },
-        {
           "check": "pst.0x007D",
           "expected": {
             "headersSha256": "2fc5d24140551d5e4ff1af790712fee3fdffe0c340115593255623022456ffa2"
           },
           "actual": {
-            "valueSha256": "ae8bec4569548c7750f6966981e3f8b1c21ef80a0bc2dc7eb1ea94d5c7a44dc5"
+            "valueSha256": "d01cfa4abdcd818a03e8d2f28d5ae7a710b7aedbe8ea9a53de793fa922d998e2"
           },
           "finding": "FID-012",
           "stage": "1A"
@@ -1479,53 +862,6 @@
       "case": "duplicate-recipients",
       "outcome": "complete",
       "knownFailures": [
-        {
-          "check": "mbox.header[date]",
-          "expected": [
-            "Tue, 05 Mar 2024 11:09:00 +0100"
-          ],
-          "actual": [
-            "Tue, 05 Mar 2024 10:09:00 +0000"
-          ],
-          "finding": "FID-012",
-          "stage": "1A"
-        },
-        {
-          "check": "mbox.header-order",
-          "expected": [
-            "received",
-            "from",
-            "to",
-            "cc",
-            "subject",
-            "date",
-            "message-id",
-            "mime-version"
-          ],
-          "actual": [
-            "from",
-            "date",
-            "subject",
-            "to",
-            "cc",
-            "message-id",
-            "received",
-            "mime-version"
-          ],
-          "finding": "FID-012",
-          "stage": "1A"
-        },
-        {
-          "check": "pst.0x007D",
-          "expected": {
-            "headersSha256": "d1f91200f8d97f35ea169fe06e83560144a53be828398a9590de66bfb55f8583"
-          },
-          "actual": {
-            "valueSha256": "dadce96d042d04fe1e9ba570c2c9f481dccf59c369940ee31fb857f2fc509b1e"
-          },
-          "finding": "FID-012",
-          "stage": "1A"
-        },
         {
           "check": "pst.0x1000",
           "expected": "Hello Bo, Bo and Bo.\n",
@@ -1559,46 +895,12 @@
       ],
       "knownFailures": [
         {
-          "check": "mbox.header[date]",
-          "expected": [
-            "Tue, 05 Mar 2024 10:36:00 +0100"
-          ],
-          "actual": [
-            "Tue, 05 Mar 2024 09:36:00 +0000"
-          ],
-          "finding": "FID-012",
-          "stage": "1A"
-        },
-        {
-          "check": "mbox.header-order",
-          "expected": [
-            "received",
-            "from",
-            "to",
-            "subject",
-            "date",
-            "message-id",
-            "mime-version"
-          ],
-          "actual": [
-            "from",
-            "date",
-            "subject",
-            "to",
-            "message-id",
-            "received",
-            "mime-version"
-          ],
-          "finding": "FID-012",
-          "stage": "1A"
-        },
-        {
           "check": "pst.0x007D",
           "expected": {
             "headersSha256": "4238994e6e39381476691d6276275e2699f9aef9883ea604fc0336a60cf8d2a7"
           },
           "actual": {
-            "valueSha256": "cf2823692303e25d71930253cf2ab2fa0bd7cd2b06dcaee13011b4f15578d30f"
+            "valueSha256": "4e24f3dfc39e8e1d53588e19960463a90ea5a7f1e56dbc010402a194e0781eb6"
           },
           "finding": "FID-012",
           "stage": "1A"
@@ -1716,77 +1018,11 @@
       "outcome": "complete",
       "knownFailures": [
         {
-          "check": "mbox.header[date]",
-          "expected": [
-            "Tue, 05 Mar 2024 10:25:00 +0100"
-          ],
-          "actual": [
-            "Tue, 05 Mar 2024 09:25:00 +0000"
-          ],
-          "finding": "FID-012",
-          "stage": "1A"
-        },
-        {
-          "check": "mbox.header-order",
-          "expected": [
-            "received",
-            "from",
-            "to",
-            "subject",
-            "date",
-            "message-id",
-            "mime-version"
-          ],
-          "actual": [
-            "from",
-            "date",
-            "subject",
-            "to",
-            "message-id",
-            "received",
-            "mime-version"
-          ],
-          "finding": "FID-012",
-          "stage": "1A"
-        },
-        {
           "check": "mbox.parts[1].name",
           "expected": "Original offer.eml",
           "actual": "Original offer.eml (377 bytes).eml",
           "finding": "FID-102",
           "stage": "unassigned"
-        },
-        {
-          "check": "mbox.parts[1].message.header[date]",
-          "expected": [
-            "Mon, 04 Mar 2024 12:00:00 +0100"
-          ],
-          "actual": [
-            "Mon, 04 Mar 2024 11:00:00 +0000"
-          ],
-          "finding": "FID-012",
-          "stage": "1A"
-        },
-        {
-          "check": "mbox.parts[1].message.header-order",
-          "expected": [
-            "from",
-            "to",
-            "subject",
-            "date",
-            "message-id",
-            "mime-version"
-          ],
-          "actual": [
-            "from",
-            "date",
-            "subject",
-            "to",
-            "message-id",
-            "mime-version"
-          ],
-          "finding": "FID-012",
-          "stage": "1A"
         },
         {
           "check": "pst.0x0037.prefix",
@@ -1801,7 +1037,7 @@
             "headersSha256": "f2041e1ce5f4f3e5c8405be7e44ac9bd416c584fe6fc2d64f44c143a9c6f3d86"
           },
           "actual": {
-            "valueSha256": "d8f1c343b851f465280fcfe1a44c8a8cac74560cf70f1cf29869d0eb13f4ce28"
+            "valueSha256": "a4572a33c4387ab8f6bd03f149ee0906253bc21f898406ea3680e2792d3b88aa"
           },
           "finding": "FID-012",
           "stage": "1A"
@@ -1839,7 +1075,7 @@
           "expected": "message",
           "actual": {
             "method": 1,
-            "sha256": "39ae20496e1a83792bee1bd8c0bd705d2677fcf939bb14f73d1de8ec01e4b006",
+            "sha256": "9b9e3b2e920e25dc24d77f080c6c97d81e51c869530468971d34643ad6aa7519",
             "size": 597
           },
           "finding": "FID-001",
@@ -1859,77 +1095,11 @@
       ],
       "knownFailures": [
         {
-          "check": "mbox.header[date]",
-          "expected": [
-            "Tue, 05 Mar 2024 10:24:00 +0100"
-          ],
-          "actual": [
-            "Tue, 05 Mar 2024 09:24:00 +0000"
-          ],
-          "finding": "FID-012",
-          "stage": "1A"
-        },
-        {
-          "check": "mbox.header-order",
-          "expected": [
-            "received",
-            "from",
-            "to",
-            "subject",
-            "date",
-            "message-id",
-            "mime-version"
-          ],
-          "actual": [
-            "from",
-            "date",
-            "subject",
-            "to",
-            "message-id",
-            "received",
-            "mime-version"
-          ],
-          "finding": "FID-012",
-          "stage": "1A"
-        },
-        {
           "check": "mbox.parts[1].name",
           "expected": null,
           "actual": "Original offer (377 bytes).eml",
           "finding": "FID-102",
           "stage": "unassigned"
-        },
-        {
-          "check": "mbox.parts[1].message.header[date]",
-          "expected": [
-            "Mon, 04 Mar 2024 12:00:00 +0100"
-          ],
-          "actual": [
-            "Mon, 04 Mar 2024 11:00:00 +0000"
-          ],
-          "finding": "FID-012",
-          "stage": "1A"
-        },
-        {
-          "check": "mbox.parts[1].message.header-order",
-          "expected": [
-            "from",
-            "to",
-            "subject",
-            "date",
-            "message-id",
-            "mime-version"
-          ],
-          "actual": [
-            "from",
-            "date",
-            "subject",
-            "to",
-            "message-id",
-            "mime-version"
-          ],
-          "finding": "FID-012",
-          "stage": "1A"
         },
         {
           "check": "pst.0x0037.prefix",
@@ -1944,7 +1114,7 @@
             "headersSha256": "1dbedfbe8e9d4055d1e63728f02407a9e2b25c56f7d7a42e5e1d26a1644a4e91"
           },
           "actual": {
-            "valueSha256": "8c9239b7b0eaf049f0e33580ef8e4543d68d1719a7b8cb11b603234d3a1c7ee1"
+            "valueSha256": "c5b28dad9d9b87562e3e34967a6bd3987cadb85472e3cc1d24a4d0c390a29f9f"
           },
           "finding": "FID-012",
           "stage": "1A"
@@ -1982,7 +1152,7 @@
           "expected": "message",
           "actual": {
             "method": 1,
-            "sha256": "39ae20496e1a83792bee1bd8c0bd705d2677fcf939bb14f73d1de8ec01e4b006",
+            "sha256": "9b9e3b2e920e25dc24d77f080c6c97d81e51c869530468971d34643ad6aa7519",
             "size": 597
           },
           "finding": "FID-001",
@@ -1994,51 +1164,6 @@
       "case": "from-line-body",
       "outcome": "complete",
       "knownFailures": [
-        {
-          "check": "mbox.header[date]",
-          "expected": [
-            "Tue, 05 Mar 2024 11:54:00 +0100"
-          ],
-          "actual": [
-            "Tue, 05 Mar 2024 10:54:00 +0000"
-          ],
-          "finding": "FID-012",
-          "stage": "1A"
-        },
-        {
-          "check": "mbox.header-order",
-          "expected": [
-            "received",
-            "from",
-            "to",
-            "subject",
-            "date",
-            "message-id",
-            "mime-version"
-          ],
-          "actual": [
-            "from",
-            "date",
-            "subject",
-            "to",
-            "message-id",
-            "received",
-            "mime-version"
-          ],
-          "finding": "FID-012",
-          "stage": "1A"
-        },
-        {
-          "check": "pst.0x007D",
-          "expected": {
-            "headersSha256": "3b5b02707fceef1b39b338f8b6eb89a14fbf63177e2de74f82e1a6eec7065937"
-          },
-          "actual": {
-            "valueSha256": "fc227c628b5fcf9c7082c985c7c382ef7f7dec978a8fe611a2cd2f3371980c02"
-          },
-          "finding": "FID-012",
-          "stage": "1A"
-        },
         {
           "check": "pst.0x1000",
           "expected": "First line\nFrom here on, mbox needs quoting.\n>From a quoted reply\nLast line\n",
@@ -2060,92 +1185,15 @@
       "outcome": "complete",
       "knownFailures": [
         {
-          "check": "mbox.header[received]",
-          "expected": [
-            "from mail.example.com by mx.example.org with ESMTPS id q112; Tue, 05 Mar 2024 11:52:05 +0100"
-          ],
-          "actual": "absent",
+          "check": "outcome",
+          "expected": "complete",
+          "actual": "incomplete",
           "finding": "FID-037",
           "stage": "unassigned"
         },
         {
-          "check": "mbox.header[date]",
-          "expected": [
-            "Tue, 05 Mar 2024 11:52:00 +0100"
-          ],
-          "actual": [
-            "Tue, 05 Mar 2024 10:52:00 +0000"
-          ],
-          "finding": "FID-012",
-          "stage": "1A"
-        },
-        {
-          "check": "mbox.header[x-trace]",
-          "expected": {
-            "valueSha256": "cb4245e68de86eb4fbdd99f734cd7bb7b86b90c4dcc11d874041147ab09011ba"
-          },
-          "actual": "absent",
-          "finding": "FID-037",
-          "stage": "unassigned"
-        },
-        {
-          "check": "mbox.header[delivery-date]",
-          "expected": "absent",
-          "actual": [
-            "Tue, 05 Mar 2024 10:52:05 +0000"
-          ],
-          "finding": "FID-103",
-          "stage": "unassigned"
-        },
-        {
-          "check": "mbox.header-order",
-          "expected": [
-            "from",
-            "to",
-            "subject",
-            "date",
-            "message-id",
-            "mime-version"
-          ],
-          "actual": [
-            "from",
-            "date",
-            "subject",
-            "to",
-            "message-id",
-            "mime-version"
-          ],
-          "finding": "FID-012",
-          "stage": "1A"
-        },
-        {
-          "check": "pst.0x007D",
-          "expected": {
-            "headersSha256": "b09a5478296b032755ca9421ec2d78254fe63350e53d64d06f94b7c172e0783e"
-          },
-          "actual": {
-            "valueSha256": "da56fe3df8812cac3de435c4e5fa90dc0eb343544a7147ff37b2b7f1d5467211"
-          },
-          "finding": "FID-012",
-          "stage": "1A"
-        },
-        {
-          "check": "pst.0x1000",
-          "expected": "Body after a long header.\n",
-          "actual": "Body after a long header.\n\n",
-          "finding": "FID-050",
-          "stage": "unassigned"
-        },
-        {
-          "check": "pst.0x3FDE",
-          "expected": 65001,
-          "actual": 1255,
-          "finding": "FID-046",
-          "stage": "unassigned"
-        },
-        {
-          "check": "pst.recoverable[0]",
-          "expected": "token06367",
+          "check": "pst.message",
+          "expected": "present",
           "actual": "absent",
           "finding": "FID-037",
           "stage": "unassigned"
@@ -2157,136 +1205,12 @@
       "outcome": "complete",
       "knownFailures": [
         {
-          "check": "mbox.header[return-path]",
-          "expected": [
-            "<bounces@example.com>"
-          ],
-          "actual": "absent",
-          "finding": "FID-012",
-          "stage": "1A"
-        },
-        {
-          "check": "mbox.header[authentication-results]",
-          "expected": [
-            "mx.example.org; spf=pass smtp.mailfrom=example.com; dmarc=pass header.from=example.com"
-          ],
-          "actual": "absent",
-          "finding": "FID-012",
-          "stage": "1A"
-        },
-        {
-          "check": "mbox.header[list-id]",
-          "expected": [
-            "Synthetic list <list.example.com>"
-          ],
-          "actual": "absent",
-          "finding": "FID-012",
-          "stage": "1A"
-        },
-        {
-          "check": "mbox.header[list-unsubscribe]",
-          "expected": [
-            "<https://example.com/u?id=1>, <mailto:leave@example.com>"
-          ],
-          "actual": "absent",
-          "finding": "FID-012",
-          "stage": "1A"
-        },
-        {
-          "check": "mbox.header[date]",
-          "expected": [
-            "Tue, 05 Mar 2024 10:19:00 +0100"
-          ],
-          "actual": [
-            "Tue, 05 Mar 2024 09:19:00 +0000"
-          ],
-          "finding": "FID-012",
-          "stage": "1A"
-        },
-        {
-          "check": "mbox.header[organization]",
-          "expected": [
-            "Blåbær ApS"
-          ],
-          "actual": "absent",
-          "finding": "FID-012",
-          "stage": "1A"
-        },
-        {
-          "check": "mbox.header[x-custom-case]",
-          "expected": [
-            " two leading spaces, tail"
-          ],
-          "actual": "absent",
-          "finding": "FID-012",
-          "stage": "1A"
-        },
-        {
-          "check": "mbox.header[x-repeated]",
-          "expected": [
-            "one",
-            "two"
-          ],
-          "actual": "absent",
-          "finding": "FID-012",
-          "stage": "1A"
-        },
-        {
-          "check": "mbox.header[user-agent]",
-          "expected": [
-            "Synthetic Mailer 1.0"
-          ],
-          "actual": "absent",
-          "finding": "FID-012",
-          "stage": "1A"
-        },
-        {
-          "check": "mbox.header[content-language]",
-          "expected": [
-            "da-DK"
-          ],
-          "actual": "absent",
-          "finding": "FID-012",
-          "stage": "1A"
-        },
-        {
-          "check": "mbox.header-order",
-          "expected": [
-            "received",
-            "received",
-            "received",
-            "from",
-            "to",
-            "subject",
-            "date",
-            "message-id",
-            "references",
-            "in-reply-to",
-            "mime-version"
-          ],
-          "actual": [
-            "from",
-            "date",
-            "subject",
-            "to",
-            "in-reply-to",
-            "references",
-            "message-id",
-            "received",
-            "received",
-            "received",
-            "mime-version"
-          ],
-          "finding": "FID-012",
-          "stage": "1A"
-        },
-        {
           "check": "pst.0x007D",
           "expected": {
             "headersSha256": "7715e3893dc3ef0c51c0287cc2ccac16a4ca262900582b588d5a0cab1d723f32"
           },
           "actual": {
-            "valueSha256": "758aceb46c1f6e40d513aaa16b09e521efb5894fee2c2514dd4deaa68fafeef6"
+            "valueSha256": "3c8534f64d6e1e6c61db339103afc027ae3bec5233afd4bfb4ecd34010fa5916"
           },
           "finding": "FID-012",
           "stage": "1A"
@@ -2304,27 +1228,6 @@
           "actual": 1255,
           "finding": "FID-046",
           "stage": "unassigned"
-        },
-        {
-          "check": "pst.recoverable[1]",
-          "expected": "dmarc=pass",
-          "actual": "absent",
-          "finding": "FID-012",
-          "stage": "1A"
-        },
-        {
-          "check": "pst.recoverable[2]",
-          "expected": "leave@example.com",
-          "actual": "absent",
-          "finding": "FID-012",
-          "stage": "1A"
-        },
-        {
-          "check": "pst.recoverable[3]",
-          "expected": "Blåbær ApS",
-          "actual": "absent",
-          "finding": "FID-012",
-          "stage": "1A"
         }
       ]
     },
@@ -2332,51 +1235,6 @@
       "case": "html-only",
       "outcome": "complete",
       "knownFailures": [
-        {
-          "check": "mbox.header[date]",
-          "expected": [
-            "Tue, 05 Mar 2024 11:53:00 +0100"
-          ],
-          "actual": [
-            "Tue, 05 Mar 2024 10:53:00 +0000"
-          ],
-          "finding": "FID-012",
-          "stage": "1A"
-        },
-        {
-          "check": "mbox.header-order",
-          "expected": [
-            "received",
-            "from",
-            "to",
-            "subject",
-            "date",
-            "message-id",
-            "mime-version"
-          ],
-          "actual": [
-            "from",
-            "date",
-            "subject",
-            "to",
-            "message-id",
-            "received",
-            "mime-version"
-          ],
-          "finding": "FID-012",
-          "stage": "1A"
-        },
-        {
-          "check": "pst.0x007D",
-          "expected": {
-            "headersSha256": "32aa58c03110f51be722e66953ffdbfe80a95c17eaa93165022bbeaa66fefcb4"
-          },
-          "actual": {
-            "valueSha256": "55eb6bffd27138d3f33f955acf582425f98ed671b6af7a87ac7b3c4851ac97eb"
-          },
-          "finding": "FID-012",
-          "stage": "1A"
-        },
         {
           "check": "pst.0x1000",
           "expected": "absent",
@@ -2398,51 +1256,6 @@
       "outcome": "complete",
       "knownFailures": [
         {
-          "check": "mbox.header[date]",
-          "expected": [
-            "Tue, 05 Mar 2024 11:42:00 +0100"
-          ],
-          "actual": [
-            "Tue, 05 Mar 2024 10:42:00 +0000"
-          ],
-          "finding": "FID-012",
-          "stage": "1A"
-        },
-        {
-          "check": "mbox.header-order",
-          "expected": [
-            "received",
-            "from",
-            "to",
-            "subject",
-            "date",
-            "message-id",
-            "mime-version"
-          ],
-          "actual": [
-            "from",
-            "date",
-            "subject",
-            "to",
-            "message-id",
-            "received",
-            "mime-version"
-          ],
-          "finding": "FID-012",
-          "stage": "1A"
-        },
-        {
-          "check": "pst.0x007D",
-          "expected": {
-            "headersSha256": "a54fd8a8466d8c877ffc1fc02f86a50d997b226513009bbf2530b8b7b6abfd2b"
-          },
-          "actual": {
-            "valueSha256": "1cb162c48fd8b36cc62ac02effa2d97f7cf662428aa5d7f4b2bd0ea0d05f9099"
-          },
-          "finding": "FID-012",
-          "stage": "1A"
-        },
-        {
           "check": "pst.0x1000",
           "expected": "Copy.\n",
           "actual": "Copy.\n\n",
@@ -2462,51 +1275,6 @@
       "case": "identical-copy-b",
       "outcome": "complete",
       "knownFailures": [
-        {
-          "check": "mbox.header[date]",
-          "expected": [
-            "Tue, 05 Mar 2024 11:42:00 +0100"
-          ],
-          "actual": [
-            "Tue, 05 Mar 2024 10:42:00 +0000"
-          ],
-          "finding": "FID-012",
-          "stage": "1A"
-        },
-        {
-          "check": "mbox.header-order",
-          "expected": [
-            "received",
-            "from",
-            "to",
-            "subject",
-            "date",
-            "message-id",
-            "mime-version"
-          ],
-          "actual": [
-            "from",
-            "date",
-            "subject",
-            "to",
-            "message-id",
-            "received",
-            "mime-version"
-          ],
-          "finding": "FID-012",
-          "stage": "1A"
-        },
-        {
-          "check": "pst.0x007D",
-          "expected": {
-            "headersSha256": "a54fd8a8466d8c877ffc1fc02f86a50d997b226513009bbf2530b8b7b6abfd2b"
-          },
-          "actual": {
-            "valueSha256": "1cb162c48fd8b36cc62ac02effa2d97f7cf662428aa5d7f4b2bd0ea0d05f9099"
-          },
-          "finding": "FID-012",
-          "stage": "1A"
-        },
         {
           "check": "pst.0x1000",
           "expected": "Copy.\n",
@@ -2528,97 +1296,11 @@
       "outcome": "complete",
       "knownFailures": [
         {
-          "check": "mbox.header[date]",
-          "expected": [
-            "Tue, 05 Mar 2024 10:37:00 +0100"
-          ],
-          "actual": [
-            "Tue, 05 Mar 2024 09:37:00 +0000"
-          ],
-          "finding": "FID-012",
-          "stage": "1A"
-        },
-        {
-          "check": "mbox.header[importance]",
-          "expected": [
-            "high"
-          ],
-          "actual": "absent",
-          "finding": "FID-012",
-          "stage": "1A"
-        },
-        {
-          "check": "mbox.header[x-priority]",
-          "expected": [
-            "1 (Highest)"
-          ],
-          "actual": "absent",
-          "finding": "FID-012",
-          "stage": "1A"
-        },
-        {
-          "check": "mbox.header[x-msmail-priority]",
-          "expected": [
-            "High"
-          ],
-          "actual": "absent",
-          "finding": "FID-012",
-          "stage": "1A"
-        },
-        {
-          "check": "mbox.header-order",
-          "expected": [
-            "received",
-            "from",
-            "to",
-            "subject",
-            "date",
-            "message-id",
-            "mime-version"
-          ],
-          "actual": [
-            "from",
-            "date",
-            "subject",
-            "to",
-            "message-id",
-            "received",
-            "mime-version"
-          ],
-          "finding": "FID-012",
-          "stage": "1A"
-        },
-        {
-          "check": "pst.0x0017",
-          "expected": 2,
-          "actual": 1,
-          "finding": "FID-012",
-          "stage": "1A"
-        },
-        {
-          "check": "pst.0x007D",
-          "expected": {
-            "headersSha256": "16e7466137962d47e60c21604039d56c29d78b06ad573dcfedf0b28e44d5a2d7"
-          },
-          "actual": {
-            "valueSha256": "d179498973358854314e60852037a8d483135ad68cd1f120761ca01f9525b64c"
-          },
-          "finding": "FID-012",
-          "stage": "1A"
-        },
-        {
           "check": "pst.0x1000",
           "expected": "Act now.\n",
           "actual": "Act now.\n\n",
           "finding": "FID-050",
           "stage": "unassigned"
-        },
-        {
-          "check": "pst.0x0026",
-          "expected": 1,
-          "actual": 0,
-          "finding": "FID-012",
-          "stage": "1A"
         },
         {
           "check": "pst.0x3FDE",
@@ -2634,59 +1316,10 @@
       "outcome": "complete",
       "knownFailures": [
         {
-          "check": "mbox.header[date]",
-          "expected": [
-            "Tue, 05 Mar 2024 10:29:00 +0100"
-          ],
-          "actual": [
-            "Tue, 05 Mar 2024 09:29:00 +0000"
-          ],
-          "finding": "FID-012",
-          "stage": "1A"
-        },
-        {
-          "check": "mbox.header-order",
-          "expected": [
-            "received",
-            "from",
-            "to",
-            "subject",
-            "date",
-            "message-id",
-            "in-reply-to",
-            "references",
-            "mime-version"
-          ],
-          "actual": [
-            "from",
-            "date",
-            "subject",
-            "to",
-            "in-reply-to",
-            "references",
-            "message-id",
-            "received",
-            "mime-version"
-          ],
-          "finding": "FID-012",
-          "stage": "1A"
-        },
-        {
           "check": "pst.0x1042",
           "expected": "<q1@example.com> <q2@example.com>",
           "actual": "<q1@example.com>",
           "finding": "FID-099",
-          "stage": "1A"
-        },
-        {
-          "check": "pst.0x007D",
-          "expected": {
-            "headersSha256": "372bec0c6d79650b8535ce8c3f728f7673e21abcdaaf390811f7a665620a09c6"
-          },
-          "actual": {
-            "valueSha256": "486c4ab725e41937d5572061cc603d1d67777609960b3389e0c2624a10e1a4fa"
-          },
-          "finding": "FID-012",
           "stage": "1A"
         },
         {
@@ -2710,46 +1343,12 @@
       "outcome": "complete",
       "knownFailures": [
         {
-          "check": "mbox.header[date]",
-          "expected": [
-            "Tue, 05 Mar 2024 10:51:00 +0100"
-          ],
-          "actual": [
-            "Tue, 05 Mar 2024 09:51:00 +0000"
-          ],
-          "finding": "FID-012",
-          "stage": "1A"
-        },
-        {
-          "check": "mbox.header-order",
-          "expected": [
-            "received",
-            "from",
-            "to",
-            "subject",
-            "date",
-            "message-id",
-            "mime-version"
-          ],
-          "actual": [
-            "from",
-            "date",
-            "subject",
-            "to",
-            "message-id",
-            "received",
-            "mime-version"
-          ],
-          "finding": "FID-012",
-          "stage": "1A"
-        },
-        {
           "check": "pst.0x007D",
           "expected": {
             "headersSha256": "f7fe98a5400f4341804c37619eebcae999f19f90a70c51d1d452e6c4103c6bc5"
           },
           "actual": {
-            "valueSha256": "a813b6cf63790052411947a40b9d8ca9b39d00ee6a07713f9fe84bba7cdd683a"
+            "valueSha256": "6bf82320138664c998c848014bcec25044d39362a4b8a27271ed02e35ee6bd17"
           },
           "finding": "FID-012",
           "stage": "1A"
@@ -2782,46 +1381,12 @@
       "outcome": "complete",
       "knownFailures": [
         {
-          "check": "mbox.header[date]",
-          "expected": [
-            "Tue, 05 Mar 2024 10:52:00 +0100"
-          ],
-          "actual": [
-            "Tue, 05 Mar 2024 09:52:00 +0000"
-          ],
-          "finding": "FID-012",
-          "stage": "1A"
-        },
-        {
-          "check": "mbox.header-order",
-          "expected": [
-            "received",
-            "from",
-            "to",
-            "subject",
-            "date",
-            "message-id",
-            "mime-version"
-          ],
-          "actual": [
-            "from",
-            "date",
-            "subject",
-            "to",
-            "message-id",
-            "received",
-            "mime-version"
-          ],
-          "finding": "FID-012",
-          "stage": "1A"
-        },
-        {
           "check": "pst.0x007D",
           "expected": {
             "headersSha256": "01a0cfdf9ed7c01b44d49958d5dbb68ae974f9fe938b697950148ffd16e156be"
           },
           "actual": {
-            "valueSha256": "a1fa378703e5869dec1b2085f9b6eca2af3c488a094a5724db0b162c2bd7ffc2"
+            "valueSha256": "f4ff73f6af8b3484a535ebb4bc8d3de7cacd3d7841eb8263f72259459d423be6"
           },
           "finding": "FID-012",
           "stage": "1A"
@@ -2875,46 +1440,12 @@
       ],
       "knownFailures": [
         {
-          "check": "mbox.header[date]",
-          "expected": [
-            "Tue, 05 Mar 2024 10:53:00 +0100"
-          ],
-          "actual": [
-            "Tue, 05 Mar 2024 09:53:00 +0000"
-          ],
-          "finding": "FID-012",
-          "stage": "1A"
-        },
-        {
-          "check": "mbox.header-order",
-          "expected": [
-            "received",
-            "from",
-            "to",
-            "subject",
-            "date",
-            "message-id",
-            "mime-version"
-          ],
-          "actual": [
-            "from",
-            "date",
-            "subject",
-            "to",
-            "message-id",
-            "received",
-            "mime-version"
-          ],
-          "finding": "FID-012",
-          "stage": "1A"
-        },
-        {
           "check": "pst.0x007D",
           "expected": {
             "headersSha256": "6fac1aacd2f3fb77bae7c280582bcdbc16851e2cea0b4309ab479980b336b6ac"
           },
           "actual": {
-            "valueSha256": "9f4fa7842b339028e309443ed18755d7b241c5be345c962043dbf8bcb791d8de"
+            "valueSha256": "abd194984fedca0db11d0239e7bad4fb3a55b227981abbe27f5b22c0673d3d03"
           },
           "finding": "FID-012",
           "stage": "1A"
@@ -2961,46 +1492,12 @@
       "outcome": "complete",
       "knownFailures": [
         {
-          "check": "mbox.header[date]",
-          "expected": [
-            "Tue, 05 Mar 2024 10:57:00 +0100"
-          ],
-          "actual": [
-            "Tue, 05 Mar 2024 09:57:00 +0000"
-          ],
-          "finding": "FID-012",
-          "stage": "1A"
-        },
-        {
-          "check": "mbox.header-order",
-          "expected": [
-            "received",
-            "from",
-            "to",
-            "subject",
-            "date",
-            "message-id",
-            "mime-version"
-          ],
-          "actual": [
-            "from",
-            "date",
-            "subject",
-            "to",
-            "message-id",
-            "received",
-            "mime-version"
-          ],
-          "finding": "FID-012",
-          "stage": "1A"
-        },
-        {
           "check": "pst.0x007D",
           "expected": {
             "headersSha256": "66c5a3bb68b09690fb88fd7efcb672a8d8e64fa596170ca2c744099df0a3bcc2"
           },
           "actual": {
-            "valueSha256": "cbd2030e4260c56c300be64d9cf48e00b54294be24416ff1becf626eb0bb5e3a"
+            "valueSha256": "33d1c169e141ecf652d49d69b9fbbc99da3e75f57b3afb6bfc330f807a63e1c8"
           },
           "finding": "FID-012",
           "stage": "1A"
@@ -3031,51 +1528,6 @@
       ],
       "knownFailures": [
         {
-          "check": "mbox.header[date]",
-          "expected": [
-            "Tue, 05 Mar 2024 11:45:00 +0100"
-          ],
-          "actual": [
-            "Tue, 05 Mar 2024 10:45:00 +0000"
-          ],
-          "finding": "FID-012",
-          "stage": "1A"
-        },
-        {
-          "check": "mbox.header-order",
-          "expected": [
-            "received",
-            "from",
-            "to",
-            "subject",
-            "date",
-            "message-id",
-            "mime-version"
-          ],
-          "actual": [
-            "from",
-            "date",
-            "subject",
-            "to",
-            "message-id",
-            "received",
-            "mime-version"
-          ],
-          "finding": "FID-012",
-          "stage": "1A"
-        },
-        {
-          "check": "pst.0x007D",
-          "expected": {
-            "headersSha256": "fac93a2dcc373938545780cf0869a80a23cb24b2933102ac13e49cab80e62cbd"
-          },
-          "actual": {
-            "valueSha256": "483d25185e87d4c433586b9b3d7637476afe23550c1cda5c50927de618687078"
-          },
-          "finding": "FID-012",
-          "stage": "1A"
-        },
-        {
           "check": "pst.0x1000",
           "expected": "Buy.\n",
           "actual": "Buy.\n\n",
@@ -3096,46 +1548,12 @@
       "outcome": "complete",
       "knownFailures": [
         {
-          "check": "mbox.header[date]",
-          "expected": [
-            "Tue, 05 Mar 2024 10:42:00 +0100"
-          ],
-          "actual": [
-            "Tue, 05 Mar 2024 09:42:00 +0000"
-          ],
-          "finding": "FID-012",
-          "stage": "1A"
-        },
-        {
-          "check": "mbox.header-order",
-          "expected": [
-            "received",
-            "from",
-            "to",
-            "subject",
-            "date",
-            "message-id",
-            "mime-version"
-          ],
-          "actual": [
-            "from",
-            "date",
-            "subject",
-            "to",
-            "message-id",
-            "received",
-            "mime-version"
-          ],
-          "finding": "FID-012",
-          "stage": "1A"
-        },
-        {
           "check": "pst.0x007D",
           "expected": {
             "headersSha256": "a26469089a448de7a5f8e3d462d89abdb6a04a5ffc5f5f6814cc216e8822879e"
           },
           "actual": {
-            "valueSha256": "d74aa8dedc760dde91628f741f760f35b7fb129dfea45072e91d18f5f16ab418"
+            "valueSha256": "cc1caeea71187f3802ba9b66b68473402bfd3f5efca7efb8d044c22b9cecee1d"
           },
           "finding": "FID-012",
           "stage": "1A"
@@ -3205,46 +1623,12 @@
       ],
       "knownFailures": [
         {
-          "check": "mbox.header[date]",
-          "expected": [
-            "Tue, 05 Mar 2024 10:44:00 +0100"
-          ],
-          "actual": [
-            "Tue, 05 Mar 2024 09:44:00 +0000"
-          ],
-          "finding": "FID-012",
-          "stage": "1A"
-        },
-        {
-          "check": "mbox.header-order",
-          "expected": [
-            "received",
-            "from",
-            "to",
-            "subject",
-            "date",
-            "message-id",
-            "mime-version"
-          ],
-          "actual": [
-            "from",
-            "date",
-            "subject",
-            "to",
-            "message-id",
-            "received",
-            "mime-version"
-          ],
-          "finding": "FID-012",
-          "stage": "1A"
-        },
-        {
           "check": "pst.0x007D",
           "expected": {
             "headersSha256": "a3e27f01c75ff6038cd9f8411e38e6769aa67436c812ec14849afaf80a54d5ab"
           },
           "actual": {
-            "valueSha256": "b97bae0f7771b903757e1d3cff9c849c78c7f0fb46437e4381828be78dbf0170"
+            "valueSha256": "2278f3fcdf31d3a3bb19e482adbb262e5801c7e2fabcd835b96bdaa192a2f7f1"
           },
           "finding": "FID-012",
           "stage": "1A"
@@ -3304,40 +1688,6 @@
           ],
           "finding": "FID-052",
           "stage": "1B"
-        },
-        {
-          "check": "mbox.header[date]",
-          "expected": [
-            "Tue, 05 Mar 2024 11:51:00 +0100"
-          ],
-          "actual": [
-            "Tue, 05 Mar 2024 10:51:00 +0000"
-          ],
-          "finding": "FID-012",
-          "stage": "1A"
-        },
-        {
-          "check": "mbox.header-order",
-          "expected": [
-            "received",
-            "from",
-            "to",
-            "subject",
-            "date",
-            "message-id",
-            "mime-version"
-          ],
-          "actual": [
-            "from",
-            "date",
-            "subject",
-            "to",
-            "message-id",
-            "received",
-            "mime-version"
-          ],
-          "finding": "FID-012",
-          "stage": "1A"
         },
         {
           "check": "mbox.structure",
@@ -3407,7 +1757,7 @@
             "headersSha256": "f0458283fc68c4e64938c56a6bd3d0b40163733ce1d149e5bb6f6cff66072e3f"
           },
           "actual": {
-            "valueSha256": "620398964577f2d6c2ae7f3f1a12af45a03a4d4de0b769a2ecab089942495216"
+            "valueSha256": "23b90b44e7c7c9016fd367c5417b20490165c87542926584c344055f72641c42"
           },
           "finding": "FID-012",
           "stage": "1A"
@@ -3503,40 +1853,6 @@
       ],
       "knownFailures": [
         {
-          "check": "mbox.header[date]",
-          "expected": [
-            "Tue, 05 Mar 2024 10:26:00 +0100"
-          ],
-          "actual": [
-            "Tue, 05 Mar 2024 09:26:00 +0000"
-          ],
-          "finding": "FID-012",
-          "stage": "1A"
-        },
-        {
-          "check": "mbox.header-order",
-          "expected": [
-            "received",
-            "from",
-            "to",
-            "subject",
-            "date",
-            "message-id",
-            "mime-version"
-          ],
-          "actual": [
-            "from",
-            "date",
-            "subject",
-            "to",
-            "message-id",
-            "received",
-            "mime-version"
-          ],
-          "finding": "FID-012",
-          "stage": "1A"
-        },
-        {
           "check": "mbox.structure",
           "expected": "multipart/alternative(text/plain, text/html, text/calendar)",
           "actual": "text/html",
@@ -3604,7 +1920,7 @@
             "headersSha256": "b4760a226f18ab775cbd1289558b9d3df168aeb633fb2dd113a19d5b316d8639"
           },
           "actual": {
-            "valueSha256": "ac40fe681bf3990331197f2ba26ba2eeaf376a488d64e0be67a4dfeedc97e700"
+            "valueSha256": "1d7f1314e51ae38b914aee04da2b437ee8c54c547d18d4ff5a5647c391a74360"
           },
           "finding": "FID-012",
           "stage": "1A"
@@ -3700,46 +2016,12 @@
       ],
       "knownFailures": [
         {
-          "check": "mbox.header[date]",
-          "expected": [
-            "Tue, 05 Mar 2024 10:21:00 +0100"
-          ],
-          "actual": [
-            "Tue, 05 Mar 2024 09:21:00 +0000"
-          ],
-          "finding": "FID-012",
-          "stage": "1A"
-        },
-        {
-          "check": "mbox.header-order",
-          "expected": [
-            "received",
-            "from",
-            "to",
-            "subject",
-            "date",
-            "message-id",
-            "mime-version"
-          ],
-          "actual": [
-            "from",
-            "date",
-            "subject",
-            "to",
-            "message-id",
-            "received",
-            "mime-version"
-          ],
-          "finding": "FID-012",
-          "stage": "1A"
-        },
-        {
           "check": "pst.0x007D",
           "expected": {
             "headersSha256": "5be40499ba5486d0f72787b3666e4c08eb3992eb97fcdc75d46ad1864770bea4"
           },
           "actual": {
-            "valueSha256": "eb75c1413928aedd9e32fe5539602c27dea03fc22fb7c70ff84887da288df86a"
+            "valueSha256": "b7699fc60acc6f02a5d9cc43e988e1f66c77ee78c4488211be336d666ff39917"
           },
           "finding": "FID-012",
           "stage": "1A"
@@ -3802,46 +2084,12 @@
       ],
       "knownFailures": [
         {
-          "check": "mbox.header[date]",
-          "expected": [
-            "Tue, 05 Mar 2024 10:20:00 +0100"
-          ],
-          "actual": [
-            "Tue, 05 Mar 2024 09:20:00 +0000"
-          ],
-          "finding": "FID-012",
-          "stage": "1A"
-        },
-        {
-          "check": "mbox.header-order",
-          "expected": [
-            "received",
-            "from",
-            "to",
-            "subject",
-            "date",
-            "message-id",
-            "mime-version"
-          ],
-          "actual": [
-            "from",
-            "date",
-            "subject",
-            "to",
-            "message-id",
-            "received",
-            "mime-version"
-          ],
-          "finding": "FID-012",
-          "stage": "1A"
-        },
-        {
           "check": "pst.0x007D",
           "expected": {
             "headersSha256": "bfc628ad2d673deb7a305bd33d4ea6bfd54f3bc8908377ed89a58ddd37a12a9c"
           },
           "actual": {
-            "valueSha256": "5b77fa36564305dd43d7e6de43642b6826e21538fdd557b43f0159e0a5fbf66e"
+            "valueSha256": "15a2a881851961a29795b20d780304edf542adb86d132c4eb36c16718e6a6328"
           },
           "finding": "FID-012",
           "stage": "1A"
@@ -3885,46 +2133,12 @@
           "stage": "1A"
         },
         {
-          "check": "mbox.header[date]",
-          "expected": [
-            "Tue, 05 Mar 2024 10:27:00 +0100"
-          ],
-          "actual": [
-            "Tue, 05 Mar 2024 09:27:00 +0000"
-          ],
-          "finding": "FID-012",
-          "stage": "1A"
-        },
-        {
-          "check": "mbox.header-order",
-          "expected": [
-            "received",
-            "from",
-            "to",
-            "subject",
-            "date",
-            "message-id",
-            "mime-version"
-          ],
-          "actual": [
-            "from",
-            "date",
-            "subject",
-            "to",
-            "message-id",
-            "received",
-            "mime-version"
-          ],
-          "finding": "FID-012",
-          "stage": "1A"
-        },
-        {
           "check": "pst.0x007D",
           "expected": {
             "headersSha256": "a29b903581ab6fbc8266429206367a2734454fe64458ba20f901ff95f2aecd1a"
           },
           "actual": {
-            "valueSha256": "7a1207c16c7cbc9605bee122a28ef32dab5480eae5062a6a2697e3884721bf19"
+            "valueSha256": "116f39c5403dad83706e788b701d2e9924af0da431ceb25965e43bc0e4bc55d2"
           },
           "finding": "FID-012",
           "stage": "1A"
@@ -4001,46 +2215,12 @@
       ],
       "knownFailures": [
         {
-          "check": "mbox.header[date]",
-          "expected": [
-            "Tue, 05 Mar 2024 10:54:00 +0100"
-          ],
-          "actual": [
-            "Tue, 05 Mar 2024 09:54:00 +0000"
-          ],
-          "finding": "FID-012",
-          "stage": "1A"
-        },
-        {
-          "check": "mbox.header-order",
-          "expected": [
-            "received",
-            "from",
-            "to",
-            "subject",
-            "date",
-            "message-id",
-            "mime-version"
-          ],
-          "actual": [
-            "from",
-            "date",
-            "subject",
-            "to",
-            "message-id",
-            "received",
-            "mime-version"
-          ],
-          "finding": "FID-012",
-          "stage": "1A"
-        },
-        {
           "check": "pst.0x007D",
           "expected": {
             "headersSha256": "5536ec607b4cd301b305471986c396b49989ec65ee5372bb9778b66a3343101d"
           },
           "actual": {
-            "valueSha256": "cee782ff0266dfffcf5ceaafe68a976002d70e09dc4143eab29897d1a3600cf9"
+            "valueSha256": "14667a56f66e01bd203f972ae31c0ff7f0ca055c7dc7c5e3ecd457ea419abd19"
           },
           "finding": "FID-012",
           "stage": "1A"
@@ -4077,40 +2257,6 @@
         }
       ],
       "knownFailures": [
-        {
-          "check": "mbox.header[date]",
-          "expected": [
-            "Tue, 05 Mar 2024 10:56:00 +0100"
-          ],
-          "actual": [
-            "Tue, 05 Mar 2024 09:56:00 +0000"
-          ],
-          "finding": "FID-010",
-          "stage": "1A"
-        },
-        {
-          "check": "mbox.header-order",
-          "expected": [
-            "received",
-            "from",
-            "to",
-            "subject",
-            "date",
-            "message-id",
-            "mime-version"
-          ],
-          "actual": [
-            "from",
-            "date",
-            "subject",
-            "to",
-            "message-id",
-            "received",
-            "mime-version"
-          ],
-          "finding": "FID-012",
-          "stage": "1A"
-        },
         {
           "check": "mbox.parts[1].name",
           "expected": null,
@@ -4174,7 +2320,7 @@
             "headersSha256": "3ed0248d6b38041ef54d2fe74d7e3ecb2691c3a61ce95b7a6529750e9473b4f7"
           },
           "actual": {
-            "valueSha256": "8a7c636126b33c35b67bc9a2bf2dc2971367cef170b7a138f797f3fddf3ff286"
+            "valueSha256": "233fdbb3ccf7181f53d5236387cd394e9bbc6b73fb3fca2d5cf02ecfc67de568"
           },
           "finding": "FID-012",
           "stage": "1A"
@@ -4212,7 +2358,7 @@
           "expected": "message",
           "actual": {
             "method": 1,
-            "sha256": "63851d73974340c2aa7532635a0e0689f0b07d5ce6ee64339064d9d2002e1d01",
+            "sha256": "1f4ee3badb59037cfbeb11cb4bfb44aa189c89afdf561729fc5452ab58c5e53c",
             "size": 774
           },
           "finding": "FID-001",
@@ -4315,40 +2461,6 @@
       ],
       "knownFailures": [
         {
-          "check": "mbox.header[date]",
-          "expected": [
-            "Tue, 05 Mar 2024 10:55:00 +0100"
-          ],
-          "actual": [
-            "Tue, 05 Mar 2024 09:55:00 +0000"
-          ],
-          "finding": "FID-012",
-          "stage": "1A"
-        },
-        {
-          "check": "mbox.header-order",
-          "expected": [
-            "received",
-            "from",
-            "to",
-            "subject",
-            "date",
-            "message-id",
-            "mime-version"
-          ],
-          "actual": [
-            "from",
-            "date",
-            "subject",
-            "to",
-            "message-id",
-            "received",
-            "mime-version"
-          ],
-          "finding": "FID-012",
-          "stage": "1A"
-        },
-        {
           "check": "mbox.containers",
           "expected": {
             "valueSha256": "8362e5b97f4d5d157787e037f390013d200f9cd17731559cb20468a47b46f6c0"
@@ -4365,7 +2477,7 @@
             "headersSha256": "3ab7bda8037b77349c45e62dd57ab3c75d6b92c380ec2b574ae160832b6a4028"
           },
           "actual": {
-            "valueSha256": "aa4a9467046d2001f1266c1ba5b992b2602120f2f662f48e270f582b8bcc84d1"
+            "valueSha256": "bcdc9c7daeefb5939c49f9c650a876b17cb62ee82ae2d32115494f4965f088d6"
           },
           "finding": "FID-012",
           "stage": "1A"
@@ -4423,25 +2535,6 @@
           "stage": "unassigned"
         },
         {
-          "check": "mbox.header-order",
-          "expected": [
-            "from",
-            "to",
-            "subject",
-            "message-id",
-            "mime-version"
-          ],
-          "actual": [
-            "from",
-            "subject",
-            "to",
-            "message-id",
-            "mime-version"
-          ],
-          "finding": "FID-012",
-          "stage": "1A"
-        },
-        {
           "check": "pst.0x0039",
           "expected": "absent",
           "actual": "134424125450000000",
@@ -4454,7 +2547,7 @@
             "headersSha256": "183989e96180142b84d7295d063dd4c2d6bc7a27ec0785a1f38696c6caf6f12d"
           },
           "actual": {
-            "valueSha256": "6842dc940e9e264907da78777a19e9b06e90d4db6adf78a70dc418ceb4a0baed"
+            "valueSha256": "eab82775b7c58dda220ff790c74b31da7878f6b7a3a87457c495604bbc8356fe"
           },
           "finding": "FID-012",
           "stage": "1A"
@@ -4480,49 +2573,6 @@
       "outcome": "complete",
       "knownFailures": [
         {
-          "check": "mbox.header[date]",
-          "expected": [
-            "Tue, 05 Mar 2024 11:15:00 +0100"
-          ],
-          "actual": [
-            "Tue, 05 Mar 2024 10:15:00 +0000"
-          ],
-          "finding": "FID-012",
-          "stage": "1A"
-        },
-        {
-          "check": "mbox.header-order",
-          "expected": [
-            "received",
-            "from",
-            "to",
-            "subject",
-            "date",
-            "mime-version"
-          ],
-          "actual": [
-            "from",
-            "date",
-            "subject",
-            "to",
-            "received",
-            "mime-version"
-          ],
-          "finding": "FID-012",
-          "stage": "1A"
-        },
-        {
-          "check": "pst.0x007D",
-          "expected": {
-            "headersSha256": "d878dab320b2bf130f70217e848d63ee29881716f9c80c30a8044d99d488013a"
-          },
-          "actual": {
-            "valueSha256": "0326056ca760f2daa516b69a861783cff4835b7c02500797c683d860565730d7"
-          },
-          "finding": "FID-012",
-          "stage": "1A"
-        },
-        {
           "check": "pst.0x1000",
           "expected": "Anonymous.\n",
           "actual": "Anonymous.\n\n",
@@ -4543,51 +2593,6 @@
       "outcome": "complete",
       "knownFailures": [
         {
-          "check": "mbox.header[date]",
-          "expected": [
-            "Sat, 10 Feb 2024 23:45:10 -0830 (synthetic zone)"
-          ],
-          "actual": [
-            "Sun, 11 Feb 2024 08:15:10 +0000"
-          ],
-          "finding": "FID-012",
-          "stage": "1A"
-        },
-        {
-          "check": "mbox.header-order",
-          "expected": [
-            "received",
-            "from",
-            "to",
-            "subject",
-            "date",
-            "message-id",
-            "mime-version"
-          ],
-          "actual": [
-            "from",
-            "date",
-            "subject",
-            "to",
-            "message-id",
-            "received",
-            "mime-version"
-          ],
-          "finding": "FID-012",
-          "stage": "1A"
-        },
-        {
-          "check": "pst.0x007D",
-          "expected": {
-            "headersSha256": "e53e07ebc7cc087fe814b9d2aad7baf93a89f4f8fb2cf1d2b142077e718bcfb0"
-          },
-          "actual": {
-            "valueSha256": "38d9304afd35a90cb813cb286d5367f1311da632eecad0faf5819e21b7746722"
-          },
-          "finding": "FID-012",
-          "stage": "1A"
-        },
-        {
           "check": "pst.0x1000",
           "expected": "Sent from the west.\n",
           "actual": "Sent from the west.\n\n",
@@ -4607,40 +2612,6 @@
       "case": "pgp-encrypted",
       "outcome": "complete",
       "knownFailures": [
-        {
-          "check": "mbox.header[date]",
-          "expected": [
-            "Tue, 05 Mar 2024 10:17:00 +0100"
-          ],
-          "actual": [
-            "Tue, 05 Mar 2024 09:17:00 +0000"
-          ],
-          "finding": "FID-012",
-          "stage": "1A"
-        },
-        {
-          "check": "mbox.header-order",
-          "expected": [
-            "received",
-            "from",
-            "to",
-            "subject",
-            "date",
-            "message-id",
-            "mime-version"
-          ],
-          "actual": [
-            "from",
-            "date",
-            "subject",
-            "to",
-            "message-id",
-            "received",
-            "mime-version"
-          ],
-          "finding": "FID-012",
-          "stage": "1A"
-        },
         {
           "check": "mbox.structure",
           "expected": "multipart/encrypted(application/pgp-encrypted, application/octet-stream)",
@@ -4747,7 +2718,7 @@
             "headersSha256": "2e4d903c4d53ca94f1453e48470c31fe0c5f1c498b02003aa867079eec5ae2b3"
           },
           "actual": {
-            "valueSha256": "3634b0e11838edc921a7b79fab88e97aea2dedf12902c4394281bb4c94d7ae93"
+            "valueSha256": "06c9957531240b90bc7c20e4bfe841013cf9e6b1a94c2bc2a2fdb66ea9fd33ec"
           },
           "finding": "FID-012",
           "stage": "1A"
@@ -4766,40 +2737,6 @@
       "outcome": "complete",
       "knownFailures": [
         {
-          "check": "mbox.header[date]",
-          "expected": [
-            "Tue, 05 Mar 2024 10:16:00 +0100"
-          ],
-          "actual": [
-            "Tue, 05 Mar 2024 09:16:00 +0000"
-          ],
-          "finding": "FID-012",
-          "stage": "1A"
-        },
-        {
-          "check": "mbox.header-order",
-          "expected": [
-            "received",
-            "from",
-            "to",
-            "subject",
-            "date",
-            "message-id",
-            "mime-version"
-          ],
-          "actual": [
-            "from",
-            "date",
-            "subject",
-            "to",
-            "message-id",
-            "received",
-            "mime-version"
-          ],
-          "finding": "FID-012",
-          "stage": "1A"
-        },
-        {
           "check": "pst.class",
           "expected": "IPM.Note.SMIME.MultipartSigned",
           "actual": "IPM.Note",
@@ -4812,7 +2749,7 @@
             "headersSha256": "503ee474e17fd90f8cd1e70e0eb6530336c0042133dd2c5e63606a0406e3694e"
           },
           "actual": {
-            "valueSha256": "d95a8c873c6ed2af0280e38c700a5b98389189d0aa768b0b6e2d09ba883ac581"
+            "valueSha256": "eff7a7d4208e736e387c65f646670b6475aae1564780d39ef900973400abed8b"
           },
           "finding": "FID-012",
           "stage": "1A"
@@ -4852,17 +2789,6 @@
       "outcome": "complete",
       "knownFailures": [
         {
-          "check": "mbox.header[date]",
-          "expected": [
-            "Tue, 05 Mar 2024 11:48:00 +0100"
-          ],
-          "actual": [
-            "Tue, 05 Mar 2024 10:48:00 +0000"
-          ],
-          "finding": "FID-012",
-          "stage": "1A"
-        },
-        {
           "check": "mbox.header[in-reply-to]",
           "expected": "absent",
           "actual": [
@@ -4870,29 +2796,6 @@
           ],
           "finding": "FID-011",
           "stage": "1B"
-        },
-        {
-          "check": "mbox.header-order",
-          "expected": [
-            "received",
-            "from",
-            "to",
-            "subject",
-            "date",
-            "message-id",
-            "mime-version"
-          ],
-          "actual": [
-            "from",
-            "date",
-            "subject",
-            "to",
-            "message-id",
-            "received",
-            "mime-version"
-          ],
-          "finding": "FID-012",
-          "stage": "1A"
         },
         {
           "check": "mbox.structure",
@@ -4943,7 +2846,7 @@
             "headersSha256": "aac322ab8160163b31987bdd113e8d9656f00812c348cdc75cb713695ab41447"
           },
           "actual": {
-            "valueSha256": "48860e2eee286b98ba456721060a31fcc0d5c6ec3ebdb31a302fa60cb305b7a7"
+            "valueSha256": "a47aca2e0d80c8dd1c51db4db4250c010adee996e9064aadaa7e50b89af41a30"
           },
           "finding": "FID-012",
           "stage": "1A"
@@ -4976,39 +2879,6 @@
       "outcome": "complete",
       "knownFailures": [
         {
-          "check": "mbox.header[date]",
-          "expected": [
-            "Tue, 05 Mar 2024 11:55:00 +0100"
-          ],
-          "actual": [
-            "Tue, 05 Mar 2024 10:55:00 +0000"
-          ],
-          "finding": "FID-012",
-          "stage": "1A"
-        },
-        {
-          "check": "mbox.header-order",
-          "expected": {
-            "valueSha256": "5226b5ea4a0ae0983851784afa773ccf30635c44972e5ecbcfbbf4c38bcc8d47"
-          },
-          "actual": {
-            "valueSha256": "bd49a3b4e71fa68593712e9f8010d0f32e114649374b57299a55c20890259066"
-          },
-          "finding": "FID-012",
-          "stage": "1A"
-        },
-        {
-          "check": "pst.0x007D",
-          "expected": {
-            "headersSha256": "2c1e8e0172809c7f7938785f1850fe289a1310f6597bb2ed539766f4663dc140"
-          },
-          "actual": {
-            "valueSha256": "f78ab742a530d449fdef5f2f298891a86a3ef59ccc31e6336ce284f0761c1404"
-          },
-          "finding": "FID-012",
-          "stage": "1A"
-        },
-        {
           "check": "pst.0x1000",
           "expected": "Many hops.\n",
           "actual": "Many hops.\n\n",
@@ -5038,27 +2908,6 @@
           "stage": "1A"
         },
         {
-          "check": "mbox.header-order",
-          "expected": [
-            "received",
-            "from",
-            "to",
-            "subject",
-            "message-id",
-            "mime-version"
-          ],
-          "actual": [
-            "from",
-            "subject",
-            "to",
-            "message-id",
-            "received",
-            "mime-version"
-          ],
-          "finding": "FID-012",
-          "stage": "1A"
-        },
-        {
           "check": "pst.0x0039",
           "expected": "absent",
           "actual": "133541068250000000",
@@ -5071,7 +2920,7 @@
             "headersSha256": "2dcd0457295c9aa9e4a38d161a1c19b6b0c315057f22163f60b5f6987aed54f0"
           },
           "actual": {
-            "valueSha256": "c330d357202709963d75f59d4212af7e507132c4bc9d7c6790bbc0d6ff54295e"
+            "valueSha256": "864da5b791bfa827f11a6c2975cd284ef58e41fcb13f1be62b5f1f3c6c50208c"
           },
           "finding": "FID-012",
           "stage": "1A"
@@ -5097,51 +2946,6 @@
       "outcome": "complete",
       "knownFailures": [
         {
-          "check": "mbox.header[date]",
-          "expected": [
-            "Tue, 05 Mar 2024 11:13:00 +0100"
-          ],
-          "actual": [
-            "Tue, 05 Mar 2024 10:13:00 +0000"
-          ],
-          "finding": "FID-012",
-          "stage": "1A"
-        },
-        {
-          "check": "mbox.header-order",
-          "expected": [
-            "received",
-            "from",
-            "to",
-            "subject",
-            "date",
-            "message-id",
-            "mime-version"
-          ],
-          "actual": [
-            "from",
-            "date",
-            "subject",
-            "to",
-            "message-id",
-            "received",
-            "mime-version"
-          ],
-          "finding": "FID-012",
-          "stage": "1A"
-        },
-        {
-          "check": "pst.0x007D",
-          "expected": {
-            "headersSha256": "c0b23c1e3029dbd2ee8bda437d09d35eb03cd970b7dbed75d6556fda2c7a1230"
-          },
-          "actual": {
-            "valueSha256": "fbab4191cfe4f9d3dada1f4e9ee12e2d30e7b7fa50396cefafb207da092175d9"
-          },
-          "finding": "FID-012",
-          "stage": "1A"
-        },
-        {
           "check": "pst.0x1000",
           "expected": "Text one.\n",
           "actual": "Text one.\n\n",
@@ -5161,51 +2965,6 @@
       "case": "repeated-id-second",
       "outcome": "complete",
       "knownFailures": [
-        {
-          "check": "mbox.header[date]",
-          "expected": [
-            "Tue, 05 Mar 2024 11:14:00 +0100"
-          ],
-          "actual": [
-            "Tue, 05 Mar 2024 10:14:00 +0000"
-          ],
-          "finding": "FID-012",
-          "stage": "1A"
-        },
-        {
-          "check": "mbox.header-order",
-          "expected": [
-            "received",
-            "from",
-            "to",
-            "subject",
-            "date",
-            "message-id",
-            "mime-version"
-          ],
-          "actual": [
-            "from",
-            "date",
-            "subject",
-            "to",
-            "message-id",
-            "received",
-            "mime-version"
-          ],
-          "finding": "FID-012",
-          "stage": "1A"
-        },
-        {
-          "check": "pst.0x007D",
-          "expected": {
-            "headersSha256": "384d830f7d856bf2804f54c325b58cf71ccca5a3cf60e08ccc3f0897969d5604"
-          },
-          "actual": {
-            "valueSha256": "6efc95a3ac0ebc9033eb77653789cb0741ccf3afbcbb77992312854f851f163d"
-          },
-          "finding": "FID-012",
-          "stage": "1A"
-        },
         {
           "check": "pst.0x1000",
           "expected": "Text two.\n",
@@ -5249,51 +3008,6 @@
       ],
       "knownFailures": [
         {
-          "check": "mbox.header[date]",
-          "expected": [
-            "Tue, 05 Mar 2024 11:44:00 +0100"
-          ],
-          "actual": [
-            "Tue, 05 Mar 2024 10:44:00 +0000"
-          ],
-          "finding": "FID-012",
-          "stage": "1A"
-        },
-        {
-          "check": "mbox.header-order",
-          "expected": [
-            "received",
-            "from",
-            "to",
-            "subject",
-            "date",
-            "message-id",
-            "mime-version"
-          ],
-          "actual": [
-            "from",
-            "date",
-            "subject",
-            "to",
-            "message-id",
-            "received",
-            "mime-version"
-          ],
-          "finding": "FID-012",
-          "stage": "1A"
-        },
-        {
-          "check": "pst.0x007D",
-          "expected": {
-            "headersSha256": "971b33a5ccdf6ab7288cfdccfe27132589013aaa36724aea9ac475b49612a48d"
-          },
-          "actual": {
-            "valueSha256": "7b7f103d046506531683452bba460007281d627a0510ca4f76e996e41305cce6"
-          },
-          "finding": "FID-012",
-          "stage": "1A"
-        },
-        {
           "check": "pst.0x1000",
           "expected": "Popular mail.\n",
           "actual": "Popular mail.\n\n",
@@ -5331,51 +3045,6 @@
       ],
       "knownFailures": [
         {
-          "check": "mbox.header[date]",
-          "expected": [
-            "Tue, 05 Mar 2024 10:34:00 +0100"
-          ],
-          "actual": [
-            "Tue, 05 Mar 2024 09:34:00 +0000"
-          ],
-          "finding": "FID-012",
-          "stage": "1A"
-        },
-        {
-          "check": "mbox.header-order",
-          "expected": [
-            "received",
-            "from",
-            "to",
-            "subject",
-            "date",
-            "message-id",
-            "mime-version"
-          ],
-          "actual": [
-            "from",
-            "date",
-            "subject",
-            "to",
-            "message-id",
-            "received",
-            "mime-version"
-          ],
-          "finding": "FID-012",
-          "stage": "1A"
-        },
-        {
-          "check": "pst.0x007D",
-          "expected": {
-            "headersSha256": "0357b5b24ea1bbcd30797d502ea9370673f911414df4530dd45570b98b0a01c3"
-          },
-          "actual": {
-            "valueSha256": "3a0df89e9362afc92e7e71e682397fe09b79b860a2daed3fb40186abce338613"
-          },
-          "finding": "FID-012",
-          "stage": "1A"
-        },
-        {
           "check": "pst.0x1000",
           "expected": "Please answer.\n",
           "actual": "Please answer.\n\n",
@@ -5396,17 +3065,6 @@
       "outcome": "complete",
       "knownFailures": [
         {
-          "check": "mbox.header[date]",
-          "expected": [
-            "Tue, 05 Mar 2024 11:12:00 +0100"
-          ],
-          "actual": [
-            "Tue, 05 Mar 2024 10:12:00 +0000"
-          ],
-          "finding": "FID-012",
-          "stage": "1A"
-        },
-        {
           "check": "mbox.header[reply-to]",
           "expected": [
             "\"Desk Example\" <desk@example.com>, \"\" <archive@example.com>"
@@ -5416,31 +3074,6 @@
           ],
           "finding": "FID-097",
           "stage": "unassigned"
-        },
-        {
-          "check": "mbox.header-order",
-          "expected": [
-            "received",
-            "from",
-            "to",
-            "subject",
-            "date",
-            "message-id",
-            "reply-to",
-            "mime-version"
-          ],
-          "actual": [
-            "from",
-            "date",
-            "subject",
-            "to",
-            "reply-to",
-            "message-id",
-            "received",
-            "mime-version"
-          ],
-          "finding": "FID-012",
-          "stage": "1A"
         },
         {
           "check": "pst.0x0050",
@@ -5455,7 +3088,7 @@
             "headersSha256": "4c563d9656550a64baef891e23749b1e70000d27e241e4978824438cf9b8f948"
           },
           "actual": {
-            "valueSha256": "cce9a09a391b30e27b4ab3f3fc881d159e7718fd3598d32a79a383810ac37cad"
+            "valueSha256": "553969cfe6394362576407c38d433604691623bbc719d6518f4ebe24e2829997"
           },
           "finding": "FID-012",
           "stage": "1A"
@@ -5481,46 +3114,12 @@
       "outcome": "complete",
       "knownFailures": [
         {
-          "check": "mbox.header[date]",
-          "expected": [
-            "Tue, 05 Mar 2024 10:49:00 +0100"
-          ],
-          "actual": [
-            "Tue, 05 Mar 2024 09:49:00 +0000"
-          ],
-          "finding": "FID-012",
-          "stage": "1A"
-        },
-        {
-          "check": "mbox.header-order",
-          "expected": [
-            "received",
-            "from",
-            "to",
-            "subject",
-            "date",
-            "message-id",
-            "mime-version"
-          ],
-          "actual": [
-            "from",
-            "date",
-            "subject",
-            "to",
-            "message-id",
-            "received",
-            "mime-version"
-          ],
-          "finding": "FID-012",
-          "stage": "1A"
-        },
-        {
           "check": "pst.0x007D",
           "expected": {
             "headersSha256": "20c42b90162811b2470a3ecd97ff86fc8f5f47dcf8cddc49da29722319c6028a"
           },
           "actual": {
-            "valueSha256": "8484c631b4ca74c22b5846865b5734ba42032f68d3411d0a090049e1b65cc21b"
+            "valueSha256": "8eeb410430c12a7a2f5d4b731e7fed9650d7fbc7fbc463788f1f08a2bb63b7c4"
           },
           "finding": "FID-012",
           "stage": "1A"
@@ -5539,49 +3138,6 @@
       "outcome": "complete",
       "knownFailures": [
         {
-          "check": "mbox.header[sender]",
-          "expected": [
-            "\"Sam Secretary\" <sam@example.com>"
-          ],
-          "actual": "absent",
-          "finding": "FID-021",
-          "stage": "unassigned"
-        },
-        {
-          "check": "mbox.header[date]",
-          "expected": [
-            "Tue, 05 Mar 2024 10:28:00 +0100"
-          ],
-          "actual": [
-            "Tue, 05 Mar 2024 09:28:00 +0000"
-          ],
-          "finding": "FID-012",
-          "stage": "1A"
-        },
-        {
-          "check": "mbox.header-order",
-          "expected": [
-            "received",
-            "from",
-            "to",
-            "subject",
-            "date",
-            "message-id",
-            "mime-version"
-          ],
-          "actual": [
-            "from",
-            "date",
-            "subject",
-            "to",
-            "message-id",
-            "received",
-            "mime-version"
-          ],
-          "finding": "FID-012",
-          "stage": "1A"
-        },
-        {
           "check": "pst.0x0C1A",
           "expected": "Sam Secretary",
           "actual": "Mona Manager",
@@ -5593,17 +3149,6 @@
           "expected": "sam@example.com",
           "actual": "mona@example.com",
           "finding": "FID-011",
-          "stage": "1A"
-        },
-        {
-          "check": "pst.0x007D",
-          "expected": {
-            "headersSha256": "c64b6a156f8f3d7087872e4fca484171195ce8b30a70b9c32e6260902091925c"
-          },
-          "actual": {
-            "valueSha256": "9eb5adc38260a5af45f5eba1ebcf6ce14f477001cc6f4f91bbdb9a9b00a981d3"
-          },
-          "finding": "FID-012",
           "stage": "1A"
         },
         {
@@ -5627,63 +3172,9 @@
       "outcome": "complete",
       "knownFailures": [
         {
-          "check": "mbox.header[date]",
-          "expected": [
-            "Tue, 05 Mar 2024 10:38:00 +0100"
-          ],
-          "actual": [
-            "Tue, 05 Mar 2024 09:38:00 +0000"
-          ],
-          "finding": "FID-012",
-          "stage": "1A"
-        },
-        {
-          "check": "mbox.header[sensitivity]",
-          "expected": [
-            "Private"
-          ],
-          "actual": "absent",
-          "finding": "FID-012",
-          "stage": "1A"
-        },
-        {
-          "check": "mbox.header-order",
-          "expected": [
-            "received",
-            "from",
-            "to",
-            "subject",
-            "date",
-            "message-id",
-            "mime-version"
-          ],
-          "actual": [
-            "from",
-            "date",
-            "subject",
-            "to",
-            "message-id",
-            "received",
-            "mime-version"
-          ],
-          "finding": "FID-012",
-          "stage": "1A"
-        },
-        {
           "check": "pst.0x0036",
           "expected": 2,
           "actual": "absent",
-          "finding": "FID-012",
-          "stage": "1A"
-        },
-        {
-          "check": "pst.0x007D",
-          "expected": {
-            "headersSha256": "75bc21ef0034a08ddd0ccfa8337b6ea13a2711689f8ef47cf35e76693f1441aa"
-          },
-          "actual": {
-            "valueSha256": "e7d7af1480352e12119cb8094e8e9320827121ad17c8ceb1fcdfeb76ee331a7b"
-          },
           "finding": "FID-012",
           "stage": "1A"
         },
@@ -5739,40 +3230,6 @@
       ],
       "knownFailures": [
         {
-          "check": "mbox.header[date]",
-          "expected": [
-            "Tue, 05 Mar 2024 10:11:00 +0100"
-          ],
-          "actual": [
-            "Tue, 05 Mar 2024 09:11:00 +0000"
-          ],
-          "finding": "FID-012",
-          "stage": "1A"
-        },
-        {
-          "check": "mbox.header-order",
-          "expected": [
-            "received",
-            "from",
-            "to",
-            "subject",
-            "date",
-            "message-id",
-            "mime-version"
-          ],
-          "actual": [
-            "from",
-            "date",
-            "subject",
-            "to",
-            "message-id",
-            "received",
-            "mime-version"
-          ],
-          "finding": "FID-012",
-          "stage": "1A"
-        },
-        {
           "check": "mbox.structure",
           "expected": "multipart/mixed(multipart/signed(text/plain, application/pkcs7-signature), text/plain)",
           "actual": "multipart/mixed(text/plain, application/pkcs7-signature, text/plain)",
@@ -5824,7 +3281,7 @@
             "headersSha256": "f53d1ed0149657eaf67fddf7d2e539dd71f9df743d2dfd8a3b067c687f83ec18"
           },
           "actual": {
-            "valueSha256": "e9c191044aa84eb65684179450909210137c7418515e9599443183b06be5261c"
+            "valueSha256": "b4660b240969320ce335c44a5390da4e52e44dafb024e567e7ea566818ccc3ca"
           },
           "finding": "FID-012",
           "stage": "1A"
@@ -5843,40 +3300,6 @@
       "outcome": "complete",
       "knownFailures": [
         {
-          "check": "mbox.header[date]",
-          "expected": [
-            "Tue, 05 Mar 2024 10:12:00 +0100"
-          ],
-          "actual": [
-            "Tue, 05 Mar 2024 09:12:00 +0000"
-          ],
-          "finding": "FID-012",
-          "stage": "1A"
-        },
-        {
-          "check": "mbox.header-order",
-          "expected": [
-            "received",
-            "from",
-            "to",
-            "subject",
-            "date",
-            "message-id",
-            "mime-version"
-          ],
-          "actual": [
-            "from",
-            "date",
-            "subject",
-            "to",
-            "message-id",
-            "received",
-            "mime-version"
-          ],
-          "finding": "FID-012",
-          "stage": "1A"
-        },
-        {
           "check": "pst.class",
           "expected": "IPM.Note.SMIME",
           "actual": "IPM.Note",
@@ -5889,7 +3312,7 @@
             "headersSha256": "743575851b247efe47f3ec961c6fe9d0f1838bdb4c36682060dfffaac50dac15"
           },
           "actual": {
-            "valueSha256": "abfb2268d2ab2f7b9f269dfa8d16e635259d37c87b00aff102fadfc7d5483e2e"
+            "valueSha256": "941747dfa8222a078b64fec8fa2259f029615e5b84d4177db2fa00ef3a4f4e5f"
           },
           "finding": "FID-012",
           "stage": "1A"
@@ -5908,56 +3331,11 @@
       "outcome": "complete",
       "knownFailures": [
         {
-          "check": "mbox.header[date]",
-          "expected": [
-            "Tue, 05 Mar 2024 10:10:00 +0100"
-          ],
-          "actual": [
-            "Tue, 05 Mar 2024 09:10:00 +0000"
-          ],
-          "finding": "FID-012",
-          "stage": "1A"
-        },
-        {
-          "check": "mbox.header-order",
-          "expected": [
-            "received",
-            "from",
-            "to",
-            "subject",
-            "date",
-            "message-id",
-            "mime-version"
-          ],
-          "actual": [
-            "from",
-            "date",
-            "subject",
-            "to",
-            "message-id",
-            "received",
-            "mime-version"
-          ],
-          "finding": "FID-012",
-          "stage": "1A"
-        },
-        {
           "check": "pst.class",
           "expected": "IPM.Note.SMIME.MultipartSigned",
           "actual": "IPM.Note",
           "finding": "FID-051",
           "stage": "1B"
-        },
-        {
-          "check": "pst.0x007D",
-          "expected": {
-            "headersSha256": "40c59ecdbad34f0044e16aaf456f7320a5703c85e746757349643342aab59675"
-          },
-          "actual": {
-            "valueSha256": "40a7f267251a0988f1a67cd9e425bba9d6ed4ba015aedc22721d494cf0c7fc14"
-          },
-          "finding": "FID-012",
-          "stage": "1A"
         },
         {
           "check": "pst.0x3FDE",
@@ -6016,51 +3394,6 @@
       ],
       "knownFailures": [
         {
-          "check": "mbox.header[date]",
-          "expected": [
-            "Tue, 05 Mar 2024 11:46:00 +0100"
-          ],
-          "actual": [
-            "Tue, 05 Mar 2024 10:46:00 +0000"
-          ],
-          "finding": "FID-012",
-          "stage": "1A"
-        },
-        {
-          "check": "mbox.header-order",
-          "expected": [
-            "received",
-            "from",
-            "to",
-            "subject",
-            "date",
-            "message-id",
-            "mime-version"
-          ],
-          "actual": [
-            "from",
-            "date",
-            "subject",
-            "to",
-            "message-id",
-            "received",
-            "mime-version"
-          ],
-          "finding": "FID-012",
-          "stage": "1A"
-        },
-        {
-          "check": "pst.0x007D",
-          "expected": {
-            "headersSha256": "0f931d5b977992c1133ad78a1b0f6f148e7f5163b7d1c7a3160c76d1e78ebbea"
-          },
-          "actual": {
-            "valueSha256": "b91cbb48c11940f22aa62efe394af946370816dd4d66f0c92266b35d5c26dc01"
-          },
-          "finding": "FID-012",
-          "stage": "1A"
-        },
-        {
           "check": "pst.0x1000",
           "expected": "Doubly marked.\n",
           "actual": "Doubly marked.\n\n",
@@ -6096,51 +3429,6 @@
       },
       "knownFailures": [
         {
-          "check": "mbox.header[date]",
-          "expected": [
-            "Tue, 05 Mar 2024 10:39:00 +0100"
-          ],
-          "actual": [
-            "Tue, 05 Mar 2024 09:39:00 +0000"
-          ],
-          "finding": "FID-012",
-          "stage": "1A"
-        },
-        {
-          "check": "mbox.header-order",
-          "expected": [
-            "received",
-            "from",
-            "to",
-            "subject",
-            "date",
-            "message-id",
-            "mime-version"
-          ],
-          "actual": [
-            "from",
-            "date",
-            "subject",
-            "to",
-            "message-id",
-            "received",
-            "mime-version"
-          ],
-          "finding": "FID-012",
-          "stage": "1A"
-        },
-        {
-          "check": "pst.0x007D",
-          "expected": {
-            "headersSha256": "d781406bdb4523e4e22a86d86829f969746ca30e5654b790db180504ad87e543"
-          },
-          "actual": {
-            "valueSha256": "1f4264c9ae2c61e1f991ea0609590be26c2f18e6ccde7c42c7d7a615b7105308"
-          },
-          "finding": "FID-012",
-          "stage": "1A"
-        },
-        {
           "check": "pst.0x1000",
           "expected": "Starred mail.\n",
           "actual": "Starred mail.\n\n",
@@ -6160,40 +3448,6 @@
       "case": "subject-400",
       "outcome": "complete",
       "knownFailures": [
-        {
-          "check": "mbox.header[date]",
-          "expected": [
-            "Tue, 05 Mar 2024 10:30:00 +0100"
-          ],
-          "actual": [
-            "Tue, 05 Mar 2024 09:30:00 +0000"
-          ],
-          "finding": "FID-012",
-          "stage": "1A"
-        },
-        {
-          "check": "mbox.header-order",
-          "expected": [
-            "received",
-            "from",
-            "to",
-            "subject",
-            "date",
-            "message-id",
-            "mime-version"
-          ],
-          "actual": [
-            "from",
-            "date",
-            "subject",
-            "to",
-            "message-id",
-            "received",
-            "mime-version"
-          ],
-          "finding": "FID-012",
-          "stage": "1A"
-        },
         {
           "check": "pst.0x0037",
           "expected": {
@@ -6215,17 +3469,6 @@
           },
           "finding": "FID-004",
           "stage": "1B"
-        },
-        {
-          "check": "pst.0x007D",
-          "expected": {
-            "headersSha256": "825beaafb9c53c540838ea2df3e971f381ba85bcdabf52240cfbbf87c7897ce2"
-          },
-          "actual": {
-            "valueSha256": "d1916a3f74ae8dfdc2583b2f5446e399aa51d583754e9c68f84d9eb9c3e120a7"
-          },
-          "finding": "FID-012",
-          "stage": "1A"
         },
         {
           "check": "pst.0x1000",
@@ -6259,40 +3502,6 @@
       "outcome": "complete",
       "knownFailures": [
         {
-          "check": "mbox.header[date]",
-          "expected": [
-            "Tue, 05 Mar 2024 10:31:00 +0100"
-          ],
-          "actual": [
-            "Tue, 05 Mar 2024 09:31:00 +0000"
-          ],
-          "finding": "FID-012",
-          "stage": "1A"
-        },
-        {
-          "check": "mbox.header-order",
-          "expected": [
-            "received",
-            "from",
-            "to",
-            "subject",
-            "date",
-            "message-id",
-            "mime-version"
-          ],
-          "actual": [
-            "from",
-            "date",
-            "subject",
-            "to",
-            "message-id",
-            "received",
-            "mime-version"
-          ],
-          "finding": "FID-012",
-          "stage": "1A"
-        },
-        {
           "check": "pst.0x0037",
           "expected": {
             "valueSha256": "66d13d5925441b7af7fa54a7082c601101b1addd2f01bdb7c904cb3ef401b782"
@@ -6320,7 +3529,7 @@
             "headersSha256": "7509f872ada7626621f5aede4cababbddb35786920b3112aa9ed19bcf9c0e43d"
           },
           "actual": {
-            "valueSha256": "32b6c9017ccdc1d6ab5148c5db307b692d442ff590ce86c7c976666e9d15940f"
+            "valueSha256": "7cf0f2620c251b20f273e28b6e1f8d99702eb3465ba79477e0bfe4cc84af4c84"
           },
           "finding": "FID-012",
           "stage": "1A"
@@ -6381,51 +3590,6 @@
       ],
       "knownFailures": [
         {
-          "check": "mbox.header[subject]",
-          "expected": [
-            "Budget   2024 \tfinal  "
-          ],
-          "actual": [
-            "Budget   2024 \tfinal"
-          ],
-          "finding": "FID-100",
-          "stage": "1A"
-        },
-        {
-          "check": "mbox.header[date]",
-          "expected": [
-            "Tue, 05 Mar 2024 10:32:00 +0100"
-          ],
-          "actual": [
-            "Tue, 05 Mar 2024 09:32:00 +0000"
-          ],
-          "finding": "FID-012",
-          "stage": "1A"
-        },
-        {
-          "check": "mbox.header-order",
-          "expected": [
-            "received",
-            "from",
-            "to",
-            "subject",
-            "date",
-            "message-id",
-            "mime-version"
-          ],
-          "actual": [
-            "from",
-            "date",
-            "subject",
-            "to",
-            "message-id",
-            "received",
-            "mime-version"
-          ],
-          "finding": "FID-012",
-          "stage": "1A"
-        },
-        {
           "check": "pst.0x0037",
           "expected": "Budget   2024 \tfinal  ",
           "actual": "Budget   2024 final",
@@ -6445,7 +3609,7 @@
             "headersSha256": "5c0b02462c9b3858564b9990809f2606b0274cf897006e49d44e589d5f601b14"
           },
           "actual": {
-            "valueSha256": "7a297f9f6432d8f02b4c35d40b7fd8f7c70f4bad4be029a9e288265fb98e9584"
+            "valueSha256": "dcbf09e3f3dc4e8dfd53c3f9e1e272ad57cc3caf5ea12e335007a623a19e7b52"
           },
           "finding": "FID-012",
           "stage": "1A"
@@ -6497,51 +3661,6 @@
       ],
       "knownFailures": [
         {
-          "check": "mbox.header[date]",
-          "expected": [
-            "Tue, 05 Mar 2024 10:40:00 +0100"
-          ],
-          "actual": [
-            "Tue, 05 Mar 2024 09:40:00 +0000"
-          ],
-          "finding": "FID-012",
-          "stage": "1A"
-        },
-        {
-          "check": "mbox.header-order",
-          "expected": [
-            "received",
-            "from",
-            "to",
-            "subject",
-            "date",
-            "message-id",
-            "mime-version"
-          ],
-          "actual": [
-            "from",
-            "date",
-            "subject",
-            "to",
-            "message-id",
-            "received",
-            "mime-version"
-          ],
-          "finding": "FID-012",
-          "stage": "1A"
-        },
-        {
-          "check": "pst.0x007D",
-          "expected": {
-            "headersSha256": "4cc923110ebe6fca7f939fd764dc2293d8fd5ecd50e22213d453b1057b911601"
-          },
-          "actual": {
-            "valueSha256": "dfec2815116e562003050e83a6417390aebddb7c620068e493ae87fe6fd1fcb5"
-          },
-          "finding": "FID-012",
-          "stage": "1A"
-        },
-        {
           "check": "pst.0x1000",
           "expected": "Tagged mail.\n",
           "actual": "Tagged mail.\n\n",
@@ -6574,51 +3693,6 @@
       ],
       "knownFailures": [
         {
-          "check": "mbox.header[date]",
-          "expected": [
-            "Tue, 05 Mar 2024 11:47:00 +0100"
-          ],
-          "actual": [
-            "Tue, 05 Mar 2024 10:47:00 +0000"
-          ],
-          "finding": "FID-012",
-          "stage": "1A"
-        },
-        {
-          "check": "mbox.header-order",
-          "expected": [
-            "received",
-            "from",
-            "to",
-            "subject",
-            "date",
-            "message-id",
-            "mime-version"
-          ],
-          "actual": [
-            "from",
-            "date",
-            "subject",
-            "to",
-            "message-id",
-            "received",
-            "mime-version"
-          ],
-          "finding": "FID-012",
-          "stage": "1A"
-        },
-        {
-          "check": "pst.0x007D",
-          "expected": {
-            "headersSha256": "89d6ff2950ac86e1cd2ace7bfbc0b4dd33f43ed0058b25457b8719fcb49d936f"
-          },
-          "actual": {
-            "valueSha256": "6bb0a4dd0d8d3b0e9872fdcde908f9cb3bd843f6f6a1c181fbc29811fde5f0c2"
-          },
-          "finding": "FID-012",
-          "stage": "1A"
-        },
-        {
           "check": "pst.0x1000",
           "expected": "Tagged twice.\n",
           "actual": "Tagged twice.\n\n",
@@ -6639,46 +3713,12 @@
       "outcome": "complete",
       "knownFailures": [
         {
-          "check": "mbox.header[date]",
-          "expected": [
-            "Tue, 05 Mar 2024 11:02:00 +0100"
-          ],
-          "actual": [
-            "Tue, 05 Mar 2024 10:02:00 +0000"
-          ],
-          "finding": "FID-012",
-          "stage": "1A"
-        },
-        {
-          "check": "mbox.header-order",
-          "expected": [
-            "received",
-            "from",
-            "to",
-            "subject",
-            "date",
-            "message-id",
-            "mime-version"
-          ],
-          "actual": [
-            "from",
-            "date",
-            "subject",
-            "to",
-            "message-id",
-            "received",
-            "mime-version"
-          ],
-          "finding": "FID-012",
-          "stage": "1A"
-        },
-        {
           "check": "pst.0x007D",
           "expected": {
             "headersSha256": "88352cfbfa0722b3224daee6fa239b2a58df406b42d1b42c73730c5f719865f9"
           },
           "actual": {
-            "valueSha256": "d63ed010f3ff252668061fd50a193edeafeb34c52edabfa06a1f65c128ba29da"
+            "valueSha256": "0e3543bd3776e184e5d9f6570df114d5749ae12a7b59cc359047e67c9fb06ab6"
           },
           "finding": "FID-012",
           "stage": "1A"
@@ -6704,46 +3744,12 @@
       "outcome": "complete",
       "knownFailures": [
         {
-          "check": "mbox.header[date]",
-          "expected": [
-            "Tue, 05 Mar 2024 11:04:00 +0100"
-          ],
-          "actual": [
-            "Tue, 05 Mar 2024 10:04:00 +0000"
-          ],
-          "finding": "FID-012",
-          "stage": "1A"
-        },
-        {
-          "check": "mbox.header-order",
-          "expected": [
-            "received",
-            "from",
-            "to",
-            "subject",
-            "date",
-            "message-id",
-            "mime-version"
-          ],
-          "actual": [
-            "from",
-            "date",
-            "subject",
-            "to",
-            "message-id",
-            "received",
-            "mime-version"
-          ],
-          "finding": "FID-012",
-          "stage": "1A"
-        },
-        {
           "check": "pst.0x007D",
           "expected": {
             "headersSha256": "4364c3c2ec495ffbe62993045e393ba4e28589eda46dc93b99bd45931f60bf5c"
           },
           "actual": {
-            "valueSha256": "115c9a41638366eff8a28ef90f3db185ff8ddcd95d5293c7567fcf422b2eb48e"
+            "valueSha256": "9926eabac3b019fe3c8f06d880a9eb085d8db3cf5764f178404f589a533ec5d6"
           },
           "finding": "FID-012",
           "stage": "1A"
@@ -6769,46 +3775,12 @@
       "outcome": "complete",
       "knownFailures": [
         {
-          "check": "mbox.header[date]",
-          "expected": [
-            "Tue, 05 Mar 2024 11:01:00 +0100"
-          ],
-          "actual": [
-            "Tue, 05 Mar 2024 10:01:00 +0000"
-          ],
-          "finding": "FID-012",
-          "stage": "1A"
-        },
-        {
-          "check": "mbox.header-order",
-          "expected": [
-            "received",
-            "from",
-            "to",
-            "subject",
-            "date",
-            "message-id",
-            "mime-version"
-          ],
-          "actual": [
-            "from",
-            "date",
-            "subject",
-            "to",
-            "message-id",
-            "received",
-            "mime-version"
-          ],
-          "finding": "FID-012",
-          "stage": "1A"
-        },
-        {
           "check": "pst.0x007D",
           "expected": {
             "headersSha256": "e3fb1461f4c0589bbf2c74f50b9f4d18d2672fe08b14b87dbae1a8167cf8d4d3"
           },
           "actual": {
-            "valueSha256": "9a8169e972c06c77e260783bfaf17f41f024fb83d5e2cbd599a4d8cf4192cd9a"
+            "valueSha256": "b6487d8f0e7b7f7a33dd12ec8f07f853a00adcfb0db77408bd566a2a495f136d"
           },
           "finding": "FID-012",
           "stage": "1A"
@@ -6870,46 +3842,12 @@
       ],
       "knownFailures": [
         {
-          "check": "mbox.header[date]",
-          "expected": [
-            "Tue, 05 Mar 2024 10:22:00 +0100"
-          ],
-          "actual": [
-            "Tue, 05 Mar 2024 09:22:00 +0000"
-          ],
-          "finding": "FID-012",
-          "stage": "1A"
-        },
-        {
-          "check": "mbox.header-order",
-          "expected": [
-            "received",
-            "from",
-            "to",
-            "subject",
-            "date",
-            "message-id",
-            "mime-version"
-          ],
-          "actual": [
-            "from",
-            "date",
-            "subject",
-            "to",
-            "message-id",
-            "received",
-            "mime-version"
-          ],
-          "finding": "FID-012",
-          "stage": "1A"
-        },
-        {
           "check": "pst.0x007D",
           "expected": {
             "headersSha256": "ae1f3299b071d0e1c2a8acac58c11ec7550de70b549e4b7b582c6cf24fcab4da"
           },
           "actual": {
-            "valueSha256": "a91237c0739cb634cc9b0fba478ab44d3fd5d29e7204570d84b4bd86f9d131a3"
+            "valueSha256": "92734dca1a495b36157ad0edcbd6ff47e73a7805b6e69625a4314acb5cfb0ba3"
           },
           "finding": "FID-012",
           "stage": "1A"
@@ -6928,46 +3866,12 @@
       "outcome": "complete",
       "knownFailures": [
         {
-          "check": "mbox.header[date]",
-          "expected": [
-            "Tue, 05 Mar 2024 11:03:00 +0100"
-          ],
-          "actual": [
-            "Tue, 05 Mar 2024 10:03:00 +0000"
-          ],
-          "finding": "FID-012",
-          "stage": "1A"
-        },
-        {
-          "check": "mbox.header-order",
-          "expected": [
-            "received",
-            "from",
-            "to",
-            "subject",
-            "date",
-            "message-id",
-            "mime-version"
-          ],
-          "actual": [
-            "from",
-            "date",
-            "subject",
-            "to",
-            "message-id",
-            "received",
-            "mime-version"
-          ],
-          "finding": "FID-012",
-          "stage": "1A"
-        },
-        {
           "check": "pst.0x007D",
           "expected": {
             "headersSha256": "d2f0590e2506d9cfcb8e1f3c8af07f6d8cbec999494974db3d93345cb043bb00"
           },
           "actual": {
-            "valueSha256": "ace748dd81144cabca6ae5fb00cce02499a150942f34117e44c74e40edf4e938"
+            "valueSha256": "52e38a33bd3e73bb37069144dcab6cc13415f1ceb60033ef090265f5d4947f97"
           },
           "finding": "FID-012",
           "stage": "1A"
@@ -7005,46 +3909,12 @@
       ],
       "knownFailures": [
         {
-          "check": "mbox.header[date]",
-          "expected": [
-            "Tue, 05 Mar 2024 10:58:00 +0100"
-          ],
-          "actual": [
-            "Tue, 05 Mar 2024 09:58:00 +0000"
-          ],
-          "finding": "FID-012",
-          "stage": "1A"
-        },
-        {
-          "check": "mbox.header-order",
-          "expected": [
-            "received",
-            "from",
-            "to",
-            "subject",
-            "date",
-            "message-id",
-            "mime-version"
-          ],
-          "actual": [
-            "from",
-            "date",
-            "subject",
-            "to",
-            "message-id",
-            "received",
-            "mime-version"
-          ],
-          "finding": "FID-012",
-          "stage": "1A"
-        },
-        {
           "check": "pst.0x007D",
           "expected": {
             "headersSha256": "831cd69f964b11dafed1e996f5bf5c817ef0418acba7b00f57101a103d407b01"
           },
           "actual": {
-            "valueSha256": "c6b9aba0fcff145fefe9c7affc3ec690fc916a87924c0cef7e4aabba8a6e0a9c"
+            "valueSha256": "614855cf340b7f1223328500c80c9cee13f52e0748410410dc763195ee80490f"
           },
           "finding": "FID-012",
           "stage": "1A"
@@ -7072,44 +3942,12 @@
           "stage": "unassigned"
         },
         {
-          "check": "mbox.header[date]",
-          "expected": [
-            "Tue, 05 Mar 2024 11:11:00 +0100"
-          ],
-          "actual": [
-            "Tue, 05 Mar 2024 10:11:00 +0000"
-          ],
-          "finding": "FID-012",
-          "stage": "1A"
-        },
-        {
-          "check": "mbox.header-order",
-          "expected": [
-            "received",
-            "from",
-            "subject",
-            "date",
-            "message-id",
-            "mime-version"
-          ],
-          "actual": [
-            "from",
-            "date",
-            "subject",
-            "message-id",
-            "received",
-            "mime-version"
-          ],
-          "finding": "FID-012",
-          "stage": "1A"
-        },
-        {
           "check": "pst.0x007D",
           "expected": {
             "headersSha256": "7fbbb814316699d6d0bb05f7287e3a551cd1863ebd4420dbf7c1e1581307face"
           },
           "actual": {
-            "valueSha256": "bc513d82a31e8b66d8d1c603715e4b435ffa8a80767b04f2872bed1bf47672fb"
+            "valueSha256": "1a88291fbde3d0333d0e1628eb1bdb773dd4eaa8053818298339eee6d1549b2e"
           },
           "finding": "FID-012",
           "stage": "1A"
@@ -7157,51 +3995,6 @@
       ],
       "knownFailures": [
         {
-          "check": "mbox.header[date]",
-          "expected": [
-            "Tue, 05 Mar 2024 11:43:00 +0100"
-          ],
-          "actual": [
-            "Tue, 05 Mar 2024 10:43:00 +0000"
-          ],
-          "finding": "FID-012",
-          "stage": "1A"
-        },
-        {
-          "check": "mbox.header-order",
-          "expected": [
-            "received",
-            "from",
-            "to",
-            "subject",
-            "date",
-            "message-id",
-            "mime-version"
-          ],
-          "actual": [
-            "from",
-            "date",
-            "subject",
-            "to",
-            "message-id",
-            "received",
-            "mime-version"
-          ],
-          "finding": "FID-012",
-          "stage": "1A"
-        },
-        {
-          "check": "pst.0x007D",
-          "expected": {
-            "headersSha256": "2190fc1848c1c7daef5ad29462245cd5ca8f00dca5513444996241b9611bda72"
-          },
-          "actual": {
-            "valueSha256": "2881578c045aa81a3b62ad02b79ccc828d556d20d016246f1037590ff5488e9b"
-          },
-          "finding": "FID-012",
-          "stage": "1A"
-        },
-        {
           "check": "pst.0x1000",
           "expected": "New mail.\n",
           "actual": "New mail.\n\n",
@@ -7222,46 +4015,12 @@
       "outcome": "complete",
       "knownFailures": [
         {
-          "check": "mbox.header[date]",
-          "expected": [
-            "Tue, 05 Mar 2024 10:43:00 +0100"
-          ],
-          "actual": [
-            "Tue, 05 Mar 2024 09:43:00 +0000"
-          ],
-          "finding": "FID-012",
-          "stage": "1A"
-        },
-        {
-          "check": "mbox.header-order",
-          "expected": [
-            "received",
-            "from",
-            "to",
-            "subject",
-            "date",
-            "message-id",
-            "mime-version"
-          ],
-          "actual": [
-            "from",
-            "date",
-            "subject",
-            "to",
-            "message-id",
-            "received",
-            "mime-version"
-          ],
-          "finding": "FID-012",
-          "stage": "1A"
-        },
-        {
           "check": "pst.0x007D",
           "expected": {
             "headersSha256": "1af451337fc82525659262ce02a5895e066f01f41a696cc4b85829e29e9daeb0"
           },
           "actual": {
-            "valueSha256": "25fd33d918727674bdcd3b8118386aacfbac75d96a142a0f41d975dad061a2d4"
+            "valueSha256": "a57e1c2be287e14d944179a1e50c6828aaf33b289055b75755c5991c6bd7f4d4"
           },
           "finding": "FID-012",
           "stage": "1A"

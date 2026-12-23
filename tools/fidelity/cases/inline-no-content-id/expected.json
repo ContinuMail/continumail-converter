@@ -105,40 +105,6 @@
       "stage": "unassigned"
     },
     {
-      "check": "mbox.header[date]",
-      "expected": [
-        "Tue, 05 Mar 2024 10:51:00 +0100"
-      ],
-      "actual": [
-        "Tue, 05 Mar 2024 09:51:00 +0000"
-      ],
-      "finding": "FID-012",
-      "stage": "1A"
-    },
-    {
-      "check": "mbox.header-order",
-      "expected": [
-        "received",
-        "from",
-        "to",
-        "subject",
-        "date",
-        "message-id",
-        "mime-version"
-      ],
-      "actual": [
-        "from",
-        "date",
-        "subject",
-        "to",
-        "message-id",
-        "received",
-        "mime-version"
-      ],
-      "finding": "FID-012",
-      "stage": "1A"
-    },
-    {
       "check": "mbox.structure",
       "expected": "multipart/related(text/html, image/png)",
       "actual": "multipart/related(multipart/alternative(text/plain, text/html), image/png)",

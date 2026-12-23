@@ -834,4 +834,222 @@ public class MimeReconstructorTests
         Header carried = Assert.Single(m.Headers, h => h.Id == HeaderId.Received);
         Assert.Equal(received, carried.Value);                       // Received value survives verbatim
     }
+
+    // ---- stored internet headers (FID-012) -----------------------------------------------------------
+
+    private static string[] HeaderLines(MimeMessage m) =>
+        Serialize(m).Replace("\r\n", "\n").Split("\n\n")[0].Split('\n');
+
+    private static string[] Fields(MimeMessage m) => m.Headers.Select(h => h.Field).ToArray();
+
+    [Fact]
+    public void StoredHeaders_AreExportedInOrder()
+    {
+        const string stored = "Return-Path: <bounce@example.com>\r\nReceived: from a.example.com\r\n\tby b.example.com; Tue, 01 Jun 2021 12:00:00 +0000\r\n" +
+            "DKIM-Signature: v=1; a=rsa-sha256;\r\n  b=abc\r\n def\r\nX-Repeated: one\r\nFrom: sender@example.com\r\nX-repeated: two\r\n" +
+            "Subject: Subject\r\nX-Empty:\r\nMIME-Version: 1.0\r\nContent-Type: text/plain\r\nContent-Language: da-DK\r\nContent-Length: 12\r\nX-Last: end\r\n";
+        var m = NewReconstructor(out var warnings).Reconstruct(Msg(date: null, transportHeaders: stored));
+        Assert.Equal(new[] { "Return-Path", "Received", "DKIM-Signature", "X-Repeated", "From", "X-repeated", "Subject", "X-Empty", "Content-Language", "X-Last" },
+            Fields(m).Where(f => f != "MIME-Version"));
+        string wire = Serialize(m).Replace("\r\n", "\n");
+        Assert.Contains("Received: from a.example.com\n\tby b.example.com; Tue, 01 Jun 2021 12:00:00 +0000\n", wire);
+        Assert.Contains("DKIM-Signature: v=1; a=rsa-sha256;\n  b=abc\n def\n", wire);
+        Assert.Contains("\nContent-Language: da-DK\n", wire);
+        Assert.DoesNotContain("Content-Length", wire);   // counts the bytes of the old body
+        Assert.Single(HeaderLines(m), l => l.StartsWith("Content-Type:", StringComparison.Ordinal));
+        Assert.Empty(warnings);
+    }
+
+    [Fact]
+    public void StoredHeaders_NonAsciiText_IsKept()
+    {
+        var m = new MimeReconstructor().Reconstruct(Msg(transportHeaders: "Organization: Blåbær ApS\r\n"));
+        Assert.Contains("Organization: Blåbær ApS", HeaderLines(m));
+    }
+
+    [Fact]
+    public void FieldsFromProperties_KeepTheStoredPlaceAndSpelling()
+    {
+        var m = new MimeReconstructor().Reconstruct(Msg(messageId: "<a@example.com>",
+            recipients: new[] { Rcpt("bcc@example.com", PstRecipientKind.Bcc) },
+            transportHeaders: "Bcc: old@example.com\r\nMessage-ID: <a@example.com>\r\nSUBJECT: x\r\nX-Last: 1\r\n"));
+        Assert.Equal(new[] { "Bcc", "Message-ID", "SUBJECT", "X-Last" }, Fields(m).Take(4));
+        Assert.DoesNotContain("old@example.com", Serialize(m));
+    }
+
+    [Fact]
+    public void LargeReceivedBlock_Survives()
+    {
+        // One header of 20 KB in a block of more than 26 KB. The library's own parser rejects the whole block.
+        string big = "Received: from a.example.com" + string.Concat(Enumerable.Range(0, 400).Select(i => $"\r\n\t(hop {i:0000} abcdefghijklmnopqrstuvwxyz 0123456789)"));
+        string many = string.Concat(Enumerable.Range(0, 80).Select(i => $"Received: from h{i}.example.com by mx.example.com with a long description of it all\r\n"));
+        string stored = many + big + "\r\nX-After: here\r\n";
+        Assert.True(stored.Length > 26_000 && big.Length > 16_384);
+        var m = NewReconstructor(out var warnings).Reconstruct(Msg(transportHeaders: stored));
+        Assert.Equal(81, m.Headers.Count(h => h.Id == HeaderId.Received));
+        Assert.Contains(big, Serialize(m).ReplaceLineEndings("\r\n"));
+        Assert.Equal("here", m.Headers["X-After"]);
+        Assert.Empty(warnings);
+    }
+
+    [Theory]
+    [InlineData("Microsoft Mail Internet Headers Version 2.0\r\n", false)]   // Outlook's own first line
+    [InlineData("this is not a header\r\n", true)]
+    public void StoredHeaders_ExtraLine_DoesNotLoseTheRest(string line, bool reported)
+    {
+        var m = NewReconstructor(out var warnings).Reconstruct(Msg(transportHeaders: line + "X-Kept: yes\r\n"));
+        Assert.Equal("yes", m.Headers["X-Kept"]);
+        Assert.Equal(reported, warnings.Count > 0);
+        Assert.DoesNotContain(warnings, w => w.Contains("this is not"));
+    }
+
+    [Fact]
+    public void StoredBcc_IsNeverExported()
+    {
+        var m = new MimeReconstructor().Reconstruct(Msg(transportHeaders:
+            "To: open@example.com\r\nBcc: hidden@example.com\r\nResent-Bcc: hidden@example.com\r\nX-Kept: yes\r\n"));
+        Assert.DoesNotContain("hidden@example.com", Serialize(m));
+        Assert.True(m.Headers.Contains("X-Kept"));
+    }
+
+    [Fact]
+    public void ResentMessage_StaleRecipientsNotExported()
+    {
+        var m = new MimeReconstructor().Reconstruct(Msg(recipients: new[] { Rcpt("new@example.com", PstRecipientKind.To) }, transportHeaders:
+            "To: old@example.com\r\nResent-To: again@example.com\r\nResent-Bcc: hidden@example.com\r\nTo: older@example.com\r\nBcc: hidden@example.com\r\n"));
+        Assert.Equal("new@example.com", Assert.Single(m.To.Mailboxes).Address);
+        string wire = Serialize(m);
+        Assert.DoesNotContain("old", wire);
+        Assert.DoesNotContain("hidden", wire);
+        Assert.Equal("again@example.com", m.Headers["Resent-To"]);   // part of the record of how the mail travelled
+    }
+
+    [Fact]
+    public void EditedSubject_WinsOverStoredHeader()
+    {
+        var m = new MimeReconstructor().Reconstruct(Msg(subject: "Edited", transportHeaders: "Subject: Original\r\nX-Kept: yes\r\n"));
+        Assert.Equal("Edited", m.Subject);
+        Assert.DoesNotContain("Original", Serialize(m));
+    }
+
+    [Theory]
+    [InlineData("  Budget   2024 \tfinal  ")]
+    [InlineData("Trailing ")]
+    [InlineData("Blåbær  with   spaces and a line that is long enough to be folded somewhere in the middle of it  ")]
+    [InlineData("=?utf-8?Q?not_encoded?=")]
+    public void EditedSubjectWhitespace_Wins(string subject)
+    {
+        var m = new MimeReconstructor().Reconstruct(Msg(subject: subject, transportHeaders: "Subject: Budget 2024 final\r\n"));
+        // Header.Value trims the decoded text, so decode the bytes that are written.
+        byte[] raw = m.Headers.Single(h => h.Id == HeaderId.Subject).RawValue;
+        Assert.Equal(subject, MimeKit.Utils.Rfc2047.DecodeText(raw[1..^2]));
+        Assert.All(System.Text.Encoding.ASCII.GetString(raw).Split("\r\n"), l => Assert.True(l.Length <= 78));
+    }
+
+    [Fact]
+    public void RemovedSecondFrom_StaysRemoved_AndIsReported()
+    {
+        var m = NewReconstructor(out var warnings).Reconstruct(
+            Msg(from: "a@example.com", transportHeaders: "From: a@example.com, b@example.com\r\n"));
+        Assert.Equal("a@example.com", Assert.Single(m.From.Mailboxes).Address);
+        Assert.DoesNotContain("b@example.com", Serialize(m));
+        Assert.Single(warnings);
+        Assert.DoesNotContain(warnings, w => w.Contains("example.com"));
+    }
+
+    [Fact]
+    public void Sender_IsWrittenOnlyWhenItDiffersFromFrom()
+    {
+        var m = new MimeReconstructor().Reconstruct(Msg(from: "mona@example.com") with { SenderAddress = "sam@example.com", SenderName = "Sam" });
+        Assert.Equal("sam@example.com", m.Sender.Address);
+        Assert.Equal("Sam", m.Sender.Name);
+        m = new MimeReconstructor().Reconstruct(Msg(from: "mona@example.com") with { SenderAddress = "MONA@example.com" });
+        Assert.False(m.Headers.Contains(HeaderId.Sender));
+    }
+
+    [Fact]
+    public void InReplyTo_WritesAllIds()
+    {
+        var m = new MimeReconstructor().Reconstruct(Msg(inReplyTo: "<a@example.com> <b@example.com>", transportHeaders: "In-Reply-To: <a@example.com>\r\n"));
+        Assert.Equal("<a@example.com> <b@example.com>", Assert.Single(m.Headers, h => h.Id == HeaderId.InReplyTo).Value);
+    }
+
+    // ---- dates (FID-012, FID-006) --------------------------------------------------------------------
+
+    [Fact]
+    public void SameInstant_KeepsOriginalOffset()
+    {
+        var m = new MimeReconstructor().Reconstruct(Msg(date: new DateTimeOffset(2024, 2, 11, 8, 15, 10, TimeSpan.Zero),
+            transportHeaders: "Date: Sat, 10 Feb 2024 23:45:10 -0830 (synthetic zone)\r\n"));
+        Assert.Contains("Date: Sat, 10 Feb 2024 23:45:10 -0830 (synthetic zone)", HeaderLines(m));
+    }
+
+    [Fact]
+    public void EditedDate_Wins()
+    {
+        var edited = new DateTimeOffset(2024, 3, 1, 8, 0, 0, TimeSpan.Zero);
+        var m = new MimeReconstructor().Reconstruct(Msg(date: edited, transportHeaders: "Date: Sat, 10 Feb 2024 23:45:10 -0830\r\n"));
+        Assert.Equal(edited, m.Date);
+        Assert.Single(m.Headers, h => h.Id == HeaderId.Date);
+    }
+
+    [Fact]
+    public void NoDate_HasNoDateHeader() =>
+        Assert.False(new MimeReconstructor().Reconstruct(Msg(transportHeaders: "X-Kept: yes\r\n")).Headers.Contains(HeaderId.Date));
+
+    // ---- importance and sensitivity (FID-012) --------------------------------------------------------
+
+    private static Dictionary<string, string> Marks(MimeMessage m) => m.Headers
+        .Where(h => h.Field is "Importance" or "X-Priority" or "X-MSMail-Priority" or "Priority" or "Sensitivity").ToDictionary(h => h.Field, h => h.Value);
+
+    [Theory]
+    [InlineData(2, "high", "1")]
+    [InlineData(0, "low", "5")]
+    [InlineData(1, null, null)]
+    [InlineData(null, null, null)]
+    public void HighImportance_IsExported(int? importance, string? name, string? priority)
+    {
+        var marks = Marks(new MimeReconstructor().Reconstruct(Msg() with { Importance = importance }));
+        Assert.Equal(name, marks.GetValueOrDefault("Importance"));
+        Assert.Equal(priority, marks.GetValueOrDefault("X-Priority"));
+    }
+
+    [Fact]
+    public void Importance_StoredWithTheSameMeaning_IsKeptAsItWas()
+    {
+        var marks = Marks(new MimeReconstructor().Reconstruct(Msg(transportHeaders: "X-Priority: 1 (Highest)\r\nX-MSMail-Priority: High\r\n") with { Importance = 2 }));
+        Assert.Equal(new Dictionary<string, string> { ["X-Priority"] = "1 (Highest)", ["X-MSMail-Priority"] = "High" }, marks);
+    }
+
+    [Fact]
+    public void Importance_ChangedInOutlook_ReplacesTheStoredFields()
+    {
+        const string high = "Importance: high\r\nX-Priority: 1\r\nX-MSMail-Priority: High\r\n";
+        Assert.Empty(Marks(new MimeReconstructor().Reconstruct(Msg(transportHeaders: high) with { Importance = 1 })));
+        Assert.Equal(new Dictionary<string, string> { ["Importance"] = "low", ["X-Priority"] = "5" },
+            Marks(new MimeReconstructor().Reconstruct(Msg(transportHeaders: high) with { Importance = 0 })));
+    }
+
+    [Theory]
+    [InlineData(0, null)]
+    [InlineData(1, "Personal")]
+    [InlineData(2, "Private")]
+    [InlineData(3, "Company-Confidential")]
+    public void Sensitivity_IsExported(int value, string? expected)
+    {
+        Assert.Equal(expected, Marks(new MimeReconstructor().Reconstruct(Msg() with { Sensitivity = value })).GetValueOrDefault("Sensitivity"));
+        if (expected != null)
+            Assert.Equal(expected.ToLowerInvariant(), Marks(new MimeReconstructor().Reconstruct(
+                Msg(transportHeaders: $"Sensitivity: {expected.ToLowerInvariant()}\r\n") with { Sensitivity = value }))["Sensitivity"]);
+    }
+
+    // ---- bodies (FID-009) ----------------------------------------------------------------------------
+
+    [Fact]
+    public void EmptyPlainNextToHtml_IsNotWritten() =>
+        Assert.True(Assert.IsType<TextPart>(new MimeReconstructor().Reconstruct(Msg(plainBody: "", htmlBody: Utf8("<p>x</p>"))).Body).IsHtml);
+
+    [Fact]
+    public void EmptyHtml_NeverHidesTheText() =>
+        Assert.Equal("Visible", Assert.IsType<TextPart>(new MimeReconstructor().Reconstruct(Msg(plainBody: "Visible", htmlBody: Array.Empty<byte>())).Body).Text);
 }

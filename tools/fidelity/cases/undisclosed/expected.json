@@ -90,38 +90,6 @@
       "stage": "unassigned"
     },
     {
-      "check": "mbox.header[date]",
-      "expected": [
-        "Tue, 05 Mar 2024 11:11:00 +0100"
-      ],
-      "actual": [
-        "Tue, 05 Mar 2024 10:11:00 +0000"
-      ],
-      "finding": "FID-012",
-      "stage": "1A"
-    },
-    {
-      "check": "mbox.header-order",
-      "expected": [
-        "received",
-        "from",
-        "subject",
-        "date",
-        "message-id",
-        "mime-version"
-      ],
-      "actual": [
-        "from",
-        "date",
-        "subject",
-        "message-id",
-        "received",
-        "mime-version"
-      ],
-      "finding": "FID-012",
-      "stage": "1A"
-    },
-    {
       "check": "mbox.parts[0].content",
       "expected": "Mass mail.",
       "actual": "Mass mail.\n",

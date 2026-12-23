@@ -94,17 +94,6 @@
       "stage": "unassigned"
     },
     {
-      "check": "mbox.header[date]",
-      "expected": [
-        "Tue, 05 Mar 2024 10:29:00 +0100"
-      ],
-      "actual": [
-        "Tue, 05 Mar 2024 09:29:00 +0000"
-      ],
-      "finding": "FID-012",
-      "stage": "1A"
-    },
-    {
       "check": "mbox.header[in-reply-to]",
       "expected": [
         "<q1@example.com> <q2@example.com>"
@@ -113,33 +102,6 @@
         "<q1@example.com>"
       ],
       "finding": "FID-099",
-      "stage": "1A"
-    },
-    {
-      "check": "mbox.header-order",
-      "expected": [
-        "received",
-        "from",
-        "to",
-        "subject",
-        "date",
-        "message-id",
-        "in-reply-to",
-        "references",
-        "mime-version"
-      ],
-      "actual": [
-        "from",
-        "date",
-        "subject",
-        "to",
-        "in-reply-to",
-        "references",
-        "message-id",
-        "received",
-        "mime-version"
-      ],
-      "finding": "FID-012",
       "stage": "1A"
     },
     {

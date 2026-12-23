@@ -420,8 +420,10 @@ class Judge:
             self.problem(f"run.unreadable-count: the dump counts {count} errors and shows {found}")
         return messages
 
-    def read_export(self, run, files, folder, fixture_case=None):
-        """The messages of an export, or None. An export that is not complete fails, even with all mail in it."""
+    def read_export(self, run, files, folder, fixture_case=None, lost_people=0):
+        """The messages of an export, or None. An export that is not complete fails, even with all mail in it.
+
+        lost_people: messages known to lose an author or sender, which the export must report, and nothing else."""
         if run is None:
             return None
         claimed = (run.events[-1] if run.events else {}).get("outcome", "complete" if run.exit == 0 else None)
@@ -433,8 +435,13 @@ class Judge:
             actual = dict(exit=run.exit, **{k: terminal.get(k) for k in expected if k != "exit"})
             self.add(fixture_case, [same("export.outcome", expected, actual)])
             self.finish([fixture_case])
-        elif run.exit != 0 or claimed != "complete":
-            self.problem(f"run.export-outcome: exit code {run.exit}, outcome {claimed}. Expected 0, complete")
+        else:
+            wanted = "complete-with-limitations" if lost_people else "complete"
+            issues = [dict(code="stored-value-unverified", origin="destination", count=lost_people)] if lost_people else []
+            stated = run.events[-1].get("issues", []) if run.events else []
+            if run.exit != 0 or claimed != wanted or [i for i in stated if i.get("origin") != "notice"] != issues:
+                self.problem(f"run.export-outcome: exit code {run.exit}, outcome {claimed}. Expected 0, {wanted}"
+                             + (f", {lost_people} lost people reported" if lost_people else ""))
         if not files:
             return None
         if list(files) != [folder]:
@@ -564,7 +571,9 @@ def run_synthetic(cases, pipeline, judge, work):
 def judge_synthetic(cases, judge, converted, dump, exported, files):
     judge_outcomes(cases, judge, converted, "outcome")
     judge.add_pst(cases, judge.read_dump(dump, HIDDEN_ITEMS), [FOLDER])
-    judge.add_mbox(cases, judge.read_export(exported, files, FOLDER))
+    people = {("mbox.header[from]", "FID-011"), ("mbox.header[sender]", "FID-021")}
+    lost = sum(any((k["check"], k["finding"]) in people for k in case.expected.get("knownFailures", [])) for case in cases)
+    judge.add_mbox(cases, judge.read_export(exported, files, FOLDER, lost_people=lost))
 
 
 def judge_outcomes(cases, judge, run, name):

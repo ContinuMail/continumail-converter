@@ -85,40 +85,6 @@
       "stage": "unassigned"
     },
     {
-      "check": "mbox.header[date]",
-      "expected": [
-        "Sat, 10 Feb 2024 23:45:10 -0830 (synthetic zone)"
-      ],
-      "actual": [
-        "Sun, 11 Feb 2024 08:15:10 +0000"
-      ],
-      "finding": "FID-012",
-      "stage": "1A"
-    },
-    {
-      "check": "mbox.header-order",
-      "expected": [
-        "received",
-        "from",
-        "to",
-        "subject",
-        "date",
-        "message-id",
-        "mime-version"
-      ],
-      "actual": [
-        "from",
-        "date",
-        "subject",
-        "to",
-        "message-id",
-        "received",
-        "mime-version"
-      ],
-      "finding": "FID-012",
-      "stage": "1A"
-    },
-    {
       "check": "mbox.parts[0].content",
       "expected": "Sent from the west.",
       "actual": "Sent from the west.\n",

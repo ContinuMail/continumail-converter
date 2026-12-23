@@ -99,27 +99,6 @@
       "stage": "1A"
     },
     {
-      "check": "mbox.header-order",
-      "expected": [
-        "received",
-        "from",
-        "to",
-        "subject",
-        "message-id",
-        "mime-version"
-      ],
-      "actual": [
-        "from",
-        "subject",
-        "to",
-        "message-id",
-        "received",
-        "mime-version"
-      ],
-      "finding": "FID-012",
-      "stage": "1A"
-    },
-    {
       "check": "mbox.parts[0].content",
       "expected": "No sent time.",
       "actual": "No sent time.\n",

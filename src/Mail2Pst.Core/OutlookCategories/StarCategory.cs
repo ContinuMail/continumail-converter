@@ -12,6 +12,10 @@ namespace Mail2Pst.Core.OutlookCategories;
 public static class StarCategory
 {
     /// <summary>The category name assigned to a starred message and baked into the master list.</summary>
+    /// <summary>Named property that says the category was added for a Thunderbird star. It outlives a
+    /// category removed in Outlook, so it means nothing without it.</summary>
+    internal const string MarkerProperty = "ContinuMailStar";
+
     public const string Name = "Star";
 
     /// <summary>OlCategoryColor value 4 = Yellow (see <see cref="OlCategoryColorMap"/>).</summary>

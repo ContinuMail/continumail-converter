@@ -94,45 +94,27 @@
       "stage": "unassigned"
     },
     {
-      "check": "mbox.header[date]",
-      "expected": [
-        "Tue, 05 Mar 2024 10:39:00 +0100"
-      ],
-      "actual": [
-        "Tue, 05 Mar 2024 09:39:00 +0000"
-      ],
-      "finding": "FID-012",
-      "stage": "1A"
-    },
-    {
-      "check": "mbox.header-order",
-      "expected": [
-        "received",
-        "from",
-        "to",
-        "subject",
-        "date",
-        "message-id",
-        "mime-version"
-      ],
-      "actual": [
-        "from",
-        "date",
-        "subject",
-        "to",
-        "message-id",
-        "received",
-        "mime-version"
-      ],
-      "finding": "FID-012",
-      "stage": "1A"
-    },
-    {
       "check": "mbox.parts[0].content",
       "expected": "Starred mail.",
       "actual": "Starred mail.\n",
       "finding": "FID-050",
       "stage": "unassigned"
+    },
+    {
+      "check": "mbox.state.starred",
+      "expected": true,
+      "actual": false,
+      "finding": "FID-007",
+      "stage": "1A"
+    },
+    {
+      "check": "mbox.state.keywords",
+      "expected": [],
+      "actual": [
+        "Star"
+      ],
+      "finding": "FID-007",
+      "stage": "1A"
     }
   ]
 }

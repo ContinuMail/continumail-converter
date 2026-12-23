@@ -144,7 +144,7 @@ public sealed class MboxTreeWriter
         // RAW (not via MimeKit's header collection, which trims/folds trailing whitespace and would destroy
         // the X-Mozilla-Keys reserve). Status/Status2 are already fixed-width; the Keys VALUE is right-padded
         // with spaces to a minimum of XMozillaKeywordsBlankLen so Thunderbird can rewrite keywords in place.
-        WriteAscii(fs, "From - " + Asctime(mime.Date) + "\r\n");
+        WriteAscii(fs, "From - " + Asctime(mime.Headers.Contains(HeaderId.Date) && mime.Date != DateTimeOffset.MinValue ? mime.Date : null) + "\r\n");
         WriteAscii(fs, "X-Mozilla-Status: " + h.Status + "\r\n");
         WriteAscii(fs, "X-Mozilla-Status2: " + h.Status2 + "\r\n");
         WriteAscii(fs, "X-Mozilla-Keys: " + h.Keys.PadRight(XMozillaKeywordsBlankLen) + "\r\n");

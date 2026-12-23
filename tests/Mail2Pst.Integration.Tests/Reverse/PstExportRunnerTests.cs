@@ -469,18 +469,18 @@ public class PstExportRunnerTests
             Assert.True(File.Exists(inbox));
             string[] lines = File.ReadAllLines(inbox);
 
-            // EXACT status token (Read 0x0001 | Marked 0x0004 = 0005), not a substring match.
+            // The star category alone could also be a tag named "Star", so without the marker that Task 7 adds
+            // it stays a tag (FID-007). Task 7 changes this back to 0005 without the keyword.
             string status = Assert.Single(lines.Where(l => l.StartsWith("X-Mozilla-Status:", StringComparison.Ordinal)));
-            Assert.Equal("X-Mozilla-Status: 0005", status);
+            Assert.Equal("X-Mozilla-Status: 0001", status);
             Assert.Contains("X-Mozilla-Status2: 00000000", lines);
 
-            // EXACT keyword tokens: split the Keys value on spaces. Work is emitted; Star was consumed
-            // into the Marked status bit and must NOT also appear as a keyword.
+            // EXACT keyword tokens: split the Keys value on spaces.
             string keysLine = Assert.Single(lines.Where(l => l.StartsWith("X-Mozilla-Keys:", StringComparison.Ordinal)));
             string[] keys = keysLine.Substring("X-Mozilla-Keys:".Length)
                                     .Split(' ', StringSplitOptions.RemoveEmptyEntries);
             Assert.Contains("Work", keys);
-            Assert.DoesNotContain(keys, k => string.Equals(k, "Star", StringComparison.OrdinalIgnoreCase));
+            Assert.Contains("Star", keys);
 
             // The exported headers reparse back into read/starred state via the forward MboxParser.
             // NOTE: MboxParser/MimeMessageMapper reparses only X-Mozilla-Status bits, NOT X-Mozilla-Keys
@@ -489,7 +489,7 @@ public class PstExportRunnerTests
             Assert.True(parsed.Success);
             Assert.NotNull(parsed.Message);
             Assert.True(parsed.Message.IsRead);
-            Assert.True(parsed.Message.IsFlagged);
+            Assert.False(parsed.Message.IsFlagged);
         }
         finally
         {

@@ -8,6 +8,7 @@ using System.IO;
 using System.Linq;
 using System.Text;
 using Mail2Pst.Core.Parsing.Mime;
+using Mail2Pst.Core.Reporting;
 using MimeKit;
 using MimeKit.Cryptography;
 using MimeKit.Utils;
@@ -17,9 +18,8 @@ namespace Mail2Pst.Core.Reverse;
 /// <summary>
 /// Reconstructs a MimeKit <see cref="MimeMessage"/> from one read-back <see cref="PstMailMessage"/> — the
 /// inverse of the forward <c>PstWriter</c>/<c>AttachmentWriter</c>. Discrete MAPI props win for structure and
-/// display fields; MIME-structural headers are regenerated from the built body tree; identity/thread/trace
-/// headers may be filled from <see cref="PstMailMessage.TransportHeaders"/> only where a discrete prop left
-/// them unset. NEVER emits <c>X-Mozilla-*</c> headers — the <c>MboxTreeWriter</c> owns those. Lossy points
+/// display fields; MIME-structural headers are regenerated from the built body tree; every other stored
+/// header is kept in its place and as it was written. NEVER emits <c>X-Mozilla-*</c> state headers — the <c>MboxTreeWriter</c> owns those. Lossy points
 /// are reported through the constructor-injected <paramref name="onWarning"/> sink (the <see cref="Reconstruct"/>
 /// seam has no warning parameter).
 /// </summary>
@@ -47,15 +47,131 @@ public sealed class MimeReconstructor : IMimeReconstructor
         mime.Body = StoredSmimeBody(message) ?? WrapWithAttachments(BuildBody(message), message);
         if (message.ReplyRecipientEntries is { Length: > 0 } entries && !TryApplyReplyEntries(mime, entries, message.MessageCodepage))
             _onWarning?.Report("reply-entries-invalid", "Invalid or unsupported Outlook Reply-To entries. Checking transport headers.");
-        ApplyTransportHeaders(mime, message);  // trace/thread from transport, non-contradicting only
+        List<Header> stored = ReadStoredHeaders(message);
+        FillFromStoredHeaders(mime, message, stored);
         if (mime.From.Count == 0 && PstMailReader.IsMailbox(message.FallbackSender))
             TryAddMailbox(mime.From, message.FallbackSenderName, message.FallbackSender!, "from");
+        ApplySender(mime, message, stored);
+        ApplyMarks(mime, message, stored);
+        MergeStoredHeaders(mime, stored);
         // Preserve transport evidence. A delivery timestamp alone cannot identify a server hop.
         if (message.DeliveryTime is { } delivered &&
             delivered.ToUnixTimeSeconds() != message.Date?.ToUnixTimeSeconds() &&
             MimeMessageMapper.ParseReceivedDate(mime) is null)
             mime.Headers[HeaderId.DeliveryDate] = DateUtils.FormatDate(delivered);
         return mime;
+    }
+
+    private List<Header> ReadStoredHeaders(PstMailMessage m)
+    {
+        if (string.IsNullOrEmpty(m.TransportHeaders)) return new();
+        List<Header> stored = StoredHeaders.Parse(m.TransportHeaders, out int unreadable);
+        if (unreadable > 0)
+            _onWarning?.Report("transport-headers-omitted", $"Omitted {unreadable} line(s) of the stored internet headers that are not headers. Kept the others.");
+        return stored;
+    }
+
+    // [MS-OXOMSG]: the sender acted for the represented person, who is the author. Nothing proves that a
+    // stored Sender is current when the PST names someone else, so the PST wins.
+    private void ApplySender(MimeMessage mime, PstMailMessage m, List<Header> stored)
+    {
+        string? from = mime.From.Mailboxes.FirstOrDefault()?.Address;
+        MailboxAddress? old = stored.Get(HeaderId.Sender) is { } field && MailboxAddress.TryParse(field.RawValue, out var parsed) &&
+            PstMailReader.IsMailbox(parsed.Address) ? parsed : null;
+        bool Same(string? a, string? b) => string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
+        if (!PstMailReader.IsMailbox(m.SenderAddress))
+        {
+            if (old is not null) mime.Sender = old;   // the PST does not say, or knows only a directory name
+            return;
+        }
+        if (!Same(m.SenderAddress, from))
+            mime.Sender = new MailboxAddress(m.SenderName ?? string.Empty, m.SenderAddress);
+        if (old is not null && !Same(old.Address, m.SenderAddress)) ReportUnverified("Sender");
+    }
+
+    // The conversion to PST uses the address as the name when there is none.
+    private static string NameOf(MailboxAddress mailbox) =>
+        string.Equals(mailbox.Name, mailbox.Address, StringComparison.OrdinalIgnoreCase) ? string.Empty : mailbox.Name ?? string.Empty;
+
+    private void ReportUnverified(string field, IssueOrigin origin = IssueOrigin.Destination) =>
+        _onWarning?.Report("stored-value-unverified", $"The stored {field} header differs from the PST. Used the PST.", origin);
+
+    // The PST holds the current value. Stored fields stay only when they say the same.
+    private static void ApplyMarks(MimeMessage mime, PstMailMessage m, List<Header> stored)
+    {
+        if (m.Importance is { } importance && !StoredHeaders.SameImportance(stored, importance))
+        {
+            stored.RemoveAll(StoredHeaders.IsImportance);
+            if (importance is 0 or 2)
+            {
+                mime.Headers.Add(HeaderId.Importance, importance == 2 ? "high" : "low");
+                mime.Headers.Add(HeaderId.XPriority, importance == 2 ? "1" : "5");
+            }
+        }
+        if (m.Sensitivity is { } sensitivity)
+        {
+            string? name = StoredHeaders.SensitivityName(sensitivity);
+            if (stored.Any(h => h.Id == HeaderId.Sensitivity && string.Equals(h.Value.Trim(), name, StringComparison.OrdinalIgnoreCase))) return;
+            stored.RemoveAll(h => h.Id == HeaderId.Sensitivity);
+            if (name is not null) mime.Headers.Add(HeaderId.Sensitivity, name);
+        }
+    }
+
+    // Puts every stored header back in its place. Fields written from PST properties take the place of the
+    // first stored one with the same name.
+    private static void MergeStoredHeaders(MimeMessage mime, List<Header> stored)
+    {
+        if (stored.Count == 0) return;
+        var written = mime.Headers.ToList();
+        var merged = new List<Header>();
+        foreach (Header header in stored)
+        {
+            if (StoredHeaders.IsFromProperties(header.Id))
+            {
+                foreach (Header current in written.Where(h => h.Id == header.Id))
+                {
+                    var spelled = new Header(header.Field, string.Empty);
+                    spelled.SetRawValue(current.RawValue);
+                    merged.Add(spelled);
+                }
+                written.RemoveAll(h => h.Id == header.Id);
+            }
+            // The body of a signed message brings its own Content headers.
+            else if (!StoredHeaders.IsNeverRestored(header) && mime.Body?.Headers.Contains(header.Field) != true) merged.Add(header);
+        }
+        int end = written.FindIndex(h => h.Id == HeaderId.MimeVersion);
+        merged.AddRange(end < 0 ? written : written.Where((_, i) => i != end).Append(written[end]));
+        mime.Headers.Clear();
+        foreach (Header header in merged) mime.Headers.Add(header);
+    }
+
+    // The library collapses or trims white space when it folds a subject. Encoded words keep every character.
+    private static void SetSubject(MimeMessage mime, string subject)
+    {
+        subject = subject.Replace("\r\n", " ").Replace('\r', ' ').Replace('\n', ' ');
+        mime.Subject = subject;
+        if (mime.Headers.FirstOrDefault(h => h.Id == HeaderId.Subject) is not { } header) return;
+        var check = new Header(HeaderId.Subject, string.Empty);
+        check.SetRawValue(header.RawValue);
+        if (check.Value == subject) return;
+
+        const int maxBytes = 45;   // an encoded word may have at most 75 characters
+        var words = new List<string>();
+        var word = new List<byte>();
+        foreach (Rune rune in subject.EnumerateRunes())
+        {
+            byte[] bytes = Encoding.UTF8.GetBytes(rune.ToString());
+            if (word.Count + bytes.Length > maxBytes) Close();
+            word.AddRange(bytes);
+        }
+        Close();
+        header.SetRawValue(Encoding.ASCII.GetBytes(" " + string.Join("\r\n ", words) + "\r\n"));
+
+        void Close()
+        {
+            words.Add("=?utf-8?B?" + Convert.ToBase64String(word.ToArray()) + "?=");
+            word.Clear();
+        }
     }
 
     // Some Unicode PSTs contain Windows-1252 punctuation bytes widened into C1
@@ -90,7 +206,7 @@ public sealed class MimeReconstructor : IMimeReconstructor
     // pass only fills what these leave unset.
     private void ApplyIdentityHeaders(MimeMessage mime, PstMailMessage m)
     {
-        mime.Subject = ExportSubject(m.Subject ?? string.Empty);
+        SetSubject(mime, ExportSubject(m.Subject ?? string.Empty));
 
         // Sender display name (FromName) + address -> "John Doe <john@example.com>", or the bare address when
         // FromName is null. Routed through TryAddMailbox so one malformed address can't abort the whole message.
@@ -107,9 +223,9 @@ public sealed class MimeReconstructor : IMimeReconstructor
             }
         }
 
-        // A message with no date genuinely has none; MimeKit forces a Date header, so pin a deterministic
-        // epoch fallback rather than leaking DateTime.Now into the output.
-        mime.Date = m.Date ?? m.DeliveryTime ?? DateTimeOffset.UnixEpoch;
+        // MimeKit starts every message with the current time. A message without a date has no Date header.
+        if ((m.Date ?? m.DeliveryTime) is { } date) mime.Date = date;
+        else mime.Headers.Remove(HeaderId.Date);
 
         // MimeKit accepts one well-formed ID per In-Reply-To and rejects malformed
         // References entries. Keep such values verbatim so clients can still thread.
@@ -277,12 +393,13 @@ public sealed class MimeReconstructor : IMimeReconstructor
         TextPart? plain = m.PlainBody is not null ? new TextPart("plain") { Text = m.PlainBody } : null;
 
         // A present-but-empty HtmlBody (zero-length byte[]) is a PRESENT html body (the forward writer wrote an
-        // empty PidTagHtml), so treat `not null` as present — only a null HtmlBody is absent.
+        // empty PidTagHtml), so treat `not null` as present — only a null HtmlBody is absent. Mail programs show
+        // the HTML when there are two bodies, so an empty one must not be put on top of text.
         TextPart? html = null;
-        if (m.HtmlBody is not null)
+        if (m.HtmlBody is not null && (m.HtmlBody.Length > 0 || string.IsNullOrWhiteSpace(m.PlainBody)))
             html = new TextPart("html") { Text = DecodeHtml(m.HtmlBody, m.InternetCodepage) };
 
-        if (plain is not null && html is not null)
+        if (plain is not null && html is not null && m.PlainBody!.Length > 0)
         {
             var alt = new MultipartAlternative();
             alt.Add(plain);   // least-rich first
@@ -661,45 +778,49 @@ public sealed class MimeReconstructor : IMimeReconstructor
         return false;
     }
 
-    // Carry identity/thread/trace headers from PidTagTransportMessageHeaders — but ONLY those that a discrete
-    // prop left unset (conflict rule: discrete props win). Received has no discrete equivalent, so it is always
-    // carried. Structural headers (Content-Type, CTE, boundary, MIME-Version, Content-Disposition) and
-    // X-Mozilla-* are NEVER carried: structure is regenerated from the body tree, and the mbox writer owns the
-    // X-Mozilla-* lines. Reply-To is parsed as a mailbox list only if the discrete entries were unavailable.
-    private void ApplyTransportHeaders(MimeMessage mime, PstMailMessage m)
+    // Fills what the PST properties left unset. A property that is present wins, with one exception: a stored
+    // Date that means the same moment also tells the sender's time zone.
+    private void FillFromStoredHeaders(MimeMessage mime, PstMailMessage m, List<Header> headers)
     {
         // MimeKit supplies a generated ID even when it rejects the PST value.
         // Only a successfully assigned discrete ID takes priority over transport.
         bool hasMessageId = !string.IsNullOrWhiteSpace(m.MessageId) &&
             TrySetHeader(() => mime.MessageId = StripAngle(m.MessageId!), "Message-Id");
 
-        if (string.IsNullOrEmpty(m.TransportHeaders)) return;
-        HeaderList? headers = TryParseHeaders(m.TransportHeaders!);
-        if (headers is null)
-        {
-            _onWarning?.Report("transport-headers-omitted", "could not parse PidTagTransportMessageHeaders; skipping transport-header carry.");
-            return;
-        }
-
-        if (!hasMessageId && headers[HeaderId.MessageId] is { } mid)
+        if (!hasMessageId && headers.Get(HeaderId.MessageId)?.Value is { } mid)
         {
             mime.Headers.Remove(HeaderId.MessageId);   // drop the auto-generated id before carrying the transport one
             mime.Headers.Add(HeaderId.MessageId, mid);
         }
-        if (!mime.Headers.Contains(HeaderId.InReplyTo) && headers[HeaderId.InReplyTo] is { } irt)
+        if (!mime.Headers.Contains(HeaderId.InReplyTo) && headers.Get(HeaderId.InReplyTo)?.Value is { } irt)
             mime.Headers.Add(HeaderId.InReplyTo, irt);
-        if (!mime.Headers.Contains(HeaderId.References) && headers[HeaderId.References] is { } refs)
+        if (!mime.Headers.Contains(HeaderId.References) && headers.Get(HeaderId.References)?.Value is { } refs)
             mime.Headers.Add(HeaderId.References, refs);
 
         // Never resolve a directory address by guessing from the display name.
         // Fill only empty roles. A transport Bcc list may be stale or redacted.
         var blind = mime.Bcc.Mailboxes.Select(b => b.Address).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        RestoreMailboxes(HeaderId.From, mime.From);
+        if (mime.From.Count == 0) RestoreMailboxes(HeaderId.From, mime.From);
+        else if (headers.Get(HeaderId.From) is { } storedFrom && InternetAddressList.TryParse(storedFrom.RawValue, out var authors))
+        {
+            // Even a matching first address does not prove that Outlook left the sender alone.
+            var old = authors.Mailboxes.ToList();
+            var current = mime.From.Mailboxes.First();
+            if (old.Count != 1 || !string.Equals(old[0].Address, current.Address, StringComparison.OrdinalIgnoreCase)) ReportUnverified("From");
+            else if (NameOf(old[0]) != NameOf(current)) ReportUnverified("From", IssueOrigin.Notice);
+        }
         RestoreMailboxes(HeaderId.To, mime.To);
         RestoreMailboxes(HeaderId.Cc, mime.Cc);
-        if (m.Date is null && headers[HeaderId.Date] is { } date &&
-            DateUtils.TryParse(date, out var sent) && sent != DateTimeOffset.MinValue)
-            mime.Date = sent;
+        if (headers.Get(HeaderId.Date) is { } date)
+        {
+            bool readable = DateUtils.TryParse(date.Value, out var sent) && sent != DateTimeOffset.MinValue;
+            if (m.Date is { } submitted ? readable && sent.ToUnixTimeSeconds() == submitted.ToUnixTimeSeconds()
+                                        : readable || m.DeliveryTime is null)
+            {
+                mime.Headers.RemoveAll(HeaderId.Date);
+                mime.Headers.Add(date);
+            }
+        }
 
         void RestoreMailboxes(HeaderId role, InternetAddressList target)
         {
@@ -734,30 +855,6 @@ public sealed class MimeReconstructor : IMimeReconstructor
             }
             else
                 _onWarning?.Report("reply-header-invalid", "Could not parse Reply-To in the transport headers.");
-        }
-
-        // Received: no discrete equivalent — carry every occurrence, preserving order.
-        foreach (Header h in headers)
-            if (h.Id is HeaderId.Received or HeaderId.DeliveryDate)
-                mime.Headers.Add(h.Id, h.Value);
-    }
-
-    // Parse a raw RFC 822 header block into a HeaderList. Returns null on an expected parse failure (caller warns).
-    private static HeaderList? TryParseHeaders(string block)
-    {
-        try
-        {
-            // UTF-8, not ASCII: the block is an already-decoded .NET string, so ASCII would replace any
-            // non-ASCII header text (e.g. an internationalized display name) with '?'. TrimEnd('\r','\n') only —
-            // a bare TrimEnd() would also strip trailing spaces/tabs and could corrupt the last header's folding
-            // whitespace.
-            byte[] bytes = Encoding.UTF8.GetBytes(block.TrimEnd('\r', '\n') + "\r\n\r\n");
-            using var ms = new MemoryStream(bytes);
-            return HeaderList.Load(ms);
-        }
-        catch (Exception ex) when (ex is FormatException or IOException)   // malformed block -> null; real bugs surface
-        {
-            return null;
         }
     }
 

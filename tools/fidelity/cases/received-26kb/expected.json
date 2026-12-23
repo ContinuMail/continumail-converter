@@ -85,28 +85,6 @@
       "stage": "unassigned"
     },
     {
-      "check": "mbox.header[date]",
-      "expected": [
-        "Tue, 05 Mar 2024 11:55:00 +0100"
-      ],
-      "actual": [
-        "Tue, 05 Mar 2024 10:55:00 +0000"
-      ],
-      "finding": "FID-012",
-      "stage": "1A"
-    },
-    {
-      "check": "mbox.header-order",
-      "expected": {
-        "valueSha256": "5226b5ea4a0ae0983851784afa773ccf30635c44972e5ecbcfbbf4c38bcc8d47"
-      },
-      "actual": {
-        "valueSha256": "bd49a3b4e71fa68593712e9f8010d0f32e114649374b57299a55c20890259066"
-      },
-      "finding": "FID-012",
-      "stage": "1A"
-    },
-    {
       "check": "mbox.parts[0].content",
       "expected": "Many hops.",
       "actual": "Many hops.\n",

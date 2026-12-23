@@ -110,25 +110,6 @@
       "stage": "1A"
     },
     {
-      "check": "mbox.header-order",
-      "expected": [
-        "from",
-        "to",
-        "subject",
-        "message-id",
-        "mime-version"
-      ],
-      "actual": [
-        "from",
-        "subject",
-        "to",
-        "message-id",
-        "mime-version"
-      ],
-      "finding": "FID-012",
-      "stage": "1A"
-    },
-    {
       "check": "mbox.parts[0].content",
       "expected": "Undated.",
       "actual": "Undated.\n",

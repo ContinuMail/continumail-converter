@@ -55,6 +55,15 @@ public sealed record PstMailMessage(
     public DateTimeOffset? DeliveryTime { get; init; }
     public int? MessageCodepage { get; init; }
     public byte[]? ReplyRecipientEntries { get; init; }
+    /// <summary>Who actually sent the message (PidTagSender*). Differs from From when sent on behalf of someone.</summary>
+    public string? SenderAddress { get; init; }
+    public string? SenderName { get; init; }
+    /// <summary>PidTagImportance: 0 low, 1 normal, 2 high; null when absent.</summary>
+    public int? Importance { get; init; }
+    /// <summary>PidTagSensitivity: 0 none, 1 personal, 2 private, 3 company-confidential; null when absent.</summary>
+    public int? Sensitivity { get; init; }
+    /// <summary>The Star category stands for a Thunderbird star, and is not a tag that is only named "Star".</summary>
+    public bool StarFromThunderbird { get; init; }
     /// <summary>PidTagMessageClass; null when absent.</summary>
     public string? MessageClass { get; init; }
 }

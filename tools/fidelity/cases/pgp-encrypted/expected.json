@@ -119,40 +119,6 @@
       "stage": "unassigned"
     },
     {
-      "check": "mbox.header[date]",
-      "expected": [
-        "Tue, 05 Mar 2024 10:17:00 +0100"
-      ],
-      "actual": [
-        "Tue, 05 Mar 2024 09:17:00 +0000"
-      ],
-      "finding": "FID-012",
-      "stage": "1A"
-    },
-    {
-      "check": "mbox.header-order",
-      "expected": [
-        "received",
-        "from",
-        "to",
-        "subject",
-        "date",
-        "message-id",
-        "mime-version"
-      ],
-      "actual": [
-        "from",
-        "date",
-        "subject",
-        "to",
-        "message-id",
-        "received",
-        "mime-version"
-      ],
-      "finding": "FID-012",
-      "stage": "1A"
-    },
-    {
       "check": "mbox.structure",
       "expected": "multipart/encrypted(application/pgp-encrypted, application/octet-stream)",
       "actual": "multipart/mixed(multipart/related(text/plain, application/octet-stream), application/pgp-encrypted)",

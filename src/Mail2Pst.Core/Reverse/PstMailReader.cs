@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #nullable enable
 using System;
+using Mail2Pst.Core.OutlookCategories;
 using Mail2Pst.Core.Reporting;
 using System.Collections.Generic;
 using System.IO;
@@ -23,6 +24,9 @@ public sealed record PstFolderInfo(uint Id, IReadOnlyList<string> Path, int? Cou
 /// </summary>
 public static class PstMailReader
 {
+    /// <summary>IDs that this PST gave to properties known by name. Null when it does not use them.</summary>
+    private sealed record NamedProperties(ushort? Keywords, ushort? Star);
+
     /// <summary>Lazy: the PST stays open while iterating. Attachment OpenRead must be called during iteration.</summary>
     public static IEnumerable<PstMailItem> EnumerateMessages(
         string pstPath, Action<string>? onWarning = null, Action<ExportSkip>? onSkipped = null,
@@ -32,11 +36,13 @@ public static class PstMailReader
         try
         {
             ValidateStore(pst);
-            ushort? keywordsId = Optional(() => PropertyNameToIDMap.ResolveStringNamedProperty(pst, 2, "Keywords"), "the list of category names", onWarning);
+            var names = new NamedProperties(
+                Optional(() => PropertyNameToIDMap.ResolveStringNamedProperty(pst, 2, "Keywords"), "the list of category names", onWarning),
+                Optional(() => PropertyNameToIDMap.ResolveStringNamedProperty(pst, 2, StarCategory.MarkerProperty), "the star marker", onWarning));
             var walk = new FolderWalk(onWarning);
             var total = new ExportTotal();
             foreach (var (child, rootName) in TopFolders(pst, walk, onWarning))
-                foreach (PstMailItem item in EnumerateFolder(child, new List<string>(), keywordsId, onWarning, onSkipped, selected, walk, total, token, rootName))
+                foreach (PstMailItem item in EnumerateFolder(child, new List<string>(), names, onWarning, onSkipped, selected, walk, total, token, rootName))
                     yield return item;
         }
         finally { pst.CloseFile(); }
@@ -263,7 +269,7 @@ public static class PstMailReader
         folder.NodeID.Value.ToString(System.Globalization.CultureInfo.InvariantCulture);
 
     private static IEnumerable<PstMailItem> EnumerateFolder(
-        PSTFolder folder, List<string> parentPath, ushort? keywordsId, Action<string>? onWarning,
+        PSTFolder folder, List<string> parentPath, NamedProperties names, Action<string>? onWarning,
         Action<ExportSkip>? onSkipped, IReadOnlySet<uint>? selected, FolderWalk walk, ExportTotal total,
         CancellationToken token, string? rootName = null)
     {
@@ -296,7 +302,7 @@ public static class PstMailReader
                             onWarning, onSkipped, "item-class-unsupported");
                         continue;
                     }
-                    msg = ReadNote(note, mf, keywordsId, budget.Warnings.Add, budget);
+                    msg = ReadNote(note, mf, names, budget.Warnings.Add, budget);
                 }
                 catch (Exception ex) when (MimeReconstructor.IsDamage(ex))   // bad message: structured skip or legacy warn
                 {
@@ -314,7 +320,7 @@ public static class PstMailReader
         if (rootName != null) yield break;
 
         foreach (PSTFolder c in walk.Children(folder, path))
-            foreach (PstMailItem item in EnumerateFolder(c, path, keywordsId, onWarning, onSkipped, selected, walk, total, token))
+            foreach (PstMailItem item in EnumerateFolder(c, path, names, onWarning, onSkipped, selected, walk, total, token))
                 yield return item;
     }
 
@@ -436,7 +442,7 @@ public static class PstMailReader
         }
     }
 
-    private static PstMailMessage ReadNote(MessageObject note, MailFolder folder, ushort? keywordsId, Action<string>? onWarning, ReadBudget budget, int depth = 0)
+    private static PstMailMessage ReadNote(MessageObject note, MailFolder folder, NamedProperties names, Action<string>? onWarning, ReadBudget budget, int depth = 0)
     {
         // Without its property list the message itself is unreadable. Every later read is optional.
         note.PC.GetRecordByPropertyID(PropertyID.PidTagMessageClass);
@@ -492,7 +498,7 @@ public static class PstMailReader
             if (!budget.TryAddRow(1024, where)) break;
             try
             {
-                if (ReadAttachment(note, i, where, folder, keywordsId, onWarning, budget, depth) is { } attachment)
+                if (ReadAttachment(note, i, where, folder, names, onWarning, budget, depth) is { } attachment)
                     attachments.Add(attachment);
             }
             catch (Exception ex) when (MimeReconstructor.IsDamage(ex))
@@ -505,8 +511,9 @@ public static class PstMailReader
         byte[]? html = budget.Add(Optional(() =>
         {
             // The same property ID also exists as text (PidTagBodyHtml).
-            if (note.PC.GetRecordByPropertyID(PropertyID.PidTagHtml)?.wPropType != PropertyTypeName.PtypString)
-                return note.PC.GetBytesProperty(PropertyID.PidTagHtml);
+            if (note.PC.GetRecordByPropertyID(PropertyID.PidTagHtml) is not { } record) return null;
+            if (record.wPropType != PropertyTypeName.PtypString)
+                return note.PC.GetBytesProperty(PropertyID.PidTagHtml) ?? Array.Empty<byte>();
             htmlCodepage = 65001;
             return Encoding.UTF8.GetBytes(note.PC.GetStringProperty(PropertyID.PidTagHtml));
         }, $"the HTML body of {message}", onWarning));
@@ -543,7 +550,7 @@ public static class PstMailReader
         int? lastVerb = Number(PropertyID.PidTagLastVerbExecuted, "reply status");
 
         IReadOnlyList<string> categories = Array.Empty<string>();
-        if (keywordsId is ushort kid)
+        if (names.Keywords is ushort kid)
         {
             categories = Optional(() => note.PC.GetRecordByPropertyID((PropertyID)kid) is { } rec
                 ? PropertyContext.DeserializeMultiString(budget.Add(note.PC.GetExternalRecordData(rec))) : null,
@@ -554,15 +561,16 @@ public static class PstMailReader
         if (!IsMailbox(from)) from = Text((PropertyID)0x5D02, "sender") ?? from; // PidTagSentRepresentingSmtpAddress
 
         string? fromName = Text(PropertyID.PidTagSentRepresentingName, "sender name");
-        string? sender = null, senderName = null;
+        string? sender = Text((PropertyID)0x5D01, "sender"); // PidTagSenderSmtpAddress
+        if (!IsMailbox(sender)) sender = Text(PropertyID.PidTagSenderEmailAddress, "sender");
+        string? senderName = Text(PropertyID.PidTagSenderName, "sender name");
         // A delegate is not necessarily the author. Use Sender only as a last
         // resort when neither represented identity nor transport From is present.
-        if (string.IsNullOrWhiteSpace(from) && string.IsNullOrWhiteSpace(fromName))
-        {
-            sender = Text((PropertyID)0x5D01, "sender"); // PidTagSenderSmtpAddress
-            if (!IsMailbox(sender)) sender = Text(PropertyID.PidTagSenderEmailAddress, "sender");
-            senderName = Text(PropertyID.PidTagSenderName, "sender name");
-        }
+        bool noAuthor = string.IsNullOrWhiteSpace(from) && string.IsNullOrWhiteSpace(fromName);
+
+        // Read but not written yet: Thunderbird has no place for it in an mbox file.
+        if (Number(PropertyID.PidTagFlagStatus, "follow-up flag") is > 0)
+            onWarning?.Report("follow-up-omitted", $"The follow-up flag of {message} was not exported.");
 
         return new PstMailMessage(
             Subject: budget.Add(Optional(() => note.Subject, $"the subject of {message}", onWarning)),
@@ -573,7 +581,7 @@ public static class PstMailReader
             InReplyTo: Text(PropertyID.PidTagInReplyToId, "In-Reply-To ID"),
             References: Text(PropertyID.PidTagInternetReferences, "References"),
             PlainBody: plain,
-            HtmlBody: html is { Length: > 0 } ? html : null,
+            HtmlBody: html,
             InternetCodepage: htmlCodepage,
             TransportHeaders: Text(PropertyID.PidTagTransportMessageHeaders, "internet headers"),
             IsRead: (msgFlags & 0x0001) != 0,
@@ -583,8 +591,14 @@ public static class PstMailReader
             Attachments: attachments)
         {
             FromName = fromName,
-            FallbackSender = sender,
-            FallbackSenderName = senderName,
+            FallbackSender = noAuthor ? sender : null,
+            FallbackSenderName = noAuthor ? senderName : null,
+            SenderAddress = sender,
+            SenderName = senderName,
+            Importance = Number(PropertyID.PidTagImportance, "importance"),
+            Sensitivity = Number(PropertyID.PidTagSensitivity, "sensitivity"),
+            StarFromThunderbird = names.Star is ushort star &&
+                (Optional(() => note.PC.GetBooleanProperty((PropertyID)star), $"the star of {message}", onWarning) ?? false),
             DeliveryTime = ReadDeliveryTime(note, onWarning),
             MessageCodepage = ReadMessageCodepage(note, folder, onWarning),
             ReplyRecipientEntries = ReadReplyEntries(note, onWarning),
@@ -593,7 +607,7 @@ public static class PstMailReader
     }
 
     private static PstAttachment? ReadAttachment(MessageObject note, int index, string where, MailFolder folder,
-        ushort? keywordsId, Action<string>? onWarning, ReadBudget budget, int depth)
+        NamedProperties names, Action<string>? onWarning, ReadBudget budget, int depth)
     {
         AttachmentObject att = note.GetAttachmentObject(index);
         string? Text(PropertyID id) => budget.Add(Optional(() => att.PC.GetStringProperty(id), $"a property of {where}", onWarning));
@@ -604,7 +618,7 @@ public static class PstMailReader
         var data = att.PC.GetRecordByPropertyID(PropertyID.PidTagAttachData);
         if (data?.wPropType == PropertyTypeName.PtypObject &&
             Number(PropertyID.PidTagAttachMethod) is null or (int)AttachMethod.EmbeddedMessage)
-            return ReadEmbedded(note, att, where, Text, folder, keywordsId, onWarning, budget, depth);
+            return ReadEmbedded(note, att, where, Text, folder, names, onWarning, budget, depth);
         if (data?.wPropType != PropertyTypeName.PtypBinary)
         {
             string reason = data is null ? "missing data" : "unsupported attachment format";
@@ -631,7 +645,7 @@ public static class PstMailReader
 
     // An attached email is a message object in the attachment's subnodes. Read it like a top-level message.
     private static PstAttachment? ReadEmbedded(MessageObject note, AttachmentObject att, string where,
-        Func<PropertyID, string?> text, MailFolder folder, ushort? keywordsId, Action<string>? onWarning, ReadBudget budget, int depth)
+        Func<PropertyID, string?> text, MailFolder folder, NamedProperties names, Action<string>? onWarning, ReadBudget budget, int depth)
     {
         if (depth >= MaxEmbeddedDepth)
         {
@@ -649,7 +663,7 @@ public static class PstMailReader
             string? cls = Optional(() => inner.MessageClass, "", null);
             if (string.Equals(cls, ModifiedAppointmentInstance.RecurringAppointmentExceptionMessageClass, StringComparison.OrdinalIgnoreCase))
                 return null;
-            message = ReadNote(inner, folder, keywordsId, onWarning, budget, depth + 1);
+            message = ReadNote(inner, folder, names, onWarning, budget, depth + 1);
             if (!string.IsNullOrEmpty(cls) && IsUnsupportedClass(cls, mailFolder: false))
                 onWarning?.Report("embedded-item-partial", $"Exported only the title, text and attachments of {where}: it is an Outlook item ({cls}), not an email.");
         }

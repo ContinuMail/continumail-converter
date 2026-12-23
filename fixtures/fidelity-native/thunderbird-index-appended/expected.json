@@ -169,17 +169,6 @@
           "stage": "unassigned"
         },
         {
-          "check": "mbox.header[date]",
-          "expected": [
-            "Thu, 1 Jan 2026 10:00:01 +0100"
-          ],
-          "actual": [
-            "Thu, 01 Jan 2026 09:00:01 +0000"
-          ],
-          "finding": "FID-012",
-          "stage": "1A"
-        },
-        {
           "check": "mbox.parts[0].content",
           "expected": "BODY1",
           "actual": "BODY1\n",
@@ -351,17 +340,6 @@
           "stage": "unassigned"
         },
         {
-          "check": "mbox.header[date]",
-          "expected": [
-            "Thu, 1 Jan 2026 10:00:02 +0100"
-          ],
-          "actual": [
-            "Thu, 01 Jan 2026 09:00:02 +0000"
-          ],
-          "finding": "FID-012",
-          "stage": "1A"
-        },
-        {
           "check": "mbox.parts[0].content",
           "expected": "BODY2",
           "actual": "BODY2\n",
@@ -521,17 +499,6 @@
           "stage": "unassigned"
         },
         {
-          "check": "mbox.header[date]",
-          "expected": [
-            "Thu, 1 Jan 2026 10:00:03 +0100"
-          ],
-          "actual": [
-            "Thu, 01 Jan 2026 09:00:03 +0000"
-          ],
-          "finding": "FID-012",
-          "stage": "1A"
-        },
-        {
           "check": "mbox.parts[0].content",
           "expected": "BODY3",
           "actual": "BODY3\n",
@@ -681,17 +648,6 @@
           ],
           "finding": "FID-097",
           "stage": "unassigned"
-        },
-        {
-          "check": "mbox.header[date]",
-          "expected": [
-            "Thu, 1 Jan 2026 10:00:05 +0100"
-          ],
-          "actual": [
-            "Thu, 01 Jan 2026 09:00:05 +0000"
-          ],
-          "finding": "FID-012",
-          "stage": "1A"
         },
         {
           "check": "mbox.parts[0].content",

@@ -35,7 +35,7 @@ public class MboxTreeRoundTripTests
             var items = new[]
             {
                 new PstMailItem(P("Inbox"), Msg("Read and starred", "first body",  read: true,
-                                                categories: new[] { "Star", "Work" })),
+                                                categories: new[] { "Star", "Work" }) with { StarFromThunderbird = true }),
                 new PstMailItem(P("Inbox"), Msg("Unread plain",     "second body", read: false)),
             };
             var writer = new MboxTreeWriter(new FakeMimeReconstructor());

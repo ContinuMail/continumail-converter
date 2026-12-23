@@ -111,7 +111,8 @@ public class DamagedPstExportTests
             {
                 var bytes = new MemoryStream(File.ReadAllBytes(mbox));
                 if (bytes.Length == 0) continue;
-                var parser = new MimeParser(bytes, MimeFormat.Mbox);
+                // Stored headers are exported whole, also when they are larger than the library reads by default.
+                var parser = new MimeParser(new ParserOptions { MaxHeaderLength = 1 << 20 }, bytes, MimeFormat.Mbox);
                 while (!parser.IsEndOfStream) messages.Add(parser.ParseMessage());
             }
             return new Result(report, messages);
