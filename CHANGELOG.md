@@ -21,6 +21,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Reopen every exported mbox file and compare each mail in it with the PST: texts, files, people, dates, state and internet headers. Any difference withholds the export. Changed category names and formatting that exists only as RTF beside a plain text are now reported this way.
 - Report delivery reports, read receipts and meeting messages on export. Their title, text and files are exported, but not who failed to get the mail or when the meeting is.
 - Keep commas and comments between the message IDs in `References` on export. They became an ID of their own or disappeared.
+- Export large attachments from PST in pieces. Two attachments of 300 MB needed 3.9 GB of memory and now less than 400 MB. On import, mail that waits to be written is limited by its size too.
 - Report a subject that is cut at 253 characters. This happened without a word.
 - Compare every imported mail with its original: texts, files, subject and people. Anything left out, changed or added makes the result incomplete. Mail inside a bounce or an unmarked forward was left out without a word; it is still left out, but now reported.
 - Export senders and recipients without a domain, such as `MAILER-DAEMON` and `root`. They were left out.

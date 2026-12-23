@@ -347,4 +347,12 @@ authoritative description of the local PSTFileFormat modifications.
     performs (scanpst: "Computed cbAMapFree of X, but header has Y"). Small stores were already
     self-consistent, so their output is byte-unchanged; only large (multi-GB) stores are corrected.
 
+- Reading large data without holding it in memory (ContinuMail, 2026-12-23):
+  - `NodeDatabse/DataTree/DataTreeStream.cs` (new), `NodeDatabse/DataTree/DataTree.cs` (`OpenRead`,
+    `ReadDataBlockWithoutCaching`, `CheckedDataLength` taken out of `GetData`) and
+    `ListsTablesAndProperties/PropertyContext/PropertyContext.cs` (`OpenExternalRecordData`): a
+    seekable stream that reads one block at a time and keeps none, with the same checks as `GetData`.
+    `BufferedBlockStore` keeps every block it reads, so an attachment was in memory several times.
+    Guarded by `tests/Mail2Pst.Integration.Tests/Reverse/ExportMemoryTests.cs`.
+
 See the project git history (`git log -- vendor/PSTFileFormat`) for the full diffs.

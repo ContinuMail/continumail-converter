@@ -59,6 +59,24 @@ namespace PSTFileFormat
             }
         }
 
+        // ContinuMail modification: read a large property without holding it in memory.
+        /// <summary>
+        /// The bytes of an external record. Those that have blocks of their own are read from the file
+        /// when needed, so the file must stay open.
+        /// </summary>
+        public System.IO.Stream OpenExternalRecordData(PropertyContextRecord record)
+        {
+            if (record.IsExternal && !record.HeapOrNodeID.IsEmpty && !record.HeapOrNodeID.IsHeapID)
+            {
+                Subnode subnode = m_subnodeBTree.GetSubnode(record.HeapOrNodeID.NodeID);
+                if (subnode != null && subnode.DataTree != null)
+                {
+                    return subnode.DataTree.OpenRead();
+                }
+            }
+            return new System.IO.MemoryStream(GetExternalRecordData(record));
+        }
+
         public void RemoveProperty(PropertyID propertyID)
         {
             PropertyContextRecord oldRecord = GetRecordByPropertyID(propertyID);

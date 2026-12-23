@@ -65,6 +65,41 @@ public class PstWriter
     // memory simultaneously.
     private const int ParseQueueCapacity = 32;
 
+    // The same limit for what those messages hold in memory. A message that is larger waits until it is alone.
+    private const long ParseQueueBytes = 64L << 20;
+
+    private sealed class QueueSpace
+    {
+        private long _used;
+
+        internal static long SizeOf(MailMessage message) =>
+            2L * ((message.TextBody?.Length ?? 0) + (message.HtmlBody?.Length ?? 0) + (message.TransportHeaders?.Length ?? 0)) +
+            message.Attachments.Sum(a => a.Content.IsTempFileBacked ? 0 : a.Content.Length);
+
+        internal void Take(long size, CancellationToken token)
+        {
+            using var wake = token.Register(() => { lock (this) Monitor.PulseAll(this); });
+            lock (this)
+            {
+                while (_used > 0 && _used + size > ParseQueueBytes)
+                {
+                    token.ThrowIfCancellationRequested();
+                    Monitor.Wait(this);
+                }
+                _used += size;
+            }
+        }
+
+        internal void Give(long size)
+        {
+            lock (this)
+            {
+                _used -= size;
+                Monitor.PulseAll(this);
+            }
+        }
+    }
+
     public PstWriter(int checkIntervalMessages = 500, int progressIntervalMessages = 25)
     {
         if (checkIntervalMessages < 1)
@@ -143,6 +178,7 @@ public class PstWriter
         // The bounded channel back-pressures the parser so it can't race far ahead.
         using var cts = new CancellationTokenSource();
         using var queue = new BlockingCollection<PlannedMessage>(boundedCapacity: ParseQueueCapacity);
+        var space = new QueueSpace();
         Exception? producerException = null;
 
         var producer = Task.Run(() =>
@@ -157,6 +193,7 @@ public class PstWriter
                 foreach (PlannedMessage msg in messages)
                 {
                     inFlight = msg;
+                    space.Take(QueueSpace.SizeOf(msg.Message), cts.Token);
                     queue.Add(msg, cts.Token);
                     inFlight = null;
                 }
@@ -193,7 +230,7 @@ public class PstWriter
             // Phase 1: mail. Phase 2: contacts — BOTH inside this try and the same open-store
             // lifecycle, so cancel/fatal cleanup (below) covers contacts as well.
             (string? currentSource, string? currentFolder, long estimatedOutputBytes) =
-                WriteMailPhase(queue, partManager, throttler, report, cancellationToken, memoryObserver);
+                WriteMailPhase(queue, space, partManager, throttler, report, cancellationToken, memoryObserver);
 
             WriteContactPhase(partManager, contacts, totalMessages, estimatedOutputBytes, report, onProgress, cancellationToken);
 
@@ -277,7 +314,7 @@ public class PstWriter
     // emit the post-Finish progress event after the contact phase). Behaviour is byte-for-byte
     // unchanged for mail. estimatedOutputBytes is run-wide here; NEVER reset on split.
     private (string? currentSource, string? currentFolder, long estimatedOutputBytes) WriteMailPhase(
-        BlockingCollection<PlannedMessage> queue, PstPartManager partManager, ProgressThrottler throttler,
+        BlockingCollection<PlannedMessage> queue, QueueSpace space, PstPartManager partManager, ProgressThrottler throttler,
         ConversionReport report, CancellationToken cancellationToken, DurableMemoryObserver? memoryObserver)
     {
         string? currentSource = null;
@@ -287,6 +324,7 @@ public class PstWriter
 
         foreach (PlannedMessage planned in queue.GetConsumingEnumerable())
         {
+            space.Give(QueueSpace.SizeOf(planned.Message));
             currentSource = planned.Message.Source.SourcePath;
             currentFolder = FolderPathDisplay.Join(planned.TargetFolderPath);
 

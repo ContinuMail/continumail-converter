@@ -778,10 +778,10 @@ public sealed class MimeReconstructor : IMimeReconstructor
     }
 
     // Classic Outlook can omit PR_ATTACH_MIME_TAG on inline images.
-    private static string? InferImageType(MemoryStream content)
+    private static string? InferImageType(Stream content)
     {
         Span<byte> prefix = stackalloc byte[8];
-        var bytes = prefix[..content.Read(prefix)];
+        var bytes = prefix[..content.ReadAtLeast(prefix, prefix.Length, throwOnEndOfStream: false)];
         content.Position = 0;
         if (bytes.SequenceEqual(new byte[] { 137, 80, 78, 71, 13, 10, 26, 10 })) return "png";
         if (bytes.StartsWith("GIF87a"u8) || bytes.StartsWith("GIF89a"u8)) return "gif";
@@ -789,16 +789,16 @@ public sealed class MimeReconstructor : IMimeReconstructor
         return null;
     }
 
-    // Instance (not static) so it can warn on invalid attachment metadata. One detached MemoryStream that
+    // Instance (not static) so it can warn on invalid attachment metadata. One stream that
     // MimeContent takes ownership of — NO extra byte[]/MemoryStream copy. On any failure before the part owns
     // the stream, dispose it so it can't leak.
     private MimePart BuildPart(PstAttachment a, bool inlinePart)
     {
         Stream source = a.OpenRead();
-        // The PST reader already returns a detached byte array in a MemoryStream.
-        // Other sources still need to be detached before enumeration advances.
-        MemoryStream content = source.GetType() == typeof(MemoryStream) && source.Position == 0
-            ? (MemoryStream)source : new MemoryStream();
+        // The PST reader returns a detached byte array in a MemoryStream, or blocks that are read while the
+        // mail is written, before the enumeration goes on. Other sources still need to be detached.
+        Stream content = (source.GetType() == typeof(MemoryStream) || source is PSTFileFormat.DataTreeStream) && source.Position == 0
+            ? source : new MemoryStream();
         try
         {
             if (!ReferenceEquals(content, source))

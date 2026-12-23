@@ -376,7 +376,7 @@ internal sealed class MailComparison(MessageObject message, MimeMessage mime, Ma
                 leaves.FirstOrDefault(l => !l.Used && l.Hash is not null && l.Hash.AsSpan().SequenceEqual(hash));
             if (found is null && mail)
             {
-                byte[]? lines = Read(() => { using Stream s = Open(pc, data); return HashLines(s); });
+                byte[]? lines = Read(() => { using Stream s = pc.OpenExternalRecordData(data); return HashLines(s); });
                 found = leaves.FirstOrDefault(l => !l.Used && l.Part is MessagePart { Message: { } m } && LinesOf(m).AsSpan().SequenceEqual(lines));
                 if (found is not null) { found.Used = true; continue; }
             }
@@ -545,23 +545,18 @@ internal sealed class MailComparison(MessageObject message, MimeMessage mime, Ma
         mime.Body.WriteTo(written, token);
         byte[]? original = Read(() =>
         {
-            using Stream s = Open(pc, data);
+            using Stream s = pc.OpenExternalRecordData(data);
             return HashLines(s, skipHeaders: true);
         });
         if (!written.Finish().AsSpan().SequenceEqual(original)) Differs(MboxReadback.Changed);
         return true;
     }
 
-    // Only one large file at a time is in memory, however many readers there are.
-    private static readonly object LargeFile = new();
     private static byte[] HashOf(PropertyContext pc, PropertyContextRecord data)
     {
-        if (pc.GetInt32Property(PropertyID.PidTagAttachSize) is > 16 * 1024 * 1024) lock (LargeFile) return Hash();
-        return Hash();
-        byte[] Hash() { using Stream s = Open(pc, data); return SHA256.HashData(s); }
+        using Stream s = pc.OpenExternalRecordData(data);
+        return SHA256.HashData(s);
     }
-
-    private static Stream Open(PropertyContext pc, PropertyContextRecord data) => new MemoryStream(pc.GetExternalRecordData(data));
 
     private byte[] LinesOf(MimeMessage mail)
     {

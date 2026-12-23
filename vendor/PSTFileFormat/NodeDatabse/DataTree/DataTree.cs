@@ -431,6 +431,55 @@ namespace PSTFileFormat
             base.SaveChanges();
         }
 
+        // ContinuMail modification: read a large data tree without holding it in memory.
+        /// <summary>
+        /// The bytes of the data tree, read from the file block by block. The file must stay open.
+        /// </summary>
+        public DataTreeStream OpenRead()
+        {
+            return new DataTreeStream(this);
+        }
+
+        internal int CheckedDataLength(int blockCount)
+        {
+            int length = TotalDataLength;
+            if (length > (long)blockCount * DataBlock.MaximumDataLength ||
+                (!File.BaseStream.CanWrite && length > File.BaseStream.Length))
+            {
+                throw new System.IO.InvalidDataException("Invalid data tree length");
+            }
+            return length;
+        }
+
+        private int m_lastXBlockIndex = -1;
+        private XBlock m_lastXBlock;
+
+        internal byte[] ReadDataBlockWithoutCaching(int dataBlockIndex)
+        {
+            if (!(m_rootBlock is XBlock) && !(m_rootBlock is XXBlock))
+            {
+                return GetDataBlock(dataBlockIndex).Data;
+            }
+            XBlock list = m_rootBlock as XBlock;
+            if (list == null)
+            {
+                int xBlockIndex = dataBlockIndex / XBlock.MaximumNumberOfDataBlocks;
+                if (xBlockIndex != m_lastXBlockIndex)
+                {
+                    m_lastXBlock = (XBlock)GetBlock(((XXBlock)m_rootBlock).rgbid[xBlockIndex]);
+                    m_lastXBlockIndex = xBlockIndex;
+                }
+                list = m_lastXBlock;
+                dataBlockIndex %= XBlock.MaximumNumberOfDataBlocks;
+            }
+            DataBlock block = File.FindBlockByBlockID(list.rgbid[dataBlockIndex].Value) as DataBlock;
+            if (block == null)
+            {
+                throw new System.IO.InvalidDataException("Missing data block");
+            }
+            return block.Data;
+        }
+
         /// <summary>
         /// Return the bytes of the entire data tree
         /// </summary>
@@ -438,13 +487,8 @@ namespace PSTFileFormat
         {
             // ContinuMail modification: the declared length comes from the file. Check it before allocating,
             // and never return a buffer padded with bytes that no block supplied.
-            int length = TotalDataLength;
             int blockCount = DataBlockCount;
-            if (length > (long)blockCount * DataBlock.MaximumDataLength ||
-                (!File.BaseStream.CanWrite && length > File.BaseStream.Length))
-            {
-                throw new System.IO.InvalidDataException("Invalid data tree length");
-            }
+            int length = CheckedDataLength(blockCount);
             byte[] result = new byte[length];
             int bytesCopied = 0;
             for (int blockIndex = 0; blockIndex < blockCount; blockIndex++)

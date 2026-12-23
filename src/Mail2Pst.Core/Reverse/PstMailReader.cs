@@ -366,6 +366,7 @@ public static class PstMailReader
     private sealed class ReadBudget(long fileLength, ExportTotal total, Action<string>? sink, CancellationToken token)
     {
         private const int MaxEmbedded = 10_000;
+        private const long InMemory = 4 << 20;
         private readonly long _messageLimit = 4 * fileLength + (64L << 20), _exportLimit = 10 * fileLength + (256L << 20);
         private int _embedded;
         private long _content, _attachmentBytes;
@@ -407,7 +408,9 @@ public static class PstMailReader
             return data;
         }
 
-        public byte[] ReadAttachment(Func<byte[]> read, string where, ref bool counted)
+        // Small files are read at once. A mail is written only after all of it could be read, so a larger file is
+        // read twice: here to find damage, and again while the mail is written.
+        public Stream OpenAttachment(Func<Stream> open, string where, ref bool counted)
         {
             token.ThrowIfCancellationRequested();
             if (!counted && AttachmentsExceeded)
@@ -415,8 +418,20 @@ public static class PstMailReader
                 ReportLimit(where);
                 throw new SharedContentLimitException();
             }
-            byte[] data = read();
-            if (!counted) Add(ref _attachmentBytes, data.LongLength);
+            Stream data = open();
+            if (data is not MemoryStream && (data.Length > InMemory || _attachmentBytes > 8 * InMemory))
+            {
+                if (!counted) data.CopyTo(Stream.Null);
+                data.Position = 0;
+            }
+            else if (data is not MemoryStream)
+            {
+                var copy = new byte[data.Length];
+                data.ReadExactly(copy);
+                if (data.ReadByte() >= 0) throw new InvalidDataException("Invalid data tree length");
+                data = new MemoryStream(copy, 0, copy.Length, false, true);
+            }
+            if (!counted) Add(ref _attachmentBytes, data.Length);
             counted = true;
             return data;
         }
@@ -657,16 +672,25 @@ public static class PstMailReader
                       ?? Text(PropertyID.PidTagAttachFilename)
                       ?? Text(PropertyID.PidTagDisplayName) ?? string.Empty;
         bool counted = false;
+        long? size = null;
+        using (Stream? opened = Openable()) size = opened?.Length;
         return new PstAttachment(
             name, Text(PropertyID.PidTagAttachMimeTag), Text(PropertyID.PidTagAttachContentId),
             IsInline: hidden || referenced,
-            OpenRead: () => new MemoryStream(budget.ReadAttachment(() => att.PC.GetExternalRecordData(data), where, ref counted)),
-            Length: null)
+            OpenRead: () => budget.OpenAttachment(() => att.PC.OpenExternalRecordData(data), where, ref counted),
+            Length: size)
         {
             ContentLocation = Text(PropertyID.PidTagAttachContentLocation),
             Charset = Text(Writing.AttachmentWriter.TextAttachmentCharset),
             Location = where,
         };
+
+        // Damage is reported when the attachment is read.
+        Stream? Openable()
+        {
+            try { return att.PC.OpenExternalRecordData(data); }
+            catch (Exception ex) when (MimeReconstructor.IsDamage(ex)) { return null; }
+        }
     }
 
     // An attached email is a message object in the attachment's subnodes. Read it like a top-level message.

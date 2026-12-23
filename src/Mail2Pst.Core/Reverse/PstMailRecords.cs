@@ -13,9 +13,9 @@ public enum PstRecipientKind { To, Cc, Bcc }
 public sealed record PstRecipient(string Address, string? DisplayName, PstRecipientKind Kind);
 
 /// <summary>
-/// One attachment. <see cref="OpenRead"/> is deferred and materializes the payload on demand — it MUST
-/// be invoked while the source PST is still open (i.e. during enumeration of the owning message).
-/// <see cref="Length"/> is null when unknown without reading (the current vendored reader).
+/// One attachment. <see cref="OpenRead"/> is deferred. It MUST be invoked, and its stream read, while the
+/// source PST is still open (i.e. during enumeration of the owning message): a large file is read from
+/// the PST block by block. <see cref="Length"/> is null when the PST does not state it.
 /// </summary>
 public sealed record PstAttachment(
     string FileName, string? ContentType, string? ContentId, bool IsInline,
