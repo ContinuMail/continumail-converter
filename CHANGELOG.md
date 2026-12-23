@@ -22,6 +22,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Report delivery reports, read receipts and meeting messages on export. Their title, text and files are exported, but not who failed to get the mail or when the meeting is.
 - Keep commas and comments between the message IDs in `References` on export. They became an ID of their own or disappeared.
 - Export large attachments from PST in pieces. Two attachments of 300 MB needed 3.9 GB of memory and now less than 400 MB. On import, mail that waits to be written is limited by its size too.
+- Keep the Reply-To address on export when Exchange wrote the list without filling up its last entry. It was left out, with a warning, when the stored internet headers did not have it either.
 - Report a subject that is cut at 253 characters. This happened without a word.
 - Compare every imported mail with its original: texts, files, subject and people. Anything left out, changed or added makes the result incomplete. Mail inside a bounce or an unmarked forward was left out without a word; it is still left out, but now reported.
 - Export senders and recipients without a domain, such as `MAILER-DAEMON` and `root`. They were left out.

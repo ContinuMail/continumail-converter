@@ -184,6 +184,20 @@ public class MboxReadbackTests
         Assert.Equal(new[] { "content-changed" }, Codes(m => m.Headers.Remove("X-Two"), mail));
     }
 
+    // A domain with other letters has a second spelling, which mail uses. Everything else in an address must stay.
+    [Fact]
+    public void DomainWithOtherLetters_IsTheSameInBothSpellings()
+    {
+        MailMessage Mail(string domain) => new()
+        {
+            From = new() { Name = "Anna", Email = "anna@" + domain }, Sender = new() { Email = "office@" + domain }, To = { new() { Email = "bo@" + domain } },
+            ReplyTo = { new() { Name = "Desk", Email = "desk@" + domain } },
+        };
+        Assert.Empty(Codes(null, Mail("blåbær.example.com"), Mail("xn--blbr-roah.example.com")));
+        Assert.Equal(new[] { "address-changed" }, Codes(m => m.To.Mailboxes.Single().Address = "bo@blabaer.example.com", Mail("blåbær.example.com")));
+        Assert.Equal(new[] { "address-changed" }, Codes(m => m.To.Mailboxes.Single().Address = "BO@blåbær.example.com", Mail("blåbær.example.com")));
+    }
+
     [Fact]
     public void CommasBetweenReferences_AreKept() => Assert.Empty(Codes(null, new MailMessage { References = "<a@example.com> , <b@example.com>" }));
 

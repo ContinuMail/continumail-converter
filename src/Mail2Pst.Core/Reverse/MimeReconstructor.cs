@@ -854,7 +854,7 @@ public sealed class MimeReconstructor : IMimeReconstructor
             var entry = data[..length];
             data = data[length..];
             // Outlook can write nonzero alignment bytes. They are not part of the address.
-            int padding = (4 - length % 4) % 4;
+            int padding = i == count - 1 && data.IsEmpty ? 0 : (4 - length % 4) % 4;   // Exchange does not fill up the last one
             if (padding > data.Length) return false;
             data = data[padding..];
             if (!entry[4..20].SequenceEqual(OneOffUid) || BinaryPrimitives.ReadUInt16LittleEndian(entry[20..]) != 0)

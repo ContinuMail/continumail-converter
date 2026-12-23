@@ -618,6 +618,23 @@ public class MimeReconstructorTests
         Assert.Contains(warnings, w => w.Contains("Reply-To"));
     }
 
+    // Exchange does not fill up the last entry.
+    [Theory]
+    [InlineData("a@example.org")]
+    [InlineData("ab@example.org")]
+    public void ReplyTo_LastEntryWithoutPadding_IsRead(string last)
+    {
+        byte[] Entry(string address) => Mail2Pst.Core.Writing.ReplyRecipientEntries.BuildOneOffEntryId("User", address);
+        byte[] list = FlatEntries(Entry("first@example.org"), Entry(last));
+        int padding = (4 - Entry(last).Length % 4) % 4;
+        list = list[..^padding];
+        BitConverter.GetBytes(list.Length - 8).CopyTo(list, 4);
+        var warnings = new List<string>();
+        using var mime = new MimeReconstructor(warnings.Add).Reconstruct(Msg() with { ReplyRecipientEntries = list });
+        Assert.Equal(new[] { "first@example.org", last }, mime.ReplyTo.Mailboxes.Select(m => m.Address));
+        Assert.Empty(warnings);
+    }
+
     [Theory]
     [InlineData(1252, "François €")]
     [InlineData(null, "")]

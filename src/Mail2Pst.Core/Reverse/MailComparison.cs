@@ -240,7 +240,7 @@ internal sealed class MailComparison(MessageObject message, MimeMessage mime, Ma
         if (from.Count == 0 && !nobody) Lost(MboxReadback.Address, "address-reconstruction-failed", "sender-omitted");
         Check(mime.From, from);
 
-        bool same = Same(sender, from.FirstOrDefault()?.Address);
+        bool same = Same(OnWire(sender), OnWire(from.FirstOrDefault()?.Address));
         List<Person> written = mime.Sender is null ? [] : PeopleOf(new InternetAddressList { mime.Sender });
         if (sender is null)
         {
@@ -288,8 +288,19 @@ internal sealed class MailComparison(MessageObject message, MimeMessage mime, Ma
     // The import stores the address as the name when there is none, as Outlook does.
     private void Compare(List<Person> written, List<Person> expected)
     {
-        static string Name(Person p) => Same(p.Name, p.Address) ? "" : Collapse(p.Name);
-        if (!written.Select(p => (p.Address, Name(p))).SequenceEqual(expected.Select(p => (p.Address, Name(p))))) Differs(MboxReadback.Address);
+        static string Name(Person p) => Same(OnWire(p.Name), OnWire(p.Address)) ? "" : Collapse(p.Name);
+        if (!written.Select(p => (OnWire(p.Address), Name(p))).SequenceEqual(expected.Select(p => (OnWire(p.Address), Name(p))))) Differs(MboxReadback.Address);
+    }
+
+    private static readonly IdnMapping Idn = new() { AllowUnassigned = true };
+
+    // Mail writes a domain with letters outside ASCII in its other spelling (RFC 5890). Both are the same domain.
+    private static string OnWire(string? address)
+    {
+        int at = address?.LastIndexOf('@') ?? -1;
+        if (at < 0 || Ascii.IsValid(address.AsSpan(at))) return address ?? "";
+        try { return address![..(at + 1)] + Idn.GetAscii(address[(at + 1)..]); }
+        catch (ArgumentException) { return address!; }
     }
 
     // FLATENTRYLIST ([MS-OXCDATA] 2.3.3) of one-off entries (2.2.5.1). Null when it holds anything else.
