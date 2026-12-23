@@ -58,6 +58,14 @@ namespace PSTFileFormat
             }
         }
 
+        // ContinuMail modification: for callers that only read. The block may be the one in the buffer,
+        // so they must not change it. A block that is not in the buffer is not added.
+        protected Block GetBlockForReading(ulong blockID)
+        {
+            Block block;
+            return m_blockBuffer.TryGetValue(blockID, out block) ? block : m_file.FindBlockByBlockID(blockID);
+        }
+
         protected bool IsBlockPendingWrite(Block block)
         {
             return IsBlockPendingWrite(block.BlockID);

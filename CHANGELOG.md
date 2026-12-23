@@ -12,6 +12,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Recover SMTP Reply-To entries and legacy display names during export. Check transport headers when the recipient list cannot be decoded. Warn when attachment data is absent or unsupported.
 
 ### Changed
+- Read PST files with fewer copies in memory, and compute checksums with processor instructions. Exports and imports are faster, and checking every mail costs much less.
 - A Thunderbird star becomes a plain Outlook flag instead of a yellow "Star" category, and a plain flag becomes a star on export. The flag does not appear in the To-Do list. A category named "Star" is now always a tag.
 - Do not add a plain-text copy to HTML-only mail. Outlook makes its own preview.
 

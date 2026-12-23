@@ -88,7 +88,7 @@ internal sealed class MailComparison(MessageObject message, MimeMessage mime, Ma
     /// <summary>The fields of a block of internet headers, unfolded. It ends at the first blank line.</summary>
     internal static List<(string Name, string Value)> Split(string? block)
     {
-        var fields = new List<(string, string)>();
+        var fields = new List<(string Name, StringBuilder Value)>();
         foreach (string line in Regex.Split((block ?? "").TrimStart('\r', '\n'), "\r\n|\r|\n"))
         {
             if (line.Length == 0)
@@ -96,13 +96,13 @@ internal sealed class MailComparison(MessageObject message, MimeMessage mime, Ma
                 if (fields.Count > 0) break;
                 continue;
             }
-            if (line[0] is ' ' or '\t') { if (fields.Count > 0) fields[^1] = (fields[^1].Item1, fields[^1].Item2 + " " + line); continue; }
+            if (line[0] is ' ' or '\t') { if (fields.Count > 0) fields[^1].Value.Append(' ').Append(line); continue; }
             Match m = Regex.Match(line, @"^([!-9;-~]+)[ \t]*:");
             // A line that is no field ends the one before it, so what follows is not its continuation.
-            fields.Add(m.Success ? (m.Groups[1].Value, line[m.Length..]) : ("", ""));
+            fields.Add(m.Success ? (m.Groups[1].Value, new StringBuilder(line, m.Length, line.Length - m.Length, 0)) : ("", new StringBuilder()));
         }
-        fields.RemoveAll(f => f.Item1.Length == 0);
-        return fields.ConvertAll(f => (f.Item1, Collapse(f.Item2)));
+        fields.RemoveAll(f => f.Name.Length == 0);
+        return fields.ConvertAll(f => (f.Name, Collapse(f.Value.ToString())));
     }
 
     private string? Stored(string name) => _stored.FirstOrDefault(f => Same(f.Name, name)).Value;

@@ -355,4 +355,17 @@ authoritative description of the local PSTFileFormat modifications.
     `BufferedBlockStore` keeps every block it reads, so an attachment was in memory several times.
     Guarded by `tests/Mail2Pst.Integration.Tests/Reverse/ExportMemoryTests.cs`.
 
+- Faster reading (ContinuMail, 2026-12-23). The bytes and the checks are the same:
+  - `NodeDatabse/DataTree/DataBlock.cs`, `NodeDatabse/Block/Block.cs`,
+    `NodeDatabse/Block/BufferedBlockStore.cs` (`GetBlockForReading`), `NodeDatabse/DataTree/DataTree.cs`
+    (`GetData`, `ReadDataBlockWithoutCaching`) and `ListsTablesAndProperties/HeapOnNode/HeapOnNode.cs`:
+    a block that is only read is no longer copied, cached and cloned. Reading a large property took
+    more than nine times its size in memory. Code that writes still gets its own copy.
+    Guarded by `tests/Mail2Pst.Core.Tests/PSTFileFormat/BlockReadingCostTests.cs`.
+  - `NodeDatabse/PSTCRCCalculation.cs`: the CRC uses the PCLMULQDQ instruction where the processor has
+    it, and the tables elsewhere. Guarded for every length by
+    `tests/Mail2Pst.Core.Tests/PSTFileFormat/CrcTests.cs`.
+  - `ListsTablesAndProperties/BTreeOnHeap/BTreeOnHeapDataRecord.cs`: records are created directly, not
+    through reflection.
+
 See the project git history (`git log -- vendor/PSTFileFormat`) for the full diffs.

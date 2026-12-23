@@ -176,6 +176,7 @@ internal static class MboxReadback
         private readonly ParserOptions _options = ParserOptions.Default.Clone();
         private (string Path, FileStream Stream)? _mbox;
         private PSTFolder? _folder;
+        private byte[] _mail = [];   // the bytes of the current mail, used again for the next one
 
         internal Reader(string pstPath)
         {
@@ -234,9 +235,9 @@ internal static class MboxReadback
             Stream bytes;
             if (length <= InMemory)
             {
-                var copy = new byte[length];
-                file.ReadExactly(copy);
-                bytes = new MemoryStream(copy, 0, copy.Length, false, true);
+                if (_mail.Length < length) _mail = new byte[Math.Max(length, Math.Min(2 * _mail.Length, InMemory))];
+                file.ReadExactly(_mail, 0, (int)length);
+                bytes = new MemoryStream(_mail, 0, (int)length, false, true);
             }
             else bytes = new Section(file, mail.Start, length);
             return MboxEntry.Open(bytes, token);
@@ -265,8 +266,11 @@ internal static class MboxReadback
             bool atStart = true;
             int quotes = 0, matched = 0;       // at the start of a line: how many '>', then how much of "From "
             uint tail = 0;
-            var buffer = new byte[81920];
-            for (int read; (read = bytes.Read(buffer, 0, buffer.Length)) > 0; at += read)
+            // Bytes that are in memory already are not copied again.
+            byte[]? buffer = bytes is MemoryStream memory && memory.TryGetBuffer(out ArraySegment<byte> all) && all.Offset == 0 ? all.Array! : null;
+            bool copied = buffer is null;
+            buffer ??= new byte[81920];
+            for (int read; (read = copied ? bytes.Read(buffer, 0, buffer.Length) : at == 0 ? (int)bytes.Length : 0) > 0; at += read)
             {
                 token.ThrowIfCancellationRequested();
                 for (int i = 0; i < read; i++)

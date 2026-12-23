@@ -454,8 +454,13 @@ namespace PSTFileFormat
         private int m_lastXBlockIndex = -1;
         private XBlock m_lastXBlock;
 
+        // The caller must not change the result.
         internal byte[] ReadDataBlockWithoutCaching(int dataBlockIndex)
         {
+            if (m_rootBlock is DataBlock && dataBlockIndex == 0)
+            {
+                return ((DataBlock)m_rootBlock).Data;
+            }
             if (!(m_rootBlock is XBlock) && !(m_rootBlock is XXBlock))
             {
                 return GetDataBlock(dataBlockIndex).Data;
@@ -466,13 +471,13 @@ namespace PSTFileFormat
                 int xBlockIndex = dataBlockIndex / XBlock.MaximumNumberOfDataBlocks;
                 if (xBlockIndex != m_lastXBlockIndex)
                 {
-                    m_lastXBlock = (XBlock)GetBlock(((XXBlock)m_rootBlock).rgbid[xBlockIndex]);
+                    m_lastXBlock = (XBlock)GetBlockForReading(((XXBlock)m_rootBlock).rgbid[xBlockIndex].Value);
                     m_lastXBlockIndex = xBlockIndex;
                 }
                 list = m_lastXBlock;
                 dataBlockIndex %= XBlock.MaximumNumberOfDataBlocks;
             }
-            DataBlock block = File.FindBlockByBlockID(list.rgbid[dataBlockIndex].Value) as DataBlock;
+            DataBlock block = GetBlockForReading(list.rgbid[dataBlockIndex].Value) as DataBlock;
             if (block == null)
             {
                 throw new System.IO.InvalidDataException("Missing data block");
@@ -491,9 +496,10 @@ namespace PSTFileFormat
             int length = CheckedDataLength(blockCount);
             byte[] result = new byte[length];
             int bytesCopied = 0;
+            m_lastXBlockIndex = -1;   // the tree may have changed since the last read
             for (int blockIndex = 0; blockIndex < blockCount; blockIndex++)
             {
-                byte[] blockData = GetDataBlock(blockIndex).Data;
+                byte[] blockData = ReadDataBlockWithoutCaching(blockIndex);
                 if (blockData.Length > length - bytesCopied)
                 {
                     throw new System.IO.InvalidDataException("Invalid data tree length");

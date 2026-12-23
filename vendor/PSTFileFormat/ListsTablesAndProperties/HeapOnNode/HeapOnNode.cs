@@ -97,10 +97,11 @@ namespace PSTFileFormat
 
         private HeapOnNodeBlockData GetBlockDataUnbuffered(int blockIndex)
         {
-            DataBlock block = DataTree.GetDataBlock(blockIndex);
+            // ContinuMail modification: the items are copied out below, so a file that is only read needs no other copy.
+            byte[] data = DataTree.File.BaseStream.CanWrite ? DataTree.GetDataBlock(blockIndex).Data : DataTree.ReadDataBlockWithoutCaching(blockIndex);
             if (blockIndex == 0)
             {
-                HeapOnNodeFirstBlockData heapFirstBlock = new HeapOnNodeFirstBlockData(block.Data);
+                HeapOnNodeFirstBlockData heapFirstBlock = new HeapOnNodeFirstBlockData(data);
                 return heapFirstBlock;
             }
             else
@@ -109,12 +110,12 @@ namespace PSTFileFormat
                 // (that is, data block 8, data block 136, data block 264, and so on).
                 if (blockIndex % 128 == 8)
                 {
-                    HeapOnNodeBitmapBlockData bitmapBlock = new HeapOnNodeBitmapBlockData(block.Data);
+                    HeapOnNodeBitmapBlockData bitmapBlock = new HeapOnNodeBitmapBlockData(data);
                     return bitmapBlock;
                 }
                 else
                 {
-                    HeapOnNodePageBlockData pageBlock = new HeapOnNodePageBlockData(block.Data);
+                    HeapOnNodePageBlockData pageBlock = new HeapOnNodePageBlockData(data);
                     return pageBlock;
                 }
             }

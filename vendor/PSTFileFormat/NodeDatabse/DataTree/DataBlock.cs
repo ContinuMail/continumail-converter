@@ -33,7 +33,8 @@ namespace PSTFileFormat
             Array.Copy(buffer, Data, BlockTrailer.cb);
 
             // DataBlock's data may be decoded
-            Data = GetDecodedData();
+            // ContinuMail modification: decode the copy made above, not a copy of the copy.
+            Decode(Data);
         }
 
         public override void WriteDataBytes(byte[] buffer, ref int offset)
@@ -47,6 +48,12 @@ namespace PSTFileFormat
         {
             byte[] result = new byte[Data.Length];
             Array.Copy(Data, result, Data.Length);
+            Decode(result);
+            return result;
+        }
+
+        private void Decode(byte[] result)
+        {
             if (m_bCryptMethod == bCryptMethodName.NDB_CRYPT_PERMUTE)
             {
                 PSTEncryptionUtils.CryptPermute(result, result.Length, false);
@@ -59,7 +66,6 @@ namespace PSTFileFormat
                 uint key = (uint)(BlockID.Value & 0xFFFFFFFF);
                 PSTEncryptionUtils.CryptCyclic(result, result.Length, key);
             }
-            return result;
         }
 
         public byte[] GetEncodedData()
