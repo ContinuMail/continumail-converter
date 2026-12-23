@@ -16,6 +16,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Do not add a plain-text copy to HTML-only mail. Outlook makes its own preview.
 
 ### Fixed
+- Read text, subjects and names in windows-1252, windows-1251, Asian and other older character sets correctly. Without a Thunderbird index file (`.msf`) they were read as Latin-1, so `€` and curly quotes were lost and Cyrillic or Asian text became other letters, without a warning. Versions up to 0.3.4 are affected.
+- Report mail that names an unknown character set, a date that cannot be read, a sender that cannot be read, a renamed file, and plain text that is missing from the HTML.
+- Report old recipients or authors that only the stored internet headers have on export. Do not export an old Sender when the PST names someone else.
+- Keep a PST delivery time that differs by more than a minute from the `Received` headers on export.
 - Show in the Windows app when a conversion is not complete, with the number of each problem and the folder that holds the result. When the source was damaged, the partial result can be kept. It stays marked as partial.
 - Say after a cancelled conversion only what really happened to the files, and name the folders of this and earlier runs that hold unfinished files.
 - Do not stop a running conversion when the Windows app is closed. Cancel it first.

@@ -199,6 +199,36 @@ public class MboxReadbackTests
     }
 
     [Fact]
+    public void PeopleOnlyInTheStoredHeaders_AreReported() =>
+        Assert.Equal(new[] { "stored-value-unverified" }, Codes(null, new MailMessage { TransportHeaders = "To: old@example.com\r\n" }));
+
+    [Fact]
+    public void SenderThatThePstDoesNotName_IsDetected() =>
+        Assert.Equal(new[] { "address-changed" }, Codes(m => m.Sender = new MailboxAddress("Eve", "eve@example.com"),
+            new MailMessage { From = new() { Name = "Anna", Email = "anna@example.com" } }));
+
+    [Fact]
+    public void DeliveryTimeThatNoReceivedFieldHas_IsCompared()
+    {
+        MailMessage mail = new() { Date = new(2024, 1, 1, 9, 0, 0, TimeSpan.Zero), ReceivedDate = new(2024, 3, 1, 10, 0, 0, TimeSpan.Zero),
+            TransportHeaders = "Received: from a.example.com; Mon, 1 Jan 2024 10:00:00 +0000\r\n" };
+        Assert.Empty(Codes(null, mail));
+        Assert.Equal(new[] { "content-changed" }, Codes(m => m.Headers.Remove("Delivery-Date"), mail));
+    }
+
+    [Fact]
+    public void NamedBody_KeepsItsName()
+    {
+        const string source = "From: a@example.com\r\nMIME-Version: 1.0\r\nContent-Type: text/html; charset=utf-8; name=\"mail.html\"\r\n\r\n<p>Hi</p>";
+        using var mime = MimeMessage.Load(new MemoryStream(Encoding.ASCII.GetBytes(source)));
+        MailMessage Mapped() => new Mail2Pst.Core.Parsing.Mime.MimeMessageMapper().Map(mime, new SourceReference(), new List<string>());
+        string? name = null;
+        Assert.Empty(Codes(m => name = ((MimePart)m.Body!).FileName, Mapped()));
+        Assert.Equal("mail.html", name);
+        Assert.Equal(new[] { "content-changed" }, Codes(m => ((MimePart)m.Body!).FileName = null, Mapped()));
+    }
+
+    [Fact]
     public void CommasBetweenReferences_AreKept() => Assert.Empty(Codes(null, new MailMessage { References = "<a@example.com> , <b@example.com>" }));
 
     // The way a category is written cannot hold every name (FID-023). The user must know that it is another one.

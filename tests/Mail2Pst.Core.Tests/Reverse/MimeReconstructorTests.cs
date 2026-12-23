@@ -717,7 +717,7 @@ public class MimeReconstructorTests
 
     [Theory]
     [InlineData(null, 0, null)]
-    [InlineData("Received: from example.org; Tue, 01 Jun 2021 12:00:00 +0000\r\n", 1, null)]
+    [InlineData("Received: from example.org; Tue, 01 Jun 2021 12:00:00 +0000\r\n", 1, "Thu, 01 Jan 1970 01:00:00 +0000")]
     [InlineData("Delivery-Date: Tue, 01 Jun 2021 12:00:00 +0000\r\n", 0, "Tue, 01 Jun 2021 12:00:00 +0000")]
     [InlineData("Received: unknown\r\n", 1, "Thu, 01 Jan 1970 01:00:00 +0000")]
     public void DeliveryTime_PreservesUsableHeadersAndAvoidsRedundantDates(
@@ -1074,6 +1074,56 @@ public class MimeReconstructorTests
             new MimeReconstructor(ExportIssues.Sink<string>((_, code, origin) => issues.Add((code, origin)))).Reconstruct(message);
             Assert.Equal(IssueOrigin.Converter, Assert.Single(issues).Origin);
         }
+    }
+
+    private static (MimeMessage Mail, string[] Codes) Rebuild(PstMailMessage message)
+    {
+        var codes = new List<string>();
+        MimeMessage mail = new MimeReconstructor(ExportIssues.Sink<string>((_, code, _) => codes.Add(code))).Reconstruct(message);
+        return (mail, codes.ToArray());
+    }
+
+    // The user may have removed everyone from a mail before sending it again.
+    [Theory]
+    [InlineData("To: old@example.com\r\n", "stored-value-unverified")]
+    [InlineData("Cc: old@example.com\r\n", "stored-value-unverified")]
+    [InlineData("To: undisclosed-recipients:;\r\n", null)]
+    public void StoredRecipientsOfAMailWithoutAny_AreReported(string headers, string? code) =>
+        Assert.Equal(code is null ? [] : new[] { code }, Rebuild(Msg(transportHeaders: headers)).Codes);
+
+    [Fact]
+    public void StoredSenderOfSomeoneElse_IsNotUsed()
+    {
+        PstMailMessage message = Msg(from: "mona@example.com", fromName: "Mona", transportHeaders: "Sender: Old <old@example.com>\r\n") with
+            { SenderAddress = "/O=X/CN=1", SenderName = "New Secretary" };
+        var (mail, codes) = Rebuild(message);
+        Assert.Null(mail.Sender);
+        Assert.DoesNotContain("old@example.com", Serialize(mail));
+        Assert.Equal(new[] { "sender-omitted" }, codes);
+        (mail, codes) = Rebuild(message with { SenderName = "old" });
+        Assert.Equal("old@example.com", mail.Sender.Address);
+        Assert.Empty(codes);
+    }
+
+    [Fact]
+    public void StoredAuthorUnderAnotherName_IsReported()
+    {
+        PstMailMessage message = Msg(from: null, fromName: "New Boss", transportHeaders: "From: Old <old@example.com>\r\n");
+        Assert.Equal(new[] { "stored-value-unverified" }, Rebuild(message).Codes);
+        Assert.Empty(Rebuild(message with { FromName = "Old" }).Codes);
+    }
+
+    // Seconds differ between servers. A month does not.
+    [Theory]
+    [InlineData(40, false)]
+    [InlineData(5_000_000, true)]
+    public void DeliveryTimeThatNoReceivedFieldHas_IsWritten(int seconds, bool written)
+    {
+        var received = new DateTimeOffset(2024, 1, 1, 10, 0, 0, TimeSpan.Zero);
+        var (mail, codes) = Rebuild(Msg(date: received, transportHeaders: "Received: from a.example.com; Mon, 1 Jan 2024 10:00:00 +0000\r\n") with
+            { DeliveryTime = received.AddSeconds(seconds) });
+        Assert.Equal(written, mail.Headers.Contains(HeaderId.DeliveryDate));
+        Assert.Empty(codes);
     }
 
     [Fact]

@@ -83,6 +83,41 @@ public class BodyStructureTests
         Assert.Equal("blå\r\nда", m.TextBody);
     }
 
+    // Some programs give the text itself a file name. It is still what the mail shows, and the name is kept in the layout.
+    public static TheoryData<string, string?, string?> NamedBodies => new()
+    {
+        { "Content-Type: text/html; charset=utf-8; name=\"mail.html\"\n\n<p>Hi</p>", null, "<p>Hi</p>" },
+        { "Content-Type: text/plain; name=\"message.txt\"\nContent-Disposition: inline; filename=\"message.txt\"\n\nHi", "Hi", null },
+        { Multi("alternative", "Content-Type: text/plain; name=\"a.txt\"\n\nHi", "Content-Type: text/html; name=\"a.html\"\n\n<p>Hi</p>"), "Hi", "<p>Hi</p>" },
+        { Multi("related; type=\"text/html\"", "Content-Type: text/html; name=\"a.html\"\n\n<p>Hi</p>", Image + "Content-ID: <p@example.com>\n\nAAAA"), null, "<p>Hi</p>" },
+        { Multi("mixed", "Content-Type: text/html; name=\"a.html\"\n\n<p>Hi</p>", Image + "Content-Disposition: attachment; filename=\"p.png\"\n\nAAAA"), null, "<p>Hi</p>" },
+    };
+
+    [Theory, MemberData(nameof(NamedBodies))]
+    public void NamedText_IsTheBody(string mail, string? text, string? html)
+    {
+        MailMessage m = Map(mail);
+        Assert.Equal((text, html), (m.TextBody, m.HtmlBody));
+        Assert.DoesNotContain(m.Attachments, a => a.MimeType.StartsWith("text/"));
+        using MimeMessage original = Load(mail);
+        var warnings = new List<string>();
+        MailInventory.Compare(original, m, warnings);
+        Assert.Empty(warnings);
+        Assert.Contains(original.BodyParts.OfType<TextPart>().First().FileName, m.Layout);
+    }
+
+    [Theory]
+    [InlineData("Content-Type: text/plain; name=\"notes.txt\"\n\nNotes")]
+    [InlineData("Content-Type: text/plain; name=\"notes.txt\"\nContent-Disposition: inline\n\nNotes")]
+    [InlineData("Content-Type: text/plain\nContent-Disposition: attachment; filename=\"notes.txt\"\n\nNotes")]
+    public void NamedTextBesideTheBody_StaysAFile(string part)
+    {
+        MailMessage m = Map(Multi("mixed", Plain + "Hi", part));
+        Assert.Equal("Hi", m.TextBody);
+        Assert.Equal("notes.txt", Assert.Single(m.Attachments).FileName);
+        Assert.Empty(Map("Content-Type: text/plain\nContent-Disposition: attachment; filename=\"notes.txt\"\n\nNotes").TextBody ?? "");
+    }
+
     [Fact]
     public void Alternative_IsNotJoined()
     {

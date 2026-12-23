@@ -128,7 +128,9 @@ internal sealed class MailComparison(MessageObject message, MimeMessage mime, Ma
 
         DateTimeOffset? sent = Time(0x0039);
         Date("Date", sent);
-        if (Time(0x0E06) is { } delivered && delivered.ToUnixTimeSeconds() != sent?.ToUnixTimeSeconds() && !mime.Headers.Contains("Received")) Date("Delivery-Date", delivered);
+        if (Time(0x0E06) is { } delivered && !IsAt("Delivery-Date", delivered) &&
+            (Received() is { } hop ? (delivered - hop).Duration() > TimeSpan.FromMinutes(1) : delivered.ToUnixTimeSeconds() != sent?.ToUnixTimeSeconds()))
+            Lost(MboxReadback.Changed, "stored-value-unverified");
         if (Time(0x0015) is { } expires && !IsAt("Expires", expires) && !IsAt("Expiry-Date", expires)) Differs(MboxReadback.Changed);
 
         if (Number(0x0017) is { } importance)
@@ -153,6 +155,14 @@ internal sealed class MailComparison(MessageObject message, MimeMessage mime, Ma
     private void Date(string field, DateTimeOffset? value)
     {
         if (value is { } time ? !IsAt(field, time) : Written(field) != Stored(field)) Differs(MboxReadback.Changed);
+    }
+
+    // The last server that wrote a time that can be read.
+    private DateTimeOffset? Received()
+    {
+        foreach (string value in mime.Headers.Where(h => h.Id == HeaderId.Received).Select(h => h.Value))
+            if (value.LastIndexOf(';') is >= 0 and var at && DateUtils.TryParse(value[(at + 1)..], out DateTimeOffset time) && time != DateTimeOffset.MinValue) return time;
+        return null;
     }
 
     private bool IsAt(string field, DateTimeOffset time) =>
@@ -238,6 +248,8 @@ internal sealed class MailComparison(MessageObject message, MimeMessage mime, Ma
         List<Person> from = author is not null ? [new(author, authorName ?? "")] : FromStored("From");
         if (from.Count == 0 && nobody && sender is not null) from = [new(sender, senderName ?? "")];
         if (from.Count == 0 && !nobody) Lost(MboxReadback.Address, "address-reconstruction-failed", "sender-omitted");
+        else if (author is null && from.Count > 0 && !string.IsNullOrWhiteSpace(authorName) && !from.Any(p => Same(p.Name, authorName) || Same(p.Address, authorName)))
+            Lost(MboxReadback.Address, "stored-value-unverified");
         Check(mime.From, from);
 
         bool same = Same(OnWire(sender), OnWire(from.FirstOrDefault()?.Address));
@@ -245,6 +257,9 @@ internal sealed class MailComparison(MessageObject message, MimeMessage mime, Ma
         if (sender is null)
         {
             if (written.Count == 0 && !string.IsNullOrWhiteSpace(senderName) && !Same(senderName, authorName) && !(nobody && from.Count > 0)) Lost(MboxReadback.Address, "sender-omitted");
+            // Only the stored fields can have given this sender. The PST must not name someone else.
+            if (written.Count > 0 && !(string.IsNullOrWhiteSpace(senderName) && string.IsNullOrWhiteSpace(Text(0x0C1F))) &&
+                !Same(written[0].Name, senderName) && !Same(written[0].Address, senderName)) Differs(MboxReadback.Address);
         }
         else if (!same || written.Count > 0) Compare(written, [new(sender, senderName ?? "")]);
 
@@ -270,6 +285,7 @@ internal sealed class MailComparison(MessageObject message, MimeMessage mime, Ma
             List<Person> people = rows.Where(r => r.Kind == kind).Select(r => r.Who).OfType<Person>().ToList();
             // Only a PST without this information leaves it to the stored fields, and never for hidden recipients.
             if (people.Count == 0 && kind != 3 && (rows.Count == 0 || rows.Any(r => r.Kind == kind))) people = FromStored(field);
+            if (rows.Count == 0 && people.Count > 0) Lost(MboxReadback.Address, "stored-value-unverified");
             Check(list, people);
         }
 
@@ -324,7 +340,7 @@ internal sealed class MailComparison(MessageObject message, MimeMessage mime, Ma
 
     // ---- parts -----------------------------------------------------------------------------------------
 
-    private sealed record Piece(string Kind, string Text);
+    private sealed record Piece(string Kind, string Text, string Name = "");
     private sealed record Leaf(MimeEntity Part, byte[]? Hash)
     {
         internal bool Used { get; set; }
@@ -464,7 +480,7 @@ internal sealed class MailComparison(MessageObject message, MimeMessage mime, Ma
         List<Piece> written = [];
         foreach (MimeEntity part in rest)
         {
-            if (part is TextPart text) written.Add(new(part.ContentType.MimeType.ToLowerInvariant(), Unify(text.Text)));
+            if (part is TextPart text) written.Add(new(part.ContentType.MimeType.ToLowerInvariant(), Unify(text.Text), text.FileName ?? ""));
             else Differs(MboxReadback.Added);
         }
         var pieces = new List<Piece>();
@@ -476,11 +492,14 @@ internal sealed class MailComparison(MessageObject message, MimeMessage mime, Ma
             if (written.Count == 0 ? leavesNothing() : (written.Any(p => p.Kind == "text/html") != (html is not null))) Differs(MboxReadback.Changed);
             return;
         }
-        if (layout is not null && Arranged(layout, plain, html, fileNames) is { } arranged && Equal(written, arranged)) return;
-        if (Equal(written, pieces) && (layout is null || !BodyLayout.MayHaveRaw(layout))) return;
+        List<Piece>? arranged = layout is null ? null : Arranged(layout, plain, html, fileNames);
+        if (arranged is not null && Equal(written, arranged)) return;
+        // The usual arrangement will do, unless the note holds something that the bodies do not have.
+        bool more = layout is not null && (BodyLayout.MayHaveRaw(layout) || arranged?.Any(p => p.Name.Length > 0) == true);
+        if (Equal(written, pieces) && !more) return;
 
         // Say whether text is missing, added or other.
-        var wanted = layout is not null && BodyLayout.MayHaveRaw(layout) ? Arranged(layout, plain, html, fileNames) ?? pieces : pieces;
+        var wanted = more ? arranged ?? pieces : pieces;
         var left = Filled(wanted).ToList();
         int extra = Filled(written).Count(p => !left.Remove(p));
         string code = extra == 0 ? MboxReadback.Omitted : left.Count == 0 ? MboxReadback.Added : MboxReadback.Changed;
@@ -513,11 +532,11 @@ internal sealed class MailComparison(MessageObject message, MimeMessage mime, Ma
             if (node is BodyLayout.Text text)
             {
                 string body = (text.Html ? html : plain) ?? "";
-                pieces.Add(new(text.Html ? "text/html" : "text/plain", Unify(text.Length is { } length ? body.Substring(text.Start, length) : body)));
+                pieces.Add(new(text.Html ? "text/html" : "text/plain", Unify(text.Length is { } length ? body.Substring(text.Start, length) : body), text.Name ?? ""));
             }
             if (node is BodyLayout.Raw raw)
                 pieces.Add(MimeEntity.Load(new MemoryStream(Encoding.Latin1.GetBytes(raw.Content))) is TextPart copy
-                    ? new(copy.ContentType.MimeType.ToLowerInvariant(), Unify(copy.Text)) : new("", raw.Content));
+                    ? new(copy.ContentType.MimeType.ToLowerInvariant(), Unify(copy.Text), copy.FileName ?? "") : new("", raw.Content));
         }
     }
 

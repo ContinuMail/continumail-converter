@@ -35,6 +35,8 @@ internal sealed class BodyMapper(Func<MimeEntity, MailAttachment?> addFile)
     private sealed record OtherShape(MimeEntity Part) : Shape;
 
     private readonly List<MailAttachment> _files = new();
+    private readonly HashSet<TextPart> _namedBodies = new(ReferenceEqualityComparer.Instance);
+    private readonly Dictionary<(MimeEntity, bool), bool> _shows = new();
     private bool _changed;   // something is missing, so the tree cannot be rebuilt as it was
 
     public string? Text { get; private set; }
@@ -44,6 +46,7 @@ internal sealed class BodyMapper(Func<MimeEntity, MailAttachment?> addFile)
     public void Build(MimeEntity? body)
     {
         if (body is null) return;
+        FindNamedBodies(body, needed: true);
         var top = new List<Shape>();
         Item item = Walk(body, top, inAlternative: false, asFile: false);
         var places = new Dictionary<TextPart, BodyLayout.Text>(ReferenceEqualityComparer.Instance);
@@ -64,7 +67,7 @@ internal sealed class BodyMapper(Func<MimeEntity, MailAttachment?> addFile)
     {
         if (entity is Multipart multipart) return WalkMultipart(multipart, shapes, asFile);
         bool named = entity.ContentDisposition?.FileName is { Length: > 0 } || entity.ContentType.Name is { Length: > 0 };
-        bool attached = named || entity.ContentDisposition?.Disposition.Equals(ContentDisposition.Attachment, StringComparison.OrdinalIgnoreCase) == true;
+        bool attached = IsAttachment(entity) || (named && !(entity is TextPart own && _namedBodies.Contains(own)));
         if (entity is TextPart text && !attached)
         {
             if (!asFile && (text.IsPlain || text.IsHtml))
@@ -88,6 +91,28 @@ internal sealed class BodyMapper(Func<MimeEntity, MailAttachment?> addFile)
         shapes.Add(new FileShape(_files.Count, entity));
         _files.Add(file);
         return new Item(null, file, entity);
+    }
+
+    private static bool IsAttachment(MimeEntity entity) =>
+        entity.ContentDisposition?.Disposition.Equals(ContentDisposition.Attachment, StringComparison.OrdinalIgnoreCase) == true;
+
+    // Some programs give the text itself a file name. Such a part is the body when it is one of several versions, the
+    // root of a related group, or the first text of a mail that shows no other. Beside other text it is a file.
+    // Returns whether the entity shows text.
+    private bool FindNamedBodies(MimeEntity entity, bool needed)
+    {
+        if (_shows.TryGetValue((entity, needed), out bool known)) return known;
+        return _shows[(entity, needed)] = entity switch
+        {
+            TextPart { IsPlain: false, IsHtml: false } => false,
+            TextPart text when IsAttachment(text) => false,
+            TextPart text when !string.IsNullOrEmpty(text.FileName) => needed && (_namedBodies.Add(text) || true),
+            TextPart => true,
+            MultipartRelated related => related.Root is { } root && FindNamedBodies(root, needed: true),
+            MultipartAlternative versions => versions.Count(v => FindNamedBodies(v, needed: true)) > 0,
+            Multipart group => group.Count(part => FindNamedBodies(part, needed: false)) > 0 || (needed && group.Any(part => FindNamedBodies(part, needed: true))),
+            _ => false,
+        };
     }
 
     private Item WalkMultipart(Multipart multipart, List<Shape> shapes, bool asFile)
@@ -168,7 +193,7 @@ internal sealed class BodyMapper(Func<MimeEntity, MailAttachment?> addFile)
     {
         GroupShape group => new BodyLayout.Group(group.Subtype, group.Parts.Select(p => ToNode(p, places)).ToList()),
         FileShape file => ToFile(file),
-        BodyShape body when places.TryGetValue(body.Part, out var place) => place with { Inline = body.Part.ContentDisposition is not null },
+        BodyShape body when places.TryGetValue(body.Part, out var place) => place with { Inline = body.Part.ContentDisposition is not null, Name = body.Part.FileName },
         BodyShape body => Copy(body.Part),
         OtherShape other => Copy(other.Part),
         _ => throw new InvalidOperationException(),

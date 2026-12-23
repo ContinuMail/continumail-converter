@@ -28,14 +28,6 @@ public sealed class MimeReconstructor : IMimeReconstructor
 {
     private readonly Action<string>? _onWarning;
 
-    static MimeReconstructor()
-    {
-        // Legacy Windows code pages (1250–1258, etc.) are not in .NET's built-in encoding provider. Register
-        // the CodePages provider so Encoding.GetEncoding(1252) etc. resolve during a reverse export. Idempotent
-        // — registering the same provider twice is harmless (the forward .msf reader may also have registered it).
-        Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
-    }
-
     public MimeReconstructor(Action<string>? onWarning = null) => _onWarning = onWarning;
 
     public MimeMessage Reconstruct(PstMailMessage message)
@@ -56,10 +48,16 @@ public sealed class MimeReconstructor : IMimeReconstructor
         ApplyMarks(mime, message, stored);
         MergeStoredHeaders(mime, stored);
         // Preserve transport evidence. A delivery timestamp alone cannot identify a server hop.
-        if (message.DeliveryTime is { } delivered &&
-            delivered.ToUnixTimeSeconds() != message.Date?.ToUnixTimeSeconds() &&
-            MimeMessageMapper.ParseReceivedDate(mime) is null)
-            mime.Headers[HeaderId.DeliveryDate] = DateUtils.FormatDate(delivered);
+        if (message.DeliveryTime is { } delivered)
+        {
+            // Servers and mailboxes differ by seconds. A greater difference is another time, which only this field can hold.
+            DateTimeOffset? received = MimeMessageMapper.ParseReceivedDate(mime);
+            if (received is { } known ? (delivered - known).Duration() > TimeSpan.FromMinutes(1) : delivered.ToUnixTimeSeconds() != message.Date?.ToUnixTimeSeconds())
+            {
+                if (received is not null && mime.Headers.Contains(HeaderId.DeliveryDate)) ReportUnverified("Delivery-Date");
+                else mime.Headers[HeaderId.DeliveryDate] = DateUtils.FormatDate(delivered);
+            }
+        }
         return mime;
     }
 
@@ -82,8 +80,10 @@ public sealed class MimeReconstructor : IMimeReconstructor
         bool Same(string? a, string? b) => string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
         if (!PstMailReader.IsAddress(m.SenderAddress))
         {
-            if (old is not null) mime.Sender = old;   // the PST does not say, or knows only a directory name
-            else if (!string.IsNullOrWhiteSpace(m.SenderAddress) && !string.IsNullOrWhiteSpace(m.SenderName) &&
+            // The PST does not say, or knows only a directory name. The stored sender must then have the same name.
+            bool silent = string.IsNullOrWhiteSpace(m.SenderAddress) && string.IsNullOrWhiteSpace(m.SenderName);
+            if (old is not null && (silent || Same(old.Name, m.SenderName) || Same(old.Address, m.SenderName))) mime.Sender = old;
+            else if (old is not null || !string.IsNullOrWhiteSpace(m.SenderAddress) && !string.IsNullOrWhiteSpace(m.SenderName) &&
                      !Same(m.SenderAddress, m.FromAddress) && !Same(m.SenderName, m.FromName ?? m.FallbackSenderName))
                 _onWarning?.Report("sender-omitted", "Omitted the actual sender, who has no internet address in the PST. Kept the author.");
             return;
@@ -99,6 +99,9 @@ public sealed class MimeReconstructor : IMimeReconstructor
 
     private void ReportUnverified(string field, IssueOrigin origin = IssueOrigin.Converter) =>
         _onWarning?.Report("stored-value-unverified", $"The stored {field} header differs from the PST. Used the PST.", origin);
+
+    private void ReportUnconfirmed(string field) =>
+        _onWarning?.Report("stored-value-unverified", $"The PST does not confirm the stored {field} header. Used the stored one.");
 
     // The PST holds the current value. Stored fields stay only when they say the same.
     private static void ApplyMarks(MimeMessage mime, PstMailMessage m, List<Header> stored)
@@ -478,7 +481,8 @@ public sealed class MimeReconstructor : IMimeReconstructor
                     return new TextPart(part.Html ? "html" : "plain")
                     {
                         Text = part.Length is { } length ? body.Substring(part.Start, length) : body,
-                        ContentDisposition = part.Inline ? new ContentDisposition(ContentDisposition.Inline) : null,
+                        ContentDisposition = part.Inline ? new ContentDisposition(ContentDisposition.Inline) { FileName = part.Name } : null,
+                        ContentType = { Name = part.Name },
                     };
                 case BodyLayout.File file:
                     PstAttachment a = m.Attachments[file.Index];
@@ -977,6 +981,12 @@ public sealed class MimeReconstructor : IMimeReconstructor
                 if (role != HeaderId.From && blind.Contains(mailbox.Address)) continue;
                 target.Add(mailbox);
             }
+            if (target.Count == 0) return;
+            // Nothing proves that old people are still right when the PST names someone else, or nobody at all.
+            string? author = m.FromName ?? m.FallbackSenderName;
+            if (role == HeaderId.From
+                ? !string.IsNullOrWhiteSpace(author) && !target.Mailboxes.Any(a => author.Equals(a.Name, StringComparison.OrdinalIgnoreCase) || author.Equals(a.Address, StringComparison.OrdinalIgnoreCase))
+                : m.Recipients.Count == 0) ReportUnconfirmed(role.ToString());
         }
 
         // ContinuMail 0.3.4 preserves the original Reply-To in the transport block.

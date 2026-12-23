@@ -29,8 +29,8 @@ internal static class BodyLayout
 
     internal abstract record Node;
     internal sealed record Group(string Subtype, IReadOnlyList<Node> Parts) : Node;
-    /// <summary>A piece of the plain or HTML body. No length means all of it.</summary>
-    internal sealed record Text(bool Html, int Start = 0, int? Length = null, bool Inline = false) : Node;
+    /// <summary>A piece of the plain or HTML body. No length means all of it. The name is the file name that the part had.</summary>
+    internal sealed record Text(bool Html, int Start = 0, int? Length = null, bool Inline = false, string? Name = null) : Node;
     /// <param name="Index">Place in the list of files.</param>
     /// <param name="Disposition">Null for the usual one: inline for a picture in the text, attachment for the rest.</param>
     /// <param name="Unnamed">The mail gave no name, so the one in the PST was made up.</param>
@@ -84,6 +84,11 @@ internal static class BodyLayout
                     tree.Append(text.Html ? 'h' : 't');
                     if (text.Length is { } length) tree.Append(text.Start).Append('+').Append(length);
                     if (text.Inline) tree.Append('i');
+                    if (text.Name is { Length: > 0 } name)
+                    {
+                        tree.Append('n').Append(name.Length);
+                        raw.Append(name);
+                    }
                     break;
                 case Raw part:
                     tree.Append('r').Append(part.Content.Length);
@@ -115,7 +120,7 @@ internal static class BodyLayout
     internal static bool MayHaveRaw(string layout) =>
         layout.Split(';', 3) is not ["1", _, var tree] || Parse(tree) is not { } root || HasRaw(root);
 
-    private static readonly Regex Token = new(@"\G(?:(?<group>[A-Za-z][A-Za-z0-9.-]*)\(|(?<body>[th])(?:(?<start>\d+)\+(?<length>\d+))?(?<inline>i)?|r(?<raw>\d+)|(?<file>\d+)(?<how>[nia])?(?<unnamed>u)?)",
+    private static readonly Regex Token = new(@"\G(?:(?<group>[A-Za-z][A-Za-z0-9.-]*)\(|(?<body>[th])(?:(?<start>\d+)\+(?<length>\d+))?(?<inline>i)?(?:n(?<name>\d+))?|r(?<raw>\d+)|(?<file>\d+)(?<how>[nia])?(?<unnamed>u)?)",
         RegexOptions.CultureInvariant | RegexOptions.ExplicitCapture);
 
     private static Node? Parse(string value)
@@ -126,6 +131,13 @@ internal static class BodyLayout
         Node? root = Next(0);
         return at == tree.Length && copied == value.Length ? root : null;
 
+        string? Copy(ReadOnlySpan<char> length)
+        {
+            if (!int.TryParse(length, out int size) || size > value.Length - copied) return null;
+            copied += size;
+            return value.Substring(copied - size, size);
+        }
+
         Node? Next(int depth)
         {
             Match m = Token.Match(tree, at);
@@ -135,19 +147,17 @@ internal static class BodyLayout
             {
                 bool html = m.ValueSpan[0] == 'h';
                 bool inline = m.Groups["inline"].Success;
-                if (!m.Groups["start"].Success) return new Text(html, Inline: inline);
+                string? name = null;
+                if (m.Groups["name"].Success && (name = Copy(m.Groups["name"].ValueSpan)) is null) return null;
+                if (!m.Groups["start"].Success) return new Text(html, Inline: inline, Name: name);
                 return int.TryParse(m.Groups["start"].ValueSpan, out int from) && int.TryParse(m.Groups["length"].ValueSpan, out int length)
-                    ? new Text(html, from, length, inline) : null;
+                    ? new Text(html, from, length, inline, name) : null;
             }
             if (m.Groups["file"].Success)
                 return int.TryParse(m.Groups["file"].ValueSpan, out int index)
                     ? new File(index, m.Groups["how"].Success ? (FileDisposition)m.Groups["how"].ValueSpan[0] : null, m.Groups["unnamed"].Success) : null;
             if (m.Groups["raw"].Success)
-            {
-                if (!int.TryParse(m.Groups["raw"].ValueSpan, out int size) || size > value.Length - copied) return null;
-                copied += size;
-                return new Raw(value.Substring(copied - size, size));
-            }
+                return Copy(m.Groups["raw"].ValueSpan) is { } whole ? new Raw(whole) : null;
             var parts = new List<Node>();
             do
             {

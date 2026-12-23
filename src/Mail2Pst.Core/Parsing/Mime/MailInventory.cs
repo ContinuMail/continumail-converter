@@ -25,6 +25,7 @@ internal static class MailInventory
         // A part that could not be read has its own warning.
         int known = warnings.Classified().Count(w => w.Code is "embedded-message-omitted" or "attachment-decode-failed");
         int omitted = 0, changed = 0, added = 0;
+        bool unreadable = People.Append(HeaderId.Subject).Any(field => original.Headers.Where(h => h.Id == field).Any(IsUnreadable));
         var text = new Body(mapped.TextBody);
         var html = new Body(mapped.HtmlBody);
         var files = mapped.Attachments;
@@ -32,17 +33,29 @@ internal static class MailInventory
         var unmatched = new List<MimeEntity>();
         int next = 0;
 
-        foreach (MimeEntity leaf in Leaves(original.Body))
+        string? shown = null;   // the text of the HTML without any space
+        foreach (var (leaf, version) in Leaves(original.Body))
         {
             if (leaf is Multipart undivided)   // no usable boundary
             {
                 if (!text.Take(undivided.Preamble)) omitted++;
                 continue;
             }
-            bool file = leaf is MessagePart || !string.IsNullOrEmpty(leaf.ContentDisposition?.FileName) || !string.IsNullOrEmpty(leaf.ContentType.Name) ||
-                leaf.ContentDisposition?.Disposition.Equals(ContentDisposition.Attachment, StringComparison.OrdinalIgnoreCase) == true;
+            string? name = NameOf(leaf);
+            bool attached = leaf.ContentDisposition?.Disposition.Equals(ContentDisposition.Attachment, StringComparison.OrdinalIgnoreCase) == true;
+            bool file = leaf is MessagePart || name is not null || attached;
+            // A named text can be the body. Then the note about the arrangement has its name.
+            if (!attached && name is not null && leaf is TextPart body && !files.Any(f => f.FileName == name) &&
+                mapped.Layout?.Contains(name, StringComparison.Ordinal) == true) file = false;
+            if (!file && leaf is TextPart worded && IsUnreadable(worded)) unreadable = true;
             if (!file && leaf is TextPart { IsHtml: true } rich && html.Take(TextOf(rich))) continue;
-            if (!file && leaf is TextPart { IsPlain: true } plain && text.Take(TextOf(plain))) continue;
+            if (!file && leaf is TextPart { IsPlain: true } plain && text.Take(TextOf(plain)))
+            {
+                // Outlook shows only the HTML, so other text of the mail must be in it too.
+                if (!version && !string.IsNullOrWhiteSpace(mapped.HtmlBody) &&
+                    !(shown ??= NoSpace(Writing.PstWriter.HtmlToPlainText(mapped.HtmlBody))).Contains(NoSpace(TextOf(plain)), StringComparison.Ordinal)) omitted++;
+                continue;
+            }
             if (!file && leaf is TextPart && mapped.Layout is { } layout && layout.Contains(Raw(leaf), StringComparison.Ordinal)) continue;
             byte[]? hash;
             long length;
@@ -53,15 +66,16 @@ internal static class MailInventory
             if (at == files.Count) { unmatched.Add(leaf); continue; }
             used[at] = true;
             files[at].Sha256 = hash;
+            if (name is not null && files[at].FileName != name) changed++;
             next = at + 1;
         }
 
         foreach (MimeEntity leaf in unmatched)
         {
             // The same name or kind is still there, so the part was altered rather than left out.
-            string? name = leaf.ContentDisposition?.FileName ?? leaf.ContentType.Name;
+            string? name = NameOf(leaf);
             int at = 0;
-            while (at < files.Count && (used[at] || files[at].MimeType != leaf.ContentType.MimeType || (!string.IsNullOrEmpty(name) && files[at].FileName != name))) at++;
+            while (at < files.Count && (used[at] || files[at].MimeType != leaf.ContentType.MimeType || (name is not null && files[at].FileName != name))) at++;
             if (at < files.Count) { used[at] = true; changed++; }
             else if (leaf is TextPart { IsPlain: true } && text.HasRest) { text.Clear(); changed++; }
             else if (leaf is TextPart { IsHtml: true } && html.HasRest) { html.Clear(); changed++; }
@@ -77,12 +91,48 @@ internal static class MailInventory
         if (changed > 0) warnings.Warn("content-changed", $"{changed} part(s) of this message differ from the original.");
         if (added > 0) warnings.Warn("part-added", $"{added} part(s) of the converted message are not in the original.");
 
+        if (unreadable) warnings.Warn("charset-unsupported", "This message names a character set that is not known. Some of its text may be wrong.");
+        if (mapped.Date is null && !string.IsNullOrWhiteSpace(original.Headers[HeaderId.Date]))
+            warnings.Warn("date-unreadable", "The date of this message could not be read.", Reporting.IssueOrigin.Source);
+
         var from = mapped.From is null ? mapped.AdditionalFrom : mapped.AdditionalFrom.Prepend(mapped.From);
         if (!(Agrees(original, HeaderId.From, original.From, from) && Agrees(original, HeaderId.To, original.To, mapped.To) &&
               Agrees(original, HeaderId.Cc, original.Cc, mapped.Cc) && Agrees(original, HeaderId.Bcc, original.Bcc, mapped.Bcc) &&
-              Agrees(original, HeaderId.ReplyTo, original.ReplyTo, mapped.ReplyTo)))
+              Agrees(original, HeaderId.ReplyTo, original.ReplyTo, mapped.ReplyTo) &&
+              Agrees(original, HeaderId.Sender, original.Sender is null ? [] : [original.Sender], mapped.Sender is null ? [] : [mapped.Sender]) &&
+              (original.Sender is not null || string.IsNullOrWhiteSpace(original.Headers[HeaderId.Sender]))))
             warnings.Warn("address-changed", "A sender or recipient of this message differs from the original.");
     }
+
+    private static readonly HeaderId[] People = [HeaderId.From, HeaderId.Sender, HeaderId.ReplyTo, HeaderId.To, HeaderId.Cc, HeaderId.Bcc];
+
+    // The parser reads text in a character set it does not know as another one, and says nothing. Plain ASCII is not affected.
+    private static bool IsUnreadable(TextPart part)
+    {
+        if (part.ContentType.Charset is not { Length: > 0 } charset || IsKnown(charset) || part.Content is null) return false;
+        using var bytes = new MemoryStream();
+        part.Content.DecodeTo(bytes);
+        return bytes.GetBuffer().AsSpan(0, (int)bytes.Length).ContainsAnyExceptInRange((byte)0, (byte)0x7F) || !IsAsciiBased(charset);
+    }
+
+    private static bool IsUnreadable(Header field) =>
+        Regex.Matches(Encoding.Latin1.GetString(field.RawValue), @"=\?(?<charset>[^?*\s]+)(?:\*[^?\s]*)?\?[bqBQ]\?[^?\s]*\?=")
+            .Any(word => !IsKnown(word.Groups["charset"].Value) && (!IsAsciiBased(word.Groups["charset"].Value) ||
+                MimeKit.Utils.Rfc2047.DecodeText(Encoding.Latin1.GetBytes(word.Value)).Any(c => c > 0x7F)));
+
+    private static bool IsKnown(string charset)
+    {
+        try { return new ContentType("text", "plain") { Charset = charset }.CharsetEncoding is not null; }
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException) { return false; }
+    }
+
+    // These write other letters with ASCII bytes.
+    private static bool IsAsciiBased(string charset) => !Regex.IsMatch(charset, "utf-?7|utf-?(16|32)|ucs|iso-2022|hz", RegexOptions.IgnoreCase);
+
+    private static string? NameOf(MimeEntity part) =>
+        (part.ContentDisposition?.FileName is { Length: > 0 } name ? name : part.ContentType.Name) is { Length: > 0 } found ? found : null;
+
+    private static string NoSpace(string text) => Regex.Replace(text, @"\s+", "");
 
     private static bool Agrees(MimeMessage original, HeaderId field, InternetAddressList parsed, IEnumerable<MailAddress> mapped) =>
         parsed.Mailboxes.Select(a => (a.Address, a.Name ?? "")).SequenceEqual(mapped.Select(a => (a.Email, a.Name ?? "")), AddressComparer.Instance) &&
@@ -115,12 +165,13 @@ internal static class MailInventory
         static string Letters(string value) => Regex.Replace(value, @"[^\x21\x23-\x26\x2A-\x3A\x3D\x3F-\x5B\x5D-\x7E]", "");
     }
 
-    private static IEnumerable<MimeEntity> Leaves(MimeEntity? entity) => entity switch
+    // Version: one of several versions of the same text.
+    private static IEnumerable<(MimeEntity Part, bool Version)> Leaves(MimeEntity? entity, bool version = false) => entity switch
     {
         null => [],
-        Multipart { Count: 0 } empty => string.IsNullOrWhiteSpace(empty.Preamble) ? [] : [empty],
-        Multipart group => group.SelectMany(Leaves),
-        _ => [entity],
+        Multipart { Count: 0 } empty => string.IsNullOrWhiteSpace(empty.Preamble) ? [] : [(empty, version)],
+        Multipart group => group.SelectMany(part => Leaves(part, version || group is MultipartAlternative)),
+        _ => [(entity, version)],
     };
 
     private static string TextOf(TextPart part)

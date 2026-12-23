@@ -107,5 +107,45 @@ public class MailInventoryTests
     public void SwappedAttachments_AreDetected() => Assert.NotEmpty(Codes(TwoFiles, m => m.Attachments.Reverse()));
 
     [Fact]
+    public void RenamedAttachment_IsDetected() => Assert.Equal(new[] { "content-changed" }, Codes(TwoFiles, m => m.Attachments[0].FileName = "c.bin"));
+
+    [Fact]
+    public void LostSender_IsDetected()
+    {
+        string mail = "Sender: Office <office@example.com>\n" + TwoFiles;
+        Assert.Empty(Codes(mail));
+        Assert.Equal(new[] { "address-changed" }, Codes(mail, m => m.Sender = null));
+        Assert.Equal(new[] { "address-changed" }, Codes("Sender: broken <<>>\n" + TwoFiles));
+    }
+
+    [Theory]
+    [InlineData("Date: soon", 1)]
+    [InlineData("Date:", 0)]
+    [InlineData("Date: Tue, 5 Mar 2024 10:41:00 +0100", 0)]
+    public void UnreadableDate_IsDamage(string field, int expected)
+    {
+        var (mime, mapped) = Map(field + "\n" + TwoFiles);
+        var warnings = new ForwardWarnings();
+        MailInventory.Compare(mime, mapped, warnings);
+        Assert.Equal(Enumerable.Repeat(("date-unreadable", IssueOrigin.Source), expected), warnings.Classified().Select(w => (w.Code, w.Origin)));
+    }
+
+    [Fact]
+    public void PlainTextMissingFromTheHtml_IsDetected()
+    {
+        const string mail = Mixed + "--m\nContent-Type: text/html\n\n<p>Hi</p>\n--m--\n";
+        Assert.Empty(Codes(mail));
+        Assert.Equal(new[] { "part-omitted" }, Codes(mail, m => m.HtmlBody = "<p>Hi</p>"));
+    }
+
+    [Theory]
+    [InlineData("Content-Type: text/plain; charset=x-nobody-knows\n\nbl\u00e5", 1)]
+    [InlineData("Content-Type: text/plain; charset=x-nobody-knows\n\nascii", 0)]
+    [InlineData("Subject: =?x-nobody-knows?Q?bl=E5?=\n\nascii", 1)]
+    [InlineData("Subject: =?windows-1252?Q?bl=E5?=\nContent-Type: text/plain; charset=cp1252\n\nascii", 0)]
+    public void UnknownCharset_IsReported(string mail, int expected) =>
+        Assert.Equal(Enumerable.Repeat("charset-unsupported", expected), Codes(mail));
+
+    [Fact]
     public void ChangedSubject_IsDetected() => Assert.Equal(new[] { "content-changed" }, Codes(TwoFiles, m => m.Subject = "Secre"));
 }
