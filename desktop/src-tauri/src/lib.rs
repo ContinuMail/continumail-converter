@@ -1023,7 +1023,7 @@ mod sidecar_integration_tests {
             let dll = manifest()
                 .join("../../src/Mail2Pst.Cli/bin")
                 .join(cfg)
-                .join("net8.0/Mail2Pst.Cli.dll");
+                .join("net10.0/Mail2Pst.Cli.dll");
             if dll.exists() {
                 return Some(("dotnet".to_string(), vec![dll.to_string_lossy().to_string()]));
             }

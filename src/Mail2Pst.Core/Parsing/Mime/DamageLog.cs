@@ -13,7 +13,7 @@ public sealed class DamageLog : IMimeComplianceLogger
 {
     private bool _damaged;
 
-    void IMimeComplianceLogger.Log(ref readonly MimeComplianceIssue issue) => _damaged |= issue.Violation is
+    void IMimeComplianceLogger.Log(in MimeComplianceIssue issue) => _damaged |= issue.Violation is
         MimeComplianceViolation.MissingMultipartBoundary or
         MimeComplianceViolation.MissingMultipartBoundaryParameter or
         MimeComplianceViolation.InvalidMultipartBoundaryParameter or

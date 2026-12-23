@@ -407,9 +407,7 @@ namespace PSTFileFormat
                 data = temp;
             }
 
-            System.Security.Cryptography.MD5CryptoServiceProvider md5Provider = new System.Security.Cryptography.MD5CryptoServiceProvider();
-            byte[] hash = md5Provider.ComputeHash(data);
-            return hash;
+            return System.Security.Cryptography.MD5.HashData(data);
         }
     }
 }

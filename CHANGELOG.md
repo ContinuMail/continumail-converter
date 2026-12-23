@@ -12,11 +12,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Recover SMTP Reply-To entries and legacy display names during export. Check transport headers when the recipient list cannot be decoded. Warn when attachment data is absent or unsupported.
 
 ### Changed
+- Run on .NET 10. The packaged programs still need no installed .NET. Conversions use up to about half as much memory at the same speed. Building from source needs the .NET 10 SDK.
 - Read PST files with fewer copies in memory, and compute checksums with processor instructions. Exports and imports are faster, and checking every mail costs much less. Small mailboxes gain most from leaving out the profiling that .NET does while it runs.
 - A Thunderbird star becomes a plain Outlook flag instead of a yellow "Star" category, and a plain flag becomes a star on export. The flag does not appear in the To-Do list. A category named "Star" is now always a tag.
 - Do not add a plain-text copy to HTML-only mail. Outlook makes its own preview.
 
 ### Fixed
+- Read the header and index pages of a PST in full when a slow or network drive delivers them in parts. The missing part was taken as zeros.
 - Read text, subjects and names in windows-1252, windows-1251, Asian and other older character sets correctly. Without a Thunderbird index file (`.msf`) they were read as Latin-1, so `€` and curly quotes were lost and Cyrillic or Asian text became other letters, without a warning. Versions up to 0.3.4 are affected.
 - Report text, subjects, names and file names whose bytes do not fit the character set that the mail names, or that name none and are not UTF-8. The letters that did not fit became `?` or another sign without a warning.
 - Keep a named text file that a mail program placed among the versions of the text. It replaced the text of the mail.

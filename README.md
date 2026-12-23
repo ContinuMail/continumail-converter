@@ -163,7 +163,7 @@ Once the fixes are in place, run an extended [fuzz and reliability campaign](TES
 
 ## Build and test
 
-From the repository root, use the .NET 8 SDK to build the engine and CLI and convert the included two-message sample. Use a fresh output path for each run.
+From the repository root, use the .NET 10 SDK to build the engine and CLI and convert the included two-message sample. Use a fresh output path for each run.
 
 ```sh
 dotnet build Mail2Pst.sln

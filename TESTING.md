@@ -16,7 +16,7 @@ Only the Inbox had synced mail during this test. In a separate synthetic check, 
 
 The development tool in [tools/Mail2Pst.Soak](tools/Mail2Pst.Soak) runs deterministic synthetic cases. Each seed mutates 32 Mork and 32 mbox inputs using the existing [parser targets](tools/Mail2Pst.Fuzz/README.md), then exercises a separate valid mbox → PST → mbox conversion. It checks folder counts, paths, recipients, IDs, dates, read state, body text and attachment bytes. Parser mutations check for unexpected exceptions. Round trips check data fidelity. The tool uses no user profiles or network services.
 
-Replay a single seed from the repository root with the .NET 8 SDK.
+Replay a single seed from the repository root with the .NET 10 SDK.
 
 ```sh
 dotnet run --project tools/Mail2Pst.Soak -c Release -- case 1000000
@@ -76,7 +76,7 @@ gitignored; it contains private mail). For each corpus the following is checked:
 
 ## Classic Outlook metadata check on Windows
 
-With .NET 8 and a configured classic Outlook profile, run the following from the
+With .NET 10 and a configured classic Outlook profile, run the following from the
 repository root. Supply the CLI extracted from the Windows installer.
 
 ```powershell

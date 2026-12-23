@@ -19,7 +19,7 @@ path). Any other escaping exception, a hang (libFuzzer `-timeout`), or an OOM (l
 dotnet tool install --global SharpFuzz.CommandLine   # provides the `sharpfuzz` instrumenter
 dotnet build tools/Mail2Pst.Fuzz/Mail2Pst.Fuzz.csproj -c Release
 # Instrument the assembly under test (in place), pointing at the build output:
-sharpfuzz tools/Mail2Pst.Fuzz/bin/Release/net8.0/Mail2Pst.Core.dll
+sharpfuzz tools/Mail2Pst.Fuzz/bin/Release/net10.0/Mail2Pst.Core.dll
 ```
 
 You also need the `libfuzzer-dotnet` driver for your OS. Follow the current SharpFuzz README
@@ -32,10 +32,10 @@ URL here would rot; the SharpFuzz README is the source of truth for the driver.)
 ```bash
 # seed corpus lives OUTSIDE the repo (may contain real-mail fragments) — see PII policy below
 # fuzz the Mork reader:
-libfuzzer-dotnet --target_path=tools/Mail2Pst.Fuzz/bin/Release/net8.0/mail2pst-fuzz \
+libfuzzer-dotnet --target_path=tools/Mail2Pst.Fuzz/bin/Release/net10.0/mail2pst-fuzz \
                  --target_arg=mork  testdata/fuzz/mork-corpus
 # fuzz the mbox splitter:
-libfuzzer-dotnet --target_path=tools/Mail2Pst.Fuzz/bin/Release/net8.0/mail2pst-fuzz \
+libfuzzer-dotnet --target_path=tools/Mail2Pst.Fuzz/bin/Release/net10.0/mail2pst-fuzz \
                  --target_arg=mbox  testdata/fuzz/mbox-corpus
 ```
 

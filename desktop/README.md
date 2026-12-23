@@ -9,7 +9,7 @@ same engine the CLI uses.
 
 Prerequisites: [Node.js](https://nodejs.org/) (LTS) + npm, the [Rust toolchain](https://rustup.rs/)
 with the MSVC target (`rustup target add x86_64-pc-windows-msvc`), and the
-[.NET 8 SDK](https://dotnet.microsoft.com/download) (to build the sidecar). Windows 10/11.
+[.NET 10 SDK](https://dotnet.microsoft.com/download) (to build the sidecar). Windows 10/11.
 
 ```bash
 npm install

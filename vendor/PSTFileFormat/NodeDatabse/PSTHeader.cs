@@ -294,7 +294,8 @@ namespace PSTFileFormat
         public static PSTHeader ReadFromStream(Stream stream, WriterCompatibilityMode writerCompatibilityMode)
         { 
             byte[] buffer = new byte[HeaderLength];
-            stream.Read(buffer, 0, HeaderLength);
+            // ContinuMail modification: a read may return fewer bytes than asked for. A file that ends early still gives zeros.
+            stream.ReadAtLeast(buffer, buffer.Length, throwOnEndOfStream: false);
 
             string dwMagic = ByteReader.ReadAnsiString(buffer, 0, 4);
             string wMagicClient = ByteReader.ReadAnsiString(buffer, 8, 2);

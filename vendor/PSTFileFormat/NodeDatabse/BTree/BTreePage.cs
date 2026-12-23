@@ -76,7 +76,8 @@ namespace PSTFileFormat
             }
             stream.Seek(offset, SeekOrigin.Begin);
             byte[] buffer = new byte[Length];
-            stream.Read(buffer, 0, Length);
+            // ContinuMail modification: a read may return fewer bytes than asked for. A file that ends early still gives zeros.
+            stream.ReadAtLeast(buffer, buffer.Length, throwOnEndOfStream: false);
             PageTypeName ptype = (PageTypeName)buffer[PageTrailer.OffsetFromPageStart + 0];
             BTreePage page;
             byte cLevel = buffer[491];

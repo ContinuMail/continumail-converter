@@ -54,8 +54,8 @@ Mork reader (src/Mail2Pst.Core/Mork/)
 Microsoft .NET runtime & libraries (bundled in the self-contained CLI binaries)
   Copyright (c) .NET Foundation and Contributors
   The cross-platform command-line release binaries are published self-contained and
-  bundle the .NET 8 runtime plus Microsoft-provided libraries (including
-  System.Text.Encoding.CodePages), licensed under the MIT License.
+  bundle the .NET 10 runtime plus Microsoft-provided libraries (including
+  System.Text.Encoding.CodePages and Microsoft.Win32.Registry), licensed under the MIT License.
   License text: https://github.com/dotnet/runtime/blob/main/LICENSE.TXT
 -------------------------------------------------------------------------------
 Microsoft.Data.Sqlite / Microsoft.Data.Sqlite.Core (10.0.10)
@@ -63,13 +63,6 @@ Microsoft.Data.Sqlite / Microsoft.Data.Sqlite.Core (10.0.10)
   Licensed under the MIT License.
   License text: https://github.com/dotnet/efcore/blob/main/LICENSE.txt
   Used to read Thunderbird SQLite address books (contacts import).
--------------------------------------------------------------------------------
-Microsoft.Win32.Registry (5.0.0)
-  Copyright (c) .NET Foundation and Contributors
-  Licensed under the MIT License.
-  License text: https://github.com/dotnet/runtime/blob/main/LICENSE.TXT
-  Used by the vendored PSTFileFormat time-zone helpers (calendar import) to read
-  Windows time-zone rules; registry calls are Windows-only at runtime.
 -------------------------------------------------------------------------------
 SQLitePCLRaw.core / SQLitePCLRaw.bundle_e_sqlite3 /
 SQLitePCLRaw.lib.e_sqlite3 / SQLitePCLRaw.provider.e_sqlite3 (2.1.12)
