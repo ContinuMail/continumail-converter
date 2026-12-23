@@ -17,7 +17,6 @@ struct RunningChild {
     child: Option<CommandChild>,
     temp_path: PathBuf,
     started_at: Instant,
-    is_export: bool,
 }
 
 // Holds the single in-flight conversion. Lock only briefly — never across an .await.
@@ -27,6 +26,55 @@ struct ConvertState(Mutex<Option<RunningChild>>);
 // Holds the single in-flight scan. Lock only briefly — never across an .await.
 #[derive(Default)]
 struct ScanState(Mutex<Option<RunningChild>>);
+
+/// The folders the last run returned for a damaged source. Only these can be accepted, each once.
+#[derive(Default)]
+struct AcceptState(Mutex<Vec<String>>);
+
+impl AcceptState {
+    fn set(&self, folders: Option<Vec<String>>) {
+        *self.0.lock().unwrap() = folders.unwrap_or_default();
+    }
+    fn take(&self, folder: &str) -> bool {
+        let mut folders = self.0.lock().unwrap();
+        let found = folders.iter().position(|f| f == folder);
+        found.map(|at| folders.remove(at)).is_some()
+    }
+    fn give_back(&self, folder: String) {
+        self.0.lock().unwrap().push(folder);
+    }
+}
+
+/// The folders of an engine line that says the source was damaged, or None for any other line.
+fn acceptable_partials(line: &str) -> Option<Vec<String>> {
+    let event: serde_json::Value = serde_json::from_str(line).ok()?;
+    if event["type"] != "incomplete" || event["outcome"] != "source-damaged" {
+        return None;
+    }
+    let folders: Vec<String> = match event["partials"].as_array() {
+        Some(list) => list.iter().filter_map(|f| f.as_str().map(String::from)).collect(),
+        None => event["partial"].as_str().map(String::from).into_iter().collect(),
+    };
+    (!folders.is_empty()).then_some(folders)
+}
+
+fn accept_args(partial: &str) -> Vec<String> {
+    vec!["accept".into(), "--partial".into(), partial.into()]
+}
+
+/// The files the engine published, or the reason why it refused.
+fn accept_result(success: bool, stdout: &str, stderr: &str) -> Result<Vec<String>, String> {
+    if !success {
+        let reason = stderr.trim();
+        return Err(if reason.is_empty() { "The output was not accepted.".into() } else { reason.into() });
+    }
+    stdout
+        .lines()
+        .filter_map(|line| serde_json::from_str::<serde_json::Value>(line).ok())
+        .filter(|event| event["type"] == "accepted")
+        .find_map(|event| serde_json::from_value(event["outputs"].clone()).ok())
+        .ok_or_else(|| "The engine did not say where the output is. Check the output folder.".into())
+}
 
 // Drain every complete (newline-terminated) line from `buf`, returning each with
 // trailing CR/LF stripped and empty lines skipped. Any trailing partial line is
@@ -249,7 +297,6 @@ async fn start_scan(
         child: Some(child),
         temp_path: list_path.clone(),
         started_at: Instant::now(),
-        is_export: false,
     });
 
     let app_for_task = app.clone();
@@ -336,7 +383,7 @@ async fn start_convert(
         return Err("A conversion is already running.".into());
     }
 
-    let is_export = export_input.is_some();
+    app.state::<AcceptState>().set(None);
     // Write the config to a unique temp file the sidecar will read.
     let config_path = unique_temp_path("convert-config", ".json");
     let config_text = serde_json::to_string(&config).map_err(|e| e.to_string())?;
@@ -367,7 +414,6 @@ async fn start_convert(
         child: Some(child),
         temp_path: config_path.clone(),
         started_at: Instant::now(),
-        is_export,
     });
     drop(slot);
 
@@ -377,12 +423,19 @@ async fn start_convert(
         // exactly one JSON line (a record may span events or arrive batched).
         let mut buf = String::new();
         let mut terminated = false;
+        let mut acceptable = None;
+        let send = |line: String, acceptable: &mut Option<Vec<String>>| {
+            if let Some(folders) = acceptable_partials(&line) {
+                *acceptable = Some(folders);
+            }
+            let _ = app_for_task.emit("convert://line", line);
+        };
         while let Some(event) = rx.recv().await {
             match event {
                 CommandEvent::Stdout(bytes) => {
                     buf.push_str(&String::from_utf8_lossy(&bytes));
                     for line in drain_lines(&mut buf) {
-                        let _ = app_for_task.emit("convert://line", line);
+                        send(line, &mut acceptable);
                     }
                 }
                 CommandEvent::Stderr(bytes) => {
@@ -394,11 +447,12 @@ async fn start_convert(
                     // Flush any trailing partial line (no terminating newline).
                     let rest = buf.trim_end_matches(|c| c == '\r' || c == '\n').to_string();
                     if !rest.is_empty() {
-                        let _ = app_for_task.emit("convert://line", rest);
+                        send(rest, &mut acceptable);
                     }
                     buf.clear();
                     *app_for_task.state::<ConvertState>().0.lock().unwrap() = None;
                     remove_temp_file(&config_path);
+                    app_for_task.state::<AcceptState>().set(if payload.code == Some(3) { acceptable.take() } else { None });
                     let _ = app_for_task.emit("convert://exit", payload.code);
                 }
                 _ => {}
@@ -410,7 +464,7 @@ async fn start_convert(
         if !terminated {
             let rest = buf.trim_end_matches(|c| c == '\r' || c == '\n').to_string();
             if !rest.is_empty() {
-                let _ = app_for_task.emit("convert://line", rest);
+                send(rest, &mut acceptable);
             }
             *app_for_task.state::<ConvertState>().0.lock().unwrap() = None;
             remove_temp_file(&config_path);
@@ -419,6 +473,29 @@ async fn start_convert(
     });
 
     Ok(())
+}
+
+/// Keeps the partial result of a damaged source, after the user has seen what is missing.
+#[tauri::command]
+async fn accept_output(app: AppHandle, partial: String) -> Result<Vec<String>, String> {
+    if !app.state::<AcceptState>().take(&partial) {
+        return Err("This folder is not a result that can be kept.".into());
+    }
+    let result = match app.shell().sidecar("mail2pst-cli").map(|cli| cli.args(accept_args(&partial))) {
+        Ok(cli) => match cli.output().await {
+            Ok(out) => accept_result(
+                out.status.success(),
+                &String::from_utf8_lossy(&out.stdout),
+                &String::from_utf8_lossy(&out.stderr),
+            ),
+            Err(e) => Err(format!("failed to run engine: {e}")),
+        },
+        Err(e) => Err(format!("sidecar not found: {e}")),
+    };
+    if result.is_err() {
+        app.state::<AcceptState>().give_back(partial);   // the user can try again
+    }
+    result
 }
 
 #[tauri::command]
@@ -683,11 +760,13 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_shell::init())
         .manage(ConvertState::default())
+        .manage(AcceptState::default())
         .on_window_event(|window, event| {
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {
                 let state = window.state::<ConvertState>();
-                let exporting = state.0.lock().unwrap().as_ref().is_some_and(|run| run.is_export);
-                if exporting {
+                // Closing would stop the run without asking. The user can cancel it first.
+                let running = state.0.lock().unwrap().is_some();
+                if running {
                     api.prevent_close();
                     let _ = window.app_handle().emit("convert://close-blocked", ());
                 }
@@ -703,6 +782,7 @@ pub fn run() {
             start_convert,
             start_scan,
             cancel_convert,
+            accept_output,
             cancel_scan,
             open_folder,
             open_junk_help,
@@ -1026,5 +1106,44 @@ mod sidecar_integration_tests {
         let last: serde_json::Value = serde_json::from_str(lines.last().unwrap()).unwrap();
         assert_eq!(last["type"], "scan", "final line must be the scan result");
         assert!(last["totals"]["messages"].as_i64().unwrap_or(-1) >= 0);
+    }
+}
+
+#[cfg(test)]
+mod result_tests {
+    use super::*;
+
+    #[test]
+    fn only_a_damaged_source_can_be_accepted() {
+        let line = |kind: &str, outcome: &str| format!(r#"{{"type":"{kind}","outcome":"{outcome}","partial":"C:\\a","partials":["C:\\a","C:\\b"]}}"#);
+        assert_eq!(acceptable_partials(&line("incomplete", "source-damaged")), Some(vec!["C:\\a".to_string(), "C:\\b".to_string()]));
+        assert_eq!(acceptable_partials(r#"{"type":"incomplete","command":"export","outcome":"source-damaged","partial":"C:\\a"}"#), Some(vec!["C:\\a".to_string()]));
+        assert_eq!(acceptable_partials(r#"{"type":"incomplete","command":"export","outcome":"source-damaged","partial":null}"#), None);
+        for other in [line("incomplete", "incomplete"), line("done", "source-damaged"), line("cancelled", "source-damaged"), "noise".into()] {
+            assert_eq!(acceptable_partials(&other), None);
+        }
+    }
+
+    #[test]
+    fn a_folder_can_be_taken_only_from_the_current_run_and_only_once() {
+        let folders = AcceptState::default();
+        folders.set(Some(vec!["C:\\a".into(), "C:\\b".into()]));
+        assert!(!folders.take("C:\\other"));
+        assert!(folders.take("C:\\a"));
+        assert!(!folders.take("C:\\a"));
+        folders.give_back("C:\\a".into());
+        assert!(folders.take("C:\\a"));
+        folders.set(None);   // a new run, or an exit code other than 3
+        assert!(!folders.take("C:\\b"));
+    }
+
+    #[test]
+    fn accept_reads_the_outputs_and_the_reason_for_a_refusal() {
+        assert_eq!(accept_args("C:\\a"), vec!["accept", "--partial", "C:\\a"]);
+        let accepted = r#"{"type":"accepted","command":"accept","outputs":["C:\\Mail (partial).pst"]}"#;
+        assert_eq!(accept_result(true, accepted, ""), Ok(vec!["C:\\Mail (partial).pst".to_string()]));
+        assert_eq!(accept_result(false, r#"{"type":"error"}"#, "Already accepted.\n"), Err("Already accepted.".to_string()));
+        assert!(accept_result(true, "{}", "").is_err());
+        assert!(accept_result(false, "", "").is_err());
     }
 }

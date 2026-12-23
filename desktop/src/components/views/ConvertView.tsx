@@ -64,13 +64,14 @@ export function ConvertView({ state }: { state: ConvertState }) {
         <StatChip label="Warnings" value={state.warnings} />
       </div>
 
+      {state.notice && <p role="alert" className="mt-4 text-sm text-destructive">{state.notice}</p>}
       <div className="mt-auto pt-5">
         <Button
           variant="outline"
           disabled={cancelling}
           onClick={() => {
             setCancelling(true);
-            void cancelConvert();
+            cancelConvert().catch(() => setCancelling(false));
           }}
         >
           <Square /> {cancelling ? "Cancelling…" : "Cancel"}

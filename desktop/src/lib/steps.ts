@@ -25,6 +25,7 @@ const STAGE_TO_LABEL: Record<string, string> = {
 const PHASE_TO_LABEL: Record<string, string> = {
   running: "Convert",
   done: "Done",
+  incomplete: "Done",
   error: "Done",
   cancelled: "Done",
 };

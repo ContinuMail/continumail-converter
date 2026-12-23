@@ -15,6 +15,7 @@ import type { ProfileSourceRow } from "@/lib/types";
 import { ScanErrorView } from "@/components/views/ScanErrorView";
 import { ConvertView } from "@/components/views/ConvertView";
 import { DoneView } from "@/components/views/DoneView";
+import { IncompleteView } from "@/components/views/IncompleteView";
 import { ErrorView } from "@/components/views/ErrorView";
 import { CancelledView } from "@/components/views/CancelledView";
 import { useConvert } from "@/lib/useConvert";
@@ -30,7 +31,7 @@ export default function App() {
 }
 
 function ForwardView({ reverse }: { reverse: () => void }) {
-  const { state: conv, start, reset } = useConvert();
+  const { state: conv, start, reset, accepted } = useConvert();
   const flow = useScan();
   const { state: f } = flow;
   const [confirmSource, setConfirmSource] = useState(false);
@@ -56,6 +57,15 @@ function ForwardView({ reverse }: { reverse: () => void }) {
         {conv.phase === "done" && (
           <DoneView
             state={conv}
+            onConvertAnother={onConvertAnother}
+          />
+        )}
+        {conv.phase === "incomplete" && (
+          <IncompleteView
+            result={conv}
+            published={conv.outputs}
+            onAccepted={accepted}
+            onTryAgain={reset}
             onConvertAnother={onConvertAnother}
           />
         )}

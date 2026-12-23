@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { splitPath } from "./convert";
+import { emptyOutcome, mayAccept, readOutcome, resultPhase, type OutcomeInfo } from "./outcome";
 
 export type Folder = { id: number; path: string[]; count: number | null };
 export type Preview = { stamp: string; warnings: string[]; folders: Folder[] };
@@ -44,19 +45,19 @@ export function exportPath(parent: string, input: string) {
   return parent.replace(/[/\\]+$/, "") + sep + splitPath(input).stem + "-mbox";
 }
 
-export type Run = {
-  phase: "running" | "done" | "cancelled" | "error";
+export type Run = OutcomeInfo & {
+  phase: "running" | "done" | "incomplete" | "cancelled" | "error";
   written: number;
   skipped: number;
   warnings: number;
   folder: string;
   details: string[];
-  report?: string;
   error?: string;
   preserved?: boolean;
 };
 
 export const initialRun: Run = {
+  ...emptyOutcome,
   phase: "running",
   written: 0,
   skipped: 0,
@@ -89,19 +90,24 @@ export function exportLine(run: Run, line: string): Run {
       };
     }
     case "done":
+    case "incomplete": {
+      const info = readOutcome(e);
+      const phase = resultPhase(e.type, info);
       return {
         ...run,
-        phase: "done",
+        ...info,
+        phase,
         written: e.messagesExported,
         skipped: e.skipped,
         warnings: e.warnings,
-        report: e.report,
-        preserved: true,
+        preserved: phase === "done",
       };
+    }
     case "cancelled":
-      return { ...run, phase: "cancelled" };
+      return { ...run, ...readOutcome(e), phase: "cancelled" };
     case "error":
-      return { ...run, phase: "error", error: e.message, preserved: e.outputPreserved };
+      // A withheld export was preserved in its own folder, not in the output folder.
+      return { ...run, ...readOutcome(e), phase: "error", error: e.message, preserved: !!e.outputPreserved && !e.partial };
     default:
       return run;
   }
@@ -122,5 +128,6 @@ export function finishExport(run: Run, code: number | null, output: string): Run
       error: "The engine reported completion but did not exit cleanly. Verify the exported mail.",
     };
   }
+  if (run.phase === "incomplete" && mayAccept(run, code)) return { ...run, canAccept: true };
   return run;
 }

@@ -9,7 +9,9 @@ export class ConvertConfigError extends Error {}
 export function splitPath(p: string): { dir: string; base: string; stem: string } {
   const norm = p.replace(/[/\\]+$/, "");
   const idx = Math.max(norm.lastIndexOf("/"), norm.lastIndexOf("\\"));
-  const dir = idx >= 0 ? norm.slice(0, idx) : "";
+  let dir = idx >= 0 ? norm.slice(0, idx) : "";
+  // "D:" is the current folder on that drive. Its root needs the separator.
+  if (idx >= 0 && /^([a-z]:)?$/i.test(dir)) dir = norm.slice(0, idx + 1);
   const base = idx >= 0 ? norm.slice(idx + 1) : norm;
   const dot = base.lastIndexOf(".");
   const stem = dot > 0 ? base.slice(0, dot) : base;
@@ -43,6 +45,7 @@ const KNOWN_TYPES = new Set([
   "progress",
   "warning",
   "done",
+  "incomplete",
   "error",
   "cancelled",
 ]);
@@ -60,6 +63,8 @@ export function appendWarningCapped(list: WarningItem[], w: WarningItem, cap = 2
   return [...list, w];
 }
 
+const UNFINISHED = 'Unfinished files may be left in the output folder, in folders with ".partial-" in the name.';
+
 /** Decide how a `convert://exit` should affect a still-running UI. Returns an
  * error message when the process exited while no terminal event had been
  * processed — a nonzero exit, or a zero/null exit with no done/cancelled (which
@@ -67,8 +72,8 @@ export function appendWarningCapped(list: WarningItem[], w: WarningItem, cap = 2
  * needed (a terminal event already moved the UI out of "running"). */
 export function convertExitError(exitCode: number | null, isRunning: boolean): string | null {
   if (!isRunning) return null;
-  if (exitCode && exitCode !== 0) return `Conversion failed (exit code ${exitCode}).`;
-  return "Conversion ended without a terminal event.";
+  if (exitCode && exitCode !== 0) return `Conversion failed (exit code ${exitCode}). ${UNFINISHED}`;
+  return `Conversion ended without a terminal event. ${UNFINISHED}`;
 }
 
 /** Parse one JSON-Lines stdout line into a typed ConvertEvent, or null for

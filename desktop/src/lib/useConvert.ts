@@ -6,14 +6,15 @@ import { listen } from "@tauri-apps/api/event";
 import { parseConvertLine, appendWarningCapped, convertExitError, type WarningItem } from "./convert";
 import { startConvert } from "./engine";
 import { checkSchemaVersion } from "./schema";
+import { emptyOutcome, markAccepted, mayAccept, readOutcome, resultPhase, type OutcomeInfo } from "./outcome";
 import type { ConversionConfig, ConvertEvent, EnrichmentSummary } from "./types";
 
-export type ConvertPhase = "idle" | "running" | "done" | "error" | "cancelled";
+export type ConvertPhase = "idle" | "running" | "done" | "incomplete" | "error" | "cancelled";
 
 export interface TypeCounts { converted: number; total: number; skipped: number; warnings: number; }
 const emptyCounts: TypeCounts = { converted: 0, total: 0, skipped: 0, warnings: 0 };
 
-export interface ConvertState {
+export interface ConvertState extends OutcomeInfo {
   phase: ConvertPhase;
   total: number;
   converted: number;
@@ -25,6 +26,9 @@ export interface ConvertState {
   currentFolder: string | null;
   outputs: string[];
   deleted: string[];
+  unverified: string[];
+  /** Why the app did not do what the user asked, while the engine still runs. */
+  notice: string | null;
   outputDir: string;
   errorMessage: string | null;
   elapsedMs: number | null;
@@ -36,6 +40,7 @@ export interface ConvertState {
 }
 
 export const initialConvertState: ConvertState = {
+  ...emptyOutcome,
   phase: "idle",
   total: 0,
   converted: 0,
@@ -47,6 +52,8 @@ export const initialConvertState: ConvertState = {
   currentFolder: null,
   outputs: [],
   deleted: [],
+  unverified: [],
+  notice: null,
   outputDir: "",
   errorMessage: null,
   elapsedMs: null,
@@ -102,9 +109,12 @@ export function reduceConvert(state: ConvertState, ev: ConvertEvent): ConvertSta
         }),
       };
     case "done":
+    case "incomplete": {
+      const info = readOutcome(ev);
       return {
         ...state,
-        phase: "done",
+        ...info,
+        phase: resultPhase(ev.type, info),
         converted: ev.converted,
         skipped: ev.skipped,
         warnings: ev.warnings,
@@ -118,11 +128,20 @@ export function reduceConvert(state: ConvertState, ev: ConvertEvent): ConvertSta
         contacts: { total: state.contacts.total,
           converted: ev.contactsConverted ?? 0, skipped: ev.contactsSkipped ?? 0, warnings: ev.contactWarnings ?? 0 },
       };
+    }
     case "error":
-      return { ...state, phase: "error", errorMessage: ev.message };
+      return {
+        ...state,
+        ...readOutcome(ev),
+        phase: "error",
+        errorMessage: ev.message,
+        unverified: ev.unverifiedOutputs ?? [],
+        outputs: (ev.outputs ?? []).filter((o) => !ev.unverifiedOutputs?.includes(o)),
+      };
     case "cancelled":
       return {
         ...state,
+        ...readOutcome(ev),
         phase: "cancelled",
         converted: ev.converted,
         skipped: ev.skipped,
@@ -133,6 +152,30 @@ export function reduceConvert(state: ConvertState, ev: ConvertEvent): ConvertSta
     default:
       return state;
   }
+}
+
+/** What the exit code of the engine changes about a result. */
+export function finishConvert(state: ConvertState, code: number | null): ConvertState {
+  const message = convertExitError(code, state.phase === "running");
+  if (message) return { ...state, phase: "error", errorMessage: message };
+  if (state.phase === "done" && code !== 0) {
+    return {
+      ...state,
+      phase: "error",
+      errorMessage: "The engine reported completion but did not exit cleanly. Check the output before you use it.",
+    };
+  }
+  if (state.phase === "incomplete" && mayAccept(state, code)) return { ...state, canAccept: true };
+  return state;
+}
+
+/** Says only what the engine reported about the files. */
+export function cancelledText(state: ConvertState): string {
+  const text = [];
+  if (state.deleted.length > 0) text.push(`${state.deleted.length === 1 ? "The unfinished file was" : `${state.deleted.length} unfinished files were`} deleted.`);
+  if (state.partials.length > 0) text.push(`Files from this run were kept in ${state.partials.join(", ")}.`);
+  if (state.outputs.length > 0) text.push(`${state.outputs.length} completed PST file${state.outputs.length === 1 ? " remains" : "s remain"} in the output folder.`);
+  return text.join(" ") || "No PST file was saved.";
 }
 
 export function useConvert() {
@@ -158,12 +201,14 @@ export function useConvert() {
       // is still "running" at process exit, no terminal event was processed —
       // surface an error instead of hanging on the progress screen.
       await Promise.resolve();
-      setState((s) => {
-        const msg = convertExitError(e.payload, s.phase === "running");
-        return msg ? { ...s, phase: "error", errorMessage: msg } : s;
-      });
+      setState((s) => finishConvert(s, e.payload));
     });
+    const notice = (event: string, text: string) => listen(event, () => setState((s) => (s.phase === "running" ? { ...s, notice: text } : s)));
+    const unlistenClose = notice("convert://close-blocked", "Wait for the conversion to finish or use Cancel before closing ContinuMail.");
+    const unlistenKill = notice("convert://kill-failed", "Unable to stop the engine. Wait for it to exit before opening the output.");
     return () => {
+      unlistenClose.then((f) => f());
+      unlistenKill.then((f) => f());
       unlistenLine.then((f) => f());
       unlistenExit.then((f) => f());
     };
@@ -182,5 +227,7 @@ export function useConvert() {
 
   const reset = useCallback(() => setState(initialConvertState), []);
 
-  return { state, start, reset };
+  const accepted = useCallback((folder: string, outputs: string[]) => setState((s) => markAccepted(s, folder, outputs)), []);
+
+  return { state, start, reset, accepted };
 }

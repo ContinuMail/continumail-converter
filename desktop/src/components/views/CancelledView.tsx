@@ -4,7 +4,8 @@
 import { Ban, FolderOpen } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { openFolder } from "@/lib/engine";
-import type { ConvertState } from "@/lib/useConvert";
+import { Leftovers } from "@/components/OutcomeNotes";
+import { cancelledText, type ConvertState } from "@/lib/useConvert";
 
 export function CancelledView({ state, onConvertAnother }: { state: ConvertState; onConvertAnother: () => void }) {
   return (
@@ -15,17 +16,15 @@ export function CancelledView({ state, onConvertAnother }: { state: ConvertState
         </div>
         <div>
           <h1 className="text-xl font-semibold text-foreground">Conversion cancelled</h1>
-          <p className="text-sm text-muted-foreground">
-            The in-progress PST was deleted.
-            {state.outputs.length > 0
-              ? ` ${state.outputs.length} completed part${state.outputs.length === 1 ? "" : "s"} remain in the output folder.`
-              : ""}
+          <p className="break-words text-sm text-muted-foreground">
+            {cancelledText(state)}
           </p>
         </div>
       </div>
+      <Leftovers folders={state.leftovers} />
       <div className="mt-auto flex gap-3 pt-5">
         {(state.outputs.length > 0 || state.outputDir) && (
-          <Button variant="outline" onClick={() => void openFolder(state.outputs[0] ?? state.outputDir)}>
+          <Button variant="outline" onClick={() => void openFolder(state.outputs[0] ?? state.partials[0] ?? state.outputDir)}>
             <FolderOpen /> Open folder
           </Button>
         )}

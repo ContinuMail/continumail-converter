@@ -174,6 +174,11 @@ export function cancelScan(): Promise<void> {
   return invoke<void>("cancel_scan");
 }
 
+/** Keeps the result of a damaged source. The engine only accepts a folder that the last run returned. */
+export function acceptOutput(partial: string): Promise<string[]> {
+  return invoke<string[]>("accept_output", { partial });
+}
+
 export function openFolder(path: string): Promise<void> {
   return invoke<void>("open_folder", { path });
 }

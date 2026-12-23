@@ -9,6 +9,9 @@ import { FileText, FolderOpen, ArrowRight } from "lucide-react";
 import { Shell } from "@/components/Shell";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
+import { FolderList, IssueList, Leftovers } from "@/components/OutcomeNotes";
+import { IncompleteView } from "@/components/views/IncompleteView";
+import { doneHeading, markAccepted, textReport } from "@/lib/outcome";
 import { pickOutputFolder, openFolder, cancelConvert } from "@/lib/engine";
 import {
   exportLine,
@@ -259,13 +262,24 @@ export function PstExportView({ back }: { back: () => void }) {
           )}
         </>
       )}
-      {run && (
+      {run?.phase === "incomplete" && (
+        <IncompleteView
+          result={run}
+          onAccepted={(folder, outputs) => setRun((r) => r && markAccepted(r, folder, outputs))}
+          onTryAgain={() => {
+            setRun(undefined);
+            setError("");
+          }}
+          onConvertAnother={reset}
+        />
+      )}
+      {run && run.phase !== "incomplete" && (
         <div className="mx-auto mt-8 w-full max-w-2xl space-y-4">
           <h1 className="text-xl font-semibold">
             {
               {
                 running: "Exporting mail",
-                done: "Export complete",
+                done: doneHeading(run.outcome, "Export complete"),
                 cancelled: "Export cancelled",
                 error: "Export failed",
               }[run.phase]
@@ -293,12 +307,15 @@ export function PstExportView({ back }: { back: () => void }) {
             </p>
           )}
           {run.phase === "cancelled" && <p>No mailbox tree was published.</p>}
+          <IssueList issues={run.issues} />
+          <FolderList title="Files from this run were kept in:" folders={run.partials} />
           {run.preserved && <p className="break-all text-sm">Mail saved to {output}</p>}
           {run.report && (
             <p className="break-all text-sm text-muted-foreground">
-              Report saved to {run.report.replace(/\.json$/, ".txt")}
+              Report saved to {textReport(run.report)}
             </p>
           )}
+          <Leftovers folders={run.leftovers} />
           {run.details.length > 0 && (
             <details className="text-sm" open={!running}>
               <summary>Recent warnings and skipped messages</summary>
@@ -339,7 +356,7 @@ export function PstExportView({ back }: { back: () => void }) {
                   <Button
                     variant="outline"
                     onClick={() =>
-                      openFolder(run.report!.replace(/\.json$/, ".txt")).catch((e) => setError(String(e)))
+                      openFolder(textReport(run.report!)).catch((e) => setError(String(e)))
                     }
                   >
                     Show report

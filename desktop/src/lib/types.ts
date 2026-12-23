@@ -1,6 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Aksel Visby (ContinuMail)
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+import type { IssueCount } from "./outcome";
+
 export interface ScanTotals {
   messages: number;
   bytes: number;
@@ -80,6 +82,15 @@ export interface EnrichmentSummary {
 
 export type Versioned = { schemaVersion?: number };
 
+/** Terminal events carry these. `readOutcome` checks them. */
+export interface OutcomeFields {
+  outcome?: string;
+  issues?: IssueCount[];
+  partial?: string | null;
+  partials?: string[];
+  leftovers?: string[];
+}
+
 export type ConvertEvent = (
   | { type: "started"; input?: string; outputDirectory?: string }
   | { type: "scan"; totalMessages: number }
@@ -99,7 +110,7 @@ export type ConvertEvent = (
     }
   | { type: "warning"; source: string; identifier: string; reason: string }
   | {
-      type: "done";
+      type: "done" | "incomplete";
       converted: number;
       skipped: number;
       warnings: number;
@@ -112,7 +123,7 @@ export type ConvertEvent = (
       tasksConverted?: number; tasksSkipped?: number; taskWarnings?: number;
       contactsConverted?: number; contactsSkipped?: number; contactWarnings?: number;
     }
-  | { type: "error"; stage?: string; message: string; fatal: boolean }
+  | { type: "error"; stage?: string; message: string; fatal: boolean; outputs?: string[]; unverifiedOutputs?: string[] }
   | {
       type: "cancelled";
       deleted: string[];
@@ -122,7 +133,7 @@ export type ConvertEvent = (
       warnings: number;
       elapsedMs?: number;
     }
-) & Versioned;
+) & Versioned & OutcomeFields;
 
 export type AddressResolution = "identity" | "server" | "local-folders" | "not-found";
 

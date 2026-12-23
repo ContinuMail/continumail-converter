@@ -16,6 +16,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Do not add a plain-text copy to HTML-only mail. Outlook makes its own preview.
 
 ### Fixed
+- Show in the Windows app when a conversion is not complete, with the number of each problem and the folder that holds the result. When the source was damaged, the partial result can be kept. It stays marked as partial.
+- Say after a cancelled conversion only what really happened to the files, and name the folders of this and earlier runs that hold unfinished files.
+- Do not stop a running conversion when the Windows app is closed. Cancel it first.
+- Save to the root of a drive when that is what was chosen. The file went to the current folder of that drive.
 - Keep the Sender beside the author, sensitivity, read receipt requests, expiry dates, draft state, conversation topic and index, every In-Reply-To ID, and the exact white space of the subject. Mail without a date no longer gets the time of the conversion.
 - Reopen every finished PST and compare each mail in it, field by field and file by file, with what was converted. Before, only the number of mails was checked.
 - Reopen every exported mbox file and compare each mail in it with the PST: texts, files, people, dates, state and internet headers. Any difference withholds the export. Changed category names and formatting that exists only as RTF beside a plain text are now reported this way.

@@ -19,7 +19,7 @@ describe("PST export", () => {
   });
 
   it.each([1, null])("checks the process exit after done (%s)", (code) => {
-    const done = exportLine(initialRun, line("done"));
+    const done = exportLine(initialRun, line("done", { outcome: "complete" }));
     expect(finishExport(done, 0, "/mail")).toBe(done);
     expect(finishExport(done, code, "/mail")).toMatchObject({ phase: "error", preserved: true });
   });
@@ -44,7 +44,7 @@ describe("PST export", () => {
     expect(skipped).toMatchObject({ skipped: 1, warnings: 1 });
     const done = exportLine(
       skipped,
-      line("done", { messagesExported: 7, warnings: 2, skipped: 1, report: "x.json" }),
+      line("done", { outcome: "complete", messagesExported: 7, warnings: 2, skipped: 1, report: "x.json" }),
     );
     expect(done).toMatchObject({ phase: "done", written: 7, warnings: 2, preserved: true });
     expect(exportLine(done, line("progress"))).toBe(done);
