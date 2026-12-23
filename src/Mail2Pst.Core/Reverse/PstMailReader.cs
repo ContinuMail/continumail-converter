@@ -263,6 +263,8 @@ public static class PstMailReader
         token.ThrowIfCancellationRequested();
         var path = new List<string>(parentPath) { rootName ?? FolderName(folder) };
 
+        string folderKey = folder.NodeID.Value.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        onWarning?.Locate(folderKey, null);
         bool mail = CanContainMail(folder, rootName);
         if (mail && (selected == null || selected.Contains(folder.NodeID.Value)))
         {
@@ -273,6 +275,7 @@ public static class PstMailReader
             for (int i = 0; i < count; i++)
             {
                 token.ThrowIfCancellationRequested();
+                onWarning?.Locate(folderKey, i);
                 PstMailMessage? msg = null;
                 var budget = new ReadBudget(folder.File.BaseStream.Length, total, onWarning, token);
                 try
@@ -298,6 +301,7 @@ public static class PstMailReader
         }
         else if (!mail && selected == null && RowCount(folder, onWarning) is int other && other > 0)
             onWarning?.Report("non-mail-folder-excluded", $"Folder '{FolderPathDisplay.Join(path)}' is not a mail folder. Skipping {other} item(s).");
+        onWarning?.Locate(null, null);
         if (rootName != null) yield break;
 
         foreach (PSTFolder c in walk.Children(folder, path))

@@ -25,7 +25,11 @@ public sealed record ExportSkip(string FolderPath, int? MessageIndex, string Rea
 public sealed class ExportReport : FidelityReport
 {
     private readonly List<(string Detail, string Code)> _warnings = new();
-    private readonly List<(ExportSkip Detail, string Code)> _skipped = new();
+    private readonly List<(ExportSkip Detail, string Code, string Source)> _skipped = new();
+
+    // The synchronous reader remains suspended at yield while the writer processes this row.
+    internal string? CurrentFolder { get; set; }
+    internal int? CurrentIndex { get; set; }
 
     public ExportReport(string outputRoot) => OutputRoot = outputRoot;
 
@@ -49,7 +53,7 @@ public sealed class ExportReport : FidelityReport
         lock (ReportLock)
         {
             _warnings.Add((message, code));
-            RecordIssue(new(code, origin, "", message));
+            RecordIssue(new(code, origin, CurrentIndex is int i ? $"message #{i + 1}" : "", message), CurrentFolder ?? "");
         }
     }
 
@@ -61,8 +65,8 @@ public sealed class ExportReport : FidelityReport
     {
         lock (ReportLock)
         {
-            _skipped.Add((skip, code));
-            RecordIssue(new(code, origin, skip.MessageIndex is int idx ? $"message #{idx + 1}" : "", skip.Reason));
+            _skipped.Add((skip, code, SourceId(CurrentFolder ?? skip.FolderPath)));
+            RecordIssue(new(code, origin, skip.MessageIndex is int idx ? $"message #{idx + 1}" : "", skip.Reason), CurrentFolder ?? skip.FolderPath);
         }
     }
 
@@ -111,22 +115,24 @@ public sealed class ExportReport : FidelityReport
     }
 
     private ExportSkip[] SafeSkips() =>
-        _skipped.Select(s => new ExportSkip("", s.Detail.MessageIndex, s.Code)).ToArray();
+        _skipped.Select(s => new ExportSkip(s.Source, s.Detail.MessageIndex, s.Code)).ToArray();
 
     public string ToSummary()
     {
-        string outcome;
+        string outcome, issueText;
         string[] warnings;
         ExportSkip[] skipped;
         lock (ReportLock)
         {
             outcome = OutcomeName;
+            issueText = IssueText();
             warnings = _warnings.Select(w => w.Code).ToArray();
             skipped = SafeSkips();
         }
 
         var builder = new StringBuilder();
         builder.AppendLine($"Outcome: {outcome}");
+        builder.Append(issueText);
         builder.AppendLine($"Output root: {OutputRoot}");
         builder.AppendLine($"Messages exported: {MessagesExported}");
         builder.AppendLine($"Folders written: {FoldersWritten}");

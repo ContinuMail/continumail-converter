@@ -72,7 +72,7 @@ public class FidelityOutcomeTests
         Assert.Equal(new IssueCount("parse-error", "converter", 2), Assert.Single(report.IssueSummary));
         Assert.All(report.Issues, issue =>
         {
-            Assert.Empty(issue.ItemReference);
+            Assert.StartsWith("occurrence #", issue.ItemReference);
             Assert.DoesNotContain("private subject", issue.Message);
         });
         Assert.Contains("parse-error", report.ToJson());
@@ -92,6 +92,33 @@ public class FidelityOutcomeTests
         {
             Assert.DoesNotContain("secret", text);
             Assert.Contains("omitted", text);
+        }
+    }
+
+    [Fact]
+    public void FirstMessageInEachSourceHasDistinctPrivateReferences()
+    {
+        var forward = new ConversionReport();
+        var reverse = new ExportReport("out");
+        foreach (var path in new[] { "secretA", "secretB" })
+        {
+            forward.RecordSkipped(new() { SourcePath = path, Identifier = "message #1" }, "secret");
+            reverse.RecordSkipped(new(path, 0, "secret"));
+        }
+        foreach (var report in new FidelityReport[] { forward, reverse })
+            report.RecordIssue(new("direct-loss", IssueOrigin.Converter, "secret", "secret"));
+        foreach (var (json, text) in new[] { (forward.ToJson(), forward.ToSummary()), (reverse.ToJson(), reverse.ToSummary()) })
+        {
+            using var doc = System.Text.Json.JsonDocument.Parse(json);
+            var issues = doc.RootElement.GetProperty("issues");
+            for (int i = 0; i < 2; i++)
+            {
+                Assert.Equal("message #1", issues[i].GetProperty("itemReference").GetString());
+                Assert.Equal($"source #{i + 1}", issues[i].GetProperty("sourceReference").GetString());
+                Assert.Contains($"source #{i + 1}", text);
+            }
+            Assert.Contains("direct-loss", text);
+            Assert.DoesNotContain("secret", json + text);
         }
     }
 }

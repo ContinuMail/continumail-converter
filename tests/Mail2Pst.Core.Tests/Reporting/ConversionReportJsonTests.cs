@@ -71,12 +71,12 @@ public class ConversionReportJsonTests
         Assert.Equal(1, root.GetProperty("warnings").GetArrayLength());
 
         JsonElement skip = root.GetProperty("skipped")[0];
-        Assert.Equal("", skip.GetProperty("source").GetString());
+        Assert.Equal("source #1", skip.GetProperty("source").GetString());
         Assert.Equal("message #5", skip.GetProperty("identifier").GetString());
         Assert.Equal("unclassified", skip.GetProperty("reason").GetString());
 
         JsonElement warning = root.GetProperty("warnings")[0];
-        Assert.Equal("", warning.GetProperty("source").GetString());
+        Assert.Equal("source #1", warning.GetProperty("source").GetString());
         Assert.Equal("message #3", warning.GetProperty("identifier").GetString());
         Assert.Equal("unclassified", warning.GetProperty("reason").GetString());
     }

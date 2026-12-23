@@ -189,7 +189,7 @@ public class ConversionReport : FidelityReport
         lock (ReportLock)
         {
             _skipped.Add(entry);
-            RecordIssue(new(code, origin, source.Identifier, reason));
+            RecordIssue(new(code, origin, source.Identifier, reason), source.SourcePath);
         }
     }
 
@@ -202,7 +202,7 @@ public class ConversionReport : FidelityReport
         lock (ReportLock)
         {
             _warnings.Add(entry);
-            RecordIssue(new(code, origin, source.Identifier, reason));
+            RecordIssue(new(code, origin, source.Identifier, reason), source.SourcePath);
         }
     }
 
@@ -280,25 +280,27 @@ public class ConversionReport : FidelityReport
             tasksConverted = TasksConverted,
             tasksSkipped = TasksSkipped,
             taskWarnings = TaskWarningCount,
-            skipped = skipped.Select(s => new { source = "", identifier = SafeReference(s.Identifier), reason = s.Code }),
-            warnings = warnings.Select(w => new { source = "", identifier = SafeReference(w.Identifier), reason = w.Code }),
+            skipped = skipped.Select(s => new { source = SourceId(s.SourcePath), identifier = SafeReference(s.Identifier), reason = s.Code }),
+            warnings = warnings.Select(w => new { source = SourceId(w.SourcePath), identifier = SafeReference(w.Identifier), reason = w.Code }),
             enrichment = EnrichmentSummary,
         }, options);
     }
 
     public string ToSummary()
     {
-        string outcome;
+        string outcome, issueText;
         SkippedMessage[] skipped, warnings;
         lock (ReportLock)
         {
             outcome = OutcomeName;
+            issueText = IssueText();
             skipped = _skipped.ToArray();
             warnings = _warnings.ToArray();
         }
 
         var builder = new StringBuilder();
         builder.AppendLine($"Outcome: {outcome}");
+        builder.Append(issueText);
         builder.AppendLine($"Sources skipped: {SourcesSkipped}");
         builder.AppendLine($"Converted: {ConvertedCount}");
         builder.AppendLine($"Appointments: {AppointmentsConverted}");

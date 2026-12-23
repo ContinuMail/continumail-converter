@@ -321,7 +321,7 @@ public class PstExportRunnerTests
     public void Run_ReconstructorWarning_ReachesReportAndLiveSink()
     {
         using GeneratedProfile profile = new ThunderbirdProfileBuilder()
-            .WithAccount("alice@example.com", "imap.example.com").WithFolder("Inbox", 1).Build();
+            .WithAccount("alice@example.com", "imap.example.com").WithFolder("Inbox", 2).Build();
         var (outputs, convertDir) = ConvertProfile(OneInbox(profile, 0));
         string pst = Assert.Single(outputs);
 
@@ -332,6 +332,10 @@ public class PstExportRunnerTests
             var runner = new PstExportRunner(onWarning => new WarningReconstructor(onWarning));
             ExportReport report = runner.Run(pst, outRoot, includeEmpty: false, onWarning: live.Add);
 
+            var warnings = report.Issues.Where(issue => issue.Code == "unclassified").ToArray();
+            Assert.Equal(new[] { "message #1", "message #2" }, warnings.Select(issue => issue.ItemReference));
+            Assert.StartsWith("source #", Assert.Single(warnings.Select(issue => issue.SourceReference).Distinct()));
+            Assert.DoesNotContain("reconstructor-warning", report.ToJson() + report.ToSummary());
             Assert.Contains("reconstructor-warning", report.Warnings);   // shared collector -> report
             Assert.Contains("reconstructor-warning", live);              // ... and the live sink
         }

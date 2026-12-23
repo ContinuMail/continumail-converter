@@ -10,7 +10,10 @@ namespace Mail2Pst.Core.Reporting;
 public enum IssueOrigin { Converter, Source, Destination, Notice }
 public enum RunOutcome { Complete, CompleteWithLimitations, SourceDamaged, Incomplete }
 
-public sealed record FidelityIssue(string Code, IssueOrigin Origin, string ItemReference, string Message);
+public sealed record FidelityIssue(string Code, IssueOrigin Origin, string ItemReference, string Message)
+{
+    public string SourceReference { get; internal init; } = "";
+}
 public sealed record IssueCount(string Code, string Origin, int Count);
 
 public abstract class FidelityReport
@@ -37,7 +40,21 @@ public abstract class FidelityReport
         _ => 4
     };
 
-    public void RecordIssue(FidelityIssue issue)
+    private readonly Dictionary<string, string> _sources = new(StringComparer.Ordinal);
+
+    protected string SourceId(string key)
+    {
+        lock (ReportLock)
+        {
+            if (!_sources.TryGetValue(key, out var id))
+                _sources[key] = id = $"source #{_sources.Count + 1}";
+            return id;
+        }
+    }
+
+    public void RecordIssue(FidelityIssue issue) => RecordIssue(issue, "");
+
+    protected void RecordIssue(FidelityIssue issue, string source)
     {
         var severity = issue.Origin switch
         {
@@ -48,7 +65,13 @@ public abstract class FidelityReport
         };
         lock (ReportLock)
         {
-            _issues.Add(issue with { ItemReference = SafeReference(issue.ItemReference), Message = issue.Code });
+            var item = SafeReference(issue.ItemReference);
+            _issues.Add(issue with
+            {
+                SourceReference = SourceId(source),
+                ItemReference = item.Length == 0 ? $"occurrence #{_issues.Count + 1}" : item,
+                Message = issue.Code
+            });
             if (severity > _outcome) _outcome = severity;
         }
     }
@@ -66,8 +89,18 @@ public abstract class FidelityReport
             ? reference : "";
     }
 
-    protected sealed record ReportIssue(string Code, string Origin, string ItemReference);
+    protected sealed record ReportIssue(string Code, string Origin, string ItemReference, string SourceReference);
+
+    protected string IssueText()
+    {
+        var text = new System.Text.StringBuilder();
+        foreach (var group in IssueSummary)
+            text.AppendLine($"  {group.Code} ({group.Origin}): {group.Count}");
+        foreach (var issue in _issues)
+            text.AppendLine($"  [{issue.SourceReference}, {issue.ItemReference}] {issue.Code}");
+        return text.ToString();
+    }
 
     protected ReportIssue[] SerializedIssues() =>
-        _issues.ConvertAll(i => new ReportIssue(i.Code, i.Origin.ToString().ToLowerInvariant(), i.ItemReference)).ToArray();
+        _issues.ConvertAll(i => new ReportIssue(i.Code, i.Origin.ToString().ToLowerInvariant(), i.ItemReference, i.SourceReference)).ToArray();
 }

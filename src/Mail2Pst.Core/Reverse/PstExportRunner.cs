@@ -125,6 +125,10 @@ public sealed class PstExportRunner
                 PstMailReader.EnumerateMessages(pstPath, ExportIssues.Sink<string>((w, code, origin) =>
                 {
                     if (!folderWarnings.Remove(w)) Collect(w, code, origin);
+                }, (folder, index) =>
+                {
+                    report.CurrentFolder = folder;
+                    report.CurrentIndex = index;
                 }), ExportIssues.Sink<ExportSkip>(CollectSkip), selected, token),
                 folders, staging, includeEmpty, warnings, Written, token);
 
