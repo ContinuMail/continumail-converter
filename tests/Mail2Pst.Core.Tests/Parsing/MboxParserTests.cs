@@ -57,6 +57,25 @@ public class MboxParserTests
         finally { File.Delete(path); }
     }
 
+    // Local system mail and bounces have such addresses. MimeKit 5.1 and later drop them by default.
+    [Theory]
+    [InlineData("root")]
+    [InlineData("MAILER-DAEMON")]
+    [InlineData("root (Cron Daemon)")]
+    public void AddressWithoutDomain_IsKept(string address)
+    {
+        string path = Path.GetTempFileName();
+        try
+        {
+            File.WriteAllText(path, $"From - Mon Jan 01 00:00:00 2024\nFrom: {address}\nTo: bo@example.org, {address}\nSubject: x\n\nText\n");
+            MailMessage message = Assert.Single(new MboxParser().Parse(path)).Message!;
+            string expected = address.Split(' ')[0];
+            Assert.Equal(expected, message.From?.Email);
+            Assert.Equal(new[] { "bo@example.org", expected }, message.To.Select(a => a.Email));
+        }
+        finally { File.Delete(path); }
+    }
+
     [Fact]
     public void Parse_ReturnsBothMessagesWithExpectedFields()
     {
