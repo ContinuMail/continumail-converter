@@ -11,7 +11,8 @@ using SharpFuzz;
 //   mork | mbox                 -> libFuzzer-driven fuzzing (requires the instrumented assembly)
 //   mork-replay <dir> | mbox-replay <dir>
 //                               -> deterministic replay of every file in <dir> through the target,
-//                                  no libFuzzer. Exit 0 iff no unexpected exception escaped.
+//                                  no libFuzzer. Exit 0 iff every file was tested and
+//                                  no unexpected exception escaped.
 //
 // NOTE: RunMork/RunMbox take ReadOnlySpan<byte> (a ref struct), so they CANNOT be stored in an
 // Action<ReadOnlySpan<byte>>. Dispatch directly instead. For libFuzzer mode, pass the method group
@@ -41,27 +42,9 @@ if (args[0].EndsWith("-replay", StringComparison.Ordinal))
         Console.Error.WriteLine($"corpus directory not found: '{args[1]}'");
         return 2;
     }
-    int n = 0, unexpected = 0;
-    // Sort for deterministic output across OSes/filesystems.
-    foreach (string file in Directory.EnumerateFiles(args[1]).OrderBy(p => p, StringComparer.Ordinal))
-    {
-        n++;
-        try { RunTarget(args[0], File.ReadAllBytes(file)); }
-        catch (Exception ex)
-        {
-            unexpected++;
-            Console.Error.WriteLine($"UNEXPECTED {ex.GetType().Name} on {Path.GetFileName(file)}: {ex.Message}");
-        }
-    }
-    if (n == 0)
-    {
-        // An empty corpus directory almost always means a mistyped path — fail loudly rather
-        // than reporting a clean-looking "0 inputs, 0 unexpected exceptions".
-        Console.Error.WriteLine($"no input files in corpus directory: '{args[1]}'");
-        return 2;
-    }
-    Console.WriteLine($"{n} inputs, {unexpected} unexpected exceptions");
-    return unexpected == 0 ? 0 : 1;
+    // Sorted for deterministic output across OSes/filesystems.
+    return Replay.Run(Directory.EnumerateFiles(args[1]).OrderBy(p => p, StringComparer.Ordinal),
+        bytes => RunTarget(args[0], bytes), Console.Out, Console.Error);
 }
 
 // libFuzzer mode: pass the method group directly (verify the exact delegate signature against the

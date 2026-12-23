@@ -3,6 +3,7 @@
 
 using System.Diagnostics;
 using System.Text.Json;
+using Mail2Pst.Core.Parsing;
 
 if (args is ["case", var value] && int.TryParse(value, out int seed))
 {
@@ -36,14 +37,24 @@ if (args is not ["run", var start, var end] || !int.TryParse(start, out int firs
     return 2;
 }
 
-string root = Directory.CreateDirectory($"soak-{first}").FullName;
+string root = Path.GetFullPath($"soak-{first}");
+var id = new CampaignId($"{typeof(Campaign).Module.ModuleVersionId}/{typeof(MboxParser).Module.ModuleVersionId}",
+    first, deadline.ToUniversalTime());
+if (Campaign.Refusal(root, id, DateTimeOffset.UtcNow) is { } refusal)
+{
+    Console.Error.WriteLine(refusal);
+    return 2;
+}
+Directory.CreateDirectory(root);
 string FileAt(string name) => Path.Combine(root, name);
 using var guard = File.Open(FileAt("lock"), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
 if (File.Exists(FileAt("finished.json")))
 {
     using var result = JsonDocument.Parse(File.ReadAllText(FileAt("finished.json")));
-    return result.RootElement.GetProperty("failed").GetInt32() == 0 ? 0 : 1;
+    return Campaign.ExitCode(result.RootElement.GetProperty("passed").GetInt32(),
+        result.RootElement.GetProperty("failed").GetInt32(), result.RootElement.GetProperty("reason").GetString()!);
 }
+Campaign.Register(root, id);
 string log = FileAt("events.jsonl");
 int next = first, passed = 0, failed = 0, consecutive = 0, messages = 0;
 if (File.Exists(log))
@@ -152,4 +163,5 @@ while (DateTimeOffset.UtcNow < deadline)
         await Task.Delay(1000);
 }
 Snapshot(reason);
-return failed == 0 ? 0 : 1;
+Console.WriteLine($"{passed} passed, {failed} failed, stopped by: {reason}");
+return Campaign.ExitCode(passed, failed, reason);

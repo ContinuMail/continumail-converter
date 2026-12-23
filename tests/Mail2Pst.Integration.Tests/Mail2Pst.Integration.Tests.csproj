@@ -18,6 +18,13 @@
     <ProjectReference Include="..\Mail2Pst.TestSupport\Mail2Pst.TestSupport.csproj" />
   </ItemGroup>
   <ItemGroup>
+    <!-- The stress and fuzz tools are outside the solution. Their checks are tested here. -->
+    <Compile Include="../../tools/Mail2Pst.Fuzz/FuzzTargets.cs" LinkBase="Harness" />
+    <Compile Include="../../tools/Mail2Pst.Fuzz/Replay.cs" LinkBase="Harness" />
+    <Compile Include="../../tools/Mail2Pst.Soak/SyntheticCase.cs" LinkBase="Harness" />
+    <Compile Include="../../tools/Mail2Pst.Soak/Campaign.cs" LinkBase="Harness" />
+  </ItemGroup>
+  <ItemGroup>
     <None Include="../../fixtures/**/*" CopyToOutputDirectory="PreserveNewest" LinkBase="fixtures" />
     <None Include="xunit.runner.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>

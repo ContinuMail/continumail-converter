@@ -9,6 +9,9 @@ using Mail2Pst.Core.Parsing;
 
 namespace Mail2Pst.Fuzz;
 
+/// <summary>The input never reached the parser, so nothing was tested.</summary>
+public sealed class FuzzSetupException(string message, Exception inner) : Exception(message, inner);
+
 /// <summary>
 /// One target per fuzzed parser. Each runs the parser over the input bytes and swallows ONLY the
 /// whitelisted graceful exceptions (MorkFormatException / FormatException / IOException) — the
@@ -17,15 +20,9 @@ namespace Mail2Pst.Fuzz;
 /// </summary>
 public static class FuzzTargets
 {
-    // The single whitelist: these three types are the documented "degrade to a skip" outcomes.
-    // Anything else escaping the target is a finding. Both targets use the SAME filter.
+    // The documented "degrade to a skip" outcomes. Anything else escaping the target is a finding.
     private static bool IsGraceful(Exception ex) =>
         ex is MorkFormatException or FormatException or IOException;
-
-    // Owned scratch subdir under the OS temp root, so per-iteration mbox files don't scatter
-    // directly into the shared temp folder. Created once.
-    private static readonly string TempDir =
-        Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), "mail2pst-fuzz")).FullName;
 
     public static void RunMork(ReadOnlySpan<byte> data)
     {
@@ -38,20 +35,27 @@ public static class FuzzTargets
         catch (Exception ex) when (IsGraceful(ex)) { /* graceful: malformed/hostile Mork -> skip */ }
     }
 
-    public static void RunMbox(ReadOnlySpan<byte> data)
+    public static void RunMbox(ReadOnlySpan<byte> data) =>
+        RunMbox(data, Path.Combine(Path.GetTempPath(), "mail2pst-fuzz"), createDir: true);
+
+    public static void RunMbox(ReadOnlySpan<byte> data, string dir, bool createDir = false)
     {
         // MboxParser.Parse is path-based, so spill the input to a scratch file per iteration.
-        string path = Path.Combine(TempDir, $"{Guid.NewGuid():N}.mbox");
+        string path = Path.Combine(dir, $"{Guid.NewGuid():N}.mbox");
         try
         {
-            // The temp-file WRITE is inside the try on purpose: an IOException from a full/locked
-            // temp dir is whitelisted, not a "crash". Draining the enumerable is what actually runs
-            // the parse; per-message FormatException/IOException are already turned into
-            // ParseResult.Failed inside the parser, so a well-behaved parser never throws here.
+            // Draining the enumerable is what actually runs the parse. Per-message FormatException and
+            // IOException are turned into ParseResult.Failed inside the parser, so an IOException that
+            // gets here comes from the scratch file: the input was not tested.
+            if (createDir) Directory.CreateDirectory(dir);
             File.WriteAllBytes(path, data.ToArray());
             _ = new MboxParser().Parse(path).ToList();
         }
-        catch (Exception ex) when (IsGraceful(ex)) { /* graceful */ }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            throw new FuzzSetupException("The scratch file could not be used: " + ex.Message, ex);
+        }
+        catch (FormatException) { /* graceful */ }
         finally
         {
             try { File.Delete(path); } catch { /* best-effort cleanup */ }

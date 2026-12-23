@@ -45,7 +45,8 @@ libfuzzer-dotnet --target_path=tools/Mail2Pst.Fuzz/bin/Release/net8.0/mail2pst-f
 dotnet run --project tools/Mail2Pst.Fuzz -- mork-replay testdata/fuzz/mork-corpus
 dotnet run --project tools/Mail2Pst.Fuzz -- mbox-replay fixtures
 ```
-Exit 0 iff no input produced an un-whitelisted exception. Use this to sanity-check the harness and
+Exit 0 iff every input reached the parser and none produced an un-whitelisted exception. Exit 2 means that an
+input could not be tested. Use this to sanity-check the harness and
 to re-run a saved corpus without the libFuzzer toolchain.
 
 ## Seed corpus & PII policy (READ THIS)

@@ -59,7 +59,7 @@ static class SyntheticCase
             var msg = new MboxParser().Parse(source).Single().Message ?? throw new Exception("Input parse failed");
             Check(msg.Subject == subject && msg.Attachments.Single().Content.ReadAllBytes().SequenceEqual(payload), "input");
             payloads.Add(subject, payload);
-            input.Add(new PlannedMessage { Message = msg, TargetFolderPath = ["Archive", label] });
+            input.Add(new PlannedMessage { Message = msg, TargetFolderPath = [i % 2 == 0 ? "Archive" : "Projects", label] });
         }
 
         phase("pst-write");
@@ -69,7 +69,8 @@ static class SyntheticCase
         var folders = PstMailReader.InspectFolders(pst);
         Check(folders.Sum(f => f.Count) == count, "preview");
         phase("export");
-        var report = new PstExportRunner().Run(pst, Path.Combine(scratch, "returned"), includeEmpty: true,
+        string returned = Path.Combine(scratch, "returned");
+        var report = new PstExportRunner().Run(pst, returned, includeEmpty: true,
             onProgress: e => { if (e.MessagesExported == count) phase("finalize"); });
         Check(report.MessagesExported == count && report.SkippedCount == 0, "export");
         if (report.WarningCount != 0) throw new InvalidDataException(string.Join(" | ", report.Warnings));
@@ -81,7 +82,7 @@ static class SyntheticCase
             MailMessage msg = result.Message ?? throw new Exception("Output parse failed");
             if (!pending.Remove(msg.Subject!, out var original)) throw new Exception("Subject or duplicate");
             var before = original.Message;
-            Check(Path.GetFileName(path) == original.TargetFolderPath.Last(), "folder");
+            Check(FolderOf(returned, path).SequenceEqual(original.TargetFolderPath), "folder");
             Check(msg.From?.Email == "from@example.org" && msg.To.Single().Email == "to@example.org" &&
                 msg.Cc.Single().Email == "cc@example.org" && msg.Bcc.Single().Email == "hidden@example.org" &&
                 msg.ReplyTo.Single().Email == "reply@example.org", "recipients");
@@ -93,6 +94,15 @@ static class SyntheticCase
         }
         Check(pending.Count == 0, "missing");
         return count;
+    }
+
+    /// <summary>The folder path of an exported file: "Archive.sbd/Label" is the folder Label in Archive.</summary>
+    public static string[] FolderOf(string root, string file)
+    {
+        string[] parts = Path.GetRelativePath(root, file).Split(Path.DirectorySeparatorChar);
+        for (int i = 0; i < parts.Length - 1; i++)
+            if (parts[i].EndsWith(".sbd", StringComparison.Ordinal)) parts[i] = parts[i][..^4];
+        return parts;
     }
 
     static void Check(bool ok, string field)

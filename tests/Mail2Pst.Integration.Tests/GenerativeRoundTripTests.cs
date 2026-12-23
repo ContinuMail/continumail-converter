@@ -14,6 +14,7 @@ using Xunit;
 namespace Mail2Pst.Integration.Tests;
 
 [Trait("Category", "GenerativeRoundTrip")]
+[Trait("Category", "IndependentValidation")]
 public class GenerativeRoundTripTests
 {
     private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(60);

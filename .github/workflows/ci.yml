@@ -250,6 +250,8 @@ jobs:
         shell: bash
         env:
           MAIL2PST_PST_VALIDATOR: ${{ github.workspace }}/tools/pst-validate/target/release/pst-validate
+          MAIL2PST_ENABLE_GENERATIVE_ROUNDTRIP: '1'
+          MAIL2PST_RUN_SLOW_PST_LIMIT_TEST: '1'
           DOTNET_CLI_UI_LANGUAGE: en
         run: |
           dotnet test tests/Mail2Pst.Integration.Tests -c Release --filter "Category=IndependentValidation" \
@@ -302,6 +304,13 @@ jobs:
 
       - name: Compare the corpus with the converter's output
         run: python tools/fidelity/run.py --cli $env:MAIL2PST_CLI --validator $env:MAIL2PST_VALIDATOR
+
+      # Both tools are outside the solution. A case fails when it converts nothing.
+      - name: Run one case of the stress tool
+        run: dotnet run --project tools/Mail2Pst.Soak -c Release -- case 1000000
+
+      - name: Run the fixtures through the fuzz target (fails when a file is not tested)
+        run: dotnet run --project tools/Mail2Pst.Fuzz -c Release -- mbox-replay fixtures
 
       - name: Upload the comparison results
         if: always()

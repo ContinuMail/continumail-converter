@@ -13,6 +13,7 @@ using Xunit;
 
 namespace Mail2Pst.Integration.Tests;
 
+[Trait("Category", "IndependentValidation")]
 public class StreamingAttachmentAcceptanceTests
 {
     private static readonly TimeSpan ValidatorTimeout = TimeSpan.FromSeconds(60);
