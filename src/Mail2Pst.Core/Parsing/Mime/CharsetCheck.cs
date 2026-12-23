@@ -54,6 +54,7 @@ internal static class CharsetCheck
 
     private static bool Fits(ReadOnlySpan<byte> bytes, string? charset)
     {
+        if (bytes.IsEmpty) return true;
         if (!bytes.ContainsAnyExceptInRange((byte)0, (byte)0x7F) && (charset is null || IsAsciiBased(charset))) return true;
         // Without "le" or "be" only the mark at the start tells the order. The parser always reads the low byte first.
         if (charset is not null && Regex.IsMatch(charset, @"^(utf-?(16|32)|ucs-?[24]|iso-10646-ucs-[24]|unicode)\z", RegexOptions.IgnoreCase) &&
@@ -70,7 +71,8 @@ internal static class CharsetCheck
             string text = strict.GetString(bytes);
             if (strict.CodePage is 65001 or 65000 or 1200 or 1201 or 12000 or 12001 or 54936) return true;   // all of Unicode
             // Nobody writes these control characters. They are letters of another character set, such as the euro sign.
-            // For a byte without a meaning .NET gives a character for private use.
+            // For a byte without a meaning .NET gives a character for private use. On a Mac one of them is the Apple logo.
+            if (strict.CodePage is >= 10000 and < 10100) text = text.Replace("\uF8FF", "");
             return !text.AsSpan().ContainsAnyInRange('\u0080', '\u009F') && !text.AsSpan().ContainsAnyInRange('\uE000', '\uF8FF');
         }
         catch (DecoderFallbackException) { return false; }
@@ -82,7 +84,9 @@ internal static class CharsetCheck
         var bytes = new List<byte>();
         string charset = "", encoding = "";
         int end = -1;
-        foreach (Match word in Regex.Matches(field, @"=\?(?<charset>[^?*\s]+)(?:\*[^?\s]*)?\?(?<encoding>[bqBQ])\?(?<text>(?:[^?\r\n]|\r?\n[ \t]|\?(?!=))*)\?="))
+        // Up to the last end of a word: without one the search would go through the whole field for every beginning.
+        field = field[..(field.LastIndexOf("?=", StringComparison.Ordinal) is var last and >= 0 ? last + 2 : 0)];
+        foreach (Match word in Regex.Matches(field, @"=\?(?<charset>[^?*\s]+)(?:\*[^?\s]*)?\?(?<encoding>[bqBQ])\?(?<text>(?:[^?]|\?(?!=))*)\?="))
         {
             string name = word.Groups["charset"].Value, form = word.Groups["encoding"].Value.ToLowerInvariant();
             if (end >= 0 && (!name.Equals(charset, StringComparison.OrdinalIgnoreCase) || form != encoding || !string.IsNullOrWhiteSpace(field[end..word.Index])))

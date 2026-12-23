@@ -37,7 +37,7 @@ internal sealed class BodyMapper(Func<MimeEntity, MailAttachment?> addFile)
     private readonly List<MailAttachment> _files = new();
     private readonly HashSet<TextPart> _namedBodies = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<(MimeEntity, bool), bool> _hasText = new();
-    private readonly Dictionary<MimeEntity, Kinds> _unnamed = new(ReferenceEqualityComparer.Instance);
+    private readonly Dictionary<MimeEntity, (Kinds, Kinds)> _unnamed = new(ReferenceEqualityComparer.Instance);
     private bool _changed;   // something is missing, so the tree cannot be rebuilt as it was
 
     public string? Text { get; private set; }
@@ -78,7 +78,7 @@ internal sealed class BodyMapper(Func<MimeEntity, MailAttachment?> addFile)
                 return new Item(text.IsHtml ? new Content(null, pieces) : new Content(pieces, null), null, entity);
             }
             // Another version of the same text is not a file. Invitations are still kept as one.
-            if (inAlternative && !text.ContentType.IsMimeType("text", "calendar"))
+            if (inAlternative && !(asFile && (text.IsPlain || text.IsHtml)) && !text.ContentType.IsMimeType("text", "calendar"))
             {
                 shapes.Add(new OtherShape(entity));
                 return new Item(null, null, entity);
@@ -117,20 +117,23 @@ internal sealed class BodyMapper(Func<MimeEntity, MailAttachment?> addFile)
                 _namedBodies.Add(text);
                 return taken | kind;
             case MultipartRelated related:
-                return related.Root is { } root ? FindNamedBodies(root, needed: true, taken) : taken;
+                if (TextRoot(related) is { } root) return FindNamedBodies(root, needed: true, taken);
+                goto default;
             case MultipartAlternative versions:
-                taken |= Unnamed(versions);
-                foreach (MimeEntity version in versions) taken = FindNamedBodies(version, needed: true, taken);
+                taken |= Unnamed(versions).Own;
+                foreach (MimeEntity version in versions) taken = FindNamedBodies(version, needed: true, taken) | Unnamed(version).All;
                 return taken;
-            case Multipart group:
+            default:
+                if (entity is not Multipart group) return taken;
                 if (needed && !group.Any(part => HasText(part, named: false)))
                     return group.FirstOrDefault(part => HasText(part, named: true)) is { } first ? FindNamedBodies(first, needed: true, taken) : taken;
                 foreach (MimeEntity part in group) taken = FindNamedBodies(part, needed: false, taken);
                 return taken;
-            default:
-                return taken;
         }
     }
+
+    // The text that a related group shows. When it starts with something else, it is no more than a list of parts.
+    private MimeEntity? TextRoot(MultipartRelated related) => related.Root is { } root && HasText(root, named: true) ? root : null;
 
     // Whether the entity shows text. Named: also when that is only a named text beside no other.
     private bool HasText(MimeEntity entity, bool named)
@@ -139,37 +142,40 @@ internal sealed class BodyMapper(Func<MimeEntity, MailAttachment?> addFile)
         return _hasText[(entity, named)] = entity switch
         {
             TextPart text => KindOf(text) != Kinds.None && (named || string.IsNullOrEmpty(text.FileName)),
-            MultipartRelated related => related.Root is { } root && HasText(root, named: true),
+            MultipartRelated related when TextRoot(related) is not null => true,
             MultipartAlternative versions => versions.Any(version => HasText(version, named: true)),
             Multipart group => group.Any(part => HasText(part, named)),
             _ => false,
         };
     }
 
-    // The kinds of text that the entity shows without the help of a named text.
-    private Kinds Unnamed(MimeEntity entity)
+    // The kinds of text that the entity shows without the help of a named text. Plain text below HTML is only in All:
+    // it belongs to that version, so an earlier named text can still be the plain version of the whole.
+    private (Kinds Own, Kinds All) Unnamed(MimeEntity entity)
     {
-        if (_unnamed.TryGetValue(entity, out Kinds known)) return known;
-        Kinds kinds = Kinds.None;
+        if (_unnamed.TryGetValue(entity, out var known)) return known;
+        Kinds kinds = Kinds.None, all = Kinds.None;
         switch (entity)
         {
             case TextPart text when string.IsNullOrEmpty(text.FileName):
-                kinds = KindOf(text);
+                kinds = all = KindOf(text);
                 break;
-            case MultipartRelated related when related.Root is { } root:
-                kinds = Unnamed(root);
+            case MultipartRelated related when TextRoot(related) is { } root:
+                (kinds, all) = Unnamed(root);
                 break;
             case MultipartAlternative versions:
-                foreach (MimeEntity version in versions) kinds |= Unnamed(version);
+                foreach (MimeEntity version in versions) (kinds, all) = (kinds | Unnamed(version).Own, all | Unnamed(version).All);
                 break;
-            case Multipart group and not MultipartRelated:
-                var shown = group.Select(Unnamed).Where(k => k != Kinds.None).ToList();
-                foreach (Kinds k in shown) kinds |= k;
-                // Plain text below HTML is a part of that version. It is no plain version of the whole.
-                if (kinds.HasFlag(Kinds.Html) && shown.Contains(Kinds.Html)) kinds = Kinds.Html;
+            case Multipart group:
+                foreach (MimeEntity part in group)
+                {
+                    var (own, every) = Unnamed(part);
+                    if (all != Kinds.Html) kinds |= own;
+                    all |= every;
+                }
                 break;
         }
-        return _unnamed[entity] = kinds;
+        return _unnamed[entity] = (kinds, all);
     }
 
     private Item WalkMultipart(Multipart multipart, List<Shape> shapes, bool asFile)
@@ -178,9 +184,10 @@ internal sealed class BodyMapper(Func<MimeEntity, MailAttachment?> addFile)
         // The export writes new text parts, which would break a signature.
         if (subtype is "signed" or "encrypted" or "report" || !Regex.IsMatch(subtype, @"^[a-z][a-z0-9.-]*\z")) subtype = "mixed";
         var group = new GroupShape(subtype, new List<Shape>());
-        MimeEntity? root = multipart is MultipartRelated related ? related.Root : null;
+        MimeEntity? first = multipart is MultipartRelated related ? related.Root : null;
+        MimeEntity? root = first is not null && TextRoot((MultipartRelated)multipart) is { } text ? text : null;
         if (subtype == "related" && multipart.ContentType.Parameters["type"] is null) group = group with { Subtype = BodyLayout.RelatedWithoutType };
-        if (root is not null && multipart.IndexOf(root) != 0) _changed = true;
+        if (first is not null && multipart.IndexOf(first) != 0) _changed = true;
         var items = multipart.Select(part => Walk(part, group.Parts, subtype == "alternative", asFile || (root is not null && part != root))).ToList();
         if (group.Parts.Count > 0) shapes.Add(group);
         else _changed = true;

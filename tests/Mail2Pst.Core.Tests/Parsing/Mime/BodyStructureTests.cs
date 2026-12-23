@@ -129,6 +129,8 @@ public class BodyStructureTests
         { Multi("alternative", Plain + "Hi", Html + "<p>Hi</p>", Multi("related", Notes, Offer)), "<p>Hi</p>", new[] { "notes.txt", "a.pdf" } },
         { Multi("alternative", Multi("mixed", NamedBody), Html + "<p>Hi</p>", Notes), "<p>Hi</p>", new[] { "notes.txt" } },
         { Multi("alternative", NamedBody.Replace("body", "notes"), Html + "<p>Hi</p>", Notes), "<p>Hi</p>", new[] { "notes.txt" } },
+        { Multi("alternative", Multi("mixed", Plain + "Hi", Html + "<p>more</p>"), Notes), "<div>Hi</div><p>more</p>", new[] { "notes.txt" } },
+        { Multi("alternative", Notes, Multi("mixed", Plain + "Hi", Html + "<p>more</p>")), "<div>Hi</div><p>more</p>", new[] { "notes.txt" } },
         { Multi("alternative", NamedBody, Multi("mixed", Html + "<p>Hi</p>", Plain + "footer")), "<p>Hi</p><div>footer</div>", Array.Empty<string>() },
     };
 
@@ -136,12 +138,73 @@ public class BodyStructureTests
     public void NamedTextInAnAlternative_NeverReplacesTheText(string mail, string? html, string[] files)
     {
         MailMessage m = Map(mail);
-        Assert.Equal(("Hi", html), (m.TextBody, m.HtmlBody));
+        Assert.Equal(html, m.HtmlBody);
+        Assert.StartsWith("Hi", m.TextBody);
+        Assert.DoesNotContain("NOTES", m.TextBody);
         Assert.Equal(files, m.Attachments.Select(a => a.FileName));
         using MimeMessage original = Load(mail);
         var warnings = new List<string>();
         MailInventory.Compare(original, m, warnings);
         Assert.Empty(warnings);
+    }
+
+    // Without a text as its root, a related group is no more than a list of parts.
+    [Fact]
+    public void RelatedGroupThatStartsWithAPicture_ShowsItsText()
+    {
+        MailMessage m = Map(Multi("related", Image + "\nAAAA", Multi("alternative", Plain + "Hi", Html + "<p>Hi</p>")));
+        Assert.Equal("Hi", m.TextBody);
+        Assert.Contains("<p>Hi</p>", m.HtmlBody);
+        Assert.Single(m.Attachments);
+        MailMessage second = Map(Multi("related", Html + "<p>Root</p>", Multi("alternative", Plain + "Hi", Html + "<p>Hi</p>")));
+        Assert.Equal("<p>Root</p>", second.HtmlBody);
+        Assert.Equal(2, second.Attachments.Count);
+    }
+
+    // Whatever the structure is: a text is in the body, in a file or in the report. Only of the versions of an
+    // alternative one is enough, but a named text is always there.
+    [Fact]
+    public void NoTextDisappears_WhateverTheStructure()
+    {
+        var random = new Random(20261223);
+        var lost = new List<string>();
+        for (int run = 0; run < 20_000; run++)
+        {
+            int count = 0;
+            var alone = new List<string>();
+            var versions = new List<List<string>>();
+            string mail = Tree(4, inVersion: false, null, out string shape);
+            MailMessage m = Map(mail);
+            string seen = m.TextBody + m.HtmlBody + string.Concat(m.Attachments.Select(a => { using var r = new StreamReader(a.Content.OpenRead()); return r.ReadToEnd(); }));
+            var warnings = new List<string>();
+            using (MimeMessage original = Load(mail)) MailInventory.Compare(original, m, warnings);
+            if (alone.Any(t => !seen.Contains(t)) || versions.Any(v => v.Count > 0 && !v.Any(seen.Contains))) { if (warnings.Count == 0) lost.Add("silent " + shape); }
+            else if (warnings.Count > 0) lost.Add("alarm " + shape);
+
+            string Tree(int depth, bool inVersion, List<string>? group, out string shape)
+            {
+                int kind = random.Next(depth == 0 ? 6 : 10);
+                if (kind < 6)
+                {
+                    string token = $"T{count++}x";
+                    bool named = kind is 2 or 3, attached = kind == 4;
+                    if (kind == 5) { shape = "img"; return Image + "\nAAAA"; }
+                    if (!inVersion || named || attached) alone.Add(token); else group!.Add(token);
+                    bool html = kind is 1 or 3;
+                    shape = (attached ? "att" : (named ? "named-" : "") + (html ? "html" : "plain"));
+                    return $"Content-Type: text/{(html ? "html" : "plain")}{(named || attached ? $"; name=\"n{count}.txt\"" : "")}\n{(attached ? "Content-Disposition: attachment\n" : "")}\n{(html ? $"<p>{token}</p>" : token)}";
+                }
+                string type = kind == 6 ? "related" : kind == 7 ? "alternative" : "mixed";
+                List<string>? mine = group;
+                if (type == "alternative" && !inVersion) versions.Add(mine = new List<string>());
+                var parts = new List<string>();
+                var shapes = new List<string>();
+                for (int i = random.Next(1, 4); i > 0; i--) { parts.Add(Tree(depth - 1, inVersion || type == "alternative", mine, out string s)); shapes.Add(s); }
+                shape = $"{type}[{string.Join(", ", shapes)}]";
+                return Multi(type, parts.ToArray());
+            }
+        }
+        Assert.True(lost.Count == 0, $"{lost.Count}: " + string.Join("\n", lost.OrderBy(l => l.Length).Take(12)));
     }
 
     // The work must not grow with the square of the number of parts.

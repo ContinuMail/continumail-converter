@@ -216,6 +216,8 @@ public class MailInventoryTests
     [InlineData("Subject: =?iso-2022-jp?B?GyRCJDMkcxsoQg==?=\n\nascii", 0)]
     [InlineData("Subject: =?iso-8859-7?Q?=A4?=\n\nascii", 1)]
     [InlineData("Content-Disposition: attachment; filename*=windows-1252''5%80.txt\n\nx", 0)]
+    [InlineData("Content-Type: text/plain; charset=utf-16\nContent-Transfer-Encoding: base64\n\n", 0)]
+    [InlineData("Content-Type: text/plain; charset=macintosh\n\n\u00f0", 0)]
     [InlineData("Subject: kept =?utf-8?Q?=EF=BF=BD?=\n\nascii", 0)]
     // The text that could not be divided into parts names no character set.
     [InlineData("Content-Type: multipart/mixed; boundary=x\n\nbl\u00e5", 1)]
@@ -229,6 +231,26 @@ public class MailInventoryTests
         if (expected == 0 && !mail.Contains("=EF=BF=BD")) Assert.DoesNotContain('\uFFFD', mapped.Subject + mapped.HtmlBody + string.Concat(mapped.Attachments.Select(a => a.FileName)));
         Assert.Equal(Enumerable.Repeat("charset-unsupported", expected), warnings.Classified().Select(w => w.Code).Where(c => c != "source-data-damaged"));
     }
+
+    [Theory]
+    [InlineData("=?a?q? ")]
+    [InlineData("=?a?q? \r")]
+    [InlineData("=?utf-8?Q?x")]
+    public void BrokenEncodedWords_AreCheckedQuickly(string piece)
+    {
+        byte[] field = Encoding.Latin1.GetBytes(string.Concat(Enumerable.Repeat(piece, 60_000 / piece.Length)));
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        CharsetCheck.HeaderFits(field, "");
+        CharsetCheck.HeaderFits([.. field, (byte)'?', (byte)'='], "");
+        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(2), $"{clock.Elapsed}");
+    }
+
+    [Theory]
+    [InlineData("Hi", "")]
+    [InlineData("", "Hi")]
+    public void EmptyVersionWithTheSameName_RaisesNothing(string first, string second) => Assert.Empty(Codes(
+        "Content-Type: multipart/alternative; boundary=m\n\n--m\nContent-Type: text/plain; name=n.txt\n\n" + first +
+        "\n--m\nContent-Type: text/plain; name=n.txt\n\n" + second + "\n--m--\n"));
 
     [Fact]
     public void ChangedSubject_IsDetected() => Assert.Equal(new[] { "content-changed" }, Codes(TwoFiles, m => m.Subject = "Secre"));

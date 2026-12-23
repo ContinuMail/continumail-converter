@@ -48,26 +48,31 @@ internal static class MailInventory
                 continue;
             }
             string? name = NameOf(leaf);
+            bool shared = false;
             bool attached = leaf.ContentDisposition?.Disposition.Equals(ContentDisposition.Attachment, StringComparison.OrdinalIgnoreCase) == true;
             bool file = leaf is MessagePart || name is not null || attached;
             // A named text can be the body. Then the note about the arrangement has its name.
             if (!attached && name is not null && leaf is TextPart && bodies[name] > 0 &&
-                mapped.Layout?.Contains(name, StringComparison.Ordinal) == true) file = false;
+                mapped.Layout?.Contains(name, StringComparison.Ordinal) == true) (file, shared) = (false, true);
             if (name is not null && leaf.Headers.Any(h => h.Id is HeaderId.ContentType or HeaderId.ContentDisposition && !CharsetCheck.HeaderFits(h.RawValue, name))) unreadable = true;
             if (!file && leaf is TextPart { IsHtml: true } rich && html.Take(TextOf(rich)))
             {
                 unreadable |= !CharsetCheck.Fits(rich, rich.Text);
+                if (shared) bodies[name!]--;
                 continue;
             }
             if (!file && leaf is TextPart { IsPlain: true } plain && text.Take(TextOf(plain)))
             {
                 unreadable |= !CharsetCheck.Fits(plain, plain.Text);
+                if (shared) bodies[name!]--;
                 // Outlook shows only the HTML, so other text of the mail must be in it too.
                 if (!version && !string.IsNullOrWhiteSpace(mapped.HtmlBody) &&
                     !(shown ??= NoSpace(Writing.PstWriter.HtmlToPlainText(mapped.HtmlBody))).Contains(NoSpace(TextOf(plain)), StringComparison.Ordinal)) omitted++;
                 continue;
             }
-            if (!file && leaf is TextPart && mapped.Layout is { } layout && layout.Contains(Raw(leaf), StringComparison.Ordinal)) continue;
+            // One of several versions need not be shown, as long as another one is.
+            if (!file && leaf is TextPart other && (!(other.IsPlain || other.IsHtml) || (version && !(string.IsNullOrEmpty(mapped.TextBody) && string.IsNullOrEmpty(mapped.HtmlBody)))) &&
+                mapped.Layout is { } layout && layout.Contains(Raw(leaf), StringComparison.Ordinal)) continue;
             byte[]? hash;
             long length;
             try { (hash, length) = Fingerprint(leaf, contents); }
