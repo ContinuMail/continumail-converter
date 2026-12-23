@@ -70,50 +70,11 @@
   },
   "knownFailures": [
     {
-      "check": "pst.0x0037",
-      "expected": "  Budget   2024 \tfinal  ",
-      "actual": "Budget   2024 final",
-      "finding": "FID-100",
-      "stage": "1A"
-    },
-    {
-      "check": "pst.0x0070",
-      "expected": "  Budget   2024 \tfinal  ",
-      "actual": "Budget   2024 final",
-      "finding": "FID-100",
-      "stage": "1A"
-    },
-    {
       "check": "pst.0x1000",
       "expected": "Whitespace subject.\n",
       "actual": "Whitespace subject.\n\n",
       "finding": "FID-050",
       "stage": "unassigned"
-    },
-    {
-      "check": "pst.0x3FDE",
-      "expected": 65001,
-      "actual": 1255,
-      "finding": "FID-046",
-      "stage": "unassigned"
-    },
-    {
-      "check": "pst.0x0E1D",
-      "expected": "  Budget   2024 \tfinal  ",
-      "actual": "Budget   2024 final",
-      "finding": "FID-100",
-      "stage": "1A"
-    },
-    {
-      "check": "mbox.header[subject]",
-      "expected": [
-        "  Budget   2024 \tfinal  "
-      ],
-      "actual": [
-        "Budget   2024 final"
-      ],
-      "finding": "FID-100",
-      "stage": "1A"
     },
     {
       "check": "mbox.parts[0].content",

@@ -89,13 +89,6 @@
       "stage": "1B"
     },
     {
-      "check": "pst.0x3FDE",
-      "expected": 65001,
-      "actual": 1255,
-      "finding": "FID-046",
-      "stage": "unassigned"
-    },
-    {
       "check": "pst.recoverable[0]",
       "expected": "<asked@example.com>",
       "actual": "absent",

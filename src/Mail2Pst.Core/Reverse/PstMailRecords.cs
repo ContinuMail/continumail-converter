@@ -62,8 +62,12 @@ public sealed record PstMailMessage(
     public int? Importance { get; init; }
     /// <summary>PidTagSensitivity: 0 none, 1 personal, 2 private, 3 company-confidential; null when absent.</summary>
     public int? Sensitivity { get; init; }
-    /// <summary>The Star category stands for a Thunderbird star, and is not a tag that is only named "Star".</summary>
-    public bool StarFromThunderbird { get; init; }
+    /// <summary>Marked with a follow-up flag, which Thunderbird shows as a star.</summary>
+    public bool IsFlagged { get; init; }
+    /// <summary>MSGFLAG_UNSENT: a draft.</summary>
+    public bool IsDraft { get; init; }
+    public bool ReadReceiptRequested { get; init; }
+    public DateTimeOffset? Expires { get; init; }
     /// <summary>PidTagMessageClass; null when absent.</summary>
     public string? MessageClass { get; init; }
 }

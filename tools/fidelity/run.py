@@ -29,9 +29,8 @@ TIMEOUT_SECONDS = 600
 OUTCOMES = ["complete", "complete-with-limitations", "source-damaged", "incomplete"]  # Worst last.
 EXIT_CODES = {"complete": 0, "complete-with-limitations": 0, "source-damaged": 3, "incomplete": 4}
 FOLDER = "Fidelity"
-# Outlook keeps the names and colours of its categories in this hidden item (MS-OXOCFG 2.2.5). Nothing else is hidden.
-# The size is recorded and not derived: one category with a colour, a GUID and a time.
-HIDDEN_ITEMS = {"Calendar/IPM.Configuration.CategoryList": {"0x7C08": 244}}
+# A category list would be hidden, but no case has a tag with a colour.
+HIDDEN_ITEMS = {}
 ORIGINS = {"notice": 0, "destination": 1, "source": 2, "converter": 3}
 
 Case = namedtuple("Case", "name original expected key changes", defaults=[()])
@@ -436,11 +435,11 @@ class Judge:
             self.add(fixture_case, [same("export.outcome", expected, actual)])
             self.finish([fixture_case])
         else:
-            wanted = "complete-with-limitations" if lost_people else "complete"
-            issues = [dict(code="stored-value-unverified", origin="destination", count=lost_people)] if lost_people else []
+            wanted = "incomplete" if lost_people else "complete"
+            issues = [dict(code="stored-value-unverified", origin="converter", count=lost_people)] if lost_people else []
             stated = run.events[-1].get("issues", []) if run.events else []
-            if run.exit != 0 or claimed != wanted or [i for i in stated if i.get("origin") != "notice"] != issues:
-                self.problem(f"run.export-outcome: exit code {run.exit}, outcome {claimed}. Expected 0, {wanted}"
+            if run.exit != EXIT_CODES[wanted] or claimed != wanted or [i for i in stated if i.get("origin") != "notice"] != issues:
+                self.problem(f"run.export-outcome: exit code {run.exit}, outcome {claimed}. Expected {EXIT_CODES[wanted]}, {wanted}"
                              + (f", {lost_people} lost people reported" if lost_people else ""))
         if not files:
             return None

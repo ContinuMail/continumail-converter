@@ -80,18 +80,6 @@
       "stage": "unassigned"
     },
     {
-      "check": "pst.0x3FDE",
-      "expected": {
-        "anyOf": [
-          65001,
-          28591
-        ]
-      },
-      "actual": 1255,
-      "finding": "FID-046",
-      "stage": "unassigned"
-    },
-    {
       "check": "mbox.parts[0].content",
       "expected": "Rødgrød med fløde på ø",
       "actual": "Rødgrød med fløde på ø\n",

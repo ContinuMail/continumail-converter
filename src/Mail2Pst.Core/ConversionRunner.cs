@@ -354,14 +354,7 @@ public class ConversionRunner
             // mail-tag colours (already global; read from prefs.js inside BuildXmlBytes). Baking the
             // same union into every PST means whichever one the user makes primary carries the full
             // category list (Outlook reads the master list from the primary store only).
-            // Bake the yellow "Star" category whenever the conversion includes mail, so a
-            // Thunderbird-starred message (surfaced as the "Star" category by the writer, not a
-            // follow-up flag) renders in colour. The FAI is stamped before mail is streamed, so we
-            // can't know here whether any message is actually starred; baking it for any mail
-            // conversion is harmless (an unused category) and guarantees starred mail renders.
-            bool hasMail = config.Outputs.Any(o => o.Sources is { Count: > 0 });
-            byte[]? faiXml = CategoryFaiPlanner.BuildXmlBytes(
-                config.ProfilePath, report.CalendarCategoryNames, includeStarCategory: hasMail);
+            byte[]? faiXml = CategoryFaiPlanner.BuildXmlBytes(config.ProfilePath, report.CalendarCategoryNames);
 
             // Phase 2: write every output group now that the global FAI is known.
             for (int i = 0; i < bundles.Count; i++)
@@ -545,6 +538,9 @@ public class ConversionRunner
                     if (!message.MsfMatched && message.MozillaKeywords.Count > 0)
                         foreach (string tag in enrichmentOptions.TagResolver.Resolve(message.MozillaKeywords))
                             if (!message.Categories.Contains(tag)) message.Categories.Add(tag);
+
+                    if (message.IsReplied && message.IsForwarded)
+                        report.RecordWarning(result.Source, "Outlook shows one last action. The forward is stored but not shown.", "forwarded-mark-hidden", IssueOrigin.Destination);
 
                     // Route junk into a top-level "Junk Email" folder when JunkHandling.Folder.
                     // Evaluated AFTER enrichment, which is what makes message.IsJunk authoritative.

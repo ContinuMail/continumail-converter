@@ -96,7 +96,7 @@ public class ReplyRecipientEntriesTests
             new() { Email = "b@example.org" },
         };
 
-        Assert.Equal("Sales, EMEA;b@example.org", ReplyRecipientEntries.BuildNames(addresses));
+        Assert.Equal("Sales, EMEA; b@example.org", ReplyRecipientEntries.BuildNames(addresses));
     }
 
     [Fact]

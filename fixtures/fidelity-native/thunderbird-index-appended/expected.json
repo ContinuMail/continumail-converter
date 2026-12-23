@@ -1,11 +1,7 @@
 {
   "description": "Thunderbird 162 appended the changes to the end of its index (.msf). m1 is read and starred, m2 starred, m3 tagged, m4 deleted, m5 untouched.",
   "folder": "Box",
-  "hiddenItems": {
-    "Calendar/IPM.Configuration.CategoryList": {
-      "0x7C08": 244
-    }
-  },
+  "hiddenItems": {},
   "messages": [
     {
       "description": "read, star",
@@ -130,13 +126,6 @@
           "expected": "BODY1\n",
           "actual": "BODY1\n\n",
           "finding": "FID-050",
-          "stage": "unassigned"
-        },
-        {
-          "check": "pst.0x3FDE",
-          "expected": 65001,
-          "actual": 1255,
-          "finding": "FID-046",
           "stage": "unassigned"
         },
         {
@@ -304,13 +293,6 @@
           "stage": "unassigned"
         },
         {
-          "check": "pst.0x3FDE",
-          "expected": 65001,
-          "actual": 1255,
-          "finding": "FID-046",
-          "stage": "unassigned"
-        },
-        {
           "check": "pst.recoverable[0]",
           "expected": "Star",
           "actual": "absent",
@@ -463,13 +445,6 @@
           "stage": "unassigned"
         },
         {
-          "check": "pst.0x3FDE",
-          "expected": 65001,
-          "actual": 1255,
-          "finding": "FID-046",
-          "stage": "unassigned"
-        },
-        {
           "check": "pst.recoverable[0]",
           "expected": "Important",
           "actual": "absent",
@@ -618,13 +593,6 @@
           "expected": "BODY5\n",
           "actual": "BODY5\n\n",
           "finding": "FID-050",
-          "stage": "unassigned"
-        },
-        {
-          "check": "pst.0x3FDE",
-          "expected": 65001,
-          "actual": 1255,
-          "finding": "FID-046",
           "stage": "unassigned"
         },
         {

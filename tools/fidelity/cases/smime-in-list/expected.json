@@ -116,13 +116,6 @@
       "stage": "1B"
     },
     {
-      "check": "pst.0x3FDE",
-      "expected": 65001,
-      "actual": 1255,
-      "finding": "FID-046",
-      "stage": "unassigned"
-    },
-    {
       "check": "pst.visible",
       "expected": [
         "The signed amount is 1,250.00 kr.\nBlåbær og trailing space  ",

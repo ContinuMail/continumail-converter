@@ -90,13 +90,6 @@
   },
   "knownFailures": [
     {
-      "check": "pst.0x3FDE",
-      "expected": 65001,
-      "actual": 1255,
-      "finding": "FID-046",
-      "stage": "unassigned"
-    },
-    {
       "check": "mbox.parts[1].name",
       "expected": null,
       "actual": "attachment-1.pdf",

@@ -503,21 +503,6 @@ public class PstWriter
         return payload + overhead;
     }
 
-    private static string GetPlainTextBody(MailMessage message)
-    {
-        if (!string.IsNullOrEmpty(message.TextBody))
-        {
-            return message.TextBody;
-        }
-
-        if (!string.IsNullOrEmpty(message.HtmlBody))
-        {
-            return HtmlToPlainText(message.HtmlBody);
-        }
-
-        return string.Empty;
-    }
-
     private static readonly string[] ThreadingPrefixes = { "Re:", "Fwd:", "FW:", "AW:", "SV:", "TR:" };
 
     // 255 chars is the MAPI subject cap, and the vendored Subject setter prepends the 2-char
@@ -526,7 +511,7 @@ public class PstWriter
 
     /// <summary>
     /// Sanitizes a source subject for PST storage (see SubjectSanitizationTests):
-    ///  - strips C0 control characters (0x00–0x1F) and DEL — a leading 0x01 collides with the
+    ///  - strips C0 control characters (0x00–0x1F) except tab, and DEL — a leading 0x01 collides with the
     ///    MS-PST subject-prefix encoding, so raw control bytes from a mangled source header make
     ///    scanpst reject the folder's contents-table row ("row doesn't match sub-object");
     ///  - truncates to the 255-char MAPI cap (incl. the 2-char prefix) — Outlook does the same,
@@ -541,7 +526,7 @@ public class PstWriter
         Span<char> buffer = text.Length <= 512 ? stackalloc char[text.Length] : new char[text.Length];
         foreach (char c in text)
         {
-            if (c >= 0x20 && c != 0x7F)
+            if ((c >= 0x20 && c != 0x7F) || c == '\t')
             {
                 buffer[keep++] = c;
                 if (keep == MaxSubjectLength) break;
@@ -550,10 +535,22 @@ public class PstWriter
         return keep == text.Length ? text : new string(buffer[..keep]);
     }
 
+    /// <summary>Marks a mail that was both answered and forwarded. Only the answer fits in Outlook's own field.</summary>
+    internal const string ForwardedMarker = "ContinuMailForwarded";
+
+    // [MS-PST] 2.5.3.1.1: one to three characters that are not digits, a colon and a space.
+    private static int SubjectPrefixLength(string subject)
+    {
+        int colon = subject.IndexOf(':');
+        return colon is >= 1 and <= 3 && colon + 1 < subject.Length && subject[colon + 1] == ' ' &&
+            subject.AsSpan(0, colon).IndexOfAnyInRange('0', '9') < 0 && !subject.AsSpan(0, colon).Contains(' ') ? colon + 2 : 0;
+    }
+
     private static string StripThreadingPrefixes(string? subject)
     {
         if (string.IsNullOrEmpty(subject)) return string.Empty;
         string current = subject.Trim();
+        if (!ThreadingPrefixes.Any(p => current.StartsWith(p, StringComparison.OrdinalIgnoreCase))) return subject;
         bool stripped;
         do
         {
@@ -644,6 +641,7 @@ public class PstWriter
     // at the write sites reads intentionally instead of as raw hex.
     private const int MSGFLAG_READ = 0x0001;
     private const int MSGFLAG_HASATTACH = 0x0010;
+    private const int MSGFLAG_UNSENT = 0x0008;
 
     internal static long EstimateMessageSize(MailMessage message)
     {
@@ -733,34 +731,44 @@ public class PstWriter
             string email = message.From.Email;
             bool hasEmail = !string.IsNullOrWhiteSpace(email);
             string senderName = message.From.Name ?? (hasEmail ? email : string.Empty);
-            note.SenderName = senderName;
             note.SentRepresentingName = senderName;
             if (hasEmail)
             {
-                note.SenderAddressType = "SMTP";
-                note.SenderEmailAddress = email;
                 note.SentRepresentingAddressType = "SMTP";
                 note.SentRepresentingEmailAddress = email;
             }
         }
+        // The Sender header names who sent the mail for the author. Without one, the author did.
+        if ((message.Sender ?? message.From) is { } sender)
+        {
+            bool hasEmail = !string.IsNullOrWhiteSpace(sender.Email);
+            note.SenderName = sender.Name ?? (hasEmail ? sender.Email : string.Empty);
+            if (hasEmail)
+            {
+                note.SenderAddressType = "SMTP";
+                note.SenderEmailAddress = sender.Email;
+            }
+        }
 
-        note.Body = GetPlainTextBody(message);
-
-        if (!string.IsNullOrEmpty(message.HtmlBody))
+        // An HTML mail has no plain text of its own. Outlook makes a preview from the HTML.
+        if (message.TextBody is not null || message.HtmlBody is null)
+            note.Body = message.TextBody ?? string.Empty;
+        if (message.HtmlBody is not null)
         {
             note.PC.SetBytesProperty(PropertyID.PidTagHtml, Encoding.UTF8.GetBytes(message.HtmlBody));
             note.PC.SetInt32Property(PropertyID.PidTagNativeBody, 3);
-            note.InternetCodepage = 65001;
         }
+        note.InternetCodepage = 65001;
 
-        // Sent time is the Date header; received time is the final delivery hop. Each stands in
-        // for the other when only one is known, so a message is never left with "now".
-        DateTimeOffset? sent = message.Date ?? message.ReceivedDate;
-        DateTimeOffset? received = message.ReceivedDate ?? message.Date;
-        if (sent.HasValue && received.HasValue)
+        // Sent time is the Date header; received time is the final delivery hop. Like Outlook's own import,
+        // Date also stands in for a missing delivery time. Nothing stands in for a missing sent time, and
+        // the "now" that the library starts with must not stay.
+        SetTime(PropertyID.PidTagClientSubmitTime, message.IsDraft ? null : message.Date);
+        SetTime(PropertyID.PidTagMessageDeliveryTime, message.IsDraft ? null : message.ReceivedDate ?? message.Date);
+        void SetTime(PropertyID id, DateTimeOffset? time)
         {
-            note.ClientSubmitTime = ClampToFileTimeRange(sent.Value.UtcDateTime);
-            note.MessageDeliveryTime = ClampToFileTimeRange(received.Value.UtcDateTime);
+            if (time is { } value) note.PC.SetDateTimeProperty(id, ClampToFileTimeRange(value.UtcDateTime));
+            else note.PC.RemoveProperty(id);
         }
 
         static IEnumerable<MessageRecipient> ToRecipients(IEnumerable<MailAddress> addresses, RecipientType type) =>
@@ -798,9 +806,17 @@ public class PstWriter
         note.PC.SetInt32Property(PropertyID.PidTagImportance, (int)message.Importance);
         note.PC.SetInt32Property(PropertyID.PidTagPriority, (int)message.Importance - 1);
 
-        string normalizedSubject = StripThreadingPrefixes(sanitizedSubject);
-        note.PC.SetStringProperty(PropertyID.PidTagConversationTopic, normalizedSubject);
-        note.PC.SetStringProperty((PropertyID)0x0E1D, normalizedSubject);
+        if (message.Sensitivity != 0) note.PC.SetInt32Property(PropertyID.PidTagSensitivity, message.Sensitivity);
+        if (message.ReadReceiptRequested) note.PC.SetBooleanProperty(PropertyID.PidTagReadReceiptRequested, true);
+        if (message.Expires is { } expires) note.PC.SetDateTimeProperty((PropertyID)0x0015, ClampToFileTimeRange(expires.UtcDateTime));
+
+        // Outlook shows the prefix and the normalized subject one after the other, so together they must be the
+        // whole subject. The topic groups a conversation and therefore drops every prefix.
+        int prefix = SubjectPrefixLength(sanitizedSubject);
+        note.SubjectRaw = "\u0001" + (char)(prefix + 1) + sanitizedSubject;
+        note.PC.SetStringProperty((PropertyID)0x0E1D, sanitizedSubject[prefix..]);
+        note.PC.SetStringProperty(PropertyID.PidTagConversationTopic, SanitizeSubject(message.ThreadTopic ?? StripThreadingPrefixes(sanitizedSubject)));
+        if (message.ThreadIndex is not null) note.PC.SetBytesProperty(PropertyID.PidTagConversationIndex, message.ThreadIndex);
 
         foreach (MailAttachment attachment in message.Attachments)
         {
@@ -823,25 +839,26 @@ public class PstWriter
         // owner-approved, from flag-cleared-for-inline-only; see PstWriterMetadataTests.)
         if (message.Attachments.Count > 0) messageFlags |= MSGFLAG_HASATTACH;
         else messageFlags &= ~MSGFLAG_HASATTACH;
+        if (message.IsDraft) messageFlags |= MSGFLAG_UNSENT;
         note.PC.SetInt32Property(PropertyID.PidTagMessageFlags, messageFlags);
 
-        // Last verb (replied/forwarded). PidTagLastVerbExecuted is single-valued: when both are
-        // set we prefer reply (102) — replied is the more user-visible action (documented limitation).
+        // Outlook holds one last action and shows the reply. The forward is kept beside it for the way back.
+        // The time of the action is unknown, and Outlook accepts it without one.
         int? lastVerb = message.IsReplied ? 102 : (message.IsForwarded ? 104 : (int?)null);
         if (lastVerb is { } verb)
         {
             note.PC.SetInt32Property(PropertyID.PidTagLastVerbExecuted, verb);
-            note.PC.SetDateTimeProperty(PropertyID.PidTagLastVerbExecutionTime, LastVerbTime(message));
+            if (message.IsReplied && message.IsForwarded)
+                note.PC.SetBooleanProperty((PropertyID)PropertyNameToIDMap.GetOrCreateStringNamedProperty(file, 2, ForwardedMarker), true);
         }
 
-        // Categories = the message's Thunderbird tags, plus a synthetic "Star" category for a
-        // Thunderbird-"Marked"/starred message. A star is surfaced as a (yellow) category — NOT an
-        // Outlook follow-up flag, which would place every starred message into Outlook's To-Do list.
-        List<string> categories = MailCategoryComposer.Compose(message.Categories, message.IsFlagged);
-        if (categories.Count > 0)
+        // A star is a plain flag. Outlook puts a mail in the To-Do list only when it also has task properties.
+        if (message.IsFlagged) note.PC.SetInt32Property(PropertyID.PidTagFlagStatus, 2);
+
+        if (message.Categories.Count > 0)
         {
             ushort keywordsId = PSTFileFormat.PropertyNameToIDMap.GetOrCreateStringNamedProperty(file, 2, "Keywords");
-            note.PC.SetMultiStringProperty((PSTFileFormat.PropertyID)keywordsId, categories);
+            note.PC.SetMultiStringProperty((PSTFileFormat.PropertyID)keywordsId, message.Categories);
         }
 
         note.SaveChanges();
@@ -866,12 +883,4 @@ public class PstWriter
 
     private static DateTime ClampToFileTimeRange(DateTime utcDate) =>
         utcDate < MinFileTime ? MinFileTime : utcDate;
-
-    // The verb timestamp is metadata, not content: when the message has no date, "now" is a better
-    // fallback than omitting it (Outlook may not render the reply/forward arrow without a time).
-    private static DateTime LastVerbTime(MailMessage message)
-    {
-        DateTime utcDate = message.Date?.UtcDateTime ?? DateTime.UtcNow;
-        return ClampToFileTimeRange(utcDate);
-    }
 }

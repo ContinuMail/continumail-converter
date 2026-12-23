@@ -86,24 +86,10 @@
   },
   "knownFailures": [
     {
-      "check": "pst.0x0050",
-      "expected": "Desk Example; archive@example.com",
-      "actual": "Desk Example;archive@example.com",
-      "finding": "FID-097",
-      "stage": "unassigned"
-    },
-    {
       "check": "pst.0x1000",
       "expected": "Reply elsewhere.\n",
       "actual": "Reply elsewhere.\n\n",
       "finding": "FID-050",
-      "stage": "unassigned"
-    },
-    {
-      "check": "pst.0x3FDE",
-      "expected": 65001,
-      "actual": 1255,
-      "finding": "FID-046",
       "stage": "unassigned"
     },
     {

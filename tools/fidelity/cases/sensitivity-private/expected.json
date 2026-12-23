@@ -71,24 +71,10 @@
   },
   "knownFailures": [
     {
-      "check": "pst.0x0036",
-      "expected": 2,
-      "actual": "absent",
-      "finding": "FID-045",
-      "stage": "unassigned"
-    },
-    {
       "check": "pst.0x1000",
       "expected": "Only for you.\n",
       "actual": "Only for you.\n\n",
       "finding": "FID-050",
-      "stage": "unassigned"
-    },
-    {
-      "check": "pst.0x3FDE",
-      "expected": 65001,
-      "actual": 1255,
-      "finding": "FID-046",
       "stage": "unassigned"
     },
     {

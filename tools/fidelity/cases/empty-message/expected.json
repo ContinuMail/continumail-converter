@@ -54,24 +54,6 @@
   },
   "knownFailures": [
     {
-      "check": "pst.0x0039",
-      "expected": "absent",
-      "actual": {
-        "runTime": true
-      },
-      "finding": "FID-010",
-      "stage": "1A"
-    },
-    {
-      "check": "pst.0x0E06",
-      "expected": "absent",
-      "actual": {
-        "runTime": true
-      },
-      "finding": "FID-010",
-      "stage": "1A"
-    },
-    {
       "check": "pst.0x0E07",
       "expected": {
         "mask": 61,
@@ -92,13 +74,6 @@
       "stage": "unassigned"
     },
     {
-      "check": "pst.0x3FDE",
-      "expected": 65001,
-      "actual": 1255,
-      "finding": "FID-046",
-      "stage": "unassigned"
-    },
-    {
       "check": "mbox.header[from]",
       "expected": "absent",
       "actual": [
@@ -106,15 +81,6 @@
       ],
       "finding": "FID-098",
       "stage": "unassigned"
-    },
-    {
-      "check": "mbox.header[date]",
-      "expected": "absent",
-      "actual": {
-        "runTime": true
-      },
-      "finding": "FID-010",
-      "stage": "1A"
     },
     {
       "check": "mbox.header[subject]",

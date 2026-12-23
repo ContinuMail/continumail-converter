@@ -11,7 +11,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Export PST mail folders to Thunderbird mbox trees from the CLI with `export`. Includes nested folders, optional empty folders and separate export reports. Based on [#80](https://github.com/ContinuMail/continumail-converter/pull/80).
 - Recover SMTP Reply-To entries and legacy display names during export. Check transport headers when the recipient list cannot be decoded. Warn when attachment data is absent or unsupported.
 
+### Changed
+- A Thunderbird star becomes a plain Outlook flag instead of a yellow "Star" category, and a plain flag becomes a star on export. The flag does not appear in the To-Do list. A category named "Star" is now always a tag.
+- Do not add a plain-text copy to HTML-only mail. Outlook makes its own preview.
+
 ### Fixed
+- Keep the Sender beside the author, sensitivity, read receipt requests, expiry dates, draft state, conversation topic and index, every In-Reply-To ID, and the exact white space of the subject. Mail without a date no longer gets the time of the conversion.
 - Export S/MIME messages from PST as the original signed or encrypted message. Signed mail previously became an unreadable attachment, so its inner attachments and signature were lost. Signatures now verify in Thunderbird.
 - Keep Outlook's readable copy, with a warning, when a stored S/MIME message is incomplete or invalid. Headers stored inside the S/MIME part no longer reach the exported message.
 - Leave out only the unreadable part of a damaged PST: one attachment, body, property or folder, with a warning for each. Previously one damaged attachment or folder could stop the whole PST export, and other damage cost the whole message. A failing disk still stops the export.

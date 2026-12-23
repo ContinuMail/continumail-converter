@@ -194,14 +194,11 @@ public class CategoryFaiBakeTests
             .ToUnixTimeMilliseconds() * 1000L;
 
     // -----------------------------------------------------------------------
-    // Mail path — even with no profile and no tags, a mail conversion bakes the synthetic yellow
-    // "Star" category (so a Thunderbird-starred message, surfaced as the "Star" category by the
-    // writer rather than a follow-up flag, renders in colour). The FAI is stamped before mail is
-    // streamed, so "Star" is baked for any mail conversion.
+    // A star is a native flag, so mail without tags needs no category list and no folder to hold one.
     // -----------------------------------------------------------------------
 
     [Fact]
-    public void Mail_conversion_without_categories_bakes_yellow_Star_category()
+    public void Mail_conversion_without_categories_adds_no_calendar_folder()
     {
         string root = Path.Combine(Path.GetTempPath(), $"bake-{Guid.NewGuid():N}");
         Directory.CreateDirectory(root);
@@ -214,13 +211,7 @@ public class CategoryFaiBakeTests
             string pst = Directory.GetFiles(outDir, "*.pst")[0];
 
             var file = new PSTFile(pst, FileAccess.Read, WriterCompatibilityMode.Outlook2007RTM);
-            PSTFolder calendar = file.TopOfPersonalFolders.FindChildFolder("Calendar");
-            Assert.NotNull(calendar);                                   // created to host the Star FAI
-            Assert.Equal(1, calendar!.AssociatedMessageCount);
-            MessageObject fai = calendar.GetAssociatedMessage(0);
-            string xml = Encoding.UTF8.GetString(fai.PC.GetBytesProperty(PropertyID.PidTagRoamingXmlStream));
-            Assert.Contains("name=\"Star\"", xml);
-            Assert.Contains("color=\"3\"", xml);   // OlCategoryColor 4 (Yellow) → 0-based XML color 3
+            Assert.Null(file.TopOfPersonalFolders.FindChildFolder("Calendar"));
             file.CloseFile();
         }
         finally { try { Directory.Delete(root, true); } catch { } }

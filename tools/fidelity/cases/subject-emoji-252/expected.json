@@ -99,13 +99,6 @@
       "stage": "unassigned"
     },
     {
-      "check": "pst.0x3FDE",
-      "expected": 65001,
-      "actual": 1255,
-      "finding": "FID-046",
-      "stage": "unassigned"
-    },
-    {
       "check": "pst.0x0E1D",
       "expected": {
         "valueSha256": "66d13d5925441b7af7fa54a7082c601101b1addd2f01bdb7c904cb3ef401b782"

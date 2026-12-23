@@ -97,7 +97,7 @@ class Mutations(unittest.TestCase):
 
     def test_a_removed_reply_to(self):
         self.assert_fails(self.setter("reply-to-several", "0x004F", None), "reply-to-several: pst.0x004F")
-        self.assert_fails(self.setter("reply-to-several", "0x0050", None), "reply-to-several: changed:pst.0x0050")
+        self.assert_fails(self.setter("reply-to-several", "0x0050", None), "reply-to-several: pst.0x0050")
 
     def test_a_removed_content_id(self):
         def change(dump):
@@ -161,16 +161,7 @@ class Mutations(unittest.TestCase):
     def test_a_changed_flags_and_code_page(self):
         for name, flags in (("text-danish", 5), ("text-danish", 17), ("text-danish", 33), ("duplicate-names", 1)):
             self.assert_fails(self.setter(name, "0x0E07", flags), f"{name}: pst.0x0E07")
-        self.assert_fails(self.setter("text-danish", "0x3FDE", 1252), "text-danish: changed:pst.0x3FDE")
-
-    def test_a_removed_or_emptied_category_list(self):
-        def remove(dump):
-            del dump["associatedMessages"][0]["props"]["0x7C08"]
-
-        def empty(dump):
-            dump["associatedMessages"][0]["props"]["0x7C08"]["size"] = 0
-        for change in (remove, empty):
-            self.assert_fails(change, "run.hidden-item: Calendar/IPM.Configuration.CategoryList: 0x7C08")
+        self.assert_fails(self.setter("text-danish", "0x3FDE", 1252), "text-danish: pst.0x3FDE")
 
     def test_a_an_unreadable_value(self):
         def change(dump):
@@ -200,7 +191,7 @@ class Mutations(unittest.TestCase):
                          self.failures(files={run.FOLDER: compare.join_mbox(messages)}))
 
     def test_b_an_export_that_failed(self):
-        for code in (3, 4):
+        for code in (0, 3):
             failed = self.failures(exit_code=code)
             self.assertEqual(1, len(failed), failed)
             self.assertTrue(failed[0].startswith(f"run.export-outcome: exit code {code}"), failed)

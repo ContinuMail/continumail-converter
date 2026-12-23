@@ -24,8 +24,11 @@ public sealed record PstFolderInfo(uint Id, IReadOnlyList<string> Path, int? Cou
 /// </summary>
 public static class PstMailReader
 {
+    // What Outlook writes when the user only clicks the flag. Any other text was typed or chosen.
+    private static readonly HashSet<string> DefaultFlagTexts = new(StringComparer.OrdinalIgnoreCase) { "Follow up", "Opfølgning", "Zur Nachverfolgung" };
+
     /// <summary>IDs that this PST gave to properties known by name. Null when it does not use them.</summary>
-    private sealed record NamedProperties(ushort? Keywords, ushort? Star);
+    private sealed record NamedProperties(ushort? Keywords, ushort? Forwarded, PropertyID? FlagStart, PropertyID? FlagDue, PropertyID? Reminder, PropertyID? FlagText);
 
     /// <summary>Lazy: the PST stays open while iterating. Attachment OpenRead must be called during iteration.</summary>
     public static IEnumerable<PstMailItem> EnumerateMessages(
@@ -38,7 +41,11 @@ public static class PstMailReader
             ValidateStore(pst);
             var names = new NamedProperties(
                 Optional(() => PropertyNameToIDMap.ResolveStringNamedProperty(pst, 2, "Keywords"), "the list of category names", onWarning),
-                Optional(() => PropertyNameToIDMap.ResolveStringNamedProperty(pst, 2, StarCategory.MarkerProperty), "the star marker", onWarning));
+                Optional(() => PropertyNameToIDMap.ResolveStringNamedProperty(pst, 2, Writing.PstWriter.ForwardedMarker), "the forwarded marker", onWarning),
+                Numeric(0x8104, PropertySetGuid.PSETID_Task), Numeric(0x8105, PropertySetGuid.PSETID_Task),
+                Numeric(0x8503, PropertySetGuid.PSETID_Common), Numeric(0x8530, PropertySetGuid.PSETID_Common));
+            PropertyID? Numeric(int id, Guid set) =>
+                Optional(() => pst.NameToIDMap.GetIDFromName(new PropertyName((PropertyLongID)id, set)), "the list of named properties", onWarning);
             var walk = new FolderWalk(onWarning);
             var total = new ExportTotal();
             foreach (var (child, rootName) in TopFolders(pst, walk, onWarning))
@@ -568,9 +575,15 @@ public static class PstMailReader
         // resort when neither represented identity nor transport From is present.
         bool noAuthor = string.IsNullOrWhiteSpace(from) && string.IsNullOrWhiteSpace(fromName);
 
-        // Read but not written yet: Thunderbird has no place for it in an mbox file.
-        if (Number(PropertyID.PidTagFlagStatus, "follow-up flag") is > 0)
-            onWarning?.Report("follow-up-omitted", $"The follow-up flag of {message} was not exported.");
+        // A plain flag is a star. Thunderbird has no place in an mbox file for anything more than that.
+        const int flagged = 2, red = 6;
+        int flag = Number(PropertyID.PidTagFlagStatus, "follow-up flag") ?? 0;
+        if (flag != 0 && (flag != flagged || Has(names.FlagStart) || Has(names.FlagDue) ||
+            Optional(() => names.Reminder is { } id ? note.PC.GetBooleanProperty(id) : null, $"the reminder of {message}", onWarning) == true ||
+            (names.FlagText is { } text && Text(text, "flag text") is { Length: > 0 } request && !DefaultFlagTexts.Contains(request)) ||
+            Number(PropertyID.PidTagFollowupIcon, "flag colour") is not (null or 0 or red)))
+            onWarning?.Report("follow-up-omitted", $"The dates, reminder, text, colour or completion of the follow-up flag of {message} was not exported.");
+        bool Has(PropertyID? id) => id is { } known && Optional(() => note.PC.GetRecordByPropertyID(known), $"the flag of {message}", onWarning) is not null;
 
         return new PstMailMessage(
             Subject: budget.Add(Optional(() => note.Subject, $"the subject of {message}", onWarning)),
@@ -586,7 +599,8 @@ public static class PstMailReader
             TransportHeaders: Text(PropertyID.PidTagTransportMessageHeaders, "internet headers"),
             IsRead: (msgFlags & 0x0001) != 0,
             IsReplied: lastVerb is 102 or 103,
-            IsForwarded: lastVerb is 104,
+            IsForwarded: lastVerb is 104 || (lastVerb is 102 or 103 && names.Forwarded is ushort forwarded &&
+                (Optional(() => note.PC.GetBooleanProperty((PropertyID)forwarded), $"the forward status of {message}", onWarning) ?? false)),
             Categories: categories,
             Attachments: attachments)
         {
@@ -597,8 +611,11 @@ public static class PstMailReader
             SenderName = senderName,
             Importance = Number(PropertyID.PidTagImportance, "importance"),
             Sensitivity = Number(PropertyID.PidTagSensitivity, "sensitivity"),
-            StarFromThunderbird = names.Star is ushort star &&
-                (Optional(() => note.PC.GetBooleanProperty((PropertyID)star), $"the star of {message}", onWarning) ?? false),
+            IsFlagged = flag == flagged,
+            IsDraft = (msgFlags & 0x0008) != 0,
+            ReadReceiptRequested = Optional(() => note.PC.GetBooleanProperty(PropertyID.PidTagReadReceiptRequested), $"the receipt request of {message}", onWarning) ?? false,
+            Expires = Optional(() => note.PC.GetDateTimeProperty((PropertyID)0x0015), $"the expiry of {message}", onWarning) is { } expires
+                ? new DateTimeOffset(DateTime.SpecifyKind(expires, DateTimeKind.Utc)) : null,
             DeliveryTime = ReadDeliveryTime(note, onWarning),
             MessageCodepage = ReadMessageCodepage(note, folder, onWarning),
             ReplyRecipientEntries = ReadReplyEntries(note, onWarning),

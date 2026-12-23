@@ -15,6 +15,10 @@ public class MailMessage
 {
     public string? Subject { get; set; }
     public MailAddress? From { get; set; }
+    /// <summary>Who actually sent the mail, when the Sender header names someone. <c>null</c> means From did.</summary>
+    public MailAddress? Sender { get; set; }
+    /// <summary>Further authors after the first From address. A PST holds one, so these stay in the stored headers.</summary>
+    public List<MailAddress> AdditionalFrom { get; set; } = new();
     public List<MailAddress> To { get; set; } = new();
     public List<MailAddress> Cc { get; set; } = new();
     public List<MailAddress> Bcc { get; set; } = new();
@@ -44,6 +48,14 @@ public class MailMessage
     public bool IsReplied { get; set; } = false;
     public bool IsForwarded { get; set; } = false;
     public bool IsFlagged { get; set; } = false;
+    /// <summary>An unsent draft. Its Date header says when it was saved, so it has no sent time.</summary>
+    public bool IsDraft { get; set; }
+    /// <summary>0 none, 1 personal, 2 private, 3 company-confidential (PidTagSensitivity).</summary>
+    public int Sensitivity { get; set; }
+    public bool ReadReceiptRequested { get; set; }
+    public DateTimeOffset? Expires { get; set; }
+    public string? ThreadTopic { get; set; }
+    public byte[]? ThreadIndex { get; set; }
     public bool IsJunk { get; set; } = false;
     public List<string> Categories { get; set; } = new();
     /// <summary>Thunderbird tag keywords from X-Mozilla-Keys. Used as categories only when no

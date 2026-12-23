@@ -95,28 +95,10 @@
   },
   "knownFailures": [
     {
-      "check": "pst.0x007D",
-      "expected": {
-        "headersSha256": "7715e3893dc3ef0c51c0287cc2ccac16a4ca262900582b588d5a0cab1d723f32"
-      },
-      "actual": {
-        "valueSha256": "3c8534f64d6e1e6c61db339103afc027ae3bec5233afd4bfb4ecd34010fa5916"
-      },
-      "finding": "FID-107",
-      "stage": "unassigned"
-    },
-    {
       "check": "pst.0x1000",
       "expected": "Header test.\n",
       "actual": "Header test.\n\n",
       "finding": "FID-050",
-      "stage": "unassigned"
-    },
-    {
-      "check": "pst.0x3FDE",
-      "expected": 65001,
-      "actual": 1255,
-      "finding": "FID-046",
       "stage": "unassigned"
     },
     {

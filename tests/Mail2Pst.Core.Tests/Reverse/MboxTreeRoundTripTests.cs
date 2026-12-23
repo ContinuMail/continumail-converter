@@ -35,7 +35,7 @@ public class MboxTreeRoundTripTests
             var items = new[]
             {
                 new PstMailItem(P("Inbox"), Msg("Read and starred", "first body",  read: true,
-                                                categories: new[] { "Star", "Work" }) with { StarFromThunderbird = true }),
+                                                categories: new[] { "Work" }) with { IsFlagged = true }),
                 new PstMailItem(P("Inbox"), Msg("Unread plain",     "second body", read: false)),
             };
             var writer = new MboxTreeWriter(new FakeMimeReconstructor());
@@ -61,7 +61,7 @@ public class MboxTreeRoundTripTests
             Assert.Equal("Unread plain",     reparsed[1].Message!.Subject);
 
             // Flag state survives the round trip: MimeMessageMapper parses X-Mozilla-Status back into
-            // IsRead (0x0001) and IsFlagged (Marked 0x0004, from our consumed "Star" category).
+            // IsRead (0x0001) and IsFlagged (Marked 0x0004).
             Assert.True(reparsed[0].Message!.IsRead);
             Assert.True(reparsed[0].Message!.IsFlagged);
             Assert.False(reparsed[1].Message!.IsRead);

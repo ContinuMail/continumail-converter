@@ -328,7 +328,7 @@ public class PstWriterTests
     }
 
     [Fact]
-    public void WritePlan_HtmlOnlyMessage_PopulatesPlainTextAndHtmlBodies()
+    public void WritePlan_HtmlOnlyMessage_StoresTheHtmlAlone()
     {
         string outputDir = Path.Combine(Path.GetTempPath(), "mail2pst-tests-" + Guid.NewGuid());
         Directory.CreateDirectory(outputDir);
@@ -374,11 +374,8 @@ public class PstWriterTests
             var inbox = (MailFolder)root.FindChildFolder("Inbox")!;
             Note note = inbox.GetNote(0);
 
-            // Plain-text body must be non-empty and must not contain raw HTML tags.
-            Assert.False(string.IsNullOrWhiteSpace(note.Body));
-            Assert.DoesNotContain("<p>", note.Body);
-            Assert.Contains("Hello", note.Body);
-            Assert.Contains("Bob", note.Body);
+            // Outlook's own import adds no plain text either. Outlook makes a preview from the HTML.
+            Assert.Null(note.Body);
 
             // The raw HTML must also be stored, with PidTagNativeBody marking it as the native body.
             byte[] htmlBytes = note.PC.GetBytesProperty(PropertyID.PidTagHtml);

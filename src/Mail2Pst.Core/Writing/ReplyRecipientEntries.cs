@@ -32,7 +32,7 @@ public static class ReplyRecipientEntries
 
     /// <summary>Display names joined with ';'. A ';' inside a name would split it, so it becomes ','.</summary>
     public static string BuildNames(IReadOnlyList<MailAddress> addresses) =>
-        string.Join(";", addresses.Select(a => DisplayName(a).Replace(';', ',')));
+        string.Join("; ", addresses.Select(a => DisplayName(a).Replace(';', ',')));
 
     /// <summary>
     /// FLATENTRYLIST ([MS-OXCDATA] 2.3.3): entry count, total byte size of the entries, then each

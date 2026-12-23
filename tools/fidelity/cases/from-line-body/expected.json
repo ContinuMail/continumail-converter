@@ -75,13 +75,6 @@
       "stage": "unassigned"
     },
     {
-      "check": "pst.0x3FDE",
-      "expected": 65001,
-      "actual": 1255,
-      "finding": "FID-046",
-      "stage": "unassigned"
-    },
-    {
       "check": "mbox.parts[0].content",
       "expected": "First line\nFrom here on, mbox needs quoting.\n>From a quoted reply\nLast line",
       "actual": "First line\nFrom here on, mbox needs quoting.\n>From a quoted reply\nLast line\n",

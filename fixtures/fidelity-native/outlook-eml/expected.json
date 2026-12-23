@@ -20,7 +20,7 @@
         "issues": [
           {
             "code": "stored-value-unverified",
-            "origin": "destination",
+            "origin": "converter",
             "count": 1
           },
           {
@@ -33,11 +33,7 @@
       }
     }
   ],
-  "hiddenItems": {
-    "Calendar/IPM.Configuration.CategoryList": {
-      "0x7C08": 244
-    }
-  },
+  "hiddenItems": {},
   "messages": [
     {
       "case": "address-group",
@@ -70,13 +66,6 @@
           "expected": "Dear board.\n",
           "actual": "Dear board.\n\n",
           "finding": "FID-050",
-          "stage": "unassigned"
-        },
-        {
-          "check": "pst.0x3FDE",
-          "expected": 65001,
-          "actual": 1255,
-          "finding": "FID-046",
           "stage": "unassigned"
         },
         {
@@ -125,13 +114,6 @@
           },
           "finding": "FID-012",
           "stage": "1A"
-        },
-        {
-          "check": "pst.0x3FDE",
-          "expected": 65001,
-          "actual": 1255,
-          "finding": "FID-046",
-          "stage": "unassigned"
         }
       ]
     },
@@ -211,13 +193,6 @@
           },
           "finding": "FID-012",
           "stage": "1A"
-        },
-        {
-          "check": "pst.0x3FDE",
-          "expected": 65001,
-          "actual": 1255,
-          "finding": "FID-046",
-          "stage": "unassigned"
         }
       ]
     },
@@ -235,13 +210,6 @@
           },
           "finding": "FID-012",
           "stage": "1A"
-        },
-        {
-          "check": "pst.0x3FDE",
-          "expected": 65001,
-          "actual": 1255,
-          "finding": "FID-046",
-          "stage": "unassigned"
         }
       ]
     },
@@ -254,13 +222,6 @@
           "expected": "Secretly.\n",
           "actual": "Secretly.\n\n",
           "finding": "FID-050",
-          "stage": "unassigned"
-        },
-        {
-          "check": "pst.0x3FDE",
-          "expected": 65001,
-          "actual": 1255,
-          "finding": "FID-046",
           "stage": "unassigned"
         }
       ]
@@ -350,13 +311,6 @@
           "stage": "1A"
         },
         {
-          "check": "pst.0x3FDE",
-          "expected": 65001,
-          "actual": 1255,
-          "finding": "FID-046",
-          "stage": "unassigned"
-        },
-        {
           "check": "pst.attachments[1].name",
           "expected": "Returned subject",
           "actual": "Returned subject (181 bytes).eml",
@@ -440,13 +394,6 @@
           "expected": "--other\nContent-Type: text/plain; charset=utf-8\n\nText behind a wrong boundary\n--other--",
           "actual": "--other\nContent-Type: text/plain; charset=utf-8\n\nText behind a wrong boundary\n--other--\n\n",
           "finding": "FID-050",
-          "stage": "unassigned"
-        },
-        {
-          "check": "pst.0x3FDE",
-          "expected": 65001,
-          "actual": 1255,
-          "finding": "FID-046",
           "stage": "unassigned"
         }
       ]
@@ -622,6 +569,13 @@
           "actual": "absent",
           "finding": "FID-052",
           "stage": "1B"
+        },
+        {
+          "check": "pst.0x1000",
+          "expected": "The budget meeting is cancelled.",
+          "actual": "absent",
+          "finding": "FID-052",
+          "stage": "1B"
         }
       ]
     },
@@ -634,13 +588,6 @@
           "expected": "Wrong clock.\n",
           "actual": "Wrong clock.\n\n",
           "finding": "FID-050",
-          "stage": "unassigned"
-        },
-        {
-          "check": "pst.0x3FDE",
-          "expected": 65001,
-          "actual": 1255,
-          "finding": "FID-046",
           "stage": "unassigned"
         }
       ]
@@ -724,13 +671,6 @@
           },
           "finding": "FID-012",
           "stage": "1A"
-        },
-        {
-          "check": "pst.0x3FDE",
-          "expected": 65001,
-          "actual": 1255,
-          "finding": "FID-046",
-          "stage": "unassigned"
         }
       ]
     },
@@ -744,52 +684,18 @@
           "actual": "The provider signed  this body.\n\nTwo  spaces and a blank line count.\n\n",
           "finding": "FID-050",
           "stage": "unassigned"
-        },
-        {
-          "check": "pst.0x3FDE",
-          "expected": 65001,
-          "actual": 1255,
-          "finding": "FID-046",
-          "stage": "unassigned"
         }
       ]
     },
     {
       "case": "draft",
       "outcome": "complete",
-      "outlookChange": [
-        {
-          "check": "pst.0x0039",
-          "value": "133541055000000000",
-          "reason": "Outlook stores an opened file as a received, sent mail, and takes both dates from Date."
-        },
-        {
-          "check": "pst.0x0E06",
-          "value": "133541055000000000",
-          "reason": "Outlook stores an opened file as a received, sent mail, and takes both dates from Date."
-        },
-        {
-          "check": "pst.0x0E07",
-          "value": {
-            "mask": 61,
-            "value": 1
-          },
-          "reason": "Outlook stores an opened file as a received, sent mail, and takes both dates from Date."
-        }
-      ],
       "knownFailures": [
         {
           "check": "pst.0x1000",
           "expected": "Dear Bo, I wanted to\n",
           "actual": "Dear Bo, I wanted to\n\n",
           "finding": "FID-050",
-          "stage": "unassigned"
-        },
-        {
-          "check": "pst.0x3FDE",
-          "expected": 65001,
-          "actual": 1255,
-          "finding": "FID-046",
           "stage": "unassigned"
         }
       ]
@@ -804,13 +710,6 @@
           "actual": "Autumn.\n\n",
           "finding": "FID-050",
           "stage": "unassigned"
-        },
-        {
-          "check": "pst.0x3FDE",
-          "expected": 65001,
-          "actual": 1255,
-          "finding": "FID-046",
-          "stage": "unassigned"
         }
       ]
     },
@@ -823,13 +722,6 @@
           "expected": "Spring.\n",
           "actual": "Spring.\n\n",
           "finding": "FID-050",
-          "stage": "unassigned"
-        },
-        {
-          "check": "pst.0x3FDE",
-          "expected": 65001,
-          "actual": 1255,
-          "finding": "FID-046",
           "stage": "unassigned"
         }
       ]
@@ -848,13 +740,6 @@
           },
           "finding": "FID-012",
           "stage": "1A"
-        },
-        {
-          "check": "pst.0x3FDE",
-          "expected": 65001,
-          "actual": 1255,
-          "finding": "FID-046",
-          "stage": "unassigned"
         }
       ]
     },
@@ -867,13 +752,6 @@
           "expected": "Hello Bo, Bo and Bo.\n",
           "actual": "Hello Bo, Bo and Bo.\n\n",
           "finding": "FID-050",
-          "stage": "unassigned"
-        },
-        {
-          "check": "pst.0x3FDE",
-          "expected": 65001,
-          "actual": 1255,
-          "finding": "FID-046",
           "stage": "unassigned"
         }
       ]
@@ -911,13 +789,6 @@
           "actual": "\n\n",
           "finding": "FID-096",
           "stage": "1B"
-        },
-        {
-          "check": "pst.0x3FDE",
-          "expected": 65001,
-          "actual": 1255,
-          "finding": "FID-046",
-          "stage": "unassigned"
         }
       ]
     },
@@ -973,13 +844,6 @@
           "stage": "unassigned"
         },
         {
-          "check": "pst.0x0039",
-          "expected": "absent",
-          "actual": "134424125310000000",
-          "finding": "FID-010",
-          "stage": "1A"
-        },
-        {
           "check": "pst.0x007D",
           "expected": "absent",
           "actual": {
@@ -993,13 +857,6 @@
           "expected": "",
           "actual": "\n\n",
           "finding": "FID-098",
-          "stage": "unassigned"
-        },
-        {
-          "check": "pst.0x3FDE",
-          "expected": 65001,
-          "actual": 1255,
-          "finding": "FID-046",
           "stage": "unassigned"
         }
       ]
@@ -1016,13 +873,6 @@
           "stage": "unassigned"
         },
         {
-          "check": "pst.0x0037.prefix",
-          "expected": "Fwd: ",
-          "actual": "",
-          "finding": "FID-100",
-          "stage": "unassigned"
-        },
-        {
           "check": "pst.0x007D",
           "expected": {
             "headersSha256": "f2041e1ce5f4f3e5c8405be7e44ac9bd416c584fe6fc2d64f44c143a9c6f3d86"
@@ -1032,13 +882,6 @@
           },
           "finding": "FID-012",
           "stage": "1A"
-        },
-        {
-          "check": "pst.0x3FDE",
-          "expected": 65001,
-          "actual": 1255,
-          "finding": "FID-046",
-          "stage": "unassigned"
         },
         {
           "check": "pst.attachments[0].name",
@@ -1093,13 +936,6 @@
           "stage": "unassigned"
         },
         {
-          "check": "pst.0x0037.prefix",
-          "expected": "Fwd: ",
-          "actual": "",
-          "finding": "FID-100",
-          "stage": "unassigned"
-        },
-        {
           "check": "pst.0x007D",
           "expected": {
             "headersSha256": "1dbedfbe8e9d4055d1e63728f02407a9e2b25c56f7d7a42e5e1d26a1644a4e91"
@@ -1109,13 +945,6 @@
           },
           "finding": "FID-012",
           "stage": "1A"
-        },
-        {
-          "check": "pst.0x3FDE",
-          "expected": 65001,
-          "actual": 1255,
-          "finding": "FID-046",
-          "stage": "unassigned"
         },
         {
           "check": "pst.attachments[0].name",
@@ -1161,13 +990,6 @@
           "actual": "First line\nFrom here on, mbox needs quoting.\n>From a quoted reply\nLast line\n\n",
           "finding": "FID-050",
           "stage": "unassigned"
-        },
-        {
-          "check": "pst.0x3FDE",
-          "expected": 65001,
-          "actual": 1255,
-          "finding": "FID-046",
-          "stage": "unassigned"
         }
       ]
     },
@@ -1196,28 +1018,10 @@
       "outcome": "complete",
       "knownFailures": [
         {
-          "check": "pst.0x007D",
-          "expected": {
-            "headersSha256": "7715e3893dc3ef0c51c0287cc2ccac16a4ca262900582b588d5a0cab1d723f32"
-          },
-          "actual": {
-            "valueSha256": "3c8534f64d6e1e6c61db339103afc027ae3bec5233afd4bfb4ecd34010fa5916"
-          },
-          "finding": "FID-012",
-          "stage": "1A"
-        },
-        {
           "check": "pst.0x1000",
           "expected": "Header test.\n",
           "actual": "Header test.\n\n",
           "finding": "FID-050",
-          "stage": "unassigned"
-        },
-        {
-          "check": "pst.0x3FDE",
-          "expected": 65001,
-          "actual": 1255,
-          "finding": "FID-046",
           "stage": "unassigned"
         }
       ]
@@ -1226,13 +1030,6 @@
       "case": "html-only",
       "outcome": "complete",
       "knownFailures": [
-        {
-          "check": "pst.0x1000",
-          "expected": "absent",
-          "actual": "Only HTML here",
-          "finding": "FID-096",
-          "stage": "1B"
-        },
         {
           "check": "pst.0x1013",
           "expected": "<html><body><p>Only <i>HTML</i> here</p></body></html>\n",
@@ -1252,13 +1049,6 @@
           "actual": "Copy.\n\n",
           "finding": "FID-050",
           "stage": "unassigned"
-        },
-        {
-          "check": "pst.0x3FDE",
-          "expected": 65001,
-          "actual": 1255,
-          "finding": "FID-046",
-          "stage": "unassigned"
         }
       ]
     },
@@ -1271,13 +1061,6 @@
           "expected": "Copy.\n",
           "actual": "Copy.\n\n",
           "finding": "FID-050",
-          "stage": "unassigned"
-        },
-        {
-          "check": "pst.0x3FDE",
-          "expected": 65001,
-          "actual": 1255,
-          "finding": "FID-046",
           "stage": "unassigned"
         }
       ]
@@ -1292,13 +1075,6 @@
           "actual": "Act now.\n\n",
           "finding": "FID-050",
           "stage": "unassigned"
-        },
-        {
-          "check": "pst.0x3FDE",
-          "expected": 65001,
-          "actual": 1255,
-          "finding": "FID-046",
-          "stage": "unassigned"
         }
       ]
     },
@@ -1307,24 +1083,10 @@
       "outcome": "complete",
       "knownFailures": [
         {
-          "check": "pst.0x1042",
-          "expected": "<q1@example.com> <q2@example.com>",
-          "actual": "<q1@example.com>",
-          "finding": "FID-099",
-          "stage": "1A"
-        },
-        {
           "check": "pst.0x1000",
           "expected": "Both answered.\n",
           "actual": "Both answered.\n\n",
           "finding": "FID-050",
-          "stage": "unassigned"
-        },
-        {
-          "check": "pst.0x3FDE",
-          "expected": 65001,
-          "actual": 1255,
-          "finding": "FID-046",
           "stage": "unassigned"
         }
       ]
@@ -1343,13 +1105,6 @@
           },
           "finding": "FID-012",
           "stage": "1A"
-        },
-        {
-          "check": "pst.0x1000",
-          "expected": "absent",
-          "actual": "Logo: End",
-          "finding": "FID-096",
-          "stage": "1B"
         },
         {
           "check": "pst.attachments[0].flags",
@@ -1381,13 +1136,6 @@
           },
           "finding": "FID-012",
           "stage": "1A"
-        },
-        {
-          "check": "pst.0x1000",
-          "expected": "absent",
-          "actual": "One Two",
-          "finding": "FID-096",
-          "stage": "1B"
         },
         {
           "check": "pst.attachments[0].flags",
@@ -1442,13 +1190,6 @@
           "stage": "1A"
         },
         {
-          "check": "pst.0x1000",
-          "expected": "absent",
-          "actual": "Shown:",
-          "finding": "FID-096",
-          "stage": "1B"
-        },
-        {
           "check": "pst.attachments[0].flags",
           "expected": 5,
           "actual": 4,
@@ -1492,13 +1233,6 @@
           },
           "finding": "FID-012",
           "stage": "1A"
-        },
-        {
-          "check": "pst.0x3FDE",
-          "expected": 65001,
-          "actual": 1255,
-          "finding": "FID-046",
-          "stage": "unassigned"
         }
       ]
     },
@@ -1524,13 +1258,6 @@
           "actual": "Buy.\n\n",
           "finding": "FID-050",
           "stage": "unassigned"
-        },
-        {
-          "check": "pst.0x3FDE",
-          "expected": 65001,
-          "actual": 1255,
-          "finding": "FID-046",
-          "stage": "unassigned"
         }
       ]
     },
@@ -1554,18 +1281,6 @@
           "expected": "Rødgrød med fløde på ø\n",
           "actual": "Rødgrød med fløde på ø\n\n",
           "finding": "FID-050",
-          "stage": "unassigned"
-        },
-        {
-          "check": "pst.0x3FDE",
-          "expected": {
-            "anyOf": [
-              65001,
-              28591
-            ]
-          },
-          "actual": 1255,
-          "finding": "FID-046",
           "stage": "unassigned"
         }
       ]
@@ -1623,13 +1338,6 @@
           },
           "finding": "FID-012",
           "stage": "1A"
-        },
-        {
-          "check": "pst.0x3FDE",
-          "expected": 65001,
-          "actual": 1255,
-          "finding": "FID-046",
-          "stage": "unassigned"
         }
       ]
     },
@@ -1804,6 +1512,13 @@
           "actual": "absent",
           "finding": "FID-052",
           "stage": "1B"
+        },
+        {
+          "check": "pst.0x1000",
+          "expected": "Bo Example has accepted.",
+          "actual": "absent",
+          "finding": "FID-052",
+          "stage": "1B"
         }
       ]
     },
@@ -1936,6 +1651,13 @@
           "actual": "absent",
           "finding": "FID-052",
           "stage": "1B"
+        },
+        {
+          "check": "pst.0x1000",
+          "expected": "You are invited to the budget meeting.",
+          "actual": "absent",
+          "finding": "FID-052",
+          "stage": "1B"
         }
       ]
     },
@@ -2016,13 +1738,6 @@
           },
           "finding": "FID-012",
           "stage": "1A"
-        },
-        {
-          "check": "pst.0x3FDE",
-          "expected": 65001,
-          "actual": 1255,
-          "finding": "FID-046",
-          "stage": "unassigned"
         }
       ]
     },
@@ -2084,18 +1799,6 @@
           },
           "finding": "FID-012",
           "stage": "1A"
-        },
-        {
-          "check": "pst.0x3FDE",
-          "expected": {
-            "anyOf": [
-              65001,
-              28591
-            ]
-          },
-          "actual": 1255,
-          "finding": "FID-046",
-          "stage": "unassigned"
         }
       ]
     },
@@ -2115,21 +1818,12 @@
           "stage": "1A"
         },
         {
-          "check": "mbox.header[sender]",
-          "expected": [
-            "\"Anna Example\" <anna@example.com>"
-          ],
-          "actual": "absent",
-          "finding": "FID-011",
-          "stage": "1A"
-        },
-        {
           "check": "pst.0x007D",
           "expected": {
             "headersSha256": "a29b903581ab6fbc8266429206367a2734454fe64458ba20f901ff95f2aecd1a"
           },
           "actual": {
-            "valueSha256": "116f39c5403dad83706e788b701d2e9924af0da431ceb25965e43bc0e4bc55d2"
+            "valueSha256": "891e9cfc526324256f8f726e01eb86d62a9b731505de2ec8d50bcf46828ea77b"
           },
           "finding": "FID-012",
           "stage": "1A"
@@ -2139,13 +1833,6 @@
           "expected": "Written together.\n",
           "actual": "Written together.\n\n",
           "finding": "FID-050",
-          "stage": "unassigned"
-        },
-        {
-          "check": "pst.0x3FDE",
-          "expected": 65001,
-          "actual": 1255,
-          "finding": "FID-046",
           "stage": "unassigned"
         },
         {
@@ -2215,13 +1902,6 @@
           },
           "finding": "FID-012",
           "stage": "1A"
-        },
-        {
-          "check": "pst.0x1000",
-          "expected": "absent",
-          "actual": "HTML text",
-          "finding": "FID-096",
-          "stage": "1B"
         },
         {
           "check": "pst.0x1013",
@@ -2297,13 +1977,6 @@
           },
           "finding": "FID-012",
           "stage": "1A"
-        },
-        {
-          "check": "pst.0x3FDE",
-          "expected": 65001,
-          "actual": 1255,
-          "finding": "FID-046",
-          "stage": "unassigned"
         },
         {
           "check": "pst.attachments[0].name",
@@ -2456,13 +2129,6 @@
           "stage": "1A"
         },
         {
-          "check": "pst.0x1000",
-          "expected": "absent",
-          "actual": "Rich text",
-          "finding": "FID-096",
-          "stage": "1B"
-        },
-        {
           "check": "pst.attachments[0].flags",
           "expected": 5,
           "actual": 4,
@@ -2499,13 +2165,6 @@
           "stage": "unassigned"
         },
         {
-          "check": "pst.0x0039",
-          "expected": "absent",
-          "actual": "134424125450000000",
-          "finding": "FID-010",
-          "stage": "1A"
-        },
-        {
           "check": "pst.0x007D",
           "expected": {
             "headersSha256": "183989e96180142b84d7295d063dd4c2d6bc7a27ec0785a1f38696c6caf6f12d"
@@ -2522,13 +2181,6 @@
           "actual": "Undated.\n\n",
           "finding": "FID-050",
           "stage": "unassigned"
-        },
-        {
-          "check": "pst.0x3FDE",
-          "expected": 65001,
-          "actual": 1255,
-          "finding": "FID-046",
-          "stage": "unassigned"
         }
       ]
     },
@@ -2542,13 +2194,6 @@
           "actual": "Anonymous.\n\n",
           "finding": "FID-050",
           "stage": "unassigned"
-        },
-        {
-          "check": "pst.0x3FDE",
-          "expected": 65001,
-          "actual": 1255,
-          "finding": "FID-046",
-          "stage": "unassigned"
         }
       ]
     },
@@ -2561,13 +2206,6 @@
           "expected": "Sent from the west.\n",
           "actual": "Sent from the west.\n\n",
           "finding": "FID-050",
-          "stage": "unassigned"
-        },
-        {
-          "check": "pst.0x3FDE",
-          "expected": 65001,
-          "actual": 1255,
-          "finding": "FID-046",
           "stage": "unassigned"
         }
       ]
@@ -2686,13 +2324,6 @@
           },
           "finding": "FID-012",
           "stage": "1A"
-        },
-        {
-          "check": "pst.0x3FDE",
-          "expected": 65001,
-          "actual": 1255,
-          "finding": "FID-046",
-          "stage": "unassigned"
         }
       ]
     },
@@ -2717,13 +2348,6 @@
           },
           "finding": "FID-012",
           "stage": "1A"
-        },
-        {
-          "check": "pst.0x3FDE",
-          "expected": 65001,
-          "actual": 1255,
-          "finding": "FID-046",
-          "stage": "unassigned"
         },
         {
           "check": "pst.attachments[0].name",
@@ -2823,13 +2447,6 @@
           "stage": "unassigned"
         },
         {
-          "check": "pst.0x3FDE",
-          "expected": 65001,
-          "actual": 1255,
-          "finding": "FID-046",
-          "stage": "unassigned"
-        },
-        {
           "check": "pst.recoverable[1]",
           "expected": "manual-action/MDN-sent-manually",
           "actual": "absent",
@@ -2848,13 +2465,6 @@
           "actual": "Many hops.\n\n",
           "finding": "FID-050",
           "stage": "unassigned"
-        },
-        {
-          "check": "pst.0x3FDE",
-          "expected": 65001,
-          "actual": 1255,
-          "finding": "FID-046",
-          "stage": "unassigned"
         }
       ]
     },
@@ -2863,24 +2473,10 @@
       "outcome": "complete",
       "knownFailures": [
         {
-          "check": "pst.0x0039",
-          "expected": "absent",
-          "actual": "133541068250000000",
-          "finding": "FID-010",
-          "stage": "1A"
-        },
-        {
           "check": "pst.0x1000",
           "expected": "No sent time.\n",
           "actual": "No sent time.\n\n",
           "finding": "FID-050",
-          "stage": "unassigned"
-        },
-        {
-          "check": "pst.0x3FDE",
-          "expected": 65001,
-          "actual": 1255,
-          "finding": "FID-046",
           "stage": "unassigned"
         }
       ]
@@ -2895,13 +2491,6 @@
           "actual": "Text one.\n\n",
           "finding": "FID-050",
           "stage": "unassigned"
-        },
-        {
-          "check": "pst.0x3FDE",
-          "expected": 65001,
-          "actual": 1255,
-          "finding": "FID-046",
-          "stage": "unassigned"
         }
       ]
     },
@@ -2914,13 +2503,6 @@
           "expected": "Text two.\n",
           "actual": "Text two.\n\n",
           "finding": "FID-050",
-          "stage": "unassigned"
-        },
-        {
-          "check": "pst.0x3FDE",
-          "expected": 65001,
-          "actual": 1255,
-          "finding": "FID-046",
           "stage": "unassigned"
         }
       ]
@@ -2948,6 +2530,11 @@
           "check": "mbox.state.forwarded",
           "value": false,
           "reason": "Outlook does not turn the X-Mozilla lines into read, reply, star or tag state. The lines are still in 0x007D, and we choose not to restore state from there."
+        },
+        {
+          "check": "pst.{00020329-0000-0000-C000-000000000046}:ContinuMailForwarded",
+          "value": "absent",
+          "reason": "Outlook does not turn the X-Mozilla lines into read, reply, star or tag state. The lines are still in 0x007D, and we choose not to restore state from there."
         }
       ],
       "knownFailures": [
@@ -2956,13 +2543,6 @@
           "expected": "Popular mail.\n",
           "actual": "Popular mail.\n\n",
           "finding": "FID-050",
-          "stage": "unassigned"
-        },
-        {
-          "check": "pst.0x3FDE",
-          "expected": 65001,
-          "actual": 1255,
-          "finding": "FID-046",
           "stage": "unassigned"
         }
       ]
@@ -2994,13 +2574,6 @@
           "actual": "Please answer.\n\n",
           "finding": "FID-050",
           "stage": "unassigned"
-        },
-        {
-          "check": "pst.0x3FDE",
-          "expected": 65001,
-          "actual": 1255,
-          "finding": "FID-046",
-          "stage": "unassigned"
         }
       ]
     },
@@ -3016,13 +2589,6 @@
           "actual": [
             "\"Desk Example\" <desk@example.com>, \"archive@example.com\" <archive@example.com>"
           ],
-          "finding": "FID-097",
-          "stage": "unassigned"
-        },
-        {
-          "check": "pst.0x0050",
-          "expected": "Desk Example; archive@example.com",
-          "actual": "Desk Example;archive@example.com",
           "finding": "FID-097",
           "stage": "unassigned"
         },
@@ -3043,13 +2609,6 @@
           "actual": "Reply elsewhere.\n\n",
           "finding": "FID-050",
           "stage": "unassigned"
-        },
-        {
-          "check": "pst.0x3FDE",
-          "expected": 65001,
-          "actual": 1255,
-          "finding": "FID-046",
-          "stage": "unassigned"
         }
       ]
     },
@@ -3067,13 +2626,6 @@
           },
           "finding": "FID-012",
           "stage": "1A"
-        },
-        {
-          "check": "pst.0x3FDE",
-          "expected": 65001,
-          "actual": 1255,
-          "finding": "FID-046",
-          "stage": "unassigned"
         }
       ]
     },
@@ -3082,31 +2634,10 @@
       "outcome": "complete",
       "knownFailures": [
         {
-          "check": "pst.0x0C1A",
-          "expected": "Sam Secretary",
-          "actual": "Mona Manager",
-          "finding": "FID-011",
-          "stage": "1A"
-        },
-        {
-          "check": "pst.0x0C1F",
-          "expected": "sam@example.com",
-          "actual": "mona@example.com",
-          "finding": "FID-011",
-          "stage": "1A"
-        },
-        {
           "check": "pst.0x1000",
           "expected": "Sent for the manager.\n",
           "actual": "Sent for the manager.\n\n",
           "finding": "FID-050",
-          "stage": "unassigned"
-        },
-        {
-          "check": "pst.0x3FDE",
-          "expected": 65001,
-          "actual": 1255,
-          "finding": "FID-046",
           "stage": "unassigned"
         }
       ]
@@ -3116,24 +2647,10 @@
       "outcome": "complete",
       "knownFailures": [
         {
-          "check": "pst.0x0036",
-          "expected": 2,
-          "actual": "absent",
-          "finding": "FID-012",
-          "stage": "1A"
-        },
-        {
           "check": "pst.0x1000",
           "expected": "Only for you.\n",
           "actual": "Only for you.\n\n",
           "finding": "FID-050",
-          "stage": "unassigned"
-        },
-        {
-          "check": "pst.0x3FDE",
-          "expected": 65001,
-          "actual": 1255,
-          "finding": "FID-046",
           "stage": "unassigned"
         }
       ]
@@ -3229,13 +2746,6 @@
           },
           "finding": "FID-012",
           "stage": "1A"
-        },
-        {
-          "check": "pst.0x3FDE",
-          "expected": 65001,
-          "actual": 1255,
-          "finding": "FID-046",
-          "stage": "unassigned"
         }
       ]
     },
@@ -3260,13 +2770,6 @@
           },
           "finding": "FID-012",
           "stage": "1A"
-        },
-        {
-          "check": "pst.0x3FDE",
-          "expected": 65001,
-          "actual": 1255,
-          "finding": "FID-046",
-          "stage": "unassigned"
         }
       ]
     },
@@ -3280,13 +2783,6 @@
           "actual": "IPM.Note",
           "finding": "FID-051",
           "stage": "1B"
-        },
-        {
-          "check": "pst.0x3FDE",
-          "expected": 65001,
-          "actual": 1255,
-          "finding": "FID-046",
-          "stage": "unassigned"
         },
         {
           "check": "pst.attachments[0].name",
@@ -3343,13 +2839,6 @@
           "actual": "Doubly marked.\n\n",
           "finding": "FID-050",
           "stage": "unassigned"
-        },
-        {
-          "check": "pst.0x3FDE",
-          "expected": 65001,
-          "actual": 1255,
-          "finding": "FID-046",
-          "stage": "unassigned"
         }
       ]
     },
@@ -3377,13 +2866,6 @@
           "expected": "Starred mail.\n",
           "actual": "Starred mail.\n\n",
           "finding": "FID-050",
-          "stage": "unassigned"
-        },
-        {
-          "check": "pst.0x3FDE",
-          "expected": 65001,
-          "actual": 1255,
-          "finding": "FID-046",
           "stage": "unassigned"
         }
       ]
@@ -3419,13 +2901,6 @@
           "expected": "Long subject.\n",
           "actual": "Long subject.\n\n",
           "finding": "FID-050",
-          "stage": "unassigned"
-        },
-        {
-          "check": "pst.0x3FDE",
-          "expected": 65001,
-          "actual": 1255,
-          "finding": "FID-046",
           "stage": "unassigned"
         },
         {
@@ -3486,13 +2961,6 @@
           "stage": "unassigned"
         },
         {
-          "check": "pst.0x3FDE",
-          "expected": 65001,
-          "actual": 1255,
-          "finding": "FID-046",
-          "stage": "unassigned"
-        },
-        {
           "check": "pst.0x0E1D",
           "expected": {
             "valueSha256": "66d13d5925441b7af7fa54a7082c601101b1addd2f01bdb7c904cb3ef401b782"
@@ -3534,20 +3002,6 @@
       ],
       "knownFailures": [
         {
-          "check": "pst.0x0037",
-          "expected": "Budget   2024 \tfinal  ",
-          "actual": "Budget   2024 final",
-          "finding": "FID-100",
-          "stage": "1A"
-        },
-        {
-          "check": "pst.0x0070",
-          "expected": "Budget   2024 \tfinal  ",
-          "actual": "Budget   2024 final",
-          "finding": "FID-100",
-          "stage": "1A"
-        },
-        {
           "check": "pst.0x007D",
           "expected": {
             "headersSha256": "5c0b02462c9b3858564b9990809f2606b0274cf897006e49d44e589d5f601b14"
@@ -3564,20 +3018,6 @@
           "actual": "Whitespace subject.\n\n",
           "finding": "FID-050",
           "stage": "unassigned"
-        },
-        {
-          "check": "pst.0x3FDE",
-          "expected": 65001,
-          "actual": 1255,
-          "finding": "FID-046",
-          "stage": "unassigned"
-        },
-        {
-          "check": "pst.0x0E1D",
-          "expected": "Budget   2024 \tfinal  ",
-          "actual": "Budget   2024 final",
-          "finding": "FID-100",
-          "stage": "1A"
         },
         {
           "check": "pst.recoverable[0]",
@@ -3610,13 +3050,6 @@
           "actual": "Tagged mail.\n\n",
           "finding": "FID-050",
           "stage": "unassigned"
-        },
-        {
-          "check": "pst.0x3FDE",
-          "expected": 65001,
-          "actual": 1255,
-          "finding": "FID-046",
-          "stage": "unassigned"
         }
       ]
     },
@@ -3642,13 +3075,6 @@
           "actual": "Tagged twice.\n\n",
           "finding": "FID-050",
           "stage": "unassigned"
-        },
-        {
-          "check": "pst.0x3FDE",
-          "expected": 65001,
-          "actual": 1255,
-          "finding": "FID-046",
-          "stage": "unassigned"
         }
       ]
     },
@@ -3672,13 +3098,6 @@
           "expected": "المبلغ هو ١٢٥٠ كرونة\n",
           "actual": "المبلغ هو ١٢٥٠ كرونة\n\n",
           "finding": "FID-050",
-          "stage": "unassigned"
-        },
-        {
-          "check": "pst.0x3FDE",
-          "expected": 65001,
-          "actual": 1255,
-          "finding": "FID-046",
           "stage": "unassigned"
         }
       ]
@@ -3704,13 +3123,6 @@
           "actual": "Café and ñ, not café and ñ\n\n",
           "finding": "FID-050",
           "stage": "unassigned"
-        },
-        {
-          "check": "pst.0x3FDE",
-          "expected": 65001,
-          "actual": 1255,
-          "finding": "FID-046",
-          "stage": "unassigned"
         }
       ]
     },
@@ -3734,13 +3146,6 @@
           "expected": "Rødgrød med fløde. ÆØÅ æøå\n",
           "actual": "Rødgrød med fløde. ÆØÅ æøå\n\n",
           "finding": "FID-050",
-          "stage": "unassigned"
-        },
-        {
-          "check": "pst.0x3FDE",
-          "expected": 65001,
-          "actual": 1255,
-          "finding": "FID-046",
           "stage": "unassigned"
         }
       ]
@@ -3795,13 +3200,6 @@
           },
           "finding": "FID-012",
           "stage": "1A"
-        },
-        {
-          "check": "pst.0x3FDE",
-          "expected": 65001,
-          "actual": 1255,
-          "finding": "FID-046",
-          "stage": "unassigned"
         }
       ]
     },
@@ -3825,13 +3223,6 @@
           "expected": "金額は１２５０クローネです。\n",
           "actual": "金額は１２５０クローネです。\n\n",
           "finding": "FID-050",
-          "stage": "unassigned"
-        },
-        {
-          "check": "pst.0x3FDE",
-          "expected": 65001,
-          "actual": 1255,
-          "finding": "FID-046",
           "stage": "unassigned"
         }
       ]
@@ -3862,13 +3253,6 @@
           },
           "finding": "FID-012",
           "stage": "1A"
-        },
-        {
-          "check": "pst.0x3FDE",
-          "expected": 65001,
-          "actual": 1255,
-          "finding": "FID-046",
-          "stage": "unassigned"
         }
       ]
     },
@@ -3901,13 +3285,6 @@
           "expected": "Mass mail.\n",
           "actual": "Mass mail.\n\n",
           "finding": "FID-050",
-          "stage": "unassigned"
-        },
-        {
-          "check": "pst.0x3FDE",
-          "expected": 65001,
-          "actual": 1255,
-          "finding": "FID-046",
           "stage": "unassigned"
         },
         {
@@ -3944,13 +3321,6 @@
           "actual": "New mail.\n\n",
           "finding": "FID-050",
           "stage": "unassigned"
-        },
-        {
-          "check": "pst.0x3FDE",
-          "expected": 65001,
-          "actual": 1255,
-          "finding": "FID-046",
-          "stage": "unassigned"
         }
       ]
     },
@@ -3968,13 +3338,6 @@
           },
           "finding": "FID-012",
           "stage": "1A"
-        },
-        {
-          "check": "pst.0x3FDE",
-          "expected": 65001,
-          "actual": 1255,
-          "finding": "FID-046",
-          "stage": "unassigned"
         }
       ]
     }

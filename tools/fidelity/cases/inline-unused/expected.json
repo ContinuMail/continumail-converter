@@ -99,13 +99,6 @@
   },
   "knownFailures": [
     {
-      "check": "pst.0x1000",
-      "expected": "absent",
-      "actual": "Shown:",
-      "finding": "FID-096",
-      "stage": "1B"
-    },
-    {
       "check": "pst.attachments[0].flags",
       "expected": 5,
       "actual": 4,
@@ -132,113 +125,6 @@
       "actual": true,
       "finding": "FID-028",
       "stage": "unassigned"
-    },
-    {
-      "check": "mbox.structure",
-      "expected": "multipart/related(text/html, image/png, image/png)",
-      "actual": "multipart/related(multipart/alternative(text/plain, text/html), image/png, image/png)",
-      "finding": "FID-096",
-      "stage": "1B"
-    },
-    {
-      "check": "mbox.containers",
-      "expected": [
-        {
-          "parameters": {
-            "type": "text/html"
-          },
-          "disposition": [
-            "",
-            null,
-            {}
-          ],
-          "encoding": null,
-          "headers": {}
-        }
-      ],
-      "actual": {
-        "valueSha256": "b00ed5a19bc150c491efcd7efa8cceb1a928641050a812f81d066fe86c859342"
-      },
-      "finding": "FID-096",
-      "stage": "1B"
-    },
-    {
-      "check": "mbox.parts[0].content",
-      "expected": "<p>Shown: <img src=\"cid:used@example.com\"></p>",
-      "actual": "Shown:",
-      "finding": "FID-096",
-      "stage": "1B"
-    },
-    {
-      "check": "mbox.parts[1].content",
-      "expected": "b1ff9c8ea3a780bad09b346c423d2d0e46815926879b18e841d928376a946640",
-      "actual": "826dbd1e1fea1ba1b24ba01493be1f05e0d53659b5e780867f5126def8982fe2",
-      "finding": "FID-096",
-      "stage": "1B"
-    },
-    {
-      "check": "mbox.parts[1].name",
-      "expected": "used.png",
-      "actual": null,
-      "finding": "FID-096",
-      "stage": "1B"
-    },
-    {
-      "check": "mbox.parts[1].disposition",
-      "expected": "inline",
-      "actual": null,
-      "finding": "FID-096",
-      "stage": "1B"
-    },
-    {
-      "check": "mbox.parts[1].parameters",
-      "expected": {},
-      "actual": {
-        "charset": "utf-8"
-      },
-      "finding": "FID-096",
-      "stage": "1B"
-    },
-    {
-      "check": "mbox.parts[1].header[content-id]",
-      "expected": [
-        "<used@example.com>"
-      ],
-      "actual": "absent",
-      "finding": "FID-096",
-      "stage": "1B"
-    },
-    {
-      "check": "mbox.parts[2].content",
-      "expected": "64abf93fb4c16b4258aa6eff5660a6b97b013a1b9c0cc877fcceb14c6764680f",
-      "actual": "b1ff9c8ea3a780bad09b346c423d2d0e46815926879b18e841d928376a946640",
-      "finding": "FID-096",
-      "stage": "1B"
-    },
-    {
-      "check": "mbox.parts[2].name",
-      "expected": "unused.png",
-      "actual": "used.png",
-      "finding": "FID-096",
-      "stage": "1B"
-    },
-    {
-      "check": "mbox.parts[2].header[content-id]",
-      "expected": [
-        "<unused@example.com>"
-      ],
-      "actual": [
-        "<used@example.com>"
-      ],
-      "finding": "FID-096",
-      "stage": "1B"
-    },
-    {
-      "check": "mbox.parts[3].content",
-      "expected": "absent",
-      "actual": "64abf93fb4c16b4258aa6eff5660a6b97b013a1b9c0cc877fcceb14c6764680f",
-      "finding": "FID-096",
-      "stage": "1B"
     }
   ]
 }

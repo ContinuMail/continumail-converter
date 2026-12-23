@@ -68,13 +68,6 @@
   },
   "knownFailures": [
     {
-      "check": "pst.0x1000",
-      "expected": "absent",
-      "actual": "Only HTML here",
-      "finding": "FID-096",
-      "stage": "1B"
-    },
-    {
       "check": "pst.0x1013",
       "expected": "<html><body><p>Only <i>HTML</i> here</p></body></html>\n",
       "actual": "<html><body><p>Only <i>HTML</i> here</p></body></html>\n\n",
@@ -82,41 +75,9 @@
       "stage": "unassigned"
     },
     {
-      "check": "mbox.structure",
-      "expected": "text/html",
-      "actual": "multipart/alternative(text/plain, text/html)",
-      "finding": "FID-096",
-      "stage": "1B"
-    },
-    {
-      "check": "mbox.containers",
-      "expected": [],
-      "actual": [
-        {
-          "parameters": {},
-          "disposition": [
-            "",
-            null,
-            {}
-          ],
-          "encoding": null,
-          "headers": {}
-        }
-      ],
-      "finding": "FID-096",
-      "stage": "1B"
-    },
-    {
       "check": "mbox.parts[0].content",
       "expected": "<html><body><p>Only <i>HTML</i> here</p></body></html>",
-      "actual": "Only HTML here",
-      "finding": "FID-096",
-      "stage": "1B"
-    },
-    {
-      "check": "mbox.parts[1].content",
-      "expected": "absent",
-      "actual": "<html><body><p>Only <i>HTML</i> here</p></body></html>\n\n",
+      "actual": "<html><body><p>Only <i>HTML</i> here</p></body></html>\n",
       "finding": "FID-096",
       "stage": "1B"
     }

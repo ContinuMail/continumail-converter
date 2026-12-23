@@ -73,36 +73,11 @@
   },
   "knownFailures": [
     {
-      "check": "pst.0x1042",
-      "expected": "<q1@example.com> <q2@example.com>",
-      "actual": "<q1@example.com>",
-      "finding": "FID-099",
-      "stage": "1A"
-    },
-    {
       "check": "pst.0x1000",
       "expected": "Both answered.\n",
       "actual": "Both answered.\n\n",
       "finding": "FID-050",
       "stage": "unassigned"
-    },
-    {
-      "check": "pst.0x3FDE",
-      "expected": 65001,
-      "actual": 1255,
-      "finding": "FID-046",
-      "stage": "unassigned"
-    },
-    {
-      "check": "mbox.header[in-reply-to]",
-      "expected": [
-        "<q1@example.com> <q2@example.com>"
-      ],
-      "actual": [
-        "<q1@example.com>"
-      ],
-      "finding": "FID-099",
-      "stage": "1A"
     },
     {
       "check": "mbox.parts[0].content",

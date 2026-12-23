@@ -1,6 +1,6 @@
 {
   "description": "Both replied to and forwarded.",
-  "outcome": "complete",
+  "outcome": "complete-with-limitations",
   "class": "IPM.Note",
   "pst": {
     "0x0037": "Replied and forwarded",
@@ -38,7 +38,8 @@
       "value": 261,
       "pendingNative": true
     },
-    "0x3FDE": 65001
+    "0x3FDE": 65001,
+    "{00020329-0000-0000-C000-000000000046}:ContinuMailForwarded": true
   },
   "visible": [
     "Popular mail."
@@ -86,31 +87,10 @@
       "stage": "unassigned"
     },
     {
-      "check": "pst.0x1082",
-      "expected": "absent",
-      "actual": "133541090400000000",
-      "finding": "FID-005",
-      "stage": "1A"
-    },
-    {
-      "check": "pst.0x3FDE",
-      "expected": 65001,
-      "actual": 1255,
-      "finding": "FID-046",
-      "stage": "unassigned"
-    },
-    {
       "check": "mbox.parts[0].content",
       "expected": "Popular mail.",
       "actual": "Popular mail.\n",
       "finding": "FID-050",
-      "stage": "unassigned"
-    },
-    {
-      "check": "mbox.state.forwarded",
-      "expected": true,
-      "actual": false,
-      "finding": "FID-101",
       "stage": "unassigned"
     }
   ]

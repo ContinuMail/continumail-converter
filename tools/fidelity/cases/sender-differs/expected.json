@@ -74,40 +74,10 @@
   },
   "knownFailures": [
     {
-      "check": "pst.0x0C1A",
-      "expected": "Sam Secretary",
-      "actual": "Mona Manager",
-      "finding": "FID-011",
-      "stage": "1A"
-    },
-    {
-      "check": "pst.0x0C1F",
-      "expected": "sam@example.com",
-      "actual": "mona@example.com",
-      "finding": "FID-011",
-      "stage": "1A"
-    },
-    {
       "check": "pst.0x1000",
       "expected": "Sent for the manager.\n",
       "actual": "Sent for the manager.\n\n",
       "finding": "FID-050",
-      "stage": "unassigned"
-    },
-    {
-      "check": "pst.0x3FDE",
-      "expected": 65001,
-      "actual": 1255,
-      "finding": "FID-046",
-      "stage": "unassigned"
-    },
-    {
-      "check": "mbox.header[sender]",
-      "expected": [
-        "\"Sam Secretary\" <sam@example.com>"
-      ],
-      "actual": "absent",
-      "finding": "FID-021",
       "stage": "unassigned"
     },
     {

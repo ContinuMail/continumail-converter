@@ -58,20 +58,86 @@ public sealed class PstMailStateTests : IDisposable
         Assert.Contains("Content-Type: text/html", Export(pst).Text);
     }
 
+    private static string Line(string text, string name) => Assert.Single(text.Split("\r\n"), l => l.StartsWith(name + ":", StringComparison.Ordinal))[(name.Length + 1)..].Trim();
+
     [Theory]
-    [InlineData(true, true, "0005", "")]
-    [InlineData(false, true, "0001", "Star")]
-    [InlineData(true, false, "0001", "")]   // the star was removed in Outlook, which leaves the marker behind
-    public void Star_NeedsBothTheMarkerAndTheCategory(bool marker, bool category, string status, string keys)
+    [InlineData(true, "0005")]
+    [InlineData(false, "0001")]   // the category is a tag that is only named "Star"
+    public void PlainFlag_IsAStar(bool flag, string status)
+    {
+        var (report, text) = Export(Pst((file, note) =>
+        {
+            if (flag) note.PC.SetInt32Property(PropertyID.PidTagFlagStatus, 2);
+            note.PC.SetMultiStringProperty(Named(file, "Keywords"), new[] { "Star" }.ToList());
+        }));
+        Assert.Equal(status, Line(text, "X-Mozilla-Status"));
+        Assert.Equal("Star", Line(text, "X-Mozilla-Keys"));
+        Assert.Equal(RunOutcome.Complete, report.Outcome);
+    }
+
+    private static PropertyID Numeric(PSTFile file, PropertyLongID id, Guid set) => file.NameToIDMap.ObtainIDFromName(new PropertyName(id, set));
+
+    [Theory]
+    [InlineData("due")]
+    [InlineData("start")]
+    [InlineData("reminder")]
+    [InlineData("completed")]
+    [InlineData("text")]
+    [InlineData("colour")]
+    public void FlagThatIsMoreThanAStar_IsReported(string kind)
+    {
+        var (report, text) = Export(Pst((file, note) =>
+        {
+            note.PC.SetInt32Property(PropertyID.PidTagFlagStatus, kind == "completed" ? 1 : 2);
+            var when = new DateTime(2024, 3, 5, 0, 0, 0, DateTimeKind.Utc);
+            if (kind == "due") note.PC.SetDateTimeProperty(Numeric(file, (PropertyLongID)0x8105, PropertySetGuid.PSETID_Task), when);
+            if (kind == "start") note.PC.SetDateTimeProperty(Numeric(file, (PropertyLongID)0x8104, PropertySetGuid.PSETID_Task), when);
+            if (kind == "reminder") note.PC.SetBooleanProperty(Numeric(file, (PropertyLongID)0x8503, PropertySetGuid.PSETID_Common), true);
+            if (kind == "text") note.PC.SetStringProperty(Numeric(file, (PropertyLongID)0x8530, PropertySetGuid.PSETID_Common), "Call back");
+            if (kind == "colour") note.PC.SetInt32Property(PropertyID.PidTagFollowupIcon, 3);
+        }));
+        Assert.Equal("follow-up-omitted", Assert.Single(report.Issues).Code);
+        Assert.Equal(RunOutcome.Incomplete, report.Outcome);
+        Assert.Equal(kind == "completed" ? "0001" : "0005", Line(text, "X-Mozilla-Status"));   // the star itself is kept
+    }
+
+    [Fact]
+    public void DefaultFlagTextAndColour_AreNoLoss()
+    {
+        var (report, _) = Export(Pst((file, note) =>
+        {
+            note.PC.SetInt32Property(PropertyID.PidTagFlagStatus, 2);
+            note.PC.SetInt32Property(PropertyID.PidTagFollowupIcon, 6);
+            note.PC.SetBooleanProperty(Numeric(file, (PropertyLongID)0x8503, PropertySetGuid.PSETID_Common), false);
+            note.PC.SetStringProperty(Numeric(file, (PropertyLongID)0x8530, PropertySetGuid.PSETID_Common), "Follow up");
+        }));
+        Assert.Equal(RunOutcome.Complete, report.Outcome);
+    }
+
+    [Theory]
+    [InlineData(102, true, "1003")]
+    [InlineData(102, false, "0003")]
+    [InlineData(104, false, "1001")]
+    public void RepliedAndForwarded_AreBothRead(int verb, bool marker, string status)
     {
         string pst = Pst((file, note) =>
         {
-            if (marker) note.PC.SetBooleanProperty(Named(file, "ContinuMailStar"), true);
-            if (category) note.PC.SetMultiStringProperty(Named(file, "Keywords"), new[] { "Star" }.ToList());
+            note.PC.SetInt32Property(PropertyID.PidTagLastVerbExecuted, verb);
+            if (marker) note.PC.SetBooleanProperty(Named(file, "ContinuMailForwarded"), true);
         });
-        string[] lines = Export(pst).Text.Split("\r\n");
-        Assert.Contains("X-Mozilla-Status: " + status, lines);
-        Assert.Equal("X-Mozilla-Keys: " + keys, Assert.Single(lines, l => l.StartsWith("X-Mozilla-Keys:", StringComparison.Ordinal)).TrimEnd() + (keys == "" ? " " : ""));
+        Assert.Equal(status, Line(Export(pst).Text, "X-Mozilla-Status"));
+    }
+
+    [Fact]
+    public void ReceiptRequestAndDraft_AreExported()
+    {
+        var (_, text) = Export(Pst((_, note) =>
+        {
+            note.PC.SetBooleanProperty(PropertyID.PidTagReadReceiptRequested, true);
+            note.PC.SetInt32Property(PropertyID.PidTagMessageFlags, 1 | 8);
+        }));
+        Assert.Equal("mona@example.com", Line(text, "Disposition-Notification-To"));
+        Assert.StartsWith("internal/draft", Line(text, "X-Mozilla-Draft-Info"));
     }
 
     [Fact]
@@ -89,14 +155,6 @@ public sealed class PstMailStateTests : IDisposable
         Assert.Contains("Sender: Sam <sam@example.com>\r\n", text);
         Assert.Contains("Importance: high\r\n", text);
         Assert.Contains("Sensitivity: Private\r\n", text);
-    }
-
-    [Fact]
-    public void FollowUpFlag_IsReportedAsOmitted()
-    {
-        var (report, _) = Export(Pst((_, note) => note.PC.SetInt32Property(PropertyID.PidTagFlagStatus, 2)));
-        Assert.Equal("follow-up-omitted", Assert.Single(report.Issues).Code);
-        Assert.Equal(RunOutcome.Incomplete, report.Outcome);
     }
 
     [Fact]

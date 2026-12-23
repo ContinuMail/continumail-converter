@@ -77,7 +77,7 @@
     }
   },
   "pendingActual": {
-    "pst.0x1090": "absent",
+    "pst.0x1090": 2,
     "pst.{00020329-0000-0000-C000-000000000046}:Keywords": [
       "star"
     ]
@@ -91,25 +91,11 @@
       "stage": "unassigned"
     },
     {
-      "check": "pst.0x3FDE",
-      "expected": 65001,
-      "actual": 1255,
-      "finding": "FID-046",
-      "stage": "unassigned"
-    },
-    {
       "check": "mbox.parts[0].content",
       "expected": "Doubly marked.",
       "actual": "Doubly marked.\n",
       "finding": "FID-050",
       "stage": "unassigned"
-    },
-    {
-      "check": "mbox.state.starred",
-      "expected": true,
-      "actual": false,
-      "finding": "FID-007",
-      "stage": "1A"
     }
   ]
 }

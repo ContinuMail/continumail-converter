@@ -148,12 +148,7 @@ public static class PstReader
                 categories = PSTFileFormat.PropertyContext.DeserializeMultiString(note.PC.GetExternalRecordData(rec));
         }
 
-        // A Thunderbird "Marked"/starred message is surfaced as the "Star" category (not an Outlook
-        // follow-up flag, which would clutter the To-Do list). Reconstruct the logical "flagged"
-        // state from the presence of that category.
-        bool isFlagged = false;
-        foreach (string c in categories)
-            if (string.Equals(c, "Star", StringComparison.OrdinalIgnoreCase)) { isFlagged = true; break; }
+        bool isFlagged = note.PC.GetInt32Property(PropertyID.PidTagFlagStatus) == 2;
 
         return new ReadBackMessage(
             Subject: note.Subject,

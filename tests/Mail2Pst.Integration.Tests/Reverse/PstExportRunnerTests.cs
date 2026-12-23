@@ -459,8 +459,8 @@ public class PstExportRunnerTests
             MessageId = "<flag-tag-loop@test>",
             Subject = "Flag and tag round trip",
             IsRead = true,
-            IsFlagged = true,                          // forward writer appends the synthetic "Star" category
-            Categories = new List<string> { "Work" },  // a real tag, distinct from Star
+            IsFlagged = true,
+            Categories = new List<string> { "Work" },
         };
 
         string convertDir = Path.Combine(Path.GetTempPath(), "m2p-rev-flag-" + Guid.NewGuid().ToString("N"));
@@ -481,18 +481,15 @@ public class PstExportRunnerTests
             Assert.True(File.Exists(inbox));
             string[] lines = File.ReadAllLines(inbox);
 
-            // The star category alone could also be a tag named "Star", so without the marker that Task 7 adds
-            // it stays a tag (FID-007). Task 7 changes this back to 0005 without the keyword.
             string status = Assert.Single(lines.Where(l => l.StartsWith("X-Mozilla-Status:", StringComparison.Ordinal)));
-            Assert.Equal("X-Mozilla-Status: 0001", status);
+            Assert.Equal("X-Mozilla-Status: 0005", status);
             Assert.Contains("X-Mozilla-Status2: 00000000", lines);
 
             // EXACT keyword tokens: split the Keys value on spaces.
             string keysLine = Assert.Single(lines.Where(l => l.StartsWith("X-Mozilla-Keys:", StringComparison.Ordinal)));
             string[] keys = keysLine.Substring("X-Mozilla-Keys:".Length)
                                     .Split(' ', StringSplitOptions.RemoveEmptyEntries);
-            Assert.Contains("Work", keys);
-            Assert.Contains("Star", keys);
+            Assert.Equal(new[] { "Work" }, keys);
 
             // The exported headers reparse back into read/starred state via the forward MboxParser.
             // NOTE: MboxParser/MimeMessageMapper reparses only X-Mozilla-Status bits, NOT X-Mozilla-Keys
@@ -501,7 +498,7 @@ public class PstExportRunnerTests
             Assert.True(parsed.Success);
             Assert.NotNull(parsed.Message);
             Assert.True(parsed.Message.IsRead);
-            Assert.False(parsed.Message.IsFlagged);
+            Assert.True(parsed.Message.IsFlagged);
         }
         finally
         {

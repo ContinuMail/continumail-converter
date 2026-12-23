@@ -157,20 +157,6 @@
   },
   "knownFailures": [
     {
-      "check": "pst.0x0037.prefix",
-      "expected": "Fwd: ",
-      "actual": "",
-      "finding": "FID-100",
-      "stage": "unassigned"
-    },
-    {
-      "check": "pst.0x3FDE",
-      "expected": 65001,
-      "actual": 1255,
-      "finding": "FID-046",
-      "stage": "unassigned"
-    },
-    {
       "check": "pst.attachments[0].0x3705",
       "expected": 5,
       "actual": 1,

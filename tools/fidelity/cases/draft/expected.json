@@ -73,54 +73,11 @@
   },
   "knownFailures": [
     {
-      "check": "pst.0x0039",
-      "expected": "absent",
-      "actual": "133541055000000000",
-      "finding": "FID-020",
-      "stage": "1B"
-    },
-    {
-      "check": "pst.0x0E06",
-      "expected": "absent",
-      "actual": "133541055000000000",
-      "finding": "FID-020",
-      "stage": "1B"
-    },
-    {
-      "check": "pst.0x0E07",
-      "expected": {
-        "mask": 61,
-        "value": 9
-      },
-      "actual": {
-        "mask": 61,
-        "value": 1
-      },
-      "finding": "FID-020",
-      "stage": "1B"
-    },
-    {
       "check": "pst.0x1000",
       "expected": "Dear Bo, I wanted to\n",
       "actual": "Dear Bo, I wanted to\n\n",
       "finding": "FID-050",
       "stage": "unassigned"
-    },
-    {
-      "check": "pst.0x3FDE",
-      "expected": 65001,
-      "actual": 1255,
-      "finding": "FID-046",
-      "stage": "unassigned"
-    },
-    {
-      "check": "mbox.header[x-mozilla-draft-info]",
-      "expected": [
-        "internal/draft; vcard=0; receipt=0; DSN=0; uuencode=0; attachmentreminder=0; deliveryformat=4"
-      ],
-      "actual": "absent",
-      "finding": "FID-012",
-      "stage": "1A"
     },
     {
       "check": "mbox.parts[0].content",

@@ -84,10 +84,10 @@ public sealed class MimeReconstructor : IMimeReconstructor
             if (old is not null) mime.Sender = old;   // the PST does not say, or knows only a directory name
             else if (!string.IsNullOrWhiteSpace(m.SenderAddress) && !string.IsNullOrWhiteSpace(m.SenderName) &&
                      !Same(m.SenderAddress, m.FromAddress) && !Same(m.SenderName, m.FromName ?? m.FallbackSenderName))
-                _onWarning?.Report("sender-omitted", "Omitted the actual sender, who has no internet address in the PST. Kept the author.", IssueOrigin.Destination);
+                _onWarning?.Report("sender-omitted", "Omitted the actual sender, who has no internet address in the PST. Kept the author.");
             return;
         }
-        if (!Same(m.SenderAddress, from))
+        if (!Same(m.SenderAddress, from) || Same(old?.Address, m.SenderAddress))
             mime.Sender = new MailboxAddress(m.SenderName ?? string.Empty, m.SenderAddress);
         if (old is not null && !Same(old.Address, m.SenderAddress)) ReportUnverified("Sender");
     }
@@ -96,12 +96,19 @@ public sealed class MimeReconstructor : IMimeReconstructor
     private static string NameOf(MailboxAddress mailbox) =>
         string.Equals(mailbox.Name, mailbox.Address, StringComparison.OrdinalIgnoreCase) ? string.Empty : mailbox.Name ?? string.Empty;
 
-    private void ReportUnverified(string field, IssueOrigin origin = IssueOrigin.Destination) =>
+    private void ReportUnverified(string field, IssueOrigin origin = IssueOrigin.Converter) =>
         _onWarning?.Report("stored-value-unverified", $"The stored {field} header differs from the PST. Used the PST.", origin);
 
     // The PST holds the current value. Stored fields stay only when they say the same.
     private static void ApplyMarks(MimeMessage mime, PstMailMessage m, List<Header> stored)
     {
+        bool Stored(string field) => stored.Any(h => h.Field.Equals(field, StringComparison.OrdinalIgnoreCase));
+        if (m.ReadReceiptRequested && !Stored("Disposition-Notification-To") && mime.From.Mailboxes.FirstOrDefault() is { } author)
+            mime.Headers.Add(HeaderId.DispositionNotificationTo, author.ToString());
+        if (m.Expires is { } expires && !Stored("Expires") && !Stored("Expiry-Date")) mime.Headers.Add("Expires", DateUtils.FormatDate(expires));
+        // What Thunderbird writes for a draft without special settings. It is how it recognises one.
+        if (m.IsDraft && !Stored("X-Mozilla-Draft-Info"))
+            mime.Headers.Add("X-Mozilla-Draft-Info", "internal/draft; vcard=0; receipt=0; DSN=0; uuencode=0; attachmentreminder=0; deliveryformat=0");
         if (m.Importance is { } importance && !StoredHeaders.SameImportance(stored, importance))
         {
             stored.RemoveAll(StoredHeaders.IsImportance);

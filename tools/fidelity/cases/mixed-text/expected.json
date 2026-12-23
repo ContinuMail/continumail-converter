@@ -95,18 +95,6 @@
       "stage": "1A"
     },
     {
-      "check": "pst.0x3FDE",
-      "expected": {
-        "anyOf": [
-          65001,
-          28591
-        ]
-      },
-      "actual": 1255,
-      "finding": "FID-046",
-      "stage": "unassigned"
-    },
-    {
       "check": "pst.visible",
       "expected": [
         "First: 1,250.00 kr.",

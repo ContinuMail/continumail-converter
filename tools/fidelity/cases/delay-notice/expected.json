@@ -126,13 +126,6 @@
       "stage": "1B"
     },
     {
-      "check": "pst.0x3FDE",
-      "expected": 65001,
-      "actual": 1255,
-      "finding": "FID-046",
-      "stage": "unassigned"
-    },
-    {
       "check": "pst.attachments[0]",
       "expected": "present",
       "actual": "absent",

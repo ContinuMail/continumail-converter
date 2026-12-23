@@ -41,33 +41,21 @@ public class MozillaStatusMapperTests
     public void Map_Flags_SetStatusBits(bool read, bool replied, bool forwarded, string expected)
         => Assert.Equal(expected, MozillaStatusMapper.Map(read, replied, forwarded, None).Status);
 
-    private static PstMailMessage Starred(bool fromThunderbird, params string[] categories) => new(
+    private static PstMailMessage Starred(bool flagged, params string[] categories) => new(
         Subject: "s", FromAddress: "a@b", Recipients: Array.Empty<PstRecipient>(),
         Date: null, MessageId: null, InReplyTo: null, References: null, PlainBody: null, HtmlBody: null,
         InternetCodepage: null, TransportHeaders: null, IsRead: false, IsReplied: false, IsForwarded: false,
-        Categories: categories, Attachments: Array.Empty<PstAttachment>()) { StarFromThunderbird = fromThunderbird };
+        Categories: categories, Attachments: Array.Empty<PstAttachment>()) { IsFlagged = flagged };
 
     [Theory]
-    [InlineData("Star")]
-    [InlineData("star")]   // case-insensitive, matching the forward StarCategory match
-    public void CategoryStar_WithMarker_IsStarred(string star)
+    [InlineData(true, "0004")]
+    [InlineData(false, "0000")]
+    public void Flag_IsTheStar_AndACategoryNamedStarIsATag(bool flagged, string status)
     {
-        MozillaStatusHeaders h = MozillaStatusMapper.Map(Starred(true, star));
-        Assert.Equal("0004", h.Status);   // Marked
-        Assert.Equal("", h.Keys);         // the category stood for the star
-    }
-
-    [Fact]
-    public void CategoryStar_WithoutMarker_IsKept()
-    {
-        MozillaStatusHeaders h = MozillaStatusMapper.Map(Starred(false, "Star", "Work"));
-        Assert.Equal("0000", h.Status);
+        MozillaStatusHeaders h = MozillaStatusMapper.Map(Starred(flagged, "Star", "Work"));
+        Assert.Equal(status, h.Status);
         Assert.Equal("Star Work", h.Keys);
     }
-
-    [Fact]
-    public void StarCategoryRemovedInOutlook_IsNotRestored() =>
-        Assert.Equal("0000", MozillaStatusMapper.Map(Starred(true, "Work")).Status);
 
     [Fact]
     public void Map_Categories_BecomeSanitizedKeys()
@@ -80,7 +68,7 @@ public class MozillaStatusMapperTests
     [Fact]
     public void Map_StarPlusTags_MarksAndKeepsOtherTags()
     {
-        MozillaStatusHeaders h = MozillaStatusMapper.Map(Starred(true, "Star", "Work") with { IsRead = true });
+        MozillaStatusHeaders h = MozillaStatusMapper.Map(Starred(true, "Work") with { IsRead = true });
         Assert.Equal("0005", h.Status);   // Read | Marked
         Assert.Equal("Work", h.Keys);
     }

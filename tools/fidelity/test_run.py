@@ -91,6 +91,8 @@ class RunTests(unittest.TestCase):
         (self.root / "native").mkdir()
         self.environment = {}
         self.enterContext(mock.patch.dict(os.environ))
+        # The real corpus has no hidden item, but the check must keep working.
+        self.enterContext(mock.patch.object(run, "HIDDEN_ITEMS", {"Calendar/IPM.Configuration.CategoryList": {"0x7C08": 244}}))
         self.case("one", message(1, "First"), expectation(1, "First"))
         self.case("two", message(2, "Second"), expectation(2, "Second"))
         self.dump = {"schemaVersion": 1, "opened": True, "unverified": 0, "errors": [], "associatedMessages": [CATEGORIES],

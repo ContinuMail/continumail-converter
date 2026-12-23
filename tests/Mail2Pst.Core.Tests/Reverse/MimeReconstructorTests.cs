@@ -5,6 +5,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using Mail2Pst.Core.Reporting;
 using Mail2Pst.Core.Reverse;
 using MimeKit;
 using Xunit;
@@ -1001,6 +1002,33 @@ public class MimeReconstructorTests
         Assert.Equal("Sam", m.Sender.Name);
         m = new MimeReconstructor().Reconstruct(Msg(from: "mona@example.com") with { SenderAddress = "MONA@example.com" });
         Assert.False(m.Headers.Contains(HeaderId.Sender));
+    }
+
+    // Nobody can read the lost value back from the export, so this is more than a limitation of mbox.
+    [Fact]
+    public void AuthorsAndSendersThatCannotBeVerified_MakeTheExportIncomplete()
+    {
+        PstMailMessage[] messages =
+        {
+            Msg(from: "a@example.com", transportHeaders: "From: a@example.com, b@example.com\r\n"),
+            Msg(from: "a@example.com", transportHeaders: "From: a@example.com\r\nSender: old@example.com\r\n") with { SenderAddress = "sam@example.com" },
+            Msg(from: "a@example.com") with { SenderAddress = "/o=Example/cn=Sam", SenderName = "Sam" },
+        };
+        foreach (PstMailMessage message in messages)
+        {
+            var issues = new List<(string Code, IssueOrigin Origin)>();
+            new MimeReconstructor(ExportIssues.Sink<string>((_, code, origin) => issues.Add((code, origin)))).Reconstruct(message);
+            Assert.Equal(IssueOrigin.Converter, Assert.Single(issues).Origin);
+        }
+    }
+
+    [Fact]
+    public void SenderThatRepeatsTheAuthor_IsKeptWhenThePstAgrees()
+    {
+        var m = new MimeReconstructor().Reconstruct(Msg(from: "a@example.com", transportHeaders: "From: a@example.com\r\nSender: Anna <a@example.com>\r\n") with
+            { SenderAddress = "a@example.com", SenderName = "Anna" });
+        Assert.Equal("a@example.com", m.Sender.Address);
+        Assert.Equal("Anna", m.Sender.Name);
     }
 
     [Fact]

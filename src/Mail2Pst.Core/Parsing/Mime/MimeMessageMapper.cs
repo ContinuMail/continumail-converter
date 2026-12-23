@@ -86,13 +86,18 @@ public class MimeMessageMapper
     {
         uint? mozillaStatus = ParseMozillaStatus(mime);
         var headers = _measureOnly ? null : new StringBuilder();
-        long headerChars = AppendHeaders(headers, mime.Headers);
-        if (mime.Body is not null)
-            headerChars += AppendHeaders(headers, mime.Body.Headers);
+        long headerChars = AppendHeaders(headers, InOriginalOrder(mime));
+        // Thunderbird's own state wins over the marks that mutt and similar programs leave.
+        string otherStatus = mozillaStatus is null ? mime.Headers["X-Status"] ?? string.Empty : string.Empty;
+        var authors = mime.From.Mailboxes.Select(ToMailAddressNonNull).ToList();
+        if (authors.Count > 1)
+            warnings.Warn("additional-from", "A PST shows one author. The others are only in the stored internet headers.", Reporting.IssueOrigin.Destination);
         return new MailMessage
         {
-            Subject = mime.Subject,
-            From = ToMailAddress(mime.From.Mailboxes.FirstOrDefault()),
+            Subject = ParseSubject(mime),
+            From = authors.FirstOrDefault(),
+            AdditionalFrom = authors.Skip(1).ToList(),
+            Sender = ToMailAddress(mime.Sender),
             To = mime.To.Mailboxes.Select(ToMailAddressNonNull).ToList(),
             Cc = mime.Cc.Mailboxes.Select(ToMailAddressNonNull).ToList(),
             Bcc = mime.Bcc.Mailboxes.Select(ToMailAddressNonNull).ToList(),
@@ -104,15 +109,21 @@ public class MimeMessageMapper
             Attachments = ExtractAttachments(mime, warnings),
             Source = sourceRef,
             MessageId = MessageIdNormalizer.NormalizeForJoin(mime.MessageId),
-            InReplyTo = MessageIdNormalizer.NormalizeForJoin(mime.InReplyTo),
+            InReplyTo = ParseInReplyTo(mime),
             References = mime.References.Count > 0
                 ? string.Join(" ", mime.References.Select(id => MessageIdNormalizer.NormalizeForJoin(id)).OfType<string>())
                 : null,
             IsRead = ParseIsRead(mime, mozillaStatus),
-            IsReplied = mozillaStatus is { } f1 && (f1 & MozillaStatusReplied) != 0,
-            IsFlagged = mozillaStatus is { } f2 && (f2 & MozillaStatusMarked) != 0,
+            IsReplied = (mozillaStatus & MozillaStatusReplied) is > 0 || otherStatus.Contains('A'),
+            IsFlagged = (mozillaStatus & MozillaStatusMarked) is > 0 || otherStatus.Contains('F'),
             IsForwarded = mozillaStatus is { } f3 && (f3 & MozillaStatusForwarded) != 0,
+            IsDraft = mime.Headers.Contains(DraftInfo),
             Importance = ParseImportance(mime),
+            Sensitivity = ParseSensitivity(mime),
+            ReadReceiptRequested = mime.Headers.Contains(HeaderId.DispositionNotificationTo),
+            Expires = ParseHeaderDate(mime, "Expires") ?? ParseHeaderDate(mime, "Expiry-Date"),
+            ThreadTopic = mime.Headers["Thread-Topic"] is { Length: > 0 } topic ? topic : null,
+            ThreadIndex = ParseThreadIndex(mime),
             MozillaKeywords = (mime.Headers["X-Mozilla-Keys"] ?? string.Empty)
                 .Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).ToList(),
             TransportHeaders = headers is { Length: > 0 } ? headers.ToString() : null,
@@ -120,19 +131,64 @@ public class MimeMessageMapper
         };
     }
 
+    private const string DraftInfo = "X-Mozilla-Draft-Info";
+
+    // The library trims the text and drops tabs. Here only the space after the colon and the folding go.
+    private static string? ParseSubject(MimeMessage mime)
+    {
+        if (mime.Headers.FirstOrDefault(h => h.Id == HeaderId.Subject) is not { } header) return null;
+        string raw = Encoding.Latin1.GetString(header.RawValue).TrimEnd('\r', '\n');
+        raw = System.Text.RegularExpressions.Regex.Replace(raw, "\r?\n[ \t]", " ");
+        if (raw.StartsWith(' ')) raw = raw[1..];
+        return MimeKit.Utils.Rfc2047.DecodeText(Encoding.Latin1.GetBytes(raw));
+    }
+
+    private static string? ParseInReplyTo(MimeMessage mime)
+    {
+        if (mime.Headers[HeaderId.InReplyTo] is not { } value) return null;
+        string ids = string.Join(" ", MimeUtils.EnumerateReferences(value).Select(MessageIdNormalizer.NormalizeForJoin).OfType<string>());
+        return ids.Length == 0 ? null : ids;
+    }
+
+    private static int ParseSensitivity(MimeMessage mime) => mime.Headers["Sensitivity"]?.Trim().ToLowerInvariant() switch
+    {
+        "personal" => 1,
+        "private" => 2,
+        "company-confidential" => 3,
+        _ => 0,
+    };
+
+    private static DateTimeOffset? ParseHeaderDate(MimeMessage mime, string field) =>
+        mime.Headers[field] is { } value && DateUtils.TryParse(value, out var date) && date != DateTimeOffset.MinValue ? date : null;
+
+    private static byte[]? ParseThreadIndex(MimeMessage mime)
+    {
+        const int headerBytes = 22;
+        if (mime.Headers["Thread-Index"] is not { } value) return null;
+        var bytes = new byte[value.Length];
+        return Convert.TryFromBase64String(value, bytes, out int length) && length >= headerBytes ? bytes[..length] : null;
+    }
+
+    // MimeKit files the top-level Content-* headers under the body entity. Their offsets tell where they were.
+    private static IEnumerable<Header> InOriginalOrder(MimeMessage mime)
+    {
+        IEnumerable<Header> all = mime.Body is null ? mime.Headers : mime.Headers.Concat(mime.Body.Headers);
+        return all.All(h => h.Offset is not null) ? all.OrderBy(h => h.Offset) : all;
+    }
+
     private static readonly Encoding StrictUtf8 = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
 
     // Rebuilds the top-level header block from the raw header bytes MimeKit kept, so the text is the
     // message's own (original field names, folding and encoded-words), not a re-serialization.
-    // MimeKit files the top-level Content-* headers under the body entity, so those follow the
-    // message headers. Thunderbird's X-Mozilla-* bookkeeping lines were never part of the delivered
-    // message and are left out.
-    private static long AppendHeaders(StringBuilder? sb, HeaderList headers)
+    // Thunderbird's X-Mozilla-* bookkeeping lines were never part of the delivered message and are left out,
+    // except for the settings of a draft, which nothing else in a PST can hold.
+    private static long AppendHeaders(StringBuilder? sb, IEnumerable<Header> headers)
     {
         long chars = 0;
         foreach (Header header in headers)
         {
-            if (header.Field.StartsWith("X-Mozilla-", StringComparison.OrdinalIgnoreCase))
+            if (header.Field.StartsWith("X-Mozilla-", StringComparison.OrdinalIgnoreCase) &&
+                !header.Field.Equals(DraftInfo, StringComparison.OrdinalIgnoreCase))
                 continue;
 
             string value = DecodeHeaderBytes(header.RawValue)
@@ -166,7 +222,15 @@ public class MimeMessageMapper
         if (xp == XMessagePriority.Highest || xp == XMessagePriority.High) return MailImportance.High;
         if (xp == XMessagePriority.Low || xp == XMessagePriority.Lowest) return MailImportance.Low;
 
-        return MailImportance.Normal;
+        // An explicit "normal" is an answer too, so only look further when nothing was said.
+        if (mime.Headers.Contains(HeaderId.Importance) || mime.Headers.Contains(HeaderId.XPriority)) return MailImportance.Normal;
+        string other = (mime.Headers["X-MSMail-Priority"] ?? mime.Headers["Priority"] ?? string.Empty).Trim().ToLowerInvariant();
+        return other switch
+        {
+            "high" or "urgent" => MailImportance.High,
+            "low" or "non-urgent" => MailImportance.Low,
+            _ => MailImportance.Normal,
+        };
     }
 
     private static uint? ParseMozillaStatus(MimeMessage mime)

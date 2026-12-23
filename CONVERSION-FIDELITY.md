@@ -7,11 +7,13 @@ The v0.4.0 development build exports mail from Unicode PST files. It reconstruct
 | PST data | Thunderbird output | Limits |
 | --- | --- | --- |
 | Mail folders | One mbox per populated folder with nested `.sbd` directories | Empty folders are optional. Each selected folder retains its own copies. |
-| Read state and last action | Read, replied and forwarded bits in `X-Mozilla-Status` | The last recorded action cannot reconstruct a full action history. |
-| Categories | Sanitized keywords in `X-Mozilla-Keys` | The `Star` category becomes the marked bit only when it is known to come from a Thunderbird star. Otherwise it stays a tag. PST files do not carry that proof yet. Tag names and colours may need configuration in Thunderbird. |
+| Read state and last action | Read, replied and forwarded bits in `X-Mozilla-Status` | The last recorded action cannot reconstruct a full action history. Mail that this converter marked as both replied and forwarded keeps both. |
+| Follow-up flag | The marked bit, which is a star | A completed flag, or one with dates, a reminder, another colour or its own text, is more than a star. The rest is reported and the output is withheld. |
+| Categories | Sanitized keywords in `X-Mozilla-Keys` | Tag names and colours may need configuration in Thunderbird. |
 | Internet headers | All stored headers in their original order | BCC, MIME structure and `X-Mozilla-*` state are never taken from stored headers. If a stored header disagrees with the PST, the PST wins. |
 | Importance and sensitivity | `Importance`, `X-Priority` and `Sensitivity` | Nothing is written for normal importance. |
-| Sender and recipients | From, Sender, To, CC, BCC and Reply-To | Directory-only Exchange addresses may be unavailable offline. Check warnings. |
+| Read receipt request, expiry and draft state | `Disposition-Notification-To`, `Expires` and `X-Mozilla-Draft-Info` | Stored headers with the same meaning are kept as they are. |
+| Sender and recipients | From, Sender, To, CC, BCC and Reply-To | Directory-only Exchange addresses may be unavailable offline. If a stored author or sender disagrees with the PST, the PST is used and the output is withheld. |
 | Submission and delivery times | Date, Received and Delivery-Date | A distinct MAPI delivery time can supply Delivery-Date when transport timestamps are unavailable. |
 | Conversation identifiers | Message-ID, In-Reply-To and References | Thread grouping depends on the client and available IDs. |
 | Message body and files | Plain text, HTML, attachments and inline resources | RTF-only bodies are converted and formatting may differ. Attached emails are kept. Attached contacts, appointments and tasks keep only their title, text and attachments. A damaged attachment is left out with a warning. |
@@ -50,15 +52,17 @@ _Thunderbird messages → PST mail items_
 ├─────────────────────────┼───────────────────────────┼───────────┼─────────────────────────────┼───────────────────────────────────────┤
 │ Subject                 │ Subject                   │ Converted │                             │ PidTagSubject                         │
 ├─────────────────────────┼───────────────────────────┼───────────┼─────────────────────────────┼───────────────────────────────────────┤
-│ From / To / Cc / Bcc    │ Sender + recipients       │ Converted │                             │ recipients / PidTagSenderEmailAddress │
+│ From / To / Cc / Bcc    │ Author + recipients       │ Converted │ 2nd author: headers only    │ PidTagSentRepresentingEmailAddress    │
+├─────────────────────────┼───────────────────────────┼───────────┼─────────────────────────────┼───────────────────────────────────────┤
+│ Sender                  │ Sent on behalf of         │ Converted │                             │ PidTagSenderEmailAddress              │
 ├─────────────────────────┼───────────────────────────┼───────────┼─────────────────────────────┼───────────────────────────────────────┤
 │ Reply-To                │ Reply recipients          │ Converted │                             │ PidTagReplyRecipientEntries           │
 ├─────────────────────────┼───────────────────────────┼───────────┼─────────────────────────────┼───────────────────────────────────────┤
-│ Date sent / received    │ Sent & received time      │ Converted │ Received: top Received hdr  │ PidTagClientSubmitTime, DeliveryTime  │
+│ Date sent / received    │ Sent & received time      │ Converted │ Never invented              │ PidTagClientSubmitTime, DeliveryTime  │
 ├─────────────────────────┼───────────────────────────┼───────────┼─────────────────────────────┼───────────────────────────────────────┤
 │ HTML body               │ HTML body                 │ Converted │                             │ PidTagHtml                            │
 ├─────────────────────────┼───────────────────────────┼───────────┼─────────────────────────────┼───────────────────────────────────────┤
-│ Plain-text body         │ Plain-text body           │ Converted │ Derived from HTML if absent │ PidTagBody                            │
+│ Plain-text body         │ Plain-text body           │ Converted │ None added to HTML mail     │ PidTagBody                            │
 ├─────────────────────────┼───────────────────────────┼───────────┼─────────────────────────────┼───────────────────────────────────────┤
 │ Attachments             │ Attachments               │ Converted │ Filename guessed if missing │ (attachment table)                    │
 ├─────────────────────────┼───────────────────────────┼───────────┼─────────────────────────────┼───────────────────────────────────────┤
@@ -70,11 +74,17 @@ _Thunderbird messages → PST mail items_
 ├─────────────────────────┼───────────────────────────┼───────────┼─────────────────────────────┼───────────────────────────────────────┤
 │ Read / unread           │ Read state                │ Converted │ From .msf or headers        │ PidTagMessageFlags                    │
 ├─────────────────────────┼───────────────────────────┼───────────┼─────────────────────────────┼───────────────────────────────────────┤
-│ Replied / forwarded     │ Reply / forward icons     │ Converted │                             │ PidTagLastVerbExecuted                │
+│ Replied / forwarded     │ Reply / forward icons     │ Converted │ Both: reply icon shown      │ PidTagLastVerbExecuted                │
 ├─────────────────────────┼───────────────────────────┼───────────┼─────────────────────────────┼───────────────────────────────────────┤
-│ Flagged / starred       │ Star category (yellow)    │ Converted │ Not a To-Do follow-up flag  │ PidNameKeywords (Star)                │
+│ Flagged / starred       │ Follow-up flag            │ Converted │ Not in the To-Do list       │ PidTagFlagStatus                      │
 ├─────────────────────────┼───────────────────────────┼───────────┼─────────────────────────────┼───────────────────────────────────────┤
 │ Importance / priority   │ Importance                │ Converted │                             │ PidTagImportance                      │
+├─────────────────────────┼───────────────────────────┼───────────┼─────────────────────────────┼───────────────────────────────────────┤
+│ Sensitivity             │ Sensitivity               │ Converted │                             │ PidTagSensitivity                     │
+├─────────────────────────┼───────────────────────────┼───────────┼─────────────────────────────┼───────────────────────────────────────┤
+│ Receipt request, expiry │ Receipt request, expiry   │ Converted │                             │ PidTagReadReceiptRequested            │
+├─────────────────────────┼───────────────────────────┼───────────┼─────────────────────────────┼───────────────────────────────────────┤
+│ Draft                   │ Unsent message            │ Converted │                             │ PidTagMessageFlags                    │
 ├─────────────────────────┼───────────────────────────┼───────────┼─────────────────────────────┼───────────────────────────────────────┤
 │ Tags / labels           │ Categories                │ Converted │ Names from prefs.js         │ PidNameKeywords                       │
 ├─────────────────────────┼───────────────────────────┼───────────┼─────────────────────────────┼───────────────────────────────────────┤

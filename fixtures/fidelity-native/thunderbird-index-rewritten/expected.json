@@ -1,11 +1,7 @@
 {
   "description": "The same kind of folder after Thunderbird 162 wrote its index (.msf) again in full. m1 is read and starred, m2 read, starred and $label2, m3 starred, $label1 and $label4, m5 read and $label2, m4 deleted.",
   "folder": "Box",
-  "hiddenItems": {
-    "Calendar/IPM.Configuration.CategoryList": {
-      "0x7C08": 244
-    }
-  },
+  "hiddenItems": {},
   "messages": [
     {
       "description": "read, star",
@@ -108,10 +104,8 @@
         }
       },
       "pendingActual": {
-        "pst.0x1090": "absent",
-        "pst.{00020329-0000-0000-C000-000000000046}:Keywords": [
-          "Star"
-        ]
+        "pst.0x1090": 2,
+        "pst.{00020329-0000-0000-C000-000000000046}:Keywords": "absent"
       },
       "knownFailures": [
         {
@@ -119,13 +113,6 @@
           "expected": "BODY1\n",
           "actual": "BODY1\n\n",
           "finding": "FID-050",
-          "stage": "unassigned"
-        },
-        {
-          "check": "pst.0x3FDE",
-          "expected": 65001,
-          "actual": 1255,
-          "finding": "FID-046",
           "stage": "unassigned"
         },
         {
@@ -156,22 +143,6 @@
           "actual": "BODY1\n",
           "finding": "FID-050",
           "stage": "unassigned"
-        },
-        {
-          "check": "mbox.state.starred",
-          "expected": true,
-          "actual": false,
-          "finding": "FID-007",
-          "stage": "1A"
-        },
-        {
-          "check": "mbox.state.keywords",
-          "expected": [],
-          "actual": [
-            "Star"
-          ],
-          "finding": "FID-007",
-          "stage": "1A"
         }
       ]
     },
@@ -281,10 +252,9 @@
         }
       },
       "pendingActual": {
-        "pst.0x1090": "absent",
+        "pst.0x1090": 2,
         "pst.{00020329-0000-0000-C000-000000000046}:Keywords": [
-          "Work",
-          "Star"
+          "Work"
         ]
       },
       "knownFailures": [
@@ -293,13 +263,6 @@
           "expected": "BODY2\n",
           "actual": "BODY2\n\n",
           "finding": "FID-050",
-          "stage": "unassigned"
-        },
-        {
-          "check": "pst.0x3FDE",
-          "expected": 65001,
-          "actual": 1255,
-          "finding": "FID-046",
           "stage": "unassigned"
         },
         {
@@ -337,18 +300,10 @@
             "$label2"
           ],
           "actual": [
-            "Work",
-            "Star"
+            "Work"
           ],
           "finding": "FID-023",
           "stage": "unassigned"
-        },
-        {
-          "check": "mbox.state.starred",
-          "expected": true,
-          "actual": false,
-          "finding": "FID-007",
-          "stage": "1A"
         }
       ]
     },
@@ -461,11 +416,10 @@
         }
       },
       "pendingActual": {
-        "pst.0x1090": "absent",
+        "pst.0x1090": 2,
         "pst.{00020329-0000-0000-C000-000000000046}:Keywords": [
           "Important",
-          "To Do",
-          "Star"
+          "To Do"
         ]
       },
       "knownFailures": [
@@ -474,13 +428,6 @@
           "expected": "BODY3\n",
           "actual": "BODY3\n\n",
           "finding": "FID-050",
-          "stage": "unassigned"
-        },
-        {
-          "check": "pst.0x3FDE",
-          "expected": 65001,
-          "actual": 1255,
-          "finding": "FID-046",
           "stage": "unassigned"
         },
         {
@@ -520,18 +467,10 @@
           ],
           "actual": [
             "Important",
-            "to_do",
-            "Star"
+            "to_do"
           ],
           "finding": "FID-023",
           "stage": "unassigned"
-        },
-        {
-          "check": "mbox.state.starred",
-          "expected": true,
-          "actual": false,
-          "finding": "FID-007",
-          "stage": "1A"
         }
       ]
     },
@@ -651,13 +590,6 @@
           "expected": "BODY5\n",
           "actual": "BODY5\n\n",
           "finding": "FID-050",
-          "stage": "unassigned"
-        },
-        {
-          "check": "pst.0x3FDE",
-          "expected": 65001,
-          "actual": 1255,
-          "finding": "FID-046",
           "stage": "unassigned"
         },
         {
