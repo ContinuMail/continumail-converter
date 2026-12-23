@@ -81,17 +81,5 @@
       "keywords": []
     }
   },
-  "knownFailures": [
-    {
-      "check": "mbox.header[to]",
-      "expected": [
-        "group \"The Board\", \"Bo Example\" <bo@example.org>, \"\" <cara@example.org>, end of group, \"Dan Example\" <dan@example.org>"
-      ],
-      "actual": [
-        "\"Bo Example\" <bo@example.org>, \"cara@example.org\" <cara@example.org>, \"Dan Example\" <dan@example.org>"
-      ],
-      "finding": "FID-097",
-      "stage": "unassigned"
-    }
-  ]
+  "knownFailures": []
 }

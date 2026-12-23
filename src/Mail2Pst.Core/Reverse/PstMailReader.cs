@@ -488,7 +488,8 @@ public static class PstMailReader
                         name = null;
                         onWarning?.Report("recipient-address-inferred", "Used a literal mailbox from an unresolved recipient display name.");
                     }
-                    address = smtp;
+                    string? typed = WithType(address, Column(PropertyID.PidTagAddressType));
+                    address = string.IsNullOrWhiteSpace(smtp) && IsLocalName(typed) ? typed : smtp;
                 }
                 recipients.Add(new PstRecipient(address ?? string.Empty, name, kind));
             }
@@ -566,11 +567,11 @@ public static class PstMailReader
         }
 
         string? from = Text(PropertyID.PidTagSentRepresentingEmailAddress, "sender");
-        if (!IsMailbox(from)) from = Text((PropertyID)0x5D02, "sender") ?? from; // PidTagSentRepresentingSmtpAddress
+        if (!IsMailbox(from)) from = Text((PropertyID)0x5D02, "sender") ?? WithType(from, Text(PropertyID.PidTagSentRepresentingAddressType, "sender")); // PidTagSentRepresentingSmtpAddress
 
         string? fromName = Text(PropertyID.PidTagSentRepresentingName, "sender name");
         string? sender = Text((PropertyID)0x5D01, "sender"); // PidTagSenderSmtpAddress
-        if (!IsMailbox(sender)) sender = Text(PropertyID.PidTagSenderEmailAddress, "sender");
+        if (!IsMailbox(sender)) sender = WithType(Text(PropertyID.PidTagSenderEmailAddress, "sender"), Text(PropertyID.PidTagSenderAddressType, "sender"));
         string? senderName = Text(PropertyID.PidTagSenderName, "sender name");
         // A delegate is not necessarily the author. Use Sender only as a last
         // resort when neither represented identity nor transport From is present.
@@ -743,6 +744,17 @@ public static class PstMailReader
     internal static bool IsMailbox(string? address) =>
         address is not null && address.Contains('@') && !address.StartsWith("/o=", StringComparison.OrdinalIgnoreCase) &&
         MimeKit.MailboxAddress.TryParse(address, out var parsed) && parsed.Address == address;
+
+    // Mail from the system itself, such as MAILER-DAEMON or root, has no domain.
+    internal static bool IsAddress(string? address) => IsMailbox(address) || IsLocalName(address);
+
+    internal static bool IsLocalName(string? address) =>
+        address is not null && System.Text.RegularExpressions.Regex.IsMatch(address, @"^[A-Za-z0-9!#$%&'*+=?^_`{|}~.-]+\z");
+
+    // Under another address type the same text is a directory name or a fax number. "EX:NAME" is how MAPI writes both together.
+    private static string? WithType(string? address, string? type) =>
+        IsLocalName(address) && !string.IsNullOrWhiteSpace(type) && !type.Equals("SMTP", StringComparison.OrdinalIgnoreCase)
+            ? $"{type}:{address}" : address;
 
     private static PstRecipientKind? MapKind(int? raw, Action<string>? onWarning)
     {

@@ -84,17 +84,5 @@
       "keywords": []
     }
   },
-  "knownFailures": [
-    {
-      "check": "mbox.header[reply-to]",
-      "expected": [
-        "\"Desk Example\" <desk@example.com>, \"\" <archive@example.com>"
-      ],
-      "actual": [
-        "\"Desk Example\" <desk@example.com>, \"archive@example.com\" <archive@example.com>"
-      ],
-      "finding": "FID-097",
-      "stage": "unassigned"
-    }
-  ]
+  "knownFailures": []
 }

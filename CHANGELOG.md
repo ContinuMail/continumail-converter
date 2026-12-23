@@ -17,6 +17,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 - Keep the Sender beside the author, sensitivity, read receipt requests, expiry dates, draft state, conversation topic and index, every In-Reply-To ID, and the exact white space of the subject. Mail without a date no longer gets the time of the conversion.
+- Export senders and recipients without a domain, such as `MAILER-DAEMON` and `root`. They were left out.
+- Give address groups, `undisclosed-recipients` and addresses without a name back as they were, unless the people were changed in Outlook. Add no empty `From` or `Subject`.
 - Report mail whose text or files are cut off or broken in the source (exit code 3). It counted as complete before.
 - Show the text of a mail whose parts cannot be told apart because of a wrong boundary. Such a mail was empty.
 - Leave the blank line between two mails in an mbox file out of the text.

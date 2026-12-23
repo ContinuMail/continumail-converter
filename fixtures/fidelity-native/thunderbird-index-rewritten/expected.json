@@ -107,30 +107,7 @@
         "pst.0x1090": 2,
         "pst.{00020329-0000-0000-C000-000000000046}:Keywords": "absent"
       },
-      "knownFailures": [
-        {
-          "check": "mbox.header[from]",
-          "expected": [
-            "\"\" <a@example.com>"
-          ],
-          "actual": [
-            "\"a@example.com\" <a@example.com>"
-          ],
-          "finding": "FID-097",
-          "stage": "unassigned"
-        },
-        {
-          "check": "mbox.header[to]",
-          "expected": [
-            "\"\" <b@example.com>"
-          ],
-          "actual": [
-            "\"b@example.com\" <b@example.com>"
-          ],
-          "finding": "FID-097",
-          "stage": "unassigned"
-        }
-      ]
+      "knownFailures": []
     },
     {
       "description": "read, star, $label2",
@@ -244,28 +221,6 @@
         ]
       },
       "knownFailures": [
-        {
-          "check": "mbox.header[from]",
-          "expected": [
-            "\"\" <a@example.com>"
-          ],
-          "actual": [
-            "\"a@example.com\" <a@example.com>"
-          ],
-          "finding": "FID-097",
-          "stage": "unassigned"
-        },
-        {
-          "check": "mbox.header[to]",
-          "expected": [
-            "\"\" <b@example.com>"
-          ],
-          "actual": [
-            "\"b@example.com\" <b@example.com>"
-          ],
-          "finding": "FID-097",
-          "stage": "unassigned"
-        },
         {
           "check": "mbox.state.keywords",
           "expected": [
@@ -396,28 +351,6 @@
       },
       "knownFailures": [
         {
-          "check": "mbox.header[from]",
-          "expected": [
-            "\"\" <a@example.com>"
-          ],
-          "actual": [
-            "\"a@example.com\" <a@example.com>"
-          ],
-          "finding": "FID-097",
-          "stage": "unassigned"
-        },
-        {
-          "check": "mbox.header[to]",
-          "expected": [
-            "\"\" <b@example.com>"
-          ],
-          "actual": [
-            "\"b@example.com\" <b@example.com>"
-          ],
-          "finding": "FID-097",
-          "stage": "unassigned"
-        },
-        {
           "check": "mbox.state.keywords",
           "expected": [
             "$label1",
@@ -543,28 +476,6 @@
         ]
       },
       "knownFailures": [
-        {
-          "check": "mbox.header[from]",
-          "expected": [
-            "\"\" <a@example.com>"
-          ],
-          "actual": [
-            "\"a@example.com\" <a@example.com>"
-          ],
-          "finding": "FID-097",
-          "stage": "unassigned"
-        },
-        {
-          "check": "mbox.header[to]",
-          "expected": [
-            "\"\" <b@example.com>"
-          ],
-          "actual": [
-            "\"b@example.com\" <b@example.com>"
-          ],
-          "finding": "FID-097",
-          "stage": "unassigned"
-        },
         {
           "check": "mbox.state.keywords",
           "expected": [

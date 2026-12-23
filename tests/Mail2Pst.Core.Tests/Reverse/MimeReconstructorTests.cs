@@ -202,7 +202,7 @@ public class MimeReconstructorTests
         TextPart body = Assert.IsType<TextPart>(m.Body);
         Assert.True(body.ContentType.IsMimeType("text", "plain"));
         Assert.Equal(string.Empty, body.Text);
-        Assert.Equal(string.Empty, m.Subject);
+        Assert.Null(m.Subject);   // no invented empty field
     }
 
     // ---- body tests ----------------------------------------------------------------------------------
@@ -763,6 +763,31 @@ public class MimeReconstructorTests
             Msg(transportHeaders: "Reply-To: /o=Test/ou=District, person@example.org, sales\r\n"));
         Assert.Equal("person@example.org", Assert.Single(mime.ReplyTo.Mailboxes).Address);
         Assert.Contains(warnings, w => w.Contains("Reply-To"));
+    }
+
+    [Fact]
+    public void MailWithoutSenderAndSubject_GetsNoEmptyFields()
+    {
+        using var mime = NewReconstructor(out _).Reconstruct(Msg(subject: null, from: null));
+        Assert.False(mime.Headers.Contains(HeaderId.From));
+        Assert.False(mime.Headers.Contains(HeaderId.Subject));
+    }
+
+    [Fact]
+    public void EmptySubjectField_IsKept()
+    {
+        using var mime = NewReconstructor(out _).Reconstruct(Msg(subject: "", transportHeaders: "Subject: \r\nX-Other: 1\r\n"));
+        Assert.Equal("", mime.Headers[HeaderId.Subject]);
+    }
+
+    [Theory]
+    [InlineData("/o=Test/cn=Bo")]
+    [InlineData("EX:BO")]
+    public void DirectoryName_IsNotAnAddress(string address)
+    {
+        using var mime = NewReconstructor(out var warnings).Reconstruct(Msg(from: address));
+        Assert.Empty(mime.From);
+        Assert.NotEmpty(warnings);
     }
 
     private const string TransportBlock =

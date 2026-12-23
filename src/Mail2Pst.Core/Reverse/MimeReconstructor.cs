@@ -50,7 +50,7 @@ public sealed class MimeReconstructor : IMimeReconstructor
             _onWarning?.Report("reply-entries-invalid", "Invalid or unsupported Outlook Reply-To entries. Checking transport headers.");
         List<Header> stored = ReadStoredHeaders(message);
         FillFromStoredHeaders(mime, message, stored);
-        if (mime.From.Count == 0 && PstMailReader.IsMailbox(message.FallbackSender))
+        if (mime.From.Count == 0 && PstMailReader.IsAddress(message.FallbackSender))
             TryAddMailbox(mime.From, message.FallbackSenderName, message.FallbackSender!, "from");
         ApplySender(mime, message, stored);
         ApplyMarks(mime, message, stored);
@@ -78,9 +78,9 @@ public sealed class MimeReconstructor : IMimeReconstructor
     {
         string? from = mime.From.Mailboxes.FirstOrDefault()?.Address;
         MailboxAddress? old = stored.Get(HeaderId.Sender) is { } field && MailboxAddress.TryParse(field.RawValue, out var parsed) &&
-            PstMailReader.IsMailbox(parsed.Address) ? parsed : null;
+            PstMailReader.IsAddress(parsed.Address) ? parsed : null;
         bool Same(string? a, string? b) => string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
-        if (!PstMailReader.IsMailbox(m.SenderAddress))
+        if (!PstMailReader.IsAddress(m.SenderAddress))
         {
             if (old is not null) mime.Sender = old;   // the PST does not say, or knows only a directory name
             else if (!string.IsNullOrWhiteSpace(m.SenderAddress) && !string.IsNullOrWhiteSpace(m.SenderName) &&
@@ -132,12 +132,20 @@ public sealed class MimeReconstructor : IMimeReconstructor
     // first stored one with the same name.
     private static void MergeStoredHeaders(MimeMessage mime, List<Header> stored)
     {
+        // The library starts every message with these two. A mail without them stays without them.
+        if (mime.From.Count == 0) mime.Headers.Remove(HeaderId.From);
+        if (string.IsNullOrEmpty(mime.Subject) && stored.All(h => h.Id != HeaderId.Subject)) mime.Headers.Remove(HeaderId.Subject);
         if (stored.Count == 0) return;
         var written = mime.Headers.ToList();
         var merged = new List<Header>();
         foreach (Header header in stored)
         {
-            if (StoredHeaders.IsFromProperties(header.Id))
+            if (SaysTheSame(header))
+            {
+                merged.Add(header);
+                written.RemoveAll(h => h.Id == header.Id);
+            }
+            else if (StoredHeaders.IsFromProperties(header.Id))
             {
                 foreach (Header current in written.Where(h => h.Id == header.Id))
                 {
@@ -154,6 +162,24 @@ public sealed class MimeReconstructor : IMimeReconstructor
         merged.AddRange(end < 0 ? written : written.Where((_, i) => i != end).Append(written[end]));
         mime.Headers.Clear();
         foreach (Header header in merged) mime.Headers.Add(header);
+
+        // The PST knows neither groups nor addresses without a name. When the people are the same, the original
+        // field says more. Bcc is never taken from the stored headers.
+        bool SaysTheSame(Header header)
+        {
+            InternetAddressList? current = header.Id switch
+            {
+                HeaderId.From => mime.From,
+                HeaderId.Sender => mime.Sender is null ? new InternetAddressList() : new InternetAddressList { mime.Sender },
+                HeaderId.ReplyTo => mime.ReplyTo,
+                HeaderId.To => mime.To,
+                HeaderId.Cc => mime.Cc,
+                _ => null,
+            };
+            if (current is null || stored.Count(h => h.Id == header.Id) != 1 ||
+                !InternetAddressList.TryParse(header.RawValue, out var original) || original.Count == 0) return false;
+            return original.Mailboxes.Select(a => (a.Address, NameOf(a))).SequenceEqual(current.Mailboxes.Select(a => (a.Address, NameOf(a))));
+        }
     }
 
     // The library collapses or trims white space when it folds a subject. Encoded words keep every character.
@@ -822,7 +848,7 @@ public sealed class MimeReconstructor : IMimeReconstructor
                 !ReadField(ref fields, encoding, out var type) ||
                 !string.Equals(type, "SMTP", StringComparison.OrdinalIgnoreCase) ||
                 !ReadField(ref fields, encoding, out var address) || address is null ||
-                !address.Contains('@') || !fields.IsEmpty)
+                (!address.Contains('@') && !PstMailReader.IsLocalName(address)) || !fields.IsEmpty)
                 return false;
             if (name is null) omittedName = true;
             try { targets.Add(new MailboxAddress(name ?? string.Empty, address)); }
@@ -929,7 +955,7 @@ public sealed class MimeReconstructor : IMimeReconstructor
             }
             foreach (var mailbox in list.Mailboxes)
             {
-                if (!PstMailReader.IsMailbox(mailbox.Address)) continue;
+                if (!PstMailReader.IsAddress(mailbox.Address)) continue;
                 if (role != HeaderId.From && blind.Contains(mailbox.Address)) continue;
                 target.Add(mailbox);
             }
@@ -942,9 +968,11 @@ public sealed class MimeReconstructor : IMimeReconstructor
         {
             if (InternetAddressList.TryParse(reply.RawValue, out var addresses) && addresses.Count > 0)
             {
+                // A directory path holds commas, so its pieces look like names without a domain.
+                bool directory = addresses.Mailboxes.Any(a => a.Address.StartsWith('/'));
                 foreach (var target in addresses.Mailboxes)
                 {
-                    if (PstMailReader.IsMailbox(target.Address)) mime.ReplyTo.Add(target);
+                    if (directory ? PstMailReader.IsMailbox(target.Address) : PstMailReader.IsAddress(target.Address)) mime.ReplyTo.Add(target);
                     else _onWarning?.Report("reply-address-omitted", "Omitted invalid Reply-To mailbox from transport headers.");
                 }
             }
@@ -970,7 +998,7 @@ public sealed class MimeReconstructor : IMimeReconstructor
     // address must not abort the whole message, so warn + skip it (valid addresses still land).
     private void TryAddMailbox(InternetAddressList target, string? displayName, string address, string role)
     {
-        if (!PstMailReader.IsMailbox(address))
+        if (!PstMailReader.IsAddress(address))
         {
             _onWarning?.Report("address-reconstruction-failed", $"could not reconstruct {role} address from PST properties.");
             return;

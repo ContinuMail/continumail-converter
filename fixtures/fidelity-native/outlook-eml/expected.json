@@ -754,24 +754,6 @@
       ],
       "knownFailures": [
         {
-          "check": "mbox.header[from]",
-          "expected": "absent",
-          "actual": [
-            ""
-          ],
-          "finding": "FID-098",
-          "stage": "unassigned"
-        },
-        {
-          "check": "mbox.header[subject]",
-          "expected": "absent",
-          "actual": [
-            ""
-          ],
-          "finding": "FID-098",
-          "stage": "unassigned"
-        },
-        {
           "check": "mbox.header[delivery-date]",
           "expected": "absent",
           "actual": [
@@ -784,7 +766,7 @@
           "check": "pst.0x007D",
           "expected": "absent",
           "actual": {
-            "valueSha256": "c1ecb5e0617c90642faca05ae7b8130561c8798a9310103d0120954f3cbc081e"
+            "valueSha256": "cf299d2c25cd0692492ad1383cc3e46562107f1a136c0dbff5aeae356c1165b8"
           },
           "finding": "FID-012",
           "stage": "1A"
@@ -2291,30 +2273,7 @@
     {
       "case": "reply-to-several",
       "outcome": "complete",
-      "knownFailures": [
-        {
-          "check": "mbox.header[reply-to]",
-          "expected": [
-            "\"Desk Example\" <desk@example.com>, \"\" <archive@example.com>"
-          ],
-          "actual": [
-            "\"Desk Example\" <desk@example.com>, \"archive@example.com\" <archive@example.com>"
-          ],
-          "finding": "FID-097",
-          "stage": "unassigned"
-        },
-        {
-          "check": "pst.0x007D",
-          "expected": {
-            "headersSha256": "4c563d9656550a64baef891e23749b1e70000d27e241e4978824438cf9b8f948"
-          },
-          "actual": {
-            "valueSha256": "553969cfe6394362576407c38d433604691623bbc719d6518f4ebe24e2829997"
-          },
-          "finding": "FID-012",
-          "stage": "1A"
-        }
-      ]
+      "knownFailures": []
     },
     {
       "case": "same-file-twice",
@@ -2723,7 +2682,7 @@
             "headersSha256": "88352cfbfa0722b3224daee6fa239b2a58df406b42d1b42c73730c5f719865f9"
           },
           "actual": {
-            "valueSha256": "0e3543bd3776e184e5d9f6570df114d5749ae12a7b59cc359047e67c9fb06ab6"
+            "valueSha256": "af05955f1d055d84847ce8a02383e7fcc29a11aa42e7f4c0c1c8b30d1d36f5ae"
           },
           "finding": "FID-012",
           "stage": "1A"
@@ -2740,7 +2699,7 @@
             "headersSha256": "4364c3c2ec495ffbe62993045e393ba4e28589eda46dc93b99bd45931f60bf5c"
           },
           "actual": {
-            "valueSha256": "9926eabac3b019fe3c8f06d880a9eb085d8db3cf5764f178404f589a533ec5d6"
+            "valueSha256": "09054b42b7c47af58375afe921b19c926313463edc753de048bd4121d612b7cb"
           },
           "finding": "FID-012",
           "stage": "1A"
@@ -2757,7 +2716,7 @@
             "headersSha256": "e3fb1461f4c0589bbf2c74f50b9f4d18d2672fe08b14b87dbae1a8167cf8d4d3"
           },
           "actual": {
-            "valueSha256": "b6487d8f0e7b7f7a33dd12ec8f07f853a00adcfb0db77408bd566a2a495f136d"
+            "valueSha256": "6186ad4ef03793c5d55e47a56069cedd51dd953dade17bd3933d647a2bb302ed"
           },
           "finding": "FID-012",
           "stage": "1A"
@@ -2827,7 +2786,7 @@
             "headersSha256": "d2f0590e2506d9cfcb8e1f3c8af07f6d8cbec999494974db3d93345cb043bb00"
           },
           "actual": {
-            "valueSha256": "52e38a33bd3e73bb37069144dcab6cc13415f1ceb60033ef090265f5d4947f97"
+            "valueSha256": "ef622b0a6ee66ed2516fbf8050d29a68cf46ad7b10c2aa50bdacfc7cf5e9e990"
           },
           "finding": "FID-012",
           "stage": "1A"
@@ -2866,35 +2825,7 @@
     {
       "case": "undisclosed",
       "outcome": "complete",
-      "knownFailures": [
-        {
-          "check": "mbox.header[to]",
-          "expected": [
-            "group \"undisclosed-recipients\", end of group"
-          ],
-          "actual": "absent",
-          "finding": "FID-097",
-          "stage": "unassigned"
-        },
-        {
-          "check": "pst.0x007D",
-          "expected": {
-            "headersSha256": "7fbbb814316699d6d0bb05f7287e3a551cd1863ebd4420dbf7c1e1581307face"
-          },
-          "actual": {
-            "valueSha256": "1a88291fbde3d0333d0e1628eb1bdb773dd4eaa8053818298339eee6d1549b2e"
-          },
-          "finding": "FID-012",
-          "stage": "1A"
-        },
-        {
-          "check": "pst.recoverable[0]",
-          "expected": "undisclosed-recipients",
-          "actual": "absent",
-          "finding": "FID-097",
-          "stage": "unassigned"
-        }
-      ]
+      "knownFailures": []
     },
     {
       "case": "unread",

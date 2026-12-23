@@ -65,15 +65,5 @@
       "keywords": []
     }
   },
-  "knownFailures": [
-    {
-      "check": "mbox.header[to]",
-      "expected": [
-        "group \"undisclosed-recipients\", end of group"
-      ],
-      "actual": "absent",
-      "finding": "FID-097",
-      "stage": "unassigned"
-    }
-  ]
+  "knownFailures": []
 }

@@ -129,28 +129,6 @@
           "stage": "1A"
         },
         {
-          "check": "mbox.header[from]",
-          "expected": [
-            "\"\" <a@example.com>"
-          ],
-          "actual": [
-            "\"a@example.com\" <a@example.com>"
-          ],
-          "finding": "FID-097",
-          "stage": "unassigned"
-        },
-        {
-          "check": "mbox.header[to]",
-          "expected": [
-            "\"\" <b@example.com>"
-          ],
-          "actual": [
-            "\"b@example.com\" <b@example.com>"
-          ],
-          "finding": "FID-097",
-          "stage": "unassigned"
-        },
-        {
           "check": "mbox.state.read",
           "expected": true,
           "actual": false,
@@ -279,28 +257,6 @@
           "stage": "1A"
         },
         {
-          "check": "mbox.header[from]",
-          "expected": [
-            "\"\" <a@example.com>"
-          ],
-          "actual": [
-            "\"a@example.com\" <a@example.com>"
-          ],
-          "finding": "FID-097",
-          "stage": "unassigned"
-        },
-        {
-          "check": "mbox.header[to]",
-          "expected": [
-            "\"\" <b@example.com>"
-          ],
-          "actual": [
-            "\"b@example.com\" <b@example.com>"
-          ],
-          "finding": "FID-097",
-          "stage": "unassigned"
-        },
-        {
           "check": "mbox.state.starred",
           "expected": true,
           "actual": false,
@@ -417,28 +373,6 @@
           "stage": "1A"
         },
         {
-          "check": "mbox.header[from]",
-          "expected": [
-            "\"\" <a@example.com>"
-          ],
-          "actual": [
-            "\"a@example.com\" <a@example.com>"
-          ],
-          "finding": "FID-097",
-          "stage": "unassigned"
-        },
-        {
-          "check": "mbox.header[to]",
-          "expected": [
-            "\"\" <b@example.com>"
-          ],
-          "actual": [
-            "\"b@example.com\" <b@example.com>"
-          ],
-          "finding": "FID-097",
-          "stage": "unassigned"
-        },
-        {
           "check": "mbox.state.keywords",
           "expected": [
             "$label1"
@@ -545,30 +479,7 @@
           "keywords": []
         }
       },
-      "knownFailures": [
-        {
-          "check": "mbox.header[from]",
-          "expected": [
-            "\"\" <a@example.com>"
-          ],
-          "actual": [
-            "\"a@example.com\" <a@example.com>"
-          ],
-          "finding": "FID-097",
-          "stage": "unassigned"
-        },
-        {
-          "check": "mbox.header[to]",
-          "expected": [
-            "\"\" <b@example.com>"
-          ],
-          "actual": [
-            "\"b@example.com\" <b@example.com>"
-          ],
-          "finding": "FID-097",
-          "stage": "unassigned"
-        }
-      ]
+      "knownFailures": []
     }
   ]
 }

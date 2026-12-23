@@ -67,24 +67,6 @@
       "stage": "unassigned"
     },
     {
-      "check": "mbox.header[from]",
-      "expected": "absent",
-      "actual": [
-        ""
-      ],
-      "finding": "FID-098",
-      "stage": "unassigned"
-    },
-    {
-      "check": "mbox.header[subject]",
-      "expected": "absent",
-      "actual": [
-        ""
-      ],
-      "finding": "FID-098",
-      "stage": "unassigned"
-    },
-    {
       "check": "mbox.state.read",
       "expected": false,
       "actual": true,
