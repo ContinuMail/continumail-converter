@@ -137,6 +137,13 @@
       "actual": "absent",
       "finding": "FID-011",
       "stage": "1B"
+    },
+    {
+      "check": "outcome",
+      "expected": "complete",
+      "actual": "incomplete",
+      "finding": "FID-011",
+      "stage": "1B"
     }
   ]
 }

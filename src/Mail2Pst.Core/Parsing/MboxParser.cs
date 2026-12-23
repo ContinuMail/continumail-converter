@@ -40,6 +40,7 @@ public class MboxParser : IMailSourceParser
 
     private readonly MimeMessageMapper _mapper;
     private readonly long _rawSpillThreshold;
+    private readonly bool _measureOnly;
 
     /// <summary>Largest a single message may be before it is skipped. 1900 MiB — safely under
     /// Array.MaxLength (~2 GiB) with headroom for MemoryStream capacity-doubling, so neither the
@@ -61,6 +62,7 @@ public class MboxParser : IMailSourceParser
         if (maxMessageBytes <= 0)
             throw new ArgumentOutOfRangeException(nameof(maxMessageBytes), maxMessageBytes, "Max message size must be positive.");
         _rawSpillThreshold = rawSpillThreshold;
+        _measureOnly = measureOnly;
         _maxMessageBytes = maxMessageBytes;
         _mapper = new MimeMessageMapper(tempFileThresholdBytes, measureOnly);
     }
@@ -130,6 +132,7 @@ public class MboxParser : IMailSourceParser
             var warnings = new ForwardWarnings();
             damage.Report(warnings);
             MailMessage message = _mapper.Map(mime!, sourceRef, warnings);
+            MailInventory.Compare(mime!, message, warnings, contents: !_measureOnly);
             yield return ParseResult.Ok(message, warnings.Count > 0 ? warnings : null);
         }
     }
@@ -203,6 +206,7 @@ public class MboxParser : IMailSourceParser
             var warnings = new List<string>();
             damage.Report(warnings);
             MailMessage message = _mapper.Map(mime!, sourceRef, warnings);
+            MailInventory.Compare(mime!, message, warnings, contents: !_measureOnly);
             long estimatedBytes = PstWriter.EstimateMessageSize(message);
             DateTimeOffset? date = message.Date ?? message.ReceivedDate;
 

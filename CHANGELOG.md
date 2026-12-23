@@ -17,6 +17,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 - Keep the Sender beside the author, sensitivity, read receipt requests, expiry dates, draft state, conversation topic and index, every In-Reply-To ID, and the exact white space of the subject. Mail without a date no longer gets the time of the conversion.
+- Compare every imported mail with its original: texts, files, subject and people. Anything left out, changed or added makes the result incomplete. Mail inside a bounce or an unmarked forward was left out without a word; it is still left out, but now reported.
 - Export senders and recipients without a domain, such as `MAILER-DAEMON` and `root`. They were left out.
 - Give address groups, `undisclosed-recipients` and addresses without a name back as they were, unless the people were changed in Outlook. Add no empty `From` or `Subject`.
 - Report mail whose text or files are cut off or broken in the source (exit code 3). It counted as complete before.
