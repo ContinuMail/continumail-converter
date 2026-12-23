@@ -122,7 +122,8 @@ internal static class ExportCommand
         catch (Exception ex)
         {
             string message = UserMessage.ForError(ex, "Export failed.");
-            CliArgs.WriteJsonLine(new { type = "error", command = "export", stage = "export", message, fatal = true, leftovers });
+            CliArgs.WriteJsonLine(new { type = "error", command = "export", stage = "export", message, fatal = true,
+                partial = (ex.Data["Partials"] as string[])?.FirstOrDefault(), leftovers });
             Console.Error.WriteLine(message);
             return 1;
         }

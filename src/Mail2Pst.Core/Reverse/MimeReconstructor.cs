@@ -82,6 +82,9 @@ public sealed class MimeReconstructor : IMimeReconstructor
         if (!PstMailReader.IsMailbox(m.SenderAddress))
         {
             if (old is not null) mime.Sender = old;   // the PST does not say, or knows only a directory name
+            else if (!string.IsNullOrWhiteSpace(m.SenderAddress) && !string.IsNullOrWhiteSpace(m.SenderName) &&
+                     !Same(m.SenderAddress, m.FromAddress) && !Same(m.SenderName, m.FromName ?? m.FallbackSenderName))
+                _onWarning?.Report("sender-omitted", "Omitted the actual sender, who has no internet address in the PST. Kept the author.", IssueOrigin.Destination);
             return;
         }
         if (!Same(m.SenderAddress, from))
@@ -224,7 +227,8 @@ public sealed class MimeReconstructor : IMimeReconstructor
         }
 
         // MimeKit starts every message with the current time. A message without a date has no Date header.
-        if ((m.Date ?? m.DeliveryTime) is { } date) mime.Date = date;
+        // The delivery time is no substitute: it goes in Delivery-Date.
+        if (m.Date is { } date) mime.Date = date;
         else mime.Headers.Remove(HeaderId.Date);
 
         // MimeKit accepts one well-formed ID per In-Reply-To and rejects malformed
@@ -814,8 +818,7 @@ public sealed class MimeReconstructor : IMimeReconstructor
         if (headers.Get(HeaderId.Date) is { } date)
         {
             bool readable = DateUtils.TryParse(date.Value, out var sent) && sent != DateTimeOffset.MinValue;
-            if (m.Date is { } submitted ? readable && sent.ToUnixTimeSeconds() == submitted.ToUnixTimeSeconds()
-                                        : readable || m.DeliveryTime is null)
+            if (m.Date is not { } submitted || (readable && sent.ToUnixTimeSeconds() == submitted.ToUnixTimeSeconds()))
             {
                 mime.Headers.RemoveAll(HeaderId.Date);
                 mime.Headers.Add(date);
@@ -827,6 +830,13 @@ public sealed class MimeReconstructor : IMimeReconstructor
             if (target.Count != 0) return;
             var field = headers.FirstOrDefault(h => h.Id == role);
             if (field is null) return;
+            // Recipients in the PST are current. A role that none of them has was emptied, or never existed.
+            var kind = role == HeaderId.Cc ? PstRecipientKind.Cc : PstRecipientKind.To;
+            if (role != HeaderId.From && m.Recipients.Count > 0 && m.Recipients.All(r => r.Kind != kind))
+            {
+                if (!InternetAddressList.TryParse(field.RawValue, out var dropped) || dropped.Mailboxes.Any()) ReportUnverified(role.ToString());
+                return;
+            }
             if (!InternetAddressList.TryParse(field.RawValue, out var list))
             {
                 _onWarning?.Report("transport-address-invalid", $"Could not parse {role} in the transport headers.");

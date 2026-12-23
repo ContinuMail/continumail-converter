@@ -89,6 +89,7 @@ internal static class ConvertCommand
         });
 
         IReadOnlyList<string> completed = Array.Empty<string>();
+        string[] kept = Array.Empty<string>();
         var leftovers = StagedOutput.FindLeftovers(outputDir);
         var stopwatch = System.Diagnostics.Stopwatch.StartNew();
 
@@ -146,6 +147,7 @@ internal static class ConvertCommand
             }
 
             completed = report.OutputFiles;
+            kept = report.Partials.Select(p => p.DirectoryPath).ToArray();
             string reportJsonPath = ReportFiles.Write(Path.Combine(outputDir, "conversion-report"), report.ToJson(), report.ToSummary());
             foreach (var staged in report.Partials) staged.SetReport(reportJsonPath);
 
@@ -199,7 +201,7 @@ internal static class ConvertCommand
         {
             string message = UserMessage.ForError(ex, "Conversion failed.");
             var outputs = ex.Data["CompletedOutputs"] as string[] ?? completed;
-            var partials = ex.Data["Partials"] as string[] ?? Array.Empty<string>();
+            var partials = ex.Data["Partials"] as string[] ?? kept;
             CliArgs.WriteJsonLine(new { type = "error", stage = "convert", message, fatal = true, outputs,
                 partial = partials.FirstOrDefault(), partials, leftovers,
                 unverifiedOutputs = ex.Data["UnverifiedOutputs"] as string[] ?? Array.Empty<string>() });

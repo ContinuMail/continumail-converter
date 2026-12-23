@@ -27,7 +27,8 @@ public sealed class StagedOutputTests : IDisposable
     private StagedOutput Damaged(params string[] files)
     {
         StagedOutput staged = Staged(files);
-        File.WriteAllText(Dest("conversion-report.json"), "{\"outcome\":\"source-damaged\",\"issues\":[{\"code\":\"lost\"}]}");
+        File.WriteAllText(Dest("conversion-report.json"), "{\"outcome\":\"source-damaged\",\"issues\":[{\"code\":\"lost\"}],\"partials\":[{\"folder\":" +
+            JsonSerializer.Serialize(staged.DirectoryPath) + "}]}");
         staged.SetState(StagedState.AwaitingAcceptance);
         staged.SetReport(Dest("conversion-report.json"));
         return staged;
@@ -143,6 +144,17 @@ public sealed class StagedOutputTests : IDisposable
         StagedOutput staged = Damaged("Mail.pst");
         File.Delete(Dest("conversion-report.json"));
         Assert.Throws<InvalidOperationException>(() => StagedOutput.Accept(staged.DirectoryPath));
+        Assert.True(File.Exists(Path.Combine(staged.DirectoryPath, "Mail.pst")));
+    }
+
+    [Fact]
+    public void Accept_WithTheReportOfAnotherRun_IsRefused()
+    {
+        StagedOutput staged = Damaged("Mail.pst");
+        const string other = "{\"outcome\":\"complete\",\"partials\":[]}";
+        File.WriteAllText(Dest("conversion-report.json"), other);
+        Assert.Throws<InvalidOperationException>(() => StagedOutput.Accept(staged.DirectoryPath));
+        Assert.Equal(other, File.ReadAllText(Dest("conversion-report.json")));
         Assert.True(File.Exists(Path.Combine(staged.DirectoryPath, "Mail.pst")));
     }
 

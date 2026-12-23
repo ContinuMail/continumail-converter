@@ -676,11 +676,11 @@ public class MimeReconstructorTests
     }
 
     [Fact]
-    public void DeliveryTime_WithoutSubmitTime_AvoidsEpochAndKeepsDelivery()
+    public void DeliveryTime_WithoutSubmitTime_IsNotUsedAsTheSentDate()
     {
         var delivered = DateTimeOffset.UnixEpoch.AddDays(20000);
         var mime = new MimeReconstructor().Reconstruct(Msg() with { DeliveryTime = delivered });
-        Assert.Equal(delivered, mime.Date);
+        Assert.False(mime.Headers.Contains(HeaderId.Date));
         Assert.True(mime.Headers.Contains(HeaderId.DeliveryDate));
         Assert.False(mime.Headers.Contains(HeaderId.Received));
     }
@@ -922,6 +922,42 @@ public class MimeReconstructorTests
         Assert.DoesNotContain("old", wire);
         Assert.DoesNotContain("hidden", wire);
         Assert.Equal("again@example.com", m.Headers["Resent-To"]);   // part of the record of how the mail travelled
+    }
+
+    [Theory]
+    [InlineData(PstRecipientKind.To, "Cc")]
+    [InlineData(PstRecipientKind.Bcc, "To")]
+    public void RoleWithoutRecipientsInThePst_IsNotFilledFromStoredHeaders(PstRecipientKind kind, string storedRole)
+    {
+        var m = NewReconstructor(out var warnings).Reconstruct(Msg(recipients: new[] { Rcpt("new@example.com", kind) },
+            transportHeaders: $"{storedRole}: stale@example.com\r\n"));
+        Assert.DoesNotContain("stale", Serialize(m));
+        Assert.DoesNotContain("stale", Assert.Single(warnings));
+    }
+
+    [Theory]
+    [InlineData("\"open", 1)]
+    [InlineData("undisclosed-recipients:;", 0)]   // names nobody, so nothing is missing
+    public void UnusedStoredRole_IsReportedUnlessItNamesNobody(string stored, int expected)
+    {
+        NewReconstructor(out var warnings).Reconstruct(Msg(recipients: new[] { Rcpt("new@example.com", PstRecipientKind.Cc) }, transportHeaders: $"To: {stored}\r\n"));
+        Assert.Equal(expected, warnings.Count);
+    }
+
+    [Fact]
+    public void BlankLineAfterOutlooksFirstLine_DoesNotLoseTheHeaders()
+    {
+        var m = new MimeReconstructor().Reconstruct(Msg(transportHeaders: "Microsoft Mail Internet Headers Version 2.0\r\n\r\nX-Kept: yes\r\n"));
+        Assert.Equal("yes", m.Headers["X-Kept"]);
+    }
+
+    [Theory]
+    [InlineData("Sam", 1)]
+    [InlineData("Mona", 0)]   // the same person, once by directory name and once by address
+    public void SenderKnownOnlyByDirectoryName_IsReported(string name, int expected)
+    {
+        NewReconstructor(out var warnings).Reconstruct(Msg(from: "mona@example.com", fromName: "Mona") with { SenderAddress = "/O=X/CN=1", SenderName = name });
+        Assert.Equal(expected, warnings.Count);
     }
 
     [Fact]

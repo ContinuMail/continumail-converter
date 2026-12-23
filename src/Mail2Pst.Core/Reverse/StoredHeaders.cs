@@ -5,7 +5,6 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text;
-using System.Text.RegularExpressions;
 using MimeKit;
 
 namespace Mail2Pst.Core.Reverse;
@@ -15,10 +14,19 @@ namespace Mail2Pst.Core.Reverse;
 /// is larger than its buffer or one line is not a header.</summary>
 internal static class StoredHeaders
 {
-    private static readonly Regex Field = new(@"^([!-9;-~]+)[ \t]*:", RegexOptions.CultureInvariant);
+    /// <summary>The length of the field name (printable ASCII without a colon) and of the part up to and including the colon.</summary>
+    private static bool IsField(ReadOnlySpan<char> line, out int name, out int start)
+    {
+        name = start = 0;
+        while (name < line.Length && line[name] is > ' ' and <= '~' and not ':') name++;
+        int colon = name;
+        while (colon < line.Length && line[colon] is ' ' or '\t') colon++;
+        start = colon + 1;
+        return name > 0 && colon < line.Length && line[colon] == ':';
+    }
 
     // Written by Outlook and by mbox files in front of the first header. Not part of the mail.
-    private static bool IsPreamble(string line) =>
+    private static bool IsPreamble(ReadOnlySpan<char> line) =>
         line.StartsWith("Microsoft Mail Internet Headers", StringComparison.OrdinalIgnoreCase) ||
         line.StartsWith("From ", StringComparison.Ordinal) || line.StartsWith(">From ", StringComparison.Ordinal);
 
@@ -44,9 +52,15 @@ internal static class StoredHeaders
             value.Clear();
         }
 
-        // ReplaceLineEndings would also split at characters that are ordinary text in a header.
-        foreach (string line in block.Replace("\r\n", "\n").Replace('\r', '\n').Split('\n'))
+        // Lines end at CRLF, CR or LF only. The library functions also split at characters that are ordinary
+        // text in a header. This runs for every message, so it copies each line once.
+        for (int at = 0; at <= block.Length;)
         {
+            int length = block.AsSpan(at).IndexOfAny('\r', '\n');
+            if (length < 0) length = block.Length - at;
+            ReadOnlySpan<char> line = block.AsSpan(at, length);
+            at += length + 1;
+            if (at < block.Length && block[at] == '\n' && block[at - 1] == '\r') at++;
             if (line.Length == 0)
             {
                 if (started) break;   // what follows belongs to the body parts
@@ -54,17 +68,17 @@ internal static class StoredHeaders
             }
             if (line[0] is ' ' or '\t')
             {
-                if (name is not null && !string.IsNullOrWhiteSpace(line)) value.Append(line).Append("\r\n");
+                if (name is not null && !line.IsWhiteSpace()) value.Append(line).Append("\r\n");
                 continue;
             }
             Finish();
-            Match match = Field.Match(line);
-            if (match.Success)
+            if (IsField(line, out int nameLength, out int valueStart))
             {
-                name = match.Groups[1].Value;
-                value.Append(line, match.Length, line.Length - match.Length).Append("\r\n");
+                name = line[..nameLength].ToString();
+                value.Append(line[valueStart..]).Append("\r\n");
             }
-            else if (started || !IsPreamble(line)) unreadableLines++;
+            else if (!started && IsPreamble(line)) continue;   // a blank line may follow it
+            else unreadableLines++;
             started = true;
         }
         Finish();

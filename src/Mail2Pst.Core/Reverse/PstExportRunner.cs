@@ -115,7 +115,7 @@ public sealed class PstExportRunner
         StagedOutput staged = StagedOutput.Create(parent, name);
         string staging = Path.Combine(staged.DirectoryPath, name);
 
-        bool removedEmptyDestination = false;
+        bool removedEmptyDestination = false, finished = false;
         try
         {
             var conversionWarnings = new PstMailReader.WarningCap(warnings);
@@ -155,6 +155,7 @@ public sealed class PstExportRunner
                 .Select(f => Path.Combine(fullOutput, Path.GetRelativePath(staging, f)))
                 .ToArray();
             report.Complete(written with { MboxFiles = publishedFiles }, stopwatch.Elapsed);
+            finished = true;
 
             // Re-check the destination immediately before publishing (TOCTOU): only remove an ALLOWED empty dir.
             if (allowEmptyDestination && Directory.Exists(fullOutput))
@@ -166,12 +167,20 @@ public sealed class PstExportRunner
             staged.Publish(new[] { name }, n => n, moveDirectory: (from, to) => Publish(from, to, warnings, token));
             return report;
         }
-        catch
+        catch (Exception failure)
         {
             if (removedEmptyDestination)
             {
                 try { Directory.CreateDirectory(fullOutput); }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+            }
+            if (finished && failure is not OperationCanceledException && staged.KeepFinishedOrRemove())
+            {
+                // Only the publishing failed. A long export must not be lost for that.
+                var kept = new IOException(UserMessage.ForError(failure, "The export could not be given its final name.") +
+                    $" All mail was exported and is in '{staged.DirectoryPath}'.", failure).Shown();
+                kept.Data["Partials"] = new[] { staged.DirectoryPath };
+                throw kept;
             }
             try { if (Directory.Exists(staged.DirectoryPath)) Directory.Delete(staged.DirectoryPath, recursive: true); }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)

@@ -160,6 +160,29 @@ public sealed class AcceptCommandE2ETests : IDisposable
     }
 
     [Fact]
+    public async Task ReportCannotBeSaved_StillNamesTheWithheldFolder()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        string[] args = ConvertArgs(1);
+        // One header is over the reader's limit, so the output is withheld.
+        File.AppendAllText(At("in.mbox"), "From a@example.com Mon Jan  1 10:00:00 2024\r\nX-Long: " + new string('a', 70_000) + "\r\n\r\nx\r\n");
+        var folder = Directory.CreateDirectory(At("out"));
+        var security = folder.GetAccessControl();
+        var rule = new System.Security.AccessControl.FileSystemAccessRule(System.Security.Principal.WindowsIdentity.GetCurrent().User!,
+            System.Security.AccessControl.FileSystemRights.CreateFiles, System.Security.AccessControl.AccessControlType.Deny);
+        security.AddAccessRule(rule);   // files directly in this folder only, not in new subfolders
+        folder.SetAccessControl(security);
+        try
+        {
+            var run = await RunCliAsync(args);
+            Assert.Equal(1, run.exit);
+            JsonElement last = Events(run.stdout).Last();
+            Assert.Equal(Assert.Single(Directory.GetDirectories(At("out"))), last.GetProperty("partial").GetString());
+        }
+        finally { security.RemoveAccessRule(rule); folder.SetAccessControl(security); }
+    }
+
+    [Fact]
     public async Task Accept_WithoutAFolder_ExplainsItself()
     {
         var run = await RunCliAsync("accept");

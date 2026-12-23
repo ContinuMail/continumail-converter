@@ -955,15 +955,6 @@
           "stage": "unassigned"
         },
         {
-          "check": "mbox.header[date]",
-          "expected": "absent",
-          "actual": [
-            "Tue, 22 Dec 2026 11:28:51 +0000"
-          ],
-          "finding": "FID-010",
-          "stage": "1A"
-        },
-        {
           "check": "mbox.header[subject]",
           "expected": "absent",
           "actual": [
@@ -992,7 +983,7 @@
           "check": "pst.0x007D",
           "expected": "absent",
           "actual": {
-            "valueSha256": "48742b232a8c57eca451160d7313f025f9efcf2f636c06a384b0a9565ab39642"
+            "valueSha256": "c1ecb5e0617c90642faca05ae7b8130561c8798a9310103d0120954f3cbc081e"
           },
           "finding": "FID-012",
           "stage": "1A"
@@ -2265,15 +2256,6 @@
           "stage": "unassigned"
         },
         {
-          "check": "mbox.parts[1].message.header[date]",
-          "expected": "absent",
-          "actual": [
-            "Tue, 22 Dec 2026 11:29:04 +0000"
-          ],
-          "finding": "FID-010",
-          "stage": "1A"
-        },
-        {
           "check": "mbox.parts[1].message.header[delivery-date]",
           "expected": "absent",
           "actual": [
@@ -2288,15 +2270,6 @@
           "actual": "Level three (109 bytes).eml",
           "finding": "FID-102",
           "stage": "unassigned"
-        },
-        {
-          "check": "mbox.parts[1].message.parts[1].message.header[date]",
-          "expected": "absent",
-          "actual": [
-            "Tue, 22 Dec 2026 11:29:04 +0000"
-          ],
-          "finding": "FID-010",
-          "stage": "1A"
         },
         {
           "check": "mbox.parts[1].message.parts[1].message.header[delivery-date]",
@@ -2358,8 +2331,8 @@
           "expected": "message",
           "actual": {
             "method": 1,
-            "sha256": "1f4ee3badb59037cfbeb11cb4bfb44aa189c89afdf561729fc5452ab58c5e53c",
-            "size": 774
+            "sha256": "01701b5fda98a829d3de1d070ea7b9ab1b803f6573e3e41681fdc8159bec2765",
+            "size": 696
           },
           "finding": "FID-001",
           "stage": "1B"
@@ -2517,15 +2490,6 @@
       ],
       "knownFailures": [
         {
-          "check": "mbox.header[date]",
-          "expected": "absent",
-          "actual": [
-            "Tue, 22 Dec 2026 11:29:05 +0000"
-          ],
-          "finding": "FID-010",
-          "stage": "1A"
-        },
-        {
           "check": "mbox.header[delivery-date]",
           "expected": "absent",
           "actual": [
@@ -2547,7 +2511,7 @@
             "headersSha256": "183989e96180142b84d7295d063dd4c2d6bc7a27ec0785a1f38696c6caf6f12d"
           },
           "actual": {
-            "valueSha256": "eab82775b7c58dda220ff790c74b31da7878f6b7a3a87457c495604bbc8356fe"
+            "valueSha256": "25a003b21450a74ac4bba7f4c3a524fb0b75969b85919de004df31d7fa2e90ea"
           },
           "finding": "FID-012",
           "stage": "1A"
@@ -2899,30 +2863,10 @@
       "outcome": "complete",
       "knownFailures": [
         {
-          "check": "mbox.header[date]",
-          "expected": "absent",
-          "actual": [
-            "Tue, 05 Mar 2024 10:07:05 +0000"
-          ],
-          "finding": "FID-010",
-          "stage": "1A"
-        },
-        {
           "check": "pst.0x0039",
           "expected": "absent",
           "actual": "133541068250000000",
           "finding": "FID-010",
-          "stage": "1A"
-        },
-        {
-          "check": "pst.0x007D",
-          "expected": {
-            "headersSha256": "2dcd0457295c9aa9e4a38d161a1c19b6b0c315057f22163f60b5f6987aed54f0"
-          },
-          "actual": {
-            "valueSha256": "864da5b791bfa827f11a6c2975cd284ef58e41fcb13f1be62b5f1f3c6c50208c"
-          },
-          "finding": "FID-012",
           "stage": "1A"
         },
         {

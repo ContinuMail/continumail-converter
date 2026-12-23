@@ -167,7 +167,7 @@ internal sealed class StagedOutput
         if (content.State == StagedState.Running)
             throw Refuse("This output was never finished, or is still being written. Run the conversion again.");
         if (content.State != StagedState.AwaitingAcceptance)
-            throw Refuse("This output is incomplete because of the converter, not because of damage in the source. It cannot be accepted.");
+            throw Refuse("This output was not held back because of damage in the source, so it cannot be accepted. The report or the error message says why it was not published.");
 
         var staged = new StagedOutput(folder, content);
         // The state file could have been edited, so take the names only if they are exactly what is there.
@@ -180,6 +180,11 @@ internal sealed class StagedOutput
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException) { }
         if (report is null)
             throw Refuse($"The report that lists what is missing cannot be read: {content.Report ?? "it was never saved"}.");
+
+        // A later run can reuse the name of a deleted report. The folder names are unique, also after a move.
+        if (report["partials"] is not JsonArray listed || !listed.Any(p => p is JsonObject o && o["folder"] is JsonValue v &&
+                v.TryGetValue(out string? path) && string.Equals(Path.GetFileName(path), Path.GetFileName(folder), StringComparison.OrdinalIgnoreCase)))
+            throw Refuse($"The report '{content.Report}' is not about this output.");
 
         string FinalName(string entry) => $"{content.Name} (partial){entry[content.Name.Length..]}";
         report["acceptedPartial"] = true;

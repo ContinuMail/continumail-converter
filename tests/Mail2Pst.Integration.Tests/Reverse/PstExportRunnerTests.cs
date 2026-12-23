@@ -155,21 +155,33 @@ public class PstExportRunnerTests
             }
             else if (scenario == "collision")
             {
-                Assert.ThrowsAny<IOException>(() => Run());
+                var error = Assert.ThrowsAny<IOException>(() => Run());
                 Assert.Equal("original", File.ReadAllText(Assert.Single(Directory.GetFiles(target))));
+                AssertKept(error);
             }
             else
             {
                 var error = Assert.ThrowsAny<IOException>(() => Run());
                 Assert.Contains("publish", error.Message, StringComparison.OrdinalIgnoreCase);
                 Assert.IsType<IOException>(error.InnerException);
-                Assert.True(cleanupWarning);
+                Assert.False(cleanupWarning);
                 Assert.False(Directory.Exists(target));
+                held!.Dispose();
+                AssertKept(error);
             }
             Assert.Equal(1, notices);
             Assert.Equal(1, ticks);
             Assert.Equal(original, File.ReadAllBytes(pst));
-            if (scenario != "persistent") Assert.Empty(Directory.GetDirectories(dir, "export.partial-*"));
+            if (scenario is "release" or "cancel") Assert.Empty(Directory.GetDirectories(dir, "export.partial-*"));
+
+            // The export itself was finished, so only the publishing has to be repeated.
+            void AssertKept(Exception error)
+            {
+                string kept = Assert.Single(Directory.GetDirectories(dir, "export.partial-*"));
+                Assert.Contains(kept, error.Message);
+                Assert.Equal(new[] { kept }, (string[]?)error.Data["Partials"]);
+                Assert.True(Assert.Single(new MboxParser().Parse(Assert.Single(Directory.GetFiles(Path.Combine(kept, "export"))))).Success);
+            }
         }
         finally { held?.Dispose(); Directory.Delete(dir, true); }
     }
