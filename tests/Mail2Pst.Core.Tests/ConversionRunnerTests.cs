@@ -146,7 +146,7 @@ public class ConversionRunnerTests
     }
 
     [Fact]
-    public void Run_MessageWithAttachmentWarning_WarningAppearsInReport()
+    public void Run_MessageWithWarning_WarningAppearsInReport()
     {
 
         string outputDir = Path.Combine(Path.GetTempPath(), "mail2pst-tests-" + Guid.NewGuid());
@@ -154,12 +154,11 @@ public class ConversionRunnerTests
 
         try
         {
-            // This fixture contains a single message whose attachment part has
-            // no content body, which causes MimeMessageMapper.ExtractAttachments to
-            // record a non-fatal warning while still parsing the message. The
+            // This fixture contains a single message with two authors, which causes
+            // a warning while still parsing the message. The
             // assertion below exercises the ConversionRunner seam that copies
             // each ParseResult.Warnings entry into report.Warnings.
-            string mboxPath = Path.Combine(AppContext.BaseDirectory, "fixtures", "mbox-with-broken-attachment.mbox");
+            string mboxPath = Path.Combine(AppContext.BaseDirectory, "fixtures", "mbox-with-second-author.mbox");
 
             var config = new ConversionConfig
             {
@@ -181,11 +180,9 @@ public class ConversionRunnerTests
             var runner = new ConversionRunner();
             ConversionReport report = runner.Run(config, outputDir);
 
-            // The message itself still converts successfully; only the broken
-            // attachment is dropped and surfaced as a warning.
             Assert.Equal(1, report.ConvertedCount);
             Assert.NotEmpty(report.Warnings);
-            Assert.Contains(report.Warnings, w => w.Reason.Contains("broken.bin"));
+            Assert.Contains(report.Warnings, w => w.Reason.Contains("one author"));
         }
         finally
         {

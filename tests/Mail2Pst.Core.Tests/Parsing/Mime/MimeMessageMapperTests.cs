@@ -234,29 +234,28 @@ public class MimeMessageMapperTests
     }
 
     [Fact]
-    public void ExtractAttachments_PartWithNoContent_RecordsWarningAndSkipsAttachment()
+    public void ExtractAttachments_PartWithNoContent_IsAnEmptyFile()
     {
         var mime = new MimeMessage();
         var multipart = new Multipart("mixed");
         multipart.Add(new TextPart("plain") { Text = "body" });
 
-        var brokenPart = new MimePart("application", "octet-stream")
+        var emptyPart = new MimePart("application", "octet-stream")
         {
-            FileName = "broken.bin",
+            FileName = "empty.bin",
             ContentDisposition = new ContentDisposition(ContentDisposition.Attachment),
         };
-        multipart.Add(brokenPart);
+        multipart.Add(emptyPart);
         mime.Body = multipart;
 
         var warnings = new ForwardWarnings();
 
         List<MailAttachment> attachments = new MimeMessageMapper().ExtractAttachments(mime, warnings);
 
-        Assert.Empty(attachments);
-        Assert.Single(warnings);
-        Assert.Equal("attachment-content-missing", Assert.Single(warnings.Classified()).Code);
-        Assert.Contains("broken.bin", warnings[0]);
-        Assert.Contains("application/octet-stream", warnings[0]);
+        // RFC 2046 5.1.1 allows a part without a body.
+        Assert.Equal("empty.bin", Assert.Single(attachments).FileName);
+        Assert.Equal(0, attachments[0].Content.Length);
+        Assert.Empty(warnings);
     }
 
     [Fact]
@@ -288,7 +287,7 @@ public class MimeMessageMapperTests
     }
 
     [Fact]
-    public void ExtractAttachments_InlineDispositionWithoutContentId_IsInlineWithNullContentId()
+    public void ExtractAttachments_InlineDispositionAlone_IsAnOrdinaryFile()
     {
         var mime = new MimeMessage();
         var multipart = new Multipart("mixed");
@@ -309,7 +308,8 @@ public class MimeMessageMapperTests
         Assert.Empty(warnings);
         Assert.Single(attachments);
         MailAttachment attachment = attachments[0];
-        Assert.True(attachment.IsInline);
+        // The text does not use the file, so hiding it would lose it for the reader.
+        Assert.False(attachment.IsInline);
         Assert.Null(attachment.ContentId);
     }
 

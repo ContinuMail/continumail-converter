@@ -101,38 +101,5 @@
       "keywords": []
     }
   },
-  "knownFailures": [
-    {
-      "check": "pst.attachments[0].flags",
-      "expected": 5,
-      "actual": 4,
-      "finding": "FID-105",
-      "stage": "unassigned"
-    },
-    {
-      "check": "pst.attachments[0].hidden",
-      "expected": "absent",
-      "actual": true,
-      "finding": "FID-105",
-      "stage": "unassigned"
-    },
-    {
-      "check": "mbox.structure",
-      "expected": "multipart/mixed(multipart/alternative(text/plain, multipart/related(text/html, image/png)), application/pdf)",
-      "actual": "multipart/mixed(multipart/related(multipart/alternative(text/plain, text/html), image/png), application/pdf)",
-      "finding": "FID-104",
-      "stage": "unassigned"
-    },
-    {
-      "check": "mbox.containers",
-      "expected": {
-        "valueSha256": "f381af4215c7a9b43fecff5a91e19dc5a3fc28b3402d95b5b6cb7e13650fbbc6"
-      },
-      "actual": {
-        "valueSha256": "63d550d4ab388a4582b8bec4693645aa7633b3a67ae93e8fb23d62a490f811fa"
-      },
-      "finding": "FID-104",
-      "stage": "unassigned"
-    }
-  ]
+  "knownFailures": []
 }

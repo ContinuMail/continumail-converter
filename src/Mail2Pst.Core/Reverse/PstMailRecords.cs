@@ -23,6 +23,7 @@ public sealed record PstAttachment(
 {
     /// <summary>Content-Location (PidTagAttachContentLocation); null when absent.</summary>
     public string? ContentLocation { get; init; }
+    public string? Charset { get; init; }
     /// <summary>Where the attachment is in the PST, for warnings; null when unknown.</summary>
     internal string? Location { get; init; }
     /// <summary>An attached email (attach method 5). When set, there are no file bytes to open.</summary>
@@ -67,6 +68,8 @@ public sealed record PstMailMessage(
     /// <summary>MSGFLAG_UNSENT: a draft.</summary>
     public bool IsDraft { get; init; }
     public bool ReadReceiptRequested { get; init; }
+    /// <summary>The arrangement of the body parts that the conversion to PST recorded.</summary>
+    public string? Layout { get; init; }
     public DateTimeOffset? Expires { get; init; }
     /// <summary>PidTagMessageClass; null when absent.</summary>
     public string? MessageClass { get; init; }

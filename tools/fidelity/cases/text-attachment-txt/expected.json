@@ -52,7 +52,8 @@
       "location": "absent",
       "flags": "absent",
       "hidden": "absent",
-      "sha256": "603163a486ec0db483030d7949c76d71baede79ee77f2ae0af294e2745142227"
+      "sha256": "603163a486ec0db483030d7949c76d71baede79ee77f2ae0af294e2745142227",
+      "charset": "iso-8859-1"
     }
   ],
   "mbox": {
@@ -82,15 +83,5 @@
       "keywords": []
     }
   },
-  "knownFailures": [
-    {
-      "check": "mbox.parts[1].parameters",
-      "expected": {
-        "charset": "iso-8859-1"
-      },
-      "actual": {},
-      "finding": "FID-106",
-      "stage": "unassigned"
-    }
-  ]
+  "knownFailures": []
 }

@@ -7,6 +7,7 @@ using System.Buffers.Binary;
 using System.IO;
 using System.Linq;
 using System.Text;
+using Mail2Pst.Core.Models;
 using Mail2Pst.Core.Parsing.Mime;
 using Mail2Pst.Core.Reporting;
 using MimeKit;
@@ -44,7 +45,7 @@ public sealed class MimeReconstructor : IMimeReconstructor
         mime.Headers.Remove(HeaderId.MessageId);
         ApplyIdentityHeaders(mime, message);   // discrete props WIN
         // S/MIME items keep the original secure entity; everything else gets a regenerated tree.
-        mime.Body = StoredSmimeBody(message) ?? WrapWithAttachments(BuildBody(message), message);
+        mime.Body = StoredSmimeBody(message) ?? OriginalLayout(message) ?? WrapWithAttachments(BuildBody(message), message);
         if (message.ReplyRecipientEntries is { Length: > 0 } entries && !TryApplyReplyEntries(mime, entries, message.MessageCodepage))
             _onWarning?.Report("reply-entries-invalid", "Invalid or unsupported Outlook Reply-To entries. Checking transport headers.");
         List<Header> stored = ReadStoredHeaders(message);
@@ -397,6 +398,81 @@ public sealed class MimeReconstructor : IMimeReconstructor
         return SecureMimeType.EnvelopedData;
     }
 
+    // The note from the conversion to PST says how the parts were arranged. It counts only while the texts and the
+    // list of files are the same. Returns null to use the ordinary arrangement.
+    private MimeEntity? OriginalLayout(PstMailMessage m)
+    {
+        if (m.Layout is null) return null;
+        string text = m.PlainBody ?? string.Empty;
+        string html = m.HtmlBody is null ? string.Empty : DecodeHtml(m.HtmlBody, m.InternetCodepage);
+        BodyLayout.Node? root = BodyLayout.Read(m.Layout, BodyLayout.Digest(text, html, m.Attachments.Select(a => a.FileName)));
+        var files = new List<int>();
+        if (root is not null && Fits(root) && files.Count == m.Attachments.Count && files.Distinct().Count() == files.Count &&
+            Build(root) is { } body) return body;
+        if (BodyLayout.MayHaveRaw(m.Layout))
+            _onWarning?.Report("alternative-omitted", "The mail was changed after its conversion to PST. Left out an older version of its text.");
+        return null;
+
+        bool Fits(BodyLayout.Node node)
+        {
+            if (node is BodyLayout.File file) files.Add(file.Index);
+            return node switch
+            {
+                BodyLayout.Group group => group.Parts.All(Fits),
+                BodyLayout.File { Index: var i } => i < m.Attachments.Count,
+                BodyLayout.Text { Length: { } length } part => (long)part.Start + length <= (part.Html ? html : text).Length,
+                _ => true,
+            };
+        }
+
+        MimeEntity? Build(BodyLayout.Node node)
+        {
+            switch (node)
+            {
+                case BodyLayout.Text part:
+                    string body = part.Html ? html : text;
+                    return new TextPart(part.Html ? "html" : "plain")
+                    {
+                        Text = part.Length is { } length ? body.Substring(part.Start, length) : body,
+                        ContentDisposition = part.Inline ? new ContentDisposition(ContentDisposition.Inline) : null,
+                    };
+                case BodyLayout.File file:
+                    PstAttachment a = m.Attachments[file.Index];
+                    if (a.ContentId?.EndsWith(BodyLayout.GeneratedId, StringComparison.Ordinal) == true) a = a with { ContentId = null, IsInline = false };
+                    MimeEntity? built = TryBuild(a, () => a.IsInline ? BuildPart(a, inlinePart: true) : BuildRegularPart(a));
+                    if (built is not MimePart) return built;
+                    if (file.Disposition == BodyLayout.FileDisposition.None) built.ContentDisposition = null;
+                    else if (file.Disposition is { } disposition) built.ContentDisposition!.Disposition = disposition.ToString().ToLowerInvariant();
+                    if (file.Unnamed)
+                    {
+                        built.ContentType.Name = null;
+                        if (built.ContentDisposition is not null) built.ContentDisposition.FileName = null;
+                    }
+                    return built;
+                case BodyLayout.Raw raw:
+                    MimeEntity copy;
+                    try { copy = MimeEntity.Load(new MemoryStream(Encoding.Latin1.GetBytes(raw.Content))); }
+                    catch (FormatException) { return null; }
+                    foreach (string field in copy.Headers.Select(h => h.Field).Where(f => !f.StartsWith("Content-", StringComparison.OrdinalIgnoreCase)).Distinct().ToList())
+                        copy.Headers.RemoveAll(field);
+                    return copy;
+                case BodyLayout.Group group:
+                    var parts = group.Parts.Select(Build).OfType<MimeEntity>().ToList();
+                    if (parts.Count == 0) return null;
+                    Multipart multipart = group.Subtype switch
+                    {
+                        "alternative" => new MultipartAlternative(),
+                        "related" => new MultipartRelated { Root = parts[0] },
+                        BodyLayout.RelatedWithoutType => new Multipart("related"),
+                        _ => new Multipart(group.Subtype),
+                    };
+                    foreach (MimeEntity part in multipart is MultipartRelated ? parts.Skip(1) : parts) multipart.Add(part);
+                    return multipart;
+                default: return null;
+            }
+        }
+    }
+
     // Regenerate the body tree from discrete props. Both bodies -> multipart/alternative (least-rich first,
     // per RFC 2046); one body -> that part; neither -> an empty text/plain so subject/headers still round-trip.
     private MimeEntity BuildBody(PstMailMessage m)
@@ -705,6 +781,8 @@ public sealed class MimeReconstructor : IMimeReconstructor
                 ContentDisposition = new ContentDisposition(inlinePart ? ContentDisposition.Inline : ContentDisposition.Attachment) { FileName = a.FileName },
             };
             part.ContentType.Name = a.FileName;
+            if (!string.IsNullOrWhiteSpace(a.Charset) && part.ContentType.IsMimeType("text", "*") && part.ContentType.Charset is null)
+                part.ContentType.Charset = a.Charset;
             AddReferences(part, a);
             return part;
         }

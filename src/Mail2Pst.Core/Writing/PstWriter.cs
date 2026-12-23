@@ -647,6 +647,7 @@ public class PstWriter
     {
         // PidTagSubject is stored as Unicode (UTF-16) → 2 bytes/char.
         long size = 2L * (message.Subject?.Length ?? 0);
+        size += 2L * (message.Layout?.Length ?? 0);
         size += 2L * (message.TransportHeaders?.Length ?? message.MeasuredHeaderChars);
 
         // PidTagBody = GetPlainTextBody(message): TextBody verbatim if present, else the HTML→text
@@ -834,9 +835,7 @@ public class PstWriter
         // Set MSGFLAG_HASATTACH whenever the message carries ANY attachment object — inline
         // included. scanpst validates the contents-table row against this rule ("Message flags
         // missing MSGFLAG_HASATTACH" → RepairRequired for every inline-only message otherwise).
-        // The paperclip is suppressed the way Outlook itself does it: PidTagAttachmentHidden on
-        // each inline (CID) part, which WriteAttachment already sets. (Policy changed 2026-07-07,
-        // owner-approved, from flag-cleared-for-inline-only; see PstWriterMetadataTests.)
+        // Outlook leaves out the paperclip itself when every file is marked as part of the text.
         if (message.Attachments.Count > 0) messageFlags |= MSGFLAG_HASATTACH;
         else messageFlags &= ~MSGFLAG_HASATTACH;
         if (message.IsDraft) messageFlags |= MSGFLAG_UNSENT;
@@ -854,6 +853,9 @@ public class PstWriter
 
         // A star is a plain flag. Outlook puts a mail in the To-Do list only when it also has task properties.
         if (message.IsFlagged) note.PC.SetInt32Property(PropertyID.PidTagFlagStatus, 2);
+
+        if (message.Layout is not null)
+            note.PC.SetStringProperty((PropertyID)PropertyNameToIDMap.GetOrCreateStringNamedProperty(file, 2, BodyLayout.PropertyName), message.Layout);
 
         if (message.Categories.Count > 0)
         {
@@ -873,7 +875,7 @@ public class PstWriter
         _attachmentWriter.Write(file, note, new AttachmentSpec(
             a.FileName, a.MimeType, a.Content,
             ContentId: a.ContentId, ContentLocation: a.ContentLocation,
-            IsInline: a.IsInline), _activeCancellationToken);
+            IsInline: a.IsInline, Charset: a.Charset), _activeCancellationToken);
     }
 
     // Windows FILETIME epoch is 1601-01-01. DateTime.ToFileTimeUtc() throws

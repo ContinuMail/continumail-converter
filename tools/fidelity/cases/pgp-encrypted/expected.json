@@ -98,23 +98,9 @@
       "stage": "1B"
     },
     {
-      "check": "pst.attachments[1].flags",
-      "expected": "absent",
-      "actual": 4,
-      "finding": "FID-028",
-      "stage": "unassigned"
-    },
-    {
-      "check": "pst.attachments[1].hidden",
-      "expected": "absent",
-      "actual": true,
-      "finding": "FID-028",
-      "stage": "unassigned"
-    },
-    {
       "check": "mbox.structure",
       "expected": "multipart/encrypted(application/pgp-encrypted, application/octet-stream)",
-      "actual": "multipart/mixed(multipart/related(text/plain, application/octet-stream), application/pgp-encrypted)",
+      "actual": "multipart/mixed(application/pgp-encrypted, application/octet-stream)",
       "finding": "FID-051",
       "stage": "1B"
     },
@@ -135,23 +121,7 @@
         }
       ],
       "actual": {
-        "valueSha256": "206696ac452de2a730cfef7dbb5f3020560968eaebf6a235b42797464820dda8"
-      },
-      "finding": "FID-051",
-      "stage": "1B"
-    },
-    {
-      "check": "mbox.parts[0].content",
-      "expected": "771a7e027f9c9914c7e60a3b59ec73cda422d88e9f2e5915b87a67fe14c81675",
-      "actual": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-      "finding": "FID-051",
-      "stage": "1B"
-    },
-    {
-      "check": "mbox.parts[0].parameters",
-      "expected": {},
-      "actual": {
-        "charset": "utf-8"
+        "valueSha256": "71596e0607a64e8d260f1049fd621d67158b455d0c208d145cc549aa36eef75e"
       },
       "finding": "FID-051",
       "stage": "1B"
@@ -171,13 +141,6 @@
         "OpenPGP encrypted message"
       ],
       "actual": "absent",
-      "finding": "FID-051",
-      "stage": "1B"
-    },
-    {
-      "check": "mbox.parts[2].content",
-      "expected": "absent",
-      "actual": "771a7e027f9c9914c7e60a3b59ec73cda422d88e9f2e5915b87a67fe14c81675",
       "finding": "FID-051",
       "stage": "1B"
     }

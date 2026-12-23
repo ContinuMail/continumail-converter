@@ -104,31 +104,9 @@
   ],
   "knownFailures": [
     {
-      "check": "pst.0x1000",
-      "expected": {
-        "texts": [
-          "The signed amount is 1,250.00 kr.\nBlåbær og trailing space  \n",
-          "_______________\nSynthetic list footer"
-        ]
-      },
-      "actual": "The signed amount is 1,250.00 kr.\r\nBlåbær og trailing space  \r\n",
-      "finding": "FID-051",
-      "stage": "1B"
-    },
-    {
-      "check": "pst.visible",
-      "expected": [
-        "The signed amount is 1,250.00 kr.\nBlåbær og trailing space  ",
-        "_______________\nSynthetic list footer"
-      ],
-      "actual": "The signed amount is 1,250.00 kr.\nBlåbær og trailing space  \n",
-      "finding": "FID-051",
-      "stage": "1B"
-    },
-    {
       "check": "mbox.structure",
       "expected": "multipart/mixed(multipart/signed(text/plain, application/pkcs7-signature), text/plain)",
-      "actual": "multipart/mixed(text/plain, application/pkcs7-signature)",
+      "actual": "multipart/mixed(multipart/mixed(text/plain, application/pkcs7-signature), text/plain)",
       "finding": "FID-051",
       "stage": "1B"
     },
@@ -138,6 +116,16 @@
         "valueSha256": "b505bedcb4bbbbb7d6098c1b43b65c29e9417c34ad08a11dea00f8b6810a688b"
       },
       "actual": [
+        {
+          "parameters": {},
+          "disposition": [
+            "",
+            null,
+            {}
+          ],
+          "encoding": null,
+          "headers": {}
+        },
         {
           "parameters": {},
           "disposition": [
@@ -165,16 +153,9 @@
       "stage": "1B"
     },
     {
-      "check": "mbox.parts[2].content",
-      "expected": "_______________\nSynthetic list footer",
-      "actual": "absent",
-      "finding": "FID-011",
-      "stage": "1A"
-    },
-    {
       "check": "mbox.protected[1.1]",
       "expected": "458529f37cb7a09b8cd212ab85ed9cf543581821b120a2a96f5b6592259f69a0",
-      "actual": "absent",
+      "actual": "904234301038324673f581a6871debecdfe098a1920f94911ce53d559aacd50a",
       "finding": "FID-051",
       "stage": "1B"
     }

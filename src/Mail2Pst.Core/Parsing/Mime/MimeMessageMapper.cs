@@ -92,6 +92,8 @@ public class MimeMessageMapper
         var authors = mime.From.Mailboxes.Select(ToMailAddressNonNull).ToList();
         if (authors.Count > 1)
             warnings.Warn("additional-from", "A PST shows one author. The others are only in the stored internet headers.", Reporting.IssueOrigin.Destination);
+        var attachments = new List<MailAttachment>();
+        BodyMapper body = MapBody(mime, warnings, attachments);
         return new MailMessage
         {
             Subject = ParseSubject(mime),
@@ -104,9 +106,10 @@ public class MimeMessageMapper
             ReplyTo = mime.ReplyTo.Mailboxes.Select(ToMailAddressNonNull).ToList(),
             Date = ParseDate(mime),
             ReceivedDate = ParseReceivedDate(mime),
-            TextBody = mime.TextBody,
-            HtmlBody = mime.HtmlBody,
-            Attachments = ExtractAttachments(mime, warnings),
+            TextBody = body.Text,
+            HtmlBody = body.Html,
+            Attachments = attachments,
+            Layout = body.Layout,
             Source = sourceRef,
             MessageId = MessageIdNormalizer.NormalizeForJoin(mime.MessageId),
             InReplyTo = ParseInReplyTo(mime),
@@ -268,20 +271,30 @@ public class MimeMessageMapper
         return true;
     }
 
-    /// <summary>
-    /// Classifies each entity in <paramref name="mime"/>'s MIME tree as either
-    /// body content (skipped) or an attachment/inline resource. Any
-    /// unrecognized or non-body leaf MIME part is preserved as an attachment
-    /// rather than dropped (a deliberate v1 fidelity choice). Per-attachment
-    /// decoding failures become warnings. Temporary storage failures abort conversion.
-    /// </summary>
     internal List<MailAttachment> ExtractAttachments(MimeMessage mime, List<string> warnings)
     {
         var attachments = new List<MailAttachment>();
+        MapBody(mime, warnings, attachments);
+        return attachments;
+    }
+
+    /// <summary>
+    /// Sorts every part into body text or file. Parts that no mail program shows as text are kept as files, never
+    /// dropped. A part that cannot be decoded becomes a warning. Temporary storage failures abort the conversion.
+    /// </summary>
+    private BodyMapper MapBody(MimeMessage mime, List<string> warnings, List<MailAttachment> attachments)
+    {
+        int index = 0;
+        var body = new BodyMapper(entity =>
+        {
+            if (ToAttachment(entity, ref index, warnings) is not { } attachment) return null;
+            attachments.Add(attachment);
+            return attachment;
+        });
         try
         {
-            ExtractInto(mime, warnings, attachments);
-            return attachments;
+            body.Build(mime.Body);
+            return body;
         }
         catch
         {
@@ -291,128 +304,93 @@ public class MimeMessageMapper
         }
     }
 
-    private void ExtractInto(MimeMessage mime, List<string> warnings, List<MailAttachment> attachments)
+    private MailAttachment? ToAttachment(MimeEntity entity, ref int index, List<string> warnings)
     {
-        int index = 0;
-
-        foreach (MimeEntity entity in mime.BodyParts)
+        if (entity is MessagePart messagePart)
         {
-            if (entity is MessagePart messagePart)
-            {
-                // An embedded message (message/rfc822) is a user attachment only when it
-                // is explicitly marked as one. NDR/bounce mail wraps the original
-                // undelivered message in a message/rfc822 with no attachment disposition
-                // (commonly inside multipart/report, sometimes nested below the top level) —
-                // surfacing it as attached-message.eml is the KB-001 phantom. Requiring an
-                // explicit attachment disposition or a filename (which legitimate forwards
-                // carry) suppresses it regardless of how deeply the report is nested.
-                bool isExplicitAttachment =
-                    (messagePart.ContentDisposition?.Disposition is { } messageDisposition
-                        && messageDisposition.Equals(ContentDisposition.Attachment, StringComparison.OrdinalIgnoreCase))
-                    || !string.IsNullOrEmpty(messagePart.ContentDisposition?.FileName)
-                    || !string.IsNullOrEmpty(messagePart.ContentType.Name);
-                if (!isExplicitAttachment)
-                    continue;
-
-                index++;
-                // Keep the sender's name for the attached email, as for any other attachment.
-                string embeddedFileName = messagePart.ContentDisposition?.FileName ?? messagePart.ContentType.Name ?? string.Empty;
-                if (string.IsNullOrWhiteSpace(embeddedFileName)) embeddedFileName = "attached-message.eml";
-                const string embeddedMimeType = "message/rfc822";
-                try
-                {
-                    attachments.Add(new MailAttachment
-                    {
-                        FileName = embeddedFileName,
-                        MimeType = embeddedMimeType,
-                        Content = WriteEmbeddedMessageContent(messagePart),
-                    });
-                }
-                catch (Exception ex) when (ex is not (AttachmentSpillException or OutOfMemoryException))
-                {
-                    warnings.Warn("embedded-message-omitted", FormatDroppedAttachmentWarning(index, embeddedFileName, embeddedMimeType, ex));
-                }
-
-                continue;
-            }
-
-            if (entity is not MimePart part)
-            {
-                continue;
-            }
-
-            // message/delivery-status (and similar message/* parts) in an NDR are
-            // machine-readable delivery metadata, not user-visible attachments. Skip them
-            // unless explicitly marked as an attachment — independent of report nesting,
-            // so a deeper-nested multipart/report doesn't leak a phantom (KB-001).
-            if (part.ContentType.MediaType.Equals("message", StringComparison.OrdinalIgnoreCase)
-                && !(part.ContentDisposition?.Disposition is { } messageMetaDisposition
-                     && messageMetaDisposition.Equals(ContentDisposition.Attachment, StringComparison.OrdinalIgnoreCase)))
-                continue;
-
-            bool isAttachmentDisposition = part.ContentDisposition?.Disposition is { } disposition
-                && disposition.Equals(ContentDisposition.Attachment, StringComparison.OrdinalIgnoreCase);
-            bool isBodyMimeType = part.ContentType.IsMimeType("text", "plain") || part.ContentType.IsMimeType("text", "html");
-
-            // text/plain and text/html parts are body content — only treat them as
-            // attachments if they carry an explicit filename or attachment disposition.
-            // A Content-ID alone on a body-typed part is a body-part label (e.g.
-            // LinkedIn's "Content-ID: text-body"), not an inline resource reference.
-            bool isAttachment = isAttachmentDisposition
-                || !string.IsNullOrEmpty(part.FileName)
-                || !isBodyMimeType;
-
-            if (!isAttachment)
-            {
-                continue;
-            }
+            // An embedded message (message/rfc822) is a user attachment only when it
+            // is explicitly marked as one. NDR/bounce mail wraps the original
+            // undelivered message in a message/rfc822 with no attachment disposition
+            // (commonly inside multipart/report, sometimes nested below the top level) —
+            // surfacing it as attached-message.eml is the KB-001 phantom. Requiring an
+            // explicit attachment disposition or a filename (which legitimate forwards
+            // carry) suppresses it regardless of how deeply the report is nested.
+            bool isExplicitAttachment =
+                (messagePart.ContentDisposition?.Disposition is { } messageDisposition
+                    && messageDisposition.Equals(ContentDisposition.Attachment, StringComparison.OrdinalIgnoreCase))
+                || !string.IsNullOrEmpty(messagePart.ContentDisposition?.FileName)
+                || !string.IsNullOrEmpty(messagePart.ContentType.Name);
+            if (!isExplicitAttachment)
+                return null;
 
             index++;
-
-            // part.FileName is string? (MimeKit is nullable-annotated); IsNullOrEmpty
-            // has [NotNullWhen(false)], so fileName is non-null after this block.
-            string? fileName = part.FileName;
-            if (string.IsNullOrEmpty(fileName))
-            {
-                fileName = $"attachment-{index}{GuessExtension(part.ContentType)}";
-            }
-
-            string mimeType = part.ContentType.MimeType;
-
-            if (part.Content is null)
-            {
-                warnings.Warn("attachment-content-missing", FormatDroppedAttachmentWarning(index, fileName, mimeType,
-                    new InvalidOperationException("attachment part has no content data")));
-                continue;
-            }
-
+            // Keep the sender's name for the attached email, as for any other attachment.
+            string embeddedFileName = messagePart.ContentDisposition?.FileName ?? messagePart.ContentType.Name ?? string.Empty;
+            if (string.IsNullOrWhiteSpace(embeddedFileName)) embeddedFileName = "attached-message.eml";
+            const string embeddedMimeType = "message/rfc822";
             try
             {
-                AttachmentContent content = DecodeContent(part);
-
-                string? contentId = string.IsNullOrEmpty(part.ContentId) ? null : NormalizeContentId(part.ContentId);
-                bool isInlineDisposition = part.ContentDisposition?.Disposition is { } partDisposition
-                    && partDisposition.Equals(ContentDisposition.Inline, StringComparison.OrdinalIgnoreCase);
-
-                attachments.Add(new MailAttachment
+                return new MailAttachment
                 {
-                    FileName = fileName,
-                    MimeType = mimeType,
-                    ContentId = contentId,
-                    ContentLocation = part.ContentLocation?.ToString(),
-                    // A Content-ID marks a part inline (body-embedded, hidden, no paperclip) ONLY when
-                    // it is not also an explicit attachment. Many mailers attach genuine files (PDFs,
-                    // ICS invites, signed parts) that carry BOTH Content-Disposition: attachment and a
-                    // Content-ID — those must stay visible, so the explicit attachment disposition wins.
-                    IsInline = isInlineDisposition || (contentId is not null && !isAttachmentDisposition),
-                    Content = content,
-                });
+                    FileName = embeddedFileName,
+                    MimeType = embeddedMimeType,
+                    Content = WriteEmbeddedMessageContent(messagePart),
+                };
             }
             catch (Exception ex) when (ex is not (AttachmentSpillException or OutOfMemoryException))
             {
-                warnings.Warn("attachment-decode-failed", FormatDroppedAttachmentWarning(index, fileName, mimeType, ex));
+                warnings.Warn("embedded-message-omitted", FormatDroppedAttachmentWarning(index, embeddedFileName, embeddedMimeType, ex));
             }
+
+            return null;
         }
+
+        if (entity is not MimePart part)
+        {
+            return null;
+        }
+
+        // message/delivery-status (and similar message/* parts) in an NDR are
+        // machine-readable delivery metadata, not user-visible attachments. Skip them
+        // unless explicitly marked as an attachment — independent of report nesting,
+        // so a deeper-nested multipart/report doesn't leak a phantom (KB-001).
+        if (part.ContentType.MediaType.Equals("message", StringComparison.OrdinalIgnoreCase)
+            && !(part.ContentDisposition?.Disposition is { } messageMetaDisposition
+                 && messageMetaDisposition.Equals(ContentDisposition.Attachment, StringComparison.OrdinalIgnoreCase)))
+            return null;
+
+        index++;
+
+        // part.FileName is string? (MimeKit is nullable-annotated); IsNullOrEmpty
+        // has [NotNullWhen(false)], so fileName is non-null after this block.
+        string? fileName = part.FileName;
+        if (string.IsNullOrEmpty(fileName))
+        {
+            fileName = $"attachment-{index}{GuessExtension(part.ContentType)}";
+        }
+
+        string mimeType = part.ContentType.MimeType;
+
+        try
+        {
+            AttachmentContent content = part.Content is null ? AttachmentContent.FromBytes([]) : DecodeContent(part);
+
+            string? contentId = string.IsNullOrEmpty(part.ContentId) ? null : NormalizeContentId(part.ContentId);
+            return new MailAttachment
+            {
+                FileName = fileName,
+                MimeType = mimeType,
+                ContentId = contentId,
+                ContentLocation = part.ContentLocation?.ToString(),
+                Charset = part.ContentType.IsMimeType("text", "*") ? part.ContentType.Charset : null,
+                Content = content,
+            };
+        }
+        catch (Exception ex) when (ex is not (AttachmentSpillException or OutOfMemoryException))
+        {
+            warnings.Warn("attachment-decode-failed", FormatDroppedAttachmentWarning(index, fileName, mimeType, ex));
+        }
+        return null;
     }
 
     // Scan measure-only: decode the part to get its exact length, retaining nothing (no buffer, no temp

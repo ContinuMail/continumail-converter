@@ -54,6 +54,8 @@ public class MailMessage
     public int Sensitivity { get; set; }
     public bool ReadReceiptRequested { get; set; }
     public DateTimeOffset? Expires { get; set; }
+    /// <summary>How the body parts were arranged (see <see cref="BodyLayout"/>); null for the usual arrangement.</summary>
+    public string? Layout { get; set; }
     public string? ThreadTopic { get; set; }
     public byte[]? ThreadIndex { get; set; }
     public bool IsJunk { get; set; } = false;

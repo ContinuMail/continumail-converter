@@ -76,7 +76,7 @@ public class ConversionRunnerProgressTests
     }
 
     [Fact]
-    public void Run_WithProgressCallback_EmitsWarningEventForBrokenAttachment()
+    public void Run_WithProgressCallback_EmitsWarningEvent()
     {
         string outputDir = Path.Combine(Path.GetTempPath(), "mail2pst-progress-" + Guid.NewGuid());
         Directory.CreateDirectory(outputDir);
@@ -85,11 +85,11 @@ public class ConversionRunnerProgressTests
             var events = new List<ConversionProgressEvent>();
             var runner = new ConversionRunner();
 
-            runner.Run(MakeConfig(Fixture("mbox-with-broken-attachment.mbox")), outputDir, events.Add);
+            runner.Run(MakeConfig(Fixture("mbox-with-second-author.mbox")), outputDir, events.Add);
 
             var warningEvents = events.OfType<WarningEvent>().ToList();
             Assert.NotEmpty(warningEvents);
-            Assert.Contains(warningEvents, e => e.Reason.Contains("broken.bin"));
+            Assert.Contains(warningEvents, e => e.Reason.Contains("one author"));
         }
         finally { Directory.Delete(outputDir, true); }
     }

@@ -122,47 +122,6 @@
       "stage": "1B"
     },
     {
-      "check": "mbox.structure",
-      "expected": "multipart/alternative(text/plain, text/html, text/calendar)",
-      "actual": "multipart/mixed(multipart/alternative(text/plain, text/html), text/calendar)",
-      "finding": "FID-052",
-      "stage": "1B"
-    },
-    {
-      "check": "mbox.containers",
-      "expected": [
-        {
-          "parameters": {},
-          "disposition": [
-            "",
-            null,
-            {}
-          ],
-          "encoding": null,
-          "headers": {}
-        }
-      ],
-      "actual": {
-        "valueSha256": "8362e5b97f4d5d157787e037f390013d200f9cd17731559cb20468a47b46f6c0"
-      },
-      "finding": "FID-052",
-      "stage": "1B"
-    },
-    {
-      "check": "mbox.parts[2].name",
-      "expected": null,
-      "actual": "attachment-1.calendar",
-      "finding": "FID-052",
-      "stage": "1B"
-    },
-    {
-      "check": "mbox.parts[2].disposition",
-      "expected": null,
-      "actual": "attachment",
-      "finding": "FID-052",
-      "stage": "1B"
-    },
-    {
       "check": "mbox.parts[2].parameters",
       "expected": {
         "method": "REPLY"

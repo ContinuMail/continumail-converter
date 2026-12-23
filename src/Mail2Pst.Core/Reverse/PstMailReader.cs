@@ -28,7 +28,7 @@ public static class PstMailReader
     private static readonly HashSet<string> DefaultFlagTexts = new(StringComparer.OrdinalIgnoreCase) { "Follow up", "Opfølgning", "Zur Nachverfolgung" };
 
     /// <summary>IDs that this PST gave to properties known by name. Null when it does not use them.</summary>
-    private sealed record NamedProperties(ushort? Keywords, ushort? Forwarded, PropertyID? FlagStart, PropertyID? FlagDue, PropertyID? Reminder, PropertyID? FlagText);
+    private sealed record NamedProperties(ushort? Keywords, ushort? Forwarded, PropertyID? FlagStart, PropertyID? FlagDue, PropertyID? Reminder, PropertyID? FlagText, ushort? Layout);
 
     /// <summary>Lazy: the PST stays open while iterating. Attachment OpenRead must be called during iteration.</summary>
     public static IEnumerable<PstMailItem> EnumerateMessages(
@@ -43,7 +43,8 @@ public static class PstMailReader
                 Optional(() => PropertyNameToIDMap.ResolveStringNamedProperty(pst, 2, "Keywords"), "the list of category names", onWarning),
                 Optional(() => PropertyNameToIDMap.ResolveStringNamedProperty(pst, 2, Writing.PstWriter.ForwardedMarker), "the forwarded marker", onWarning),
                 Numeric(0x8104, PropertySetGuid.PSETID_Task), Numeric(0x8105, PropertySetGuid.PSETID_Task),
-                Numeric(0x8503, PropertySetGuid.PSETID_Common), Numeric(0x8530, PropertySetGuid.PSETID_Common));
+                Numeric(0x8503, PropertySetGuid.PSETID_Common), Numeric(0x8530, PropertySetGuid.PSETID_Common),
+                Optional(() => PropertyNameToIDMap.ResolveStringNamedProperty(pst, 2, Models.BodyLayout.PropertyName), "the list of body layouts", onWarning));
             PropertyID? Numeric(int id, Guid set) =>
                 Optional(() => pst.NameToIDMap.GetIDFromName(new PropertyName((PropertyLongID)id, set)), "the list of named properties", onWarning);
             var walk = new FolderWalk(onWarning);
@@ -616,6 +617,7 @@ public static class PstMailReader
             ReadReceiptRequested = Optional(() => note.PC.GetBooleanProperty(PropertyID.PidTagReadReceiptRequested), $"the receipt request of {message}", onWarning) ?? false,
             Expires = Optional(() => note.PC.GetDateTimeProperty((PropertyID)0x0015), $"the expiry of {message}", onWarning) is { } expires
                 ? new DateTimeOffset(DateTime.SpecifyKind(expires, DateTimeKind.Utc)) : null,
+            Layout = names.Layout is ushort layout ? Text((PropertyID)layout, "body layout") : null,
             DeliveryTime = ReadDeliveryTime(note, onWarning),
             MessageCodepage = ReadMessageCodepage(note, folder, onWarning),
             ReplyRecipientEntries = ReadReplyEntries(note, onWarning),
@@ -656,6 +658,7 @@ public static class PstMailReader
             Length: null)
         {
             ContentLocation = Text(PropertyID.PidTagAttachContentLocation),
+            Charset = Text(Writing.AttachmentWriter.TextAttachmentCharset),
             Location = where,
         };
     }

@@ -79,13 +79,15 @@ CORE_PROPERTIES = ["0x0017", "0x0036", "0x0037", "0x0039", "0x0042", "0x0065", "
 CORE_MASK = 0x003D  # Bits of 0x0E07 that must be stated: read, submitted, unsent, has attachments and from me.
 CORE_ATTACHMENT = ["name", "mimeType", "contentId", "location", "flags", "hidden"]
 ATTACHMENT_FIELDS = {"mimeType": "0x370E", "contentId": "0x3712", "location": "0x3713", "flags": "0x3714",
-                     "hidden": "0x7FFE"}
+                     "hidden": "0x7FFE", "charset": "0x371B"}  # charset is optional: only text files have one.
 
 # Properties that may differ from message to message without a check. Any other one must be stated in the
 # expectation or have a fixed value in _derived, _derived_recipient or _derived_attachment, or it fails.
 UNCHECKED_PROPERTIES = {
     "message": {
         "0x0071": "Conversation index: made from the time and a random number by the program that stores the message.",
+        "{00020329-0000-0000-C000-000000000046}:ContinuMailLayout":
+            "Our note about the order of the parts. mbox.structure and mbox.parts show whether it works.",
         "0x0E08": "Size of the message in this PST.",
         "0x3007": "When this PST item was created.",
         "0x3008": "When this PST item was changed.",
@@ -250,7 +252,7 @@ _KEYS = {
          "knownFailures", "pendingActual", "match", "native", "deleted"},
     "mbox": {"headers", "structure", "parts", "protected", "state"},
     "part": {"type", "text", "sha256", "name", "disposition", "damaged", "message"},
-    "attachment": {*CORE_ATTACHMENT, "sha256", "message", "inReport"},
+    "attachment": {*CORE_ATTACHMENT, "charset", "sha256", "message", "inReport"},
     "known": {"check", "expected", "actual", "finding", "stage"},
     "protected": {"part", "sha256"},
     "change": {"check", "value", "reason"},

@@ -668,10 +668,10 @@ class PstComparison(unittest.TestCase):
 
     def test_changed_fields_of_an_inline_picture_are_reported(self):
         listed = [{"name": "a.bin", "mimeType": "image/png", "contentId": "a@example.com", "location": "a.png",
-                   "flags": 4, "hidden": True, "sha256": sha(b"\0\1\2\3")}]
+                   "flags": 4, "hidden": True, "charset": "utf-8", "sha256": sha(b"\0\1\2\3")}]
         message = note()
         props = {"0x3707": "a.bin", "0x370E": "image/png", "0x3712": "a@example.com", "0x3713": "a.png", "0x3714": 4,
-                 "0x7FFE": True}
+                 "0x7FFE": True, "0x371B": "utf-8"}
         message["attachments"][0]["props"] = props
         self.assertEqual([], compare_pst(message, expect(attachments=listed)))
         for field, key in compare.ATTACHMENT_FIELDS.items():

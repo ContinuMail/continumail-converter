@@ -17,6 +17,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 - Keep the Sender beside the author, sensitivity, read receipt requests, expiry dates, draft state, conversation topic and index, every In-Reply-To ID, and the exact white space of the subject. Mail without a date no longer gets the time of the conversion.
+- Show every text part of a mail in Outlook, in order. Text after the first part, such as a mailing-list footer or the text below a picture, was lost.
+- Keep files marked as inline visible unless the text shows them. Keep empty files, and the character set of text files. Keep other alternatives of the text without turning them into attachments.
 - Export S/MIME messages from PST as the original signed or encrypted message. Signed mail previously became an unreadable attachment, so its inner attachments and signature were lost. Signatures now verify in Thunderbird.
 - Keep Outlook's readable copy, with a warning, when a stored S/MIME message is incomplete or invalid. Headers stored inside the S/MIME part no longer reach the exported message.
 - Leave out only the unreadable part of a damaged PST: one attachment, body, property or folder, with a warning for each. Previously one damaged attachment or folder could stop the whole PST export, and other damage cost the whole message. A failing disk still stops the export.

@@ -88,66 +88,11 @@
       "stage": "1B"
     },
     {
-      "check": "mbox.structure",
-      "expected": "application/pkcs7-mime",
-      "actual": "multipart/mixed(text/plain, application/pkcs7-mime)",
-      "finding": "FID-051",
-      "stage": "1B"
-    },
-    {
-      "check": "mbox.containers",
-      "expected": [],
-      "actual": [
-        {
-          "parameters": {},
-          "disposition": [
-            "",
-            null,
-            {}
-          ],
-          "encoding": null,
-          "headers": {}
-        }
-      ],
-      "finding": "FID-051",
-      "stage": "1B"
-    },
-    {
-      "check": "mbox.parts[0].content",
-      "expected": "03b254addf8e5ad9fedd7e40be920dd31b6c2a98f26fd046121a7a9182b793da",
-      "actual": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-      "finding": "FID-051",
-      "stage": "1B"
-    },
-    {
-      "check": "mbox.parts[0].name",
-      "expected": "smime.p7m",
-      "actual": null,
-      "finding": "FID-051",
-      "stage": "1B"
-    },
-    {
-      "check": "mbox.parts[0].disposition",
-      "expected": "attachment",
-      "actual": null,
-      "finding": "FID-051",
-      "stage": "1B"
-    },
-    {
       "check": "mbox.parts[0].parameters",
       "expected": {
         "smime-type": "signed-data"
       },
-      "actual": {
-        "charset": "utf-8"
-      },
-      "finding": "FID-051",
-      "stage": "1B"
-    },
-    {
-      "check": "mbox.parts[1].content",
-      "expected": "absent",
-      "actual": "03b254addf8e5ad9fedd7e40be920dd31b6c2a98f26fd046121a7a9182b793da",
+      "actual": {},
       "finding": "FID-051",
       "stage": "1B"
     }

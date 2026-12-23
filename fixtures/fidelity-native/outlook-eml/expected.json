@@ -1105,20 +1105,6 @@
           },
           "finding": "FID-012",
           "stage": "1A"
-        },
-        {
-          "check": "pst.attachments[0].flags",
-          "expected": 5,
-          "actual": 4,
-          "finding": "FID-105",
-          "stage": "unassigned"
-        },
-        {
-          "check": "pst.attachments[0].hidden",
-          "expected": "absent",
-          "actual": true,
-          "finding": "FID-105",
-          "stage": "unassigned"
         }
       ]
     },
@@ -1136,34 +1122,6 @@
           },
           "finding": "FID-012",
           "stage": "1A"
-        },
-        {
-          "check": "pst.attachments[0].flags",
-          "expected": 5,
-          "actual": 4,
-          "finding": "FID-105",
-          "stage": "unassigned"
-        },
-        {
-          "check": "pst.attachments[0].hidden",
-          "expected": "absent",
-          "actual": true,
-          "finding": "FID-105",
-          "stage": "unassigned"
-        },
-        {
-          "check": "pst.attachments[1].flags",
-          "expected": 5,
-          "actual": 4,
-          "finding": "FID-105",
-          "stage": "unassigned"
-        },
-        {
-          "check": "pst.attachments[1].hidden",
-          "expected": "absent",
-          "actual": true,
-          "finding": "FID-105",
-          "stage": "unassigned"
         }
       ]
     },
@@ -1190,30 +1148,9 @@
           "stage": "1A"
         },
         {
-          "check": "pst.attachments[0].flags",
-          "expected": 5,
-          "actual": 4,
-          "finding": "FID-105",
-          "stage": "unassigned"
-        },
-        {
-          "check": "pst.attachments[0].hidden",
-          "expected": "absent",
-          "actual": true,
-          "finding": "FID-105",
-          "stage": "unassigned"
-        },
-        {
           "check": "pst.attachments[1].flags",
           "expected": 5,
-          "actual": 4,
-          "finding": "FID-028",
-          "stage": "unassigned"
-        },
-        {
-          "check": "pst.attachments[1].hidden",
-          "expected": "absent",
-          "actual": true,
+          "actual": "absent",
           "finding": "FID-028",
           "stage": "unassigned"
         }
@@ -2127,20 +2064,6 @@
           },
           "finding": "FID-012",
           "stage": "1A"
-        },
-        {
-          "check": "pst.attachments[0].flags",
-          "expected": 5,
-          "actual": 4,
-          "finding": "FID-105",
-          "stage": "unassigned"
-        },
-        {
-          "check": "pst.attachments[0].hidden",
-          "expected": "absent",
-          "actual": true,
-          "finding": "FID-105",
-          "stage": "unassigned"
         }
       ]
     },

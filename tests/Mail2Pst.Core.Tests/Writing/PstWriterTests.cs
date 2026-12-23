@@ -594,7 +594,7 @@ public class PstWriterTests
             Assert.Equal(1, note.AttachmentCount);
             AttachmentObject attachment = note.GetAttachmentObject(0);
             Assert.Equal("test-image", attachment.PC.GetStringProperty(PropertyID.PidTagAttachContentId));
-            Assert.Equal(4, attachment.PC.GetInt32Property(PropertyID.PidTagAttachFlags));
+            Assert.Equal(5, attachment.PC.GetInt32Property(PropertyID.PidTagAttachFlags));
 
             pst.CloseFile();
         }

@@ -133,7 +133,7 @@ public class ReadBackSpikeTests
     public void Spike_AttachmentReadBackWorks()
     {
         // sample.mbox has no attachments, so attachment accessors are proven here against
-        // mbox-with-attachments.mbox (which has both real attachments and hidden inline CID images).
+        // mbox-with-attachments.mbox (which has both real attachments and inline CID images).
         string fixtures = Path.Combine(AppContext.BaseDirectory, "fixtures");
         string outDir = Path.Combine(Path.GetTempPath(), "mail2pst-spike-att-" + Guid.NewGuid());
         Directory.CreateDirectory(outDir);
@@ -152,7 +152,7 @@ public class ReadBackSpikeTests
             };
             var report = new ConversionRunner().Run(config, outDir);
 
-            bool sawVisibleName = false, sawHidden = false;
+            bool sawVisibleName = false, sawInline = false;
             var pst = new PSTFile(report.WrittenFiles()[0], FileAccess.Read);
             try
             {
@@ -165,12 +165,12 @@ public class ReadBackSpikeTests
                         for (int a = 0; a < note.AttachmentCount; a++)
                         {
                             AttachmentObject att = note.GetAttachmentObject(a);
-                            // att.PC.GetBooleanProperty — proven accessor for hidden flag.
-                            bool hidden = att.PC.GetBooleanProperty(PropertyID.PidTagAttachmentHidden) ?? false;
+                            // Outlook's own mark for a picture in the text.
+                            bool inline = att.PC.GetInt32Property(PropertyID.PidTagAttachFlags) == 5;
                             // att.PC.GetStringProperty — proven accessor for filename (long then display fallback).
                             string? name = att.PC.GetStringProperty(PropertyID.PidTagAttachLongFilename)
                                            ?? att.PC.GetStringProperty(PropertyID.PidTagDisplayName);
-                            if (hidden) sawHidden = true;
+                            if (inline) sawInline = true;
                             else if (!string.IsNullOrEmpty(name)) sawVisibleName = true;
                         }
                     }
@@ -179,7 +179,7 @@ public class ReadBackSpikeTests
             finally { pst.CloseFile(); }
 
             Assert.True(sawVisibleName, "visible attachment long-filename not readable");
-            Assert.True(sawHidden, "hidden (inline) attachment flag not readable");
+            Assert.True(sawInline, "inline attachment flag not readable");
         }
         finally { Directory.Delete(outDir, true); }
     }

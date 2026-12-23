@@ -88,13 +88,5 @@
   "pendingActual": {
     "pst.attachments[0].name": "attachment-1.pdf"
   },
-  "knownFailures": [
-    {
-      "check": "mbox.parts[1].name",
-      "expected": null,
-      "actual": "attachment-1.pdf",
-      "finding": "FID-102",
-      "stage": "unassigned"
-    }
-  ]
+  "knownFailures": []
 }

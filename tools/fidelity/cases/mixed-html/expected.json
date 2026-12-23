@@ -88,59 +88,8 @@
     }
   },
   "pendingActual": {
-    "pst.0x1000": "Before: a < b & c > d",
-    "pst.0x1013": "absent"
+    "pst.0x1000": "Before: a < b & c > d\r\nMiddle bold\r\nAfter: <not a tag>",
+    "pst.0x1013": "<div>Before: a &lt; b &amp; c &gt; d</div><p>Middle <b>bold</b></p><div>After: &lt;not a tag&gt;</div>"
   },
-  "knownFailures": [
-    {
-      "check": "pst.visible",
-      "expected": [
-        "Before: a < b & c > d",
-        "Middle bold",
-        "After: <not a tag>"
-      ],
-      "actual": "Before: a < b & c > d",
-      "finding": "FID-011",
-      "stage": "1A"
-    },
-    {
-      "check": "mbox.structure",
-      "expected": "multipart/mixed(text/plain, text/html, text/plain)",
-      "actual": "text/plain",
-      "finding": "FID-011",
-      "stage": "1A"
-    },
-    {
-      "check": "mbox.containers",
-      "expected": [
-        {
-          "parameters": {},
-          "disposition": [
-            "",
-            null,
-            {}
-          ],
-          "encoding": null,
-          "headers": {}
-        }
-      ],
-      "actual": [],
-      "finding": "FID-011",
-      "stage": "1A"
-    },
-    {
-      "check": "mbox.parts[1].content",
-      "expected": "<p>Middle <b>bold</b></p>",
-      "actual": "absent",
-      "finding": "FID-011",
-      "stage": "1A"
-    },
-    {
-      "check": "mbox.parts[2].content",
-      "expected": "After: <not a tag>",
-      "actual": "absent",
-      "finding": "FID-011",
-      "stage": "1A"
-    }
-  ]
+  "knownFailures": []
 }

@@ -12,7 +12,7 @@ namespace Mail2Pst.Core.Writing;
 public sealed record AttachmentSpec(
     string FileName, string MimeType, AttachmentContent Content,
     string? ContentId = null, string? ContentLocation = null,
-    bool IsInline = false, bool IsContactPhoto = false);
+    bool IsInline = false, bool IsContactPhoto = false, string? Charset = null);
 
 /// <summary>Shared by-value attachment writer for mail, contacts, and calendar. Extracted from
 /// PstWriter.WriteAttachment (streaming/PERMUTE path) + ContactWriter.WriteContactPhoto —
@@ -20,6 +20,8 @@ public sealed record AttachmentSpec(
 public sealed class AttachmentWriter
 {
     private const int ATT_MHTML_REF = 4;                 // MS-OXCMSG PidTagAttachFlags
+    private const int ATT_INVISIBLE_IN_HTML = 0x1;
+    internal const PropertyID TextAttachmentCharset = (PropertyID)0x371B;   // PidTagTextAttachmentCharset
     private readonly long _streamingThresholdBytes;
     private readonly bool _streamingDisabled;
 
@@ -55,11 +57,11 @@ public sealed class AttachmentWriter
         if (!string.IsNullOrEmpty(spec.ContentLocation))
             att.PC.SetStringProperty(PropertyID.PidTagAttachContentLocation, spec.ContentLocation);
 
+        // Outlook marks a picture in the text this way, and not as hidden.
         if (spec.IsInline)
-        {
-            att.PC.SetInt32Property(PropertyID.PidTagAttachFlags, ATT_MHTML_REF);
-            att.PC.SetBooleanProperty(PropertyID.PidTagAttachmentHidden, true);
-        }
+            att.PC.SetInt32Property(PropertyID.PidTagAttachFlags, ATT_INVISIBLE_IN_HTML | ATT_MHTML_REF);
+        if (!string.IsNullOrEmpty(spec.Charset))
+            att.PC.SetStringProperty(TextAttachmentCharset, spec.Charset);
         if (spec.IsContactPhoto)
         {
             att.PC.SetBooleanProperty(PropertyID.PidTagAttachmentContactPhoto, true);

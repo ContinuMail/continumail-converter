@@ -97,34 +97,5 @@
       "keywords": []
     }
   },
-  "knownFailures": [
-    {
-      "check": "pst.attachments[0].flags",
-      "expected": 5,
-      "actual": 4,
-      "finding": "FID-105",
-      "stage": "unassigned"
-    },
-    {
-      "check": "pst.attachments[0].hidden",
-      "expected": "absent",
-      "actual": true,
-      "finding": "FID-105",
-      "stage": "unassigned"
-    },
-    {
-      "check": "pst.attachments[1].flags",
-      "expected": "absent",
-      "actual": 4,
-      "finding": "FID-028",
-      "stage": "unassigned"
-    },
-    {
-      "check": "pst.attachments[1].hidden",
-      "expected": "absent",
-      "actual": true,
-      "finding": "FID-028",
-      "stage": "unassigned"
-    }
-  ]
+  "knownFailures": []
 }

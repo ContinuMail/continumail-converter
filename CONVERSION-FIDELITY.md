@@ -16,7 +16,7 @@ The v0.4.0 development build exports mail from Unicode PST files. It reconstruct
 | Sender and recipients | From, Sender, To, CC, BCC and Reply-To | Directory-only Exchange addresses may be unavailable offline. If a stored author or sender disagrees with the PST, the PST is used and the output is withheld. |
 | Submission and delivery times | Date, Received and Delivery-Date | A distinct MAPI delivery time can supply Delivery-Date when transport timestamps are unavailable. |
 | Conversation identifiers | Message-ID, In-Reply-To and References | Thread grouping depends on the client and available IDs. |
-| Message body and files | Plain text, HTML, attachments and inline resources | RTF-only bodies are converted and formatting may differ. Attached emails are kept. Attached contacts, appointments and tasks keep only their title, text and attachments. A damaged attachment is left out with a warning. |
+| Message body and files | Plain text, HTML, attachments and inline resources. Mail from this converter gets its original parts back, unless it was edited in Outlook | RTF-only bodies are converted and formatting may differ. Attached emails are kept. Attached contacts, appointments and tasks keep only their title, text and attachments. A damaged attachment is left out with a warning. |
 
 The exporter also writes `X-Mozilla-Status2` with a zero value. Thunderbird generates its own folder indexes from the mailboxes. ContinuMail does not write Mork databases or modify a running profile. Contacts, calendars and tasks are outside the reverse export scope.
 
@@ -60,13 +60,13 @@ _Thunderbird messages → PST mail items_
 ├─────────────────────────┼───────────────────────────┼───────────┼─────────────────────────────┼───────────────────────────────────────┤
 │ Date sent / received    │ Sent & received time      │ Converted │ Never invented              │ PidTagClientSubmitTime, DeliveryTime  │
 ├─────────────────────────┼───────────────────────────┼───────────┼─────────────────────────────┼───────────────────────────────────────┤
-│ HTML body               │ HTML body                 │ Converted │                             │ PidTagHtml                            │
+│ HTML body               │ HTML body                 │ Converted │ Several parts: joined       │ PidTagHtml                            │
 ├─────────────────────────┼───────────────────────────┼───────────┼─────────────────────────────┼───────────────────────────────────────┤
 │ Plain-text body         │ Plain-text body           │ Converted │ None added to HTML mail     │ PidTagBody                            │
 ├─────────────────────────┼───────────────────────────┼───────────┼─────────────────────────────┼───────────────────────────────────────┤
-│ Attachments             │ Attachments               │ Converted │ Filename guessed if missing │ (attachment table)                    │
+│ Attachments             │ Attachments               │ Converted │ Empty files are kept too    │ (attachment table)                    │
 ├─────────────────────────┼───────────────────────────┼───────────┼─────────────────────────────┼───────────────────────────────────────┤
-│ Inline (CID) images     │ Hidden inline attachments │ Converted │ No phantom paperclip        │ PidTagAttachmentHidden                │
+│ Pictures in the text    │ Pictures in the text      │ Converted │ Unused ones stay visible    │ PidTagAttachFlags                     │
 ├─────────────────────────┼───────────────────────────┼───────────┼─────────────────────────────┼───────────────────────────────────────┤
 │ Message-ID / References │ Threading + conversation  │ Converted │                             │ PidTagInternetMessageId               │
 ├─────────────────────────┼───────────────────────────┼───────────┼─────────────────────────────┼───────────────────────────────────────┤

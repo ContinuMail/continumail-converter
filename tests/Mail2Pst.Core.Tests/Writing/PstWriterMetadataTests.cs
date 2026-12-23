@@ -417,13 +417,13 @@ public class PstWriterMetadataTests
     };
 
     [Fact]
-    public void Write_InlineOnlyAttachment_HasAttachFlagSet_AndAttachmentHidden()
+    public void Write_InlineOnlyAttachment_HasAttachFlagSet_AndIsMarkedLikeOutlookDoes()
     {
         // Policy change (2026-07-07, owner-approved, scanpst root-cause follow-up): scanpst
         // requires MSGFLAG_HASATTACH whenever a message carries ANY attachment object — inline
         // included — and validates the contents-table row against it ("Message flags missing
-        // MSGFLAG_HASATTACH" → RepairRequired). Outlook stores inline images the same way:
-        // flag set, paperclip suppressed via PidTagAttachmentHidden on each inline part.
+        // MSGFLAG_HASATTACH" → RepairRequired). Outlook 16.0.20625 marks such a picture with
+        // PidTagAttachFlags 5 and does not write PidTagAttachmentHidden.
         var message = MinimalMessage();
         message.Attachments = new List<MailAttachment> { InlineAttachment("logo.png", "logo1") };
 
@@ -433,13 +433,14 @@ public class PstWriterMetadataTests
             int flags = note.PC.GetInt32Property(PropertyID.PidTagMessageFlags)!.Value;
             Assert.NotEqual(0, flags & 0x0010); // MSGFLAG_HASATTACH set (scanpst requirement)
             var att = note.GetAttachmentObject(0);
-            Assert.True(att.PC.GetBooleanProperty(PropertyID.PidTagAttachmentHidden, false)); // paperclip suppression
+            Assert.Equal(5, att.PC.GetInt32Property(PropertyID.PidTagAttachFlags));
+            Assert.Null(att.PC.GetBooleanProperty(PropertyID.PidTagAttachmentHidden));
         }
         finally { pst.CloseFile(); Directory.Delete(tempDir, true); }
     }
 
     [Fact]
-    public void Write_MixedInlineAndRealAttachment_HasAttachFlag_OnlyInlineHidden()
+    public void Write_MixedInlineAndRealAttachment_HasAttachFlag_OnlyInlineIsMarked()
     {
         var message = MinimalMessage();
         message.Attachments = new List<MailAttachment>
@@ -459,9 +460,8 @@ public class PstWriterMetadataTests
             {
                 var att = note.GetAttachmentObject(i);
                 string cid = att.PC.GetStringProperty(PropertyID.PidTagAttachContentId);
-                bool hidden = att.PC.GetBooleanProperty(PropertyID.PidTagAttachmentHidden, false);
-                if (!string.IsNullOrEmpty(cid)) Assert.True(hidden);   // inline -> hidden
-                else Assert.False(hidden);                              // real -> visible
+                Assert.Equal(string.IsNullOrEmpty(cid) ? null : 5, att.PC.GetInt32Property(PropertyID.PidTagAttachFlags));
+                Assert.Null(att.PC.GetBooleanProperty(PropertyID.PidTagAttachmentHidden));
             }
         }
         finally { pst.CloseFile(); Directory.Delete(tempDir, true); }
