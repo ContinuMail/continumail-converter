@@ -128,9 +128,12 @@ internal sealed class MailComparison(MessageObject message, MimeMessage mime, Ma
 
         DateTimeOffset? sent = Time(0x0039);
         Date("Date", sent);
-        if (Time(0x0E06) is { } delivered && !IsAt("Delivery-Date", delivered) &&
-            (Received() is { } hop ? (delivered - hop).Duration() > TimeSpan.FromMinutes(1) : delivered.ToUnixTimeSeconds() != sent?.ToUnixTimeSeconds()))
-            Lost(MboxReadback.Changed, "stored-value-unverified");
+        if (Time(0x0E06) is { } delivered && !IsAt("Delivery-Date", delivered))
+        {
+            // The import takes the time of the last server, and only without one that of this field.
+            if (Received() is { } hop ? (delivered - hop).Duration() > TimeSpan.FromMinutes(1)
+                : Written("Delivery-Date") is not null || delivered.ToUnixTimeSeconds() != sent?.ToUnixTimeSeconds()) Lost(MboxReadback.Changed, "stored-value-unverified");
+        }
         if (Time(0x0015) is { } expires && !IsAt("Expires", expires) && !IsAt("Expiry-Date", expires)) Differs(MboxReadback.Changed);
 
         if (Number(0x0017) is { } importance)
@@ -207,6 +210,10 @@ internal sealed class MailComparison(MessageObject message, MimeMessage mime, Ma
         bool IsMark(string name) => marks.Contains(name, StringComparer.OrdinalIgnoreCase);
         bool IsContent(string name) => name.StartsWith("Content-", StringComparison.OrdinalIgnoreCase);
 
+        // The PST has another delivery time than its stored fields, and the current one counts.
+        bool replaced = Stored("Delivery-Date") is { } old && Written("Delivery-Date") != old && Time(0x0E06) is { } delivered && IsAt("Delivery-Date", delivered);
+        if (replaced) Lost(MboxReadback.Changed, "stored-value-unverified");
+
         // The parser hands over the Content fields with the body, away from their place among the others.
         InOrder(_stored.Where(f => !IsContent(f.Name)), mime.Headers);
         // A signed or encrypted body brings its own.
@@ -214,11 +221,11 @@ internal sealed class MailComparison(MessageObject message, MimeMessage mime, Ma
 
         void InOrder(IEnumerable<(string Name, string Value)> stored, IEnumerable<Header> written)
         {
-            var expected = stored.Where(f => !IsOwn(f.Name) && !IsMark(f.Name)).ToList();
+            var expected = stored.Where(f => !IsOwn(f.Name) && !IsMark(f.Name) && !(replaced && Same(f.Name, "Delivery-Date"))).ToList();
             int at = 0;
             foreach (Header header in written)
             {
-                if (IsOwn(header.Field) || IsMark(header.Field)) continue;
+                if (IsOwn(header.Field) || IsMark(header.Field) || (replaced && Same(header.Field, "Delivery-Date"))) continue;
                 if (at < expected.Count && Same(expected[at].Name, header.Field) && expected[at].Value == RawValue(header)) { at++; continue; }
                 if (IsContent(header.Field) || (made.Contains(header.Field, StringComparer.OrdinalIgnoreCase) && Stored(header.Field) is null)) continue;
                 Differs(expected.Any(f => Same(f.Name, header.Field)) ? MboxReadback.Changed : MboxReadback.Added);
@@ -259,7 +266,7 @@ internal sealed class MailComparison(MessageObject message, MimeMessage mime, Ma
             if (written.Count == 0 && !string.IsNullOrWhiteSpace(senderName) && !Same(senderName, authorName) && !(nobody && from.Count > 0)) Lost(MboxReadback.Address, "sender-omitted");
             // Only the stored fields can have given this sender. The PST must not name someone else.
             if (written.Count > 0 && !(string.IsNullOrWhiteSpace(senderName) && string.IsNullOrWhiteSpace(Text(0x0C1F))) &&
-                !Same(written[0].Name, senderName) && !Same(written[0].Address, senderName)) Differs(MboxReadback.Address);
+                (string.IsNullOrWhiteSpace(senderName) || (!Same(written[0].Name, senderName) && !Same(written[0].Address, senderName)))) Differs(MboxReadback.Address);
         }
         else if (!same || written.Count > 0) Compare(written, [new(sender, senderName ?? "")]);
 

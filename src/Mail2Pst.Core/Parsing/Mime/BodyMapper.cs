@@ -97,7 +97,8 @@ internal sealed class BodyMapper(Func<MimeEntity, MailAttachment?> addFile)
         entity.ContentDisposition?.Disposition.Equals(ContentDisposition.Attachment, StringComparison.OrdinalIgnoreCase) == true;
 
     // Some programs give the text itself a file name. Such a part is the body when it is one of several versions, the
-    // root of a related group, or the first text of a mail that shows no other. Beside other text it is a file.
+    // root of a related group, or the first text of a mail that shows no other. Beside other text it is a file, also
+    // among several versions when another one has the same kind of text.
     // Returns whether the entity shows text.
     private bool FindNamedBodies(MimeEntity entity, bool needed)
     {
@@ -109,8 +110,23 @@ internal sealed class BodyMapper(Func<MimeEntity, MailAttachment?> addFile)
             TextPart text when !string.IsNullOrEmpty(text.FileName) => needed && (_namedBodies.Add(text) || true),
             TextPart => true,
             MultipartRelated related => related.Root is { } root && FindNamedBodies(root, needed: true),
-            MultipartAlternative versions => versions.Count(v => FindNamedBodies(v, needed: true)) > 0,
+            MultipartAlternative versions => versions.Count(v => !IsSecondOfItsKind(v, versions) && FindNamedBodies(v, needed: true)) > 0,
             Multipart group => group.Count(part => FindNamedBodies(part, needed: false)) > 0 || (needed && group.Any(part => FindNamedBodies(part, needed: true))),
+            _ => false,
+        };
+    }
+
+    private static bool IsSecondOfItsKind(MimeEntity entity, MultipartAlternative versions)
+    {
+        if (entity is not TextPart { FileName.Length: > 0 } named) return false;
+        return versions.TakeWhile(v => v != entity).Any(v => v is TextPart earlier && IsSame(earlier)) || versions.Any(v => v != entity && Shows(v));
+
+        bool IsSame(TextPart text) => !IsAttachment(text) && text.ContentType.IsMimeType("text", named.ContentType.MediaSubtype);
+        bool Shows(MimeEntity? other) => other switch
+        {
+            TextPart text => string.IsNullOrEmpty(text.FileName) && IsSame(text),
+            MultipartRelated related => Shows(related.Root),
+            Multipart group => group.Any(Shows),
             _ => false,
         };
     }

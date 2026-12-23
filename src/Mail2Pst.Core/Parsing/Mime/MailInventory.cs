@@ -25,7 +25,7 @@ internal static class MailInventory
         // A part that could not be read has its own warning.
         int known = warnings.Classified().Count(w => w.Code is "embedded-message-omitted" or "attachment-decode-failed");
         int omitted = 0, changed = 0, added = 0;
-        bool unreadable = People.Append(HeaderId.Subject).Any(field => original.Headers.Where(h => h.Id == field).Any(IsUnreadable));
+        bool unreadable = People.Append(HeaderId.Subject).Any(field => original.Headers.Where(h => h.Id == field).Any(h => !CharsetCheck.Fits(h.RawValue)));
         var text = new Body(mapped.TextBody);
         var html = new Body(mapped.HtmlBody);
         var files = mapped.Attachments;
@@ -47,10 +47,15 @@ internal static class MailInventory
             // A named text can be the body. Then the note about the arrangement has its name.
             if (!attached && name is not null && leaf is TextPart body && !files.Any(f => f.FileName == name) &&
                 mapped.Layout?.Contains(name, StringComparison.Ordinal) == true) file = false;
-            if (!file && leaf is TextPart worded && IsUnreadable(worded)) unreadable = true;
-            if (!file && leaf is TextPart { IsHtml: true } rich && html.Take(TextOf(rich))) continue;
+            if (name is not null && leaf.Headers.Any(h => h.Id is HeaderId.ContentType or HeaderId.ContentDisposition && !CharsetCheck.Fits(h.RawValue))) unreadable = true;
+            if (!file && leaf is TextPart { IsHtml: true } rich && html.Take(TextOf(rich)))
+            {
+                unreadable |= !CharsetCheck.Fits(rich, rich.Text);
+                continue;
+            }
             if (!file && leaf is TextPart { IsPlain: true } plain && text.Take(TextOf(plain)))
             {
+                unreadable |= !CharsetCheck.Fits(plain, plain.Text);
                 // Outlook shows only the HTML, so other text of the mail must be in it too.
                 if (!version && !string.IsNullOrWhiteSpace(mapped.HtmlBody) &&
                     !(shown ??= NoSpace(Writing.PstWriter.HtmlToPlainText(mapped.HtmlBody))).Contains(NoSpace(TextOf(plain)), StringComparison.Ordinal)) omitted++;
@@ -91,43 +96,24 @@ internal static class MailInventory
         if (changed > 0) warnings.Warn("content-changed", $"{changed} part(s) of this message differ from the original.");
         if (added > 0) warnings.Warn("part-added", $"{added} part(s) of the converted message are not in the original.");
 
-        if (unreadable) warnings.Warn("charset-unsupported", "This message names a character set that is not known. Some of its text may be wrong.");
+        if (unreadable) warnings.Warn("charset-unsupported", "Some text of this message does not fit the character set that the message names, or names none that is known. It may be wrong.");
         if (mapped.Date is null && !string.IsNullOrWhiteSpace(original.Headers[HeaderId.Date]))
             warnings.Warn("date-unreadable", "The date of this message could not be read.", Reporting.IssueOrigin.Source);
+
+        if (MimeMessageMapper.ParseLastHop(original) is { } hop && MimeMessageMapper.ParseHeaderDate(original, "Delivery-Date") is { } delivery &&
+            !MimeMessageMapper.IsSameDelivery(hop, delivery))
+            warnings.Warn("delivery-date-differs", "A PST shows one time of delivery. The other one is only in the stored internet headers.", Reporting.IssueOrigin.Destination);
 
         var from = mapped.From is null ? mapped.AdditionalFrom : mapped.AdditionalFrom.Prepend(mapped.From);
         if (!(Agrees(original, HeaderId.From, original.From, from) && Agrees(original, HeaderId.To, original.To, mapped.To) &&
               Agrees(original, HeaderId.Cc, original.Cc, mapped.Cc) && Agrees(original, HeaderId.Bcc, original.Bcc, mapped.Bcc) &&
               Agrees(original, HeaderId.ReplyTo, original.ReplyTo, mapped.ReplyTo) &&
               Agrees(original, HeaderId.Sender, original.Sender is null ? [] : [original.Sender], mapped.Sender is null ? [] : [mapped.Sender]) &&
-              (original.Sender is not null || string.IsNullOrWhiteSpace(original.Headers[HeaderId.Sender]))))
+              (original.Sender is not null || original.Headers[HeaderId.Sender]?.Trim() is null or "" or "<>")))
             warnings.Warn("address-changed", "A sender or recipient of this message differs from the original.");
     }
 
     private static readonly HeaderId[] People = [HeaderId.From, HeaderId.Sender, HeaderId.ReplyTo, HeaderId.To, HeaderId.Cc, HeaderId.Bcc];
-
-    // The parser reads text in a character set it does not know as another one, and says nothing. Plain ASCII is not affected.
-    private static bool IsUnreadable(TextPart part)
-    {
-        if (part.ContentType.Charset is not { Length: > 0 } charset || IsKnown(charset) || part.Content is null) return false;
-        using var bytes = new MemoryStream();
-        part.Content.DecodeTo(bytes);
-        return bytes.GetBuffer().AsSpan(0, (int)bytes.Length).ContainsAnyExceptInRange((byte)0, (byte)0x7F) || !IsAsciiBased(charset);
-    }
-
-    private static bool IsUnreadable(Header field) =>
-        Regex.Matches(Encoding.Latin1.GetString(field.RawValue), @"=\?(?<charset>[^?*\s]+)(?:\*[^?\s]*)?\?[bqBQ]\?[^?\s]*\?=")
-            .Any(word => !IsKnown(word.Groups["charset"].Value) && (!IsAsciiBased(word.Groups["charset"].Value) ||
-                MimeKit.Utils.Rfc2047.DecodeText(Encoding.Latin1.GetBytes(word.Value)).Any(c => c > 0x7F)));
-
-    private static bool IsKnown(string charset)
-    {
-        try { return new ContentType("text", "plain") { Charset = charset }.CharsetEncoding is not null; }
-        catch (Exception ex) when (ex is ArgumentException or NotSupportedException) { return false; }
-    }
-
-    // These write other letters with ASCII bytes.
-    private static bool IsAsciiBased(string charset) => !Regex.IsMatch(charset, "utf-?7|utf-?(16|32)|ucs|iso-2022|hz", RegexOptions.IgnoreCase);
 
     private static string? NameOf(MimeEntity part) =>
         (part.ContentDisposition?.FileName is { Length: > 0 } name ? name : part.ContentType.Name) is { Length: > 0 } found ? found : null;

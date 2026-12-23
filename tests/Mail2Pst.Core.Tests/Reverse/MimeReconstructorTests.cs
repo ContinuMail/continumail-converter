@@ -718,7 +718,7 @@ public class MimeReconstructorTests
     [Theory]
     [InlineData(null, 0, null)]
     [InlineData("Received: from example.org; Tue, 01 Jun 2021 12:00:00 +0000\r\n", 1, "Thu, 01 Jan 1970 01:00:00 +0000")]
-    [InlineData("Delivery-Date: Tue, 01 Jun 2021 12:00:00 +0000\r\n", 0, "Tue, 01 Jun 2021 12:00:00 +0000")]
+    [InlineData("Delivery-Date: Tue, 01 Jun 2021 12:00:00 +0000\r\n", 0, "Thu, 01 Jan 1970 01:00:00 +0000")]
     [InlineData("Received: unknown\r\n", 1, "Thu, 01 Jan 1970 01:00:00 +0000")]
     public void DeliveryTime_PreservesUsableHeadersAndAvoidsRedundantDates(
         string? transport, int receivedCount, string? expectedDelivery)
@@ -1100,6 +1100,10 @@ public class MimeReconstructorTests
         Assert.Null(mail.Sender);
         Assert.DoesNotContain("old@example.com", Serialize(mail));
         Assert.Equal(new[] { "sender-omitted" }, codes);
+        // A name that is not there is no agreement.
+        (mail, codes) = Rebuild(message with { SenderName = "", TransportHeaders = "Sender: old@example.com\r\n" });
+        Assert.Null(mail.Sender);
+        Assert.Equal(new[] { "sender-omitted" }, codes);
         (mail, codes) = Rebuild(message with { SenderName = "old" });
         Assert.Equal("old@example.com", mail.Sender.Address);
         Assert.Empty(codes);
@@ -1124,6 +1128,23 @@ public class MimeReconstructorTests
             { DeliveryTime = received.AddSeconds(seconds) });
         Assert.Equal(written, mail.Headers.Contains(HeaderId.DeliveryDate));
         Assert.Empty(codes);
+    }
+
+    // The PST has the current time. Stored: seconds from the PST time.
+    [Theory]
+    [InlineData(0, true, false)]
+    [InlineData(0, false, false)]
+    [InlineData(-5_000_000, true, true)]
+    [InlineData(-5_000_000, false, true)]
+    [InlineData(-30, false, true)]
+    public void StoredDeliveryDate_YieldsToThePst(int stored, bool hop, bool reported)
+    {
+        var delivered = new DateTimeOffset(2024, 3, 1, 10, 0, 0, TimeSpan.Zero);
+        string headers = (hop ? "Received: from a.example.com; Mon, 1 Jan 2024 10:00:00 +0000\r\n" : "") + $"Delivery-Date: {delivered.AddSeconds(stored):r}\r\n";
+        var (mail, codes) = Rebuild(Msg(date: delivered.AddDays(-90), transportHeaders: headers) with { DeliveryTime = delivered });
+        Assert.True(MimeKit.Utils.DateUtils.TryParse(Assert.Single(mail.Headers, h => h.Id == HeaderId.DeliveryDate).Value, out var written));
+        Assert.Equal(delivered, written);
+        Assert.Equal(reported ? new[] { "stored-value-unverified" } : [], codes);
     }
 
     [Fact]

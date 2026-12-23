@@ -47,18 +47,24 @@ public sealed class MimeReconstructor : IMimeReconstructor
         ApplySender(mime, message, stored);
         ApplyMarks(mime, message, stored);
         MergeStoredHeaders(mime, stored);
-        // Preserve transport evidence. A delivery timestamp alone cannot identify a server hop.
-        if (message.DeliveryTime is { } delivered)
-        {
-            // Servers and mailboxes differ by seconds. A greater difference is another time, which only this field can hold.
-            DateTimeOffset? received = MimeMessageMapper.ParseReceivedDate(mime);
-            if (received is { } known ? (delivered - known).Duration() > TimeSpan.FromMinutes(1) : delivered.ToUnixTimeSeconds() != message.Date?.ToUnixTimeSeconds())
-            {
-                if (received is not null && mime.Headers.Contains(HeaderId.DeliveryDate)) ReportUnverified("Delivery-Date");
-                else mime.Headers[HeaderId.DeliveryDate] = DateUtils.FormatDate(delivered);
-            }
-        }
+        if (message.DeliveryTime is { } delivered) ApplyDeliveryTime(mime, delivered, message.Date);
         return mime;
+    }
+
+    // A delivery time alone cannot identify a server, so it never becomes a Received field. Delivery-Date holds a
+    // time that those fields do not have. The PST has the current one.
+    private void ApplyDeliveryTime(MimeMessage mime, DateTimeOffset delivered, DateTimeOffset? sent)
+    {
+        DateTimeOffset? hop = MimeMessageMapper.ParseLastHop(mime);
+        if (hop is { } h && MimeMessageMapper.IsSameDelivery(h, delivered)) return;
+        if (mime.Headers[HeaderId.DeliveryDate] is { } old)
+        {
+            if (DateUtils.TryParse(old, out DateTimeOffset stored) &&
+                stored.ToUnixTimeSeconds() == delivered.ToUnixTimeSeconds()) return;
+            ReportUnverified("Delivery-Date");
+        }
+        else if (hop is null && delivered.ToUnixTimeSeconds() == sent?.ToUnixTimeSeconds()) return;
+        mime.Headers[HeaderId.DeliveryDate] = DateUtils.FormatDate(delivered);
     }
 
     private List<Header> ReadStoredHeaders(PstMailMessage m)
@@ -82,7 +88,7 @@ public sealed class MimeReconstructor : IMimeReconstructor
         {
             // The PST does not say, or knows only a directory name. The stored sender must then have the same name.
             bool silent = string.IsNullOrWhiteSpace(m.SenderAddress) && string.IsNullOrWhiteSpace(m.SenderName);
-            if (old is not null && (silent || Same(old.Name, m.SenderName) || Same(old.Address, m.SenderName))) mime.Sender = old;
+            if (old is not null && (silent || (!string.IsNullOrWhiteSpace(m.SenderName) && (Same(old.Name, m.SenderName) || Same(old.Address, m.SenderName))))) mime.Sender = old;
             else if (old is not null || !string.IsNullOrWhiteSpace(m.SenderAddress) && !string.IsNullOrWhiteSpace(m.SenderName) &&
                      !Same(m.SenderAddress, m.FromAddress) && !Same(m.SenderName, m.FromName ?? m.FallbackSenderName))
                 _onWarning?.Report("sender-omitted", "Omitted the actual sender, who has no internet address in the PST. Kept the author.");

@@ -208,13 +208,32 @@ public class MboxReadbackTests
             new MailMessage { From = new() { Name = "Anna", Email = "anna@example.com" } }));
 
     [Fact]
+    public void StoredSender_IsNotConfirmedByAMissingName() =>
+        Assert.Contains("address-changed", Codes(m => m.Sender = new MailboxAddress("", "old@example.com"), new MailMessage
+            { From = new() { Name = "Mona", Email = "mona@example.com" }, Sender = new() { Name = "", Email = "/O=X/CN=1" }, TransportHeaders = "Sender: old@example.com\r\n" }));
+
+    [Fact]
     public void DeliveryTimeThatNoReceivedFieldHas_IsCompared()
     {
         MailMessage mail = new() { Date = new(2024, 1, 1, 9, 0, 0, TimeSpan.Zero), ReceivedDate = new(2024, 3, 1, 10, 0, 0, TimeSpan.Zero),
             TransportHeaders = "Received: from a.example.com; Mon, 1 Jan 2024 10:00:00 +0000\r\n" };
         Assert.Empty(Codes(null, mail));
         Assert.Equal(new[] { "content-changed" }, Codes(m => m.Headers.Remove("Delivery-Date"), mail));
+        // What the export said about another field does not explain it.
+        mail.From = new() { Name = "Anna", Email = "anna@example.com" };
+        mail.TransportHeaders = "From: Other <anna@example.com>\r\n" + mail.TransportHeaders;
+        Assert.Contains("content-changed", Codes(m => m.Headers.Remove("Delivery-Date"), mail));
+        // The old value is gone, which the export says once.
+        mail.TransportHeaders = "Delivery-Date: Mon, 1 Jan 2024 10:00:00 +0000\r\n";
+        mail.From = null;
+        Assert.Equal(new[] { "stored-value-unverified" }, Codes(null, mail));
     }
+
+    // The import takes the time of the last server. Another Delivery-Date is part of the mail and stays.
+    [Fact]
+    public void DeliveryDateOfTheMail_Stays() =>
+        Assert.Empty(Codes(m => Assert.StartsWith("Fri, 1 Mar", m.Headers["Delivery-Date"]), new MailMessage { ReceivedDate = new(2024, 1, 1, 10, 0, 0, TimeSpan.Zero),
+            TransportHeaders = "Delivery-Date: Fri, 1 Mar 2024 10:00:00 +0000\r\nReceived: from a.example.com; Mon, 1 Jan 2024 10:00:00 +0000\r\n" }));
 
     [Fact]
     public void NamedBody_KeepsItsName()

@@ -1,0 +1,106 @@
+// SPDX-FileCopyrightText: 2026 Aksel Visby (ContinuMail)
+// SPDX-License-Identifier: GPL-3.0-or-later
+#nullable enable
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Text;
+using System.Text.RegularExpressions;
+using MimeKit;
+using MimeKit.Encodings;
+
+namespace Mail2Pst.Core.Parsing.Mime;
+
+/// <summary>
+/// Whether text can be read with the character set that the mail names. The parser replaces bytes that do not fit,
+/// reads an unknown character set as another one, guesses when none is named, and says nothing about any of it.
+/// </summary>
+internal static class CharsetCheck
+{
+    /// <param name="text">What the parser made of the part.</param>
+    internal static bool Fits(TextPart part, string text)
+    {
+        string? charset = part.ContentType.Charset is { Length: > 0 } name ? name : null;
+        // The parser writes a question mark, or a letter outside ASCII, for what it cannot read.
+        if (part.Content is null || (charset is null || (IsAsciiBased(charset) && EncodingOf(charset) is not null)) && Ascii.IsValid(text) && !text.Contains('?')) return true;
+        using var stream = new MemoryStream();
+        part.Content.DecodeTo(stream);
+        ReadOnlySpan<byte> bytes = stream.GetBuffer().AsSpan(0, (int)stream.Length);
+        return Fits(bytes, charset) || (charset is null && part.IsHtml && part.TryDetectEncoding(out Encoding? found, out _) && Fits(bytes, found));
+    }
+
+    /// <param name="value">The value of a header field as it is in the mail.</param>
+    internal static bool Fits(byte[] value)
+    {
+        string field = Encoding.Latin1.GetString(value);
+        return Fits(value, charset: null) && Words(field).Concat(Parameters(field)).All(t => Fits(t.Bytes, t.Charset));
+    }
+
+    private static bool Fits(ReadOnlySpan<byte> bytes, string? charset)
+    {
+        if (!bytes.ContainsAnyExceptInRange((byte)0, (byte)0x7F) && (charset is null || IsAsciiBased(charset))) return true;
+        return (charset is null ? Encoding.UTF8 : EncodingOf(charset)) is { } encoding && Fits(bytes, encoding);
+    }
+
+    private static bool Fits(ReadOnlySpan<byte> bytes, Encoding encoding)
+    {
+        var strict = (Encoding)encoding.Clone();
+        strict.DecoderFallback = DecoderFallback.ExceptionFallback;
+        try
+        {
+            string text = strict.GetString(bytes);
+            // Nobody writes these control characters. They are letters of another character set, such as the euro sign.
+            return !strict.IsSingleByte || !text.AsSpan().ContainsAnyInRange('\u0080', '\u009F');
+        }
+        catch (DecoderFallbackException) { return false; }
+    }
+
+    // Encoded words (RFC 2047). A letter can be divided over two words that follow each other.
+    private static IEnumerable<(string Charset, byte[] Bytes)> Words(string field)
+    {
+        var bytes = new List<byte>();
+        string charset = "";
+        int end = -1;
+        foreach (Match word in Regex.Matches(field, @"=\?(?<charset>[^?*\s]+)(?:\*[^?\s]*)?\?(?<encoding>[bqBQ])\?(?<text>[^?\r\n]*)\?="))
+        {
+            string name = word.Groups["charset"].Value;
+            if (end >= 0 && (!name.Equals(charset, StringComparison.OrdinalIgnoreCase) || !string.IsNullOrWhiteSpace(field[end..word.Index])))
+            {
+                yield return (charset, bytes.ToArray());
+                bytes.Clear();
+            }
+            (charset, end) = (name, word.Index + word.Length);
+            IMimeDecoder decoder = word.Groups["encoding"].Value is "b" or "B" ? new Base64Decoder() : new QuotedPrintableDecoder(rfc2047: true);
+            byte[] input = Encoding.Latin1.GetBytes(word.Groups["text"].Value), output = new byte[decoder.EstimateOutputLength(input.Length)];
+            bytes.AddRange(output[..decoder.Decode(input, 0, input.Length, output)]);
+        }
+        if (end >= 0) yield return (charset, bytes.ToArray());
+    }
+
+    // File names in the form of RFC 2231: filename*=utf-8''name, or filename*0*=... in several pieces.
+    private static IEnumerable<(string? Charset, byte[] Bytes)> Parameters(string field) =>
+        Regex.Matches(field, @"\b(?<name>filename|name)\*(?:(?<number>\d{1,4})(?<coded>\*)?)?\s*=\s*(?:""(?<value>[^""]*)""|(?<value>[^;\s]*))", RegexOptions.IgnoreCase)
+            .GroupBy(m => m.Groups["name"].Value.ToLowerInvariant()).Select(pieces =>
+            {
+                var bytes = new List<byte>();
+                string? charset = null;
+                foreach (Match piece in pieces.OrderBy(m => m.Groups["number"].Success ? int.Parse(m.Groups["number"].Value) : 0))
+                {
+                    string value = piece.Groups["value"].Value;
+                    if (piece.Groups["number"].Success && !piece.Groups["coded"].Success) { bytes.AddRange(Encoding.Latin1.GetBytes(value)); continue; }
+                    if (bytes.Count == 0 && value.Split('\'', 3) is [var named, _, var rest]) (charset, value) = (named.Length > 0 ? named : null, rest);
+                    bytes.AddRange(Encoding.Latin1.GetBytes(Regex.Replace(value, "%([0-9A-Fa-f]{2})", m => ((char)Convert.ToByte(m.Groups[1].Value, 16)).ToString())));
+                }
+                return (charset, bytes.ToArray());
+            });
+
+    private static Encoding? EncodingOf(string charset)
+    {
+        try { return new ContentType("text", "plain") { Charset = charset }.CharsetEncoding; }
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException) { return null; }
+    }
+
+    // The others write other letters with ASCII bytes.
+    private static bool IsAsciiBased(string charset) => !Regex.IsMatch(charset, "utf-?7|utf-?(16|32)|ucs|iso-2022|hz", RegexOptions.IgnoreCase);
+}

@@ -118,6 +118,21 @@ public class BodyStructureTests
         Assert.Empty(Map("Content-Type: text/plain\nContent-Disposition: attachment; filename=\"notes.txt\"\n\nNotes").TextBody ?? "");
     }
 
+    [Theory]
+    [InlineData("Content-Type: text/plain\n\nHi")]
+    [InlineData("Content-Type: text/plain; name=\"body.txt\"\n\nHi")]
+    public void SecondTextOfTheSameKindInAnAlternative_StaysAFile(string body)
+    {
+        string mail = Multi("alternative", body, Html + "<p>Hi</p>", "Content-Type: text/plain; name=\"notes.txt\"\n\nNOTES");
+        MailMessage m = Map(mail);
+        Assert.Equal(("Hi", "<p>Hi</p>"), (m.TextBody, m.HtmlBody));
+        Assert.Equal("notes.txt", Assert.Single(m.Attachments).FileName);
+        using MimeMessage original = Load(mail);
+        var warnings = new List<string>();
+        MailInventory.Compare(original, m, warnings);
+        Assert.Empty(warnings);
+    }
+
     [Fact]
     public void Alternative_IsNotJoined()
     {

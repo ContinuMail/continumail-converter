@@ -62,7 +62,7 @@ public class MimeMessageMapper
     // Each server that handles a message prepends a Received header ending in "; <date>", so the
     // topmost one is the final delivery. A hop with a missing or unreadable date is skipped in
     // favour of the next one down, which is still closer to delivery than the sender's Date.
-    internal static DateTimeOffset? ParseReceivedDate(MimeMessage mime)
+    internal static DateTimeOffset? ParseLastHop(MimeMessage mime)
     {
         foreach (Header header in mime.Headers)
         {
@@ -75,12 +75,14 @@ public class MimeMessageMapper
             if (DateUtils.TryParse(value[(separator + 1)..], out DateTimeOffset date) && date != DateTimeOffset.MinValue)
                 return date;
         }
-        // Thunderbird local folders also use Delivery-Date when no hop supplies a date.
-        if (mime.Headers[HeaderId.DeliveryDate] is { } delivery &&
-            DateUtils.TryParse(delivery, out var timestamp) && timestamp != DateTimeOffset.MinValue)
-            return timestamp;
         return null;
     }
+
+    // Servers and mailboxes differ by seconds. A greater difference is another time.
+    internal static bool IsSameDelivery(DateTimeOffset a, DateTimeOffset b) => (a - b).Duration() <= TimeSpan.FromMinutes(1);
+
+    // Thunderbird local folders also use Delivery-Date when no hop supplies a date.
+    internal static DateTimeOffset? ParseReceivedDate(MimeMessage mime) => ParseLastHop(mime) ?? ParseHeaderDate(mime, "Delivery-Date");
 
     public MailMessage Map(MimeMessage mime, SourceReference sourceRef, List<string> warnings)
     {
@@ -161,7 +163,7 @@ public class MimeMessageMapper
         _ => 0,
     };
 
-    private static DateTimeOffset? ParseHeaderDate(MimeMessage mime, string field) =>
+    internal static DateTimeOffset? ParseHeaderDate(MimeMessage mime, string field) =>
         mime.Headers[field] is { } value && DateUtils.TryParse(value, out var date) && date != DateTimeOffset.MinValue ? date : null;
 
     private static byte[]? ParseThreadIndex(MimeMessage mime)

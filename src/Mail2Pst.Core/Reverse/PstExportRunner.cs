@@ -83,7 +83,8 @@ public sealed class PstExportRunner
         uint FolderId() => uint.TryParse(report.CurrentFolder, out uint id) ? id : 0;
         void Collect(string message, string code, IssueOrigin origin)
         {
-            codes.Add(code);
+            // This notice is about another spelling of a name. It must not explain a value that is missing.
+            if (code != "stored-value-unverified" || origin != IssueOrigin.Notice) codes.Add(code);
             if (origin != IssueOrigin.Notice) reportedFolders.Add(FolderId());
             report.RecordWarning(message, code, origin);
             onWarning?.Report(code, message, origin);

@@ -116,6 +116,7 @@ public class MailInventoryTests
         Assert.Empty(Codes(mail));
         Assert.Equal(new[] { "address-changed" }, Codes(mail, m => m.Sender = null));
         Assert.Equal(new[] { "address-changed" }, Codes("Sender: broken <<>>\n" + TwoFiles));
+        Assert.Empty(Codes("Sender: <>\n" + TwoFiles));   // names nobody
     }
 
     [Theory]
@@ -128,6 +129,19 @@ public class MailInventoryTests
         var warnings = new ForwardWarnings();
         MailInventory.Compare(mime, mapped, warnings);
         Assert.Equal(Enumerable.Repeat(("date-unreadable", IssueOrigin.Source), expected), warnings.Classified().Select(w => (w.Code, w.Origin)));
+    }
+
+    // A PST has one time of delivery. The other one is still in the stored internet headers.
+    [Theory]
+    [InlineData("Delivery-Date: Fri, 1 Mar 2024 10:00:00 +0000\n", 1)]
+    [InlineData("Delivery-Date: Mon, 1 Jan 2024 10:00:40 +0000\n", 0)]
+    [InlineData("", 0)]
+    public void SecondDeliveryTime_IsALimitation(string field, int expected)
+    {
+        var (mime, mapped) = Map(field + "Received: from a.example.com; Mon, 1 Jan 2024 10:00:00 +0000\n" + TwoFiles);
+        var warnings = new ForwardWarnings();
+        MailInventory.Compare(mime, mapped, warnings);
+        Assert.Equal(Enumerable.Repeat(("delivery-date-differs", IssueOrigin.Destination), expected), warnings.Classified().Select(w => (w.Code, w.Origin)));
     }
 
     [Fact]
@@ -145,6 +159,45 @@ public class MailInventoryTests
     [InlineData("Subject: =?windows-1252?Q?bl=E5?=\nContent-Type: text/plain; charset=cp1252\n\nascii", 0)]
     public void UnknownCharset_IsReported(string mail, int expected) =>
         Assert.Equal(Enumerable.Repeat("charset-unsupported", expected), Codes(mail));
+
+    // The bytes are written as Latin-1, so "\u00e5" is one byte, E5.
+    [Theory]
+    [InlineData("Content-Type: text/plain; charset=us-ascii\n\nbl\u00e5", 1)]
+    [InlineData("Content-Type: text/plain; charset=utf-8\n\nbl\u00e5 x", 1)]
+    [InlineData("Content-Type: text/html; charset=utf-8\n\n<p>bl\u00e5</p>", 1)]
+    [InlineData("Content-Type: text/plain; charset=shift_jis\n\nbl\u00e5", 1)]
+    [InlineData("Content-Type: text/plain; charset=iso-8859-1\n\n5 \u0080", 1)]
+    [InlineData("Content-Type: text/plain\n\nbl\u00e5", 1)]
+    [InlineData("Content-Type: text/plain\n\nbl\u00c3\u00a5", 0)]
+    [InlineData("Content-Type: text/plain; charset=utf-8\n\nbl\u00c3\u00a5 what?", 0)]
+    [InlineData("Content-Type: text/plain; charset=utf-8\n\nkept \u00ef\u00bf\u00bd", 0)]
+    [InlineData("Content-Type: text/plain; charset=iso-8859-1\n\nbl\u00e5 what?", 0)]
+    [InlineData("Content-Type: text/plain; charset=windows-1252\n\n5 \u0080", 0)]
+    [InlineData("Content-Type: text/html\n\n<html><head><meta charset=\"windows-1252\"></head><body>5 \u0080</body></html>", 0)]
+    [InlineData("Content-Type: text/html\n\n<html><head><meta charset=\"utf-8\"></head><body>bl\u00e5</body></html>", 1)]
+    [InlineData("Subject: =?utf-8?Q?bl=E5?=\n\nascii", 1)]
+    [InlineData("Subject: =?us-ascii?Q?bl=E5?=\n\nascii", 1)]
+    [InlineData("Subject: bl\u00e5\n\nascii", 1)]
+    [InlineData("Subject: bl\u00c3\u00a5\n\nascii", 0)]
+    [InlineData("Subject: =?utf-8?Q?bl=C3?=\n =?utf-8?Q?=A5?=\n\nascii", 0)]
+    [InlineData("Subject: =?utf-8?B?Ymw=?= =?utf-8?B?w6U=?= what?\n\nascii", 0)]
+    [InlineData("From: =?utf-8?Q?bl=E5?= <a@example.com>\n\nascii", 1)]
+    [InlineData("Content-Type: application/pdf; name=\"=?utf-8?Q?bl=E5?=\"\n\nx", 1)]
+    [InlineData("Content-Type: application/pdf; name=\"=?x-nobody?Q?bl=E5?=\"\n\nx", 1)]
+    [InlineData("Content-Disposition: attachment; filename*=utf-8''bl%E5\n\nx", 1)]
+    [InlineData("Content-Disposition: attachment; filename*=x-nobody''bl%E5\n\nx", 1)]
+    [InlineData("Content-Disposition: attachment; filename*=utf-8''bl%C3%A5.txt\n\nx", 0)]
+    [InlineData("Content-Disposition: attachment; filename*0*=utf-8''bl%C3; filename*1*=%A5.txt\n\nx", 0)]
+    [InlineData("Content-Disposition: attachment; filename=\"bl\u00e5.txt\"\n\nx", 1)]
+    public void TextThatDoesNotFitItsCharset_IsReported(string mail, int expected)
+    {
+        using var mime = MimeMessage.Load(new MemoryStream(Encoding.Latin1.GetBytes(mail)));
+        var warnings = new ForwardWarnings();
+        MailMessage mapped = new MimeMessageMapper().Map(mime, new SourceReference(), new List<string>());
+        MailInventory.Compare(mime, mapped, warnings);
+        if (expected == 0) Assert.DoesNotContain('\uFFFD', mapped.Subject + mapped.HtmlBody + string.Concat(mapped.Attachments.Select(a => a.FileName)));
+        Assert.Equal(Enumerable.Repeat("charset-unsupported", expected), warnings.Classified().Select(w => w.Code));
+    }
 
     [Fact]
     public void ChangedSubject_IsDetected() => Assert.Equal(new[] { "content-changed" }, Codes(TwoFiles, m => m.Subject = "Secre"));
