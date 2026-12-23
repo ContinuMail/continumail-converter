@@ -23,3 +23,8 @@ aksel@visby.it
 
 # Deliberate near-miss content ID in MimeReconstructorTests (not an address).
 image@example.or
+
+# Made-up addresses in the history of the 0.4.0 branch, since replaced in the files.
+-parent@example.io
+-child@example.io
+bo@blabaer.example.com

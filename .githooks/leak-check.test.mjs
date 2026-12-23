@@ -99,3 +99,107 @@ test('LEAK_CHECK.md is content-exempt (documents the patterns it would otherwise
 test('isBinaryText: a NUL byte marks content binary', () => {
   assert.equal(isBinaryText('abc\u0000def'), true);
 });
+
+// ── The git side, run against a throwaway repository ──
+import { execFileSync, spawnSync } from 'node:child_process';
+import { mkdtempSync, mkdirSync, writeFileSync, rmSync, renameSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const HOOKS = dirname(fileURLToPath(import.meta.url));
+const LEAK = 'private.person@' + 'mail.invalid';
+
+function repo(t) {
+  const dir = mkdtempSync(join(tmpdir(), 'leak-check-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  // A hook exports GIT_DIR and friends; they must not point these commands at the real repository.
+  const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('GIT_') && k !== 'CONTINUMAIL_LEAK_CHECK_OVERRIDE'));
+  const git = (...a) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.com', '-c', 'commit.gpgsign=false', '-c', 'core.autocrlf=false', '-c', 'core.hooksPath=/dev/null', ...a], { cwd: dir, env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+  const put = (name, text) => { mkdirSync(dirname(join(dir, name)), { recursive: true }); writeFileSync(join(dir, name), text); };
+  const commit = (m) => { git('add', '-A'); git('commit', '-q', '--allow-empty', '-m', m); return git('rev-parse', 'HEAD'); };
+  const check = (...a) => spawnSync('node', [join(HOOKS, 'leak-check.mjs'), ...a], { cwd: dir, env, encoding: 'utf8' });
+  git('init', '-q', '-b', 'main');
+  put('start.txt', 'start\n'.repeat(40));
+  return { dir, env, git, put, commit, check, base: commit('start') };
+}
+
+test('range: a clean range passes', (t) => {
+  const r = repo(t);
+  r.put('a.txt', 'clean'); r.commit('a');
+  assert.equal(r.check('--range', `${r.base}..HEAD`).status, 0);
+});
+
+test('range: a leak that a later commit removes is still found', (t) => {
+  const r = repo(t);
+  r.put('s.txt', LEAK); r.commit('add');
+  r.put('s.txt', 'gone'); r.commit('remove');
+  const out = r.check('--range', `${r.base}..HEAD`);
+  assert.equal(out.status, 1);
+  assert.match(out.stderr, /s\.txt/);
+});
+
+test('range: a file renamed into a forbidden folder is found', (t) => {
+  const r = repo(t);
+  mkdirSync(join(r.dir, 'docs')); renameSync(join(r.dir, 'start.txt'), join(r.dir, 'docs', 'plan.md')); r.commit('move');
+  assert.equal(r.check('--range', `${r.base}..HEAD`).status, 1);
+});
+
+test('range: a renamed file is scanned for addresses', (t) => {
+  const r = repo(t);
+  renameSync(join(r.dir, 'start.txt'), join(r.dir, 'moved.txt'));
+  r.put('moved.txt', 'start\n'.repeat(40) + LEAK); r.commit('move');
+  assert.equal(r.check('--range', `${r.base}..HEAD`).status, 1);
+});
+
+test('range: file names with other letters are scanned', (t) => {
+  const r = repo(t);
+  r.put('Ærø.txt', LEAK); r.commit('add');
+  assert.equal(r.check('--range', `${r.base}..HEAD`).status, 1);
+});
+
+test('range: a leak written while merging is found, and commits already outside the range are not repeated', (t) => {
+  const r = repo(t);
+  r.git('checkout', '-q', '-b', 'side'); r.put('side.txt', 'side'); r.commit('side');
+  r.git('checkout', '-q', 'main'); r.put('main.txt', 'main'); const main = r.commit('main');
+  r.git('merge', '-q', '--no-commit', '--no-ff', 'side'); r.put('extra.txt', LEAK); r.commit('merge');
+  assert.equal(r.check('--range', `${main}..HEAD`).status, 1);
+});
+
+test('range: deleting a forbidden file is allowed', (t) => {
+  const r = repo(t);
+  r.put('docs/old.md', 'old'); const before = r.commit('old');
+  rmSync(join(r.dir, 'docs'), { recursive: true }); r.commit('delete');
+  assert.equal(r.check('--range', `${before}..HEAD`).status, 0);
+});
+
+test('range: from the empty tree means the whole history', (t) => {
+  const r = repo(t);
+  r.put('s.txt', LEAK); r.commit('add'); r.put('s.txt', 'gone'); r.commit('remove');
+  assert.equal(r.check('--range', '4b825dc642cb6eb9a060e54bf8d69288fbee4904..HEAD').status, 1);
+});
+
+test('range: an unknown commit fails instead of passing', (t) => {
+  assert.notEqual(repo(t).check('--range', `${'1'.repeat(40)}..HEAD`).status, 0);
+});
+
+test('range: a missing range fails instead of scanning something else', (t) => {
+  assert.notEqual(repo(t).check('--range').status, 0);
+});
+
+test('staged: a renamed file is scanned', (t) => {
+  const r = repo(t);
+  renameSync(join(r.dir, 'start.txt'), join(r.dir, 'moved.txt'));
+  r.put('moved.txt', 'start\n'.repeat(40) + LEAK); r.git('add', '-A');
+  assert.equal(r.check().status, 1);
+});
+
+test('pre-push: a new branch is scanned from the first commit the remote lacks', (t) => {
+  const r = repo(t);
+  const push = (sha) => spawnSync('sh', [join(HOOKS, 'pre-push').replaceAll('\\', '/'), 'origin', 'url'], { cwd: r.dir, env: r.env, encoding: 'utf8',
+    input: `refs/heads/new ${sha} refs/heads/new ${'0'.repeat(40)}\n` }).status;
+  r.put('old.txt', LEAK); r.git('update-ref', 'refs/remotes/origin/main', r.commit('already public'));
+  r.put('old.txt', 'gone'); assert.equal(push(r.commit('clean')), 0);
+  r.put('s.txt', LEAK); r.commit('first'); r.put('t.txt', 'clean');
+  assert.equal(push(r.commit('second')), 1);
+});
