@@ -38,12 +38,12 @@ internal static class ConvertCommand
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
         {
-            CliArgs.WriteJsonLine(new { type = "error", stage = "convert", message = $"Failed to create output directory: {ex.Message}", fatal = true });
-            Console.Error.WriteLine($"Failed to create output directory: {ex.Message}");
+            CliArgs.WriteJsonLine(new { type = "error", stage = "convert", message = "Failed to create output directory.", fatal = true });
+            Console.Error.WriteLine("Failed to create output directory.");
             return 1;
         }
 
-        CliArgs.WriteJsonLine(new { type = "started", input = resolved.InputLabel, outputDirectory = outputDir });
+        CliArgs.WriteJsonLine(new { type = "started", input = resolved.Discovery is null ? "config" : "profile", outputDirectory = outputDir });
 
         // Output PSTs are built from scratch by PSTFile.CreateEmptyStore — no template seed
         // is copied or read, so nothing needs to be extracted here.
@@ -101,7 +101,7 @@ internal static class ConvertCommand
                     case ProgressEvent p:
                         CliArgs.WriteJsonLine(new { type = "progress", converted = p.Converted, total = p.TotalMessages,
                             warnings = p.Warnings, skipped = p.Skipped, bytes = p.EstimatedOutputBytes,
-                            currentSource = p.CurrentSource, currentFolder = p.CurrentFolder,
+                            currentSource = "", currentFolder = "",
                             // additive, non-breaking (schemaVersion stays 1):
                             contactsConverted = p.ContactsConverted,
                             contactsTotal = p.ContactsTotal,
@@ -144,11 +144,16 @@ internal static class ConvertCommand
                 foreach (var skip in discovery.Skipped)
                 {
                     if (skip.Code == "metadata-files-skipped") continue;
-                    report.RecordIssue(new("profile-" + skip.Code, IssueOrigin.Converter, "", "Profile entry skipped."));
+                    report.RecordSourceSkipped("", "Profile entry skipped.", "profile-" + skip.Code);
                 }
                 foreach (var warning in discovery.Warnings)
                 {
-                    if (warning.Code == "custom-mail-location")
+                    if (warning.Code is "calendar-reader-warning" or "calendar-both-stores-ignored")
+                    {
+                        if (!resolved.NoTasks || !resolved.NoAppointments)
+                            report.RecordIssue(new("profile-" + warning.Code, IssueOrigin.Converter, "", "Calendar data may be missing."));
+                    }
+                    else if (warning.Code == "custom-mail-location")
                         report.RecordIssue(new("profile-custom-mail-location", IssueOrigin.Converter, "", "Custom mail location outside profile."));
                 }
             }
@@ -172,6 +177,7 @@ internal static class ConvertCommand
                 issues = report.IssueSummary,
                 converted = report.ConvertedCount,
                 skipped = report.SkippedCount,
+                sourcesSkipped = report.SourcesSkipped,
                 warnings = report.WarningCount,
                 outputs = report.OutputFiles,
                 outputDirectory = outputDir,

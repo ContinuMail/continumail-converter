@@ -73,7 +73,7 @@ internal static class ExportCommand
 
         if (!File.Exists(input))
         {
-            string msg = $"Input PST not found: {input}";
+            string msg = "Input PST not found.";
             CliArgs.WriteJsonLine(new { type = "error", command = "export", stage = "export", message = msg, fatal = true });
             Console.Error.WriteLine(msg);
             return 1;
@@ -103,7 +103,7 @@ internal static class ExportCommand
                     throw new ArgumentException("No folders selected or the PST has changed. Preview it again.");
                 selected = selection.Ids;
             }
-            CliArgs.WriteJsonLine(new { type = "started", command = "export", input, outputDirectory = output, includeEmpty });
+            CliArgs.WriteJsonLine(new { type = "started", command = "export", input = "pst", outputDirectory = output, includeEmpty });
             var progressGate = new ExportProgressGate(TimeSpan.FromMilliseconds(100));
             report = runner.Run(
                 input, output!, includeEmpty,
@@ -183,7 +183,7 @@ internal static class ExportCommand
         new { type = "warning", command = "export", message = "Export warning." };
 
     internal static object BuildProgressEvent(ExportProgress p) =>
-        new { type = "progress", command = "export", messagesExported = p.MessagesExported, currentFolder = p.CurrentFolder };
+        new { type = "progress", command = "export", messagesExported = p.MessagesExported, currentFolder = "" };
 
     internal static object BuildSkippedEvent(ExportSkip s) =>
         new { type = "skipped", command = "export", folderPath = "", messageIndex = s.MessageIndex, reason = "Item skipped." };

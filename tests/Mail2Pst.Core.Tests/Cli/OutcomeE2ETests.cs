@@ -17,19 +17,56 @@ public sealed class OutcomeE2ETests : IDisposable
     private readonly DirectoryInfo root = Directory.CreateTempSubdirectory();
     public void Dispose() => root.Delete(true);
 
-    private async Task<JsonElement> ConvertMailbox(int exit, string extra = "", bool omit = false)
+    private async Task<JsonElement> ConvertMailbox(int exit, string extra = "", string? omission = null, string? calendar = null)
     {
-        var profile = root.CreateSubdirectory("profile");
-        File.WriteAllText(Path.Combine(profile.FullName, "Inbox"),
+        var profile = root.CreateSubdirectory("SentinelParent").CreateSubdirectory("profile");
+        var account = profile.CreateSubdirectory("Mail").CreateSubdirectory("Local Folders");
+        File.WriteAllText(Path.Combine(account.FullName, "SentinelFolder"),
             "From a@example.org Mon Jan  1 10:00:00 2024\r\nFrom: a@example.org\r\nTo: b@example.org\r\n" +
             "Date: Mon, 01 Jan 2024 10:00:00 +0000\r\nSubject: Private\r\n" + extra +
             "Message-ID: <a@example.org>\r\nContent-Type: text/plain; charset=utf-8\r\n\r\nBody\r\n");
-        if (omit) profile.CreateSubdirectory("Unexpected.msf");
+        if (calendar != null) File.WriteAllText(Path.Combine(profile.CreateSubdirectory("calendar-data").FullName, calendar), "SentinelInvalidDatabase");
+        if (omission == "unexpected-subdirectory") account.CreateSubdirectory("Unexpected.msf");
+        if (omission == "unexpected-file-in-store-root")
+            File.WriteAllText(Path.Combine(account.Parent!.FullName, "SentinelEntry"), "unexpected");
         var run = await RunCliAsync("convert", "--profile", profile.FullName, "--output", Path.Combine(root.FullName, "out"));
         Assert.Equal(exit, run.exit);
+        Assert.DoesNotContain("Sentinel", run.stdout + run.stderr);
         return Terminal(run.stdout, exit == 0 ? "complete" : "incomplete");
     }
 
+    [Theory]
+    [InlineData("local.sqlite")]
+    [InlineData("cache.sqlite")]
+    public async Task Convert_UnreadableCalendar_PreservesMailAndReportsOmission(string store)
+    {
+        var last = await ConvertMailbox(4, calendar: store);
+        Assert.Equal(1, last.GetProperty("converted").GetInt32());
+        Assert.Contains(last.GetProperty("issues").EnumerateArray(),
+            issue => issue.GetProperty("code").GetString() == "profile-calendar-reader-warning");
+    }
+
+    [Theory]
+    [InlineData("convert", "--config")]
+    [InlineData("convert", "--profile")]
+    [InlineData("export", "--input")]
+    public async Task MissingInput_IsPrivate(string command, string flag)
+    {
+        var run = await RunCliAsync(command, flag, Path.Combine(root.FullName, "SentinelMissing"), "--output", root.FullName);
+        Assert.Equal(1, run.exit);
+        Assert.DoesNotContain("Sentinel", run.stdout + run.stderr);
+    }
+
+    [Fact]
+    public async Task Convert_OutputCreationFailure_HidesExceptionDetails()
+    {
+        string blocked = Path.Combine(root.FullName, "SentinelBlocked");
+        File.WriteAllText(blocked, "");
+        var run = await RunCliAsync("convert", "--config", "fixtures/sample-config.json", "--output", blocked);
+        Assert.Equal(1, run.exit);
+        Assert.Contains("Failed to create output directory", run.stdout);
+        Assert.DoesNotContain("Sentinel", run.stdout + run.stderr);
+    }
     [Fact]
     public async Task Convert_ReportFailure_ListsFinishedParts()
     {
@@ -75,13 +112,16 @@ public sealed class OutcomeE2ETests : IDisposable
         Assert.NotEmpty(last.GetProperty("issues").EnumerateArray());
     }
 
-    [Fact]
-    public async Task Convert_ProfileWithSkippedDirectory_Exits4()
+    [Theory]
+    [InlineData("unexpected-subdirectory")]
+    [InlineData("unexpected-file-in-store-root")]
+    public async Task Convert_ProfileWithSkippedEntry_Exits4(string code)
     {
-        var last = await ConvertMailbox(4, omit: true);
+        var last = await ConvertMailbox(4, omission: code);
         Assert.Equal(1, last.GetProperty("converted").GetInt32());
+        Assert.Equal(1, last.GetProperty("sourcesSkipped").GetInt32());
         var issue = Assert.Single(last.GetProperty("issues").EnumerateArray());
-        Assert.Equal("profile-unexpected-subdirectory", issue.GetProperty("code").GetString());
+        Assert.Equal("profile-" + code, issue.GetProperty("code").GetString());
         Assert.Equal(1, issue.GetProperty("count").GetInt32());
     }
 
@@ -89,14 +129,14 @@ public sealed class OutcomeE2ETests : IDisposable
     public async Task Export_WithOneSkippedMessage_Exits3()
     {
         // Damage only the message data block, leaving the folder and contents table readable.
-        string pst = Path.Combine(root.FullName, "damaged.pst");
+        string pst = Path.Combine(root.FullName, "SentinelInput.pst");
         PSTFile.CreateEmptyStore(pst);
         var file = new PSTFile(pst, FileAccess.ReadWrite, WriterCompatibilityMode.Outlook2007RTM);
         int offset;
         try
         {
             file.BeginSavingChanges();
-            var folder = file.TopOfPersonalFolders.CreateChildFolder("Inbox", FolderItemTypeName.Note);
+            var folder = file.TopOfPersonalFolders.CreateChildFolder("SentinelFolder", FolderItemTypeName.Note);
             var note = Note.CreateNewNote(file, folder.NodeID);
             note.Subject = "Private";
             note.PC.SetStringProperty(PropertyID.PidTagMessageClass, "IPM.Note");
@@ -114,6 +154,7 @@ public sealed class OutcomeE2ETests : IDisposable
         var events = Events(run.stdout);
         Assert.Equal(1, events.Last().GetProperty("skipped").GetInt32());
         Assert.Equal(3, run.exit);
+        Assert.DoesNotContain("Sentinel", run.stdout + run.stderr);
         Assert.NotEmpty(Terminal(run.stdout, "source-damaged").GetProperty("issues").EnumerateArray());
     }
 }
