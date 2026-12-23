@@ -20,57 +20,43 @@ public class ConversionReportThreadSafetyTests
     // With unlocked reads this throws "Collection was modified"; the report
     // must expose locked snapshots so concurrent reads never throw.
     //
-    // The writer is bounded (10 000 iterations) rather than running until
-    // cancellation. An unbounded loop adds entries faster than the reader can
-    // finish its 3 000 iterations on fast hardware, ballooning the backing
-    // lists into the millions and exhausting memory (OOM) before the assert
-    // is ever reached. 10 000 records is enough to overlap the reader at the
-    // start of the run and catch any unsynchronized-enumeration regression,
-    // while keeping peak memory negligible.
+    // The reader works only while the writer does: afterwards nothing can clash. Each round starts with an empty
+    // report, so the lists stay small.
     [Fact]
     public void ConcurrentRecordAndRead_DoesNotThrow()
     {
-        var report = new ConversionReport();
-        using var cts = new CancellationTokenSource();
         Exception? captured = null;
-
-        var writer = Task.Run(() =>
+        int overlapping = 0;
+        for (int round = 0; round < 20 && captured is null; round++)
         {
-            // Bounded producer: enough records to overlap the reader and trigger
-            // any unsynchronized-enumeration regression, without growing the
-            // backing lists unboundedly (which OOMs on fast machines as ToJson
-            // snapshots/serializes an ever-larger list).
-            for (int n = 0; n < 10_000 && !cts.IsCancellationRequested; n++)
+            var report = new ConversionReport();
+            using var started = new ManualResetEventSlim();
+            var writer = Task.Run(() =>
             {
-                report.RecordWarning(Source, "w");
-                report.RecordSkipped(Source, "s");
-            }
-        });
-
-        try
-        {
-            for (int i = 0; i < 3000; i++)
+                for (int n = 0; n < 10_000; n++)
+                {
+                    report.RecordWarning(Source, "w");
+                    report.RecordSkipped(Source, "s");
+                    if (n == 0) started.Set();
+                }
+            });
+            started.Wait();
+            try
             {
-                try
+                do
                 {
                     _ = report.ToJson();
                     _ = report.ToSummary();
                     foreach (var _ in report.Warnings) { }
                     foreach (var _ in report.Skipped) { }
-                }
-                catch (Exception ex)
-                {
-                    captured = ex;
-                    break;
-                }
+                    if (!writer.IsCompleted) overlapping++;
+                } while (!writer.IsCompleted);
             }
-        }
-        finally
-        {
-            cts.Cancel();
+            catch (Exception ex) { captured = ex; }
             writer.Wait();
         }
 
+        Assert.True(overlapping > 0, "The reader never ran beside the writer.");
         Assert.Null(captured);
     }
 }
