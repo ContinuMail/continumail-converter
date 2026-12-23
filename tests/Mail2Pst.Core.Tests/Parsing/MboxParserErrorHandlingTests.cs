@@ -55,7 +55,7 @@ public class MboxParserErrorHandlingTests
     // downgrade it to a per-message skip, which would hide real defects.
     private sealed class BugParser : MboxParser
     {
-        protected override MimeMessage ParseMimeMessage(Stream s) =>
+        protected override MimeMessage ParseMimeMessage(Stream s, Mail2Pst.Core.Parsing.Mime.DamageLog damage) =>
             throw new InvalidOperationException("simulated bug");
     }
 

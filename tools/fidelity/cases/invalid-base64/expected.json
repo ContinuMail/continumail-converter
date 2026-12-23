@@ -83,13 +83,5 @@
       "keywords": []
     }
   },
-  "knownFailures": [
-    {
-      "check": "outcome",
-      "expected": "source-damaged",
-      "actual": "complete",
-      "finding": "FID-043",
-      "stage": "1A"
-    }
-  ]
+  "knownFailures": []
 }

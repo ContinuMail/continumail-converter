@@ -23,6 +23,12 @@ public class MboxParser : IMailSourceParser
 
     private static readonly ParserOptions MboxOptions = CreateMboxOptions();
 
+    private static readonly MimeComplianceOptions DamageOptions = new()
+    {
+        Context = MimeComplianceContext.Storage,
+        EnabledValidators = MimeComplianceValidators.Base64 | MimeComplianceValidators.QuotedPrintable | MimeComplianceValidators.UUEncode,
+    };
+
     private static ParserOptions CreateMboxOptions()
     {
         // Archived mail can have folded headers beyond MimeKit's 16 KiB default.
@@ -86,12 +92,13 @@ public class MboxParser : IMailSourceParser
             SpillableMessageBuffer raw = chunk.Buffer!;   // materialize mode never yields a null buffer (except oversized, handled above)
 
             MimeMessage? mime = null;
+            var damage = new DamageLog();
             ParseResult? failure = null;
             try
             {
                 raw.RemoveSeparator();
                 using var s = raw.OpenRead();
-                mime = ParseMimeMessage(s);
+                mime = ParseMimeMessage(s, damage);
             }
             catch (Exception ex) when (ex is FormatException or IOException)
             {
@@ -121,6 +128,7 @@ public class MboxParser : IMailSourceParser
             }
 
             var warnings = new ForwardWarnings();
+            damage.Report(warnings);
             MailMessage message = _mapper.Map(mime!, sourceRef, warnings);
             yield return ParseResult.Ok(message, warnings.Count > 0 ? warnings : null);
         }
@@ -167,12 +175,13 @@ public class MboxParser : IMailSourceParser
             SpillableMessageBuffer raw = chunk.Buffer!;
 
             MimeMessage? mime = null;
+            var damage = new DamageLog();
             string? error = null;
             try
             {
                 raw.RemoveSeparator();
                 using var s = raw.OpenRead();
-                mime = ParseMimeMessage(s);
+                mime = ParseMimeMessage(s, damage);
             }
             catch (Exception ex) when (ex is FormatException or IOException)
             {
@@ -192,6 +201,7 @@ public class MboxParser : IMailSourceParser
             }
 
             var warnings = new List<string>();
+            damage.Report(warnings);
             MailMessage message = _mapper.Map(mime!, sourceRef, warnings);
             long estimatedBytes = PstWriter.EstimateMessageSize(message);
             DateTimeOffset? date = message.Date ?? message.ReceivedDate;
@@ -215,9 +225,13 @@ public class MboxParser : IMailSourceParser
     /// only those as a per-message skip and lets anything else propagate.
     /// Virtual so tests can substitute the parse step.
     /// </summary>
-    protected virtual MimeMessage ParseMimeMessage(Stream s)
+    protected virtual MimeMessage ParseMimeMessage(Stream s, DamageLog damage)
     {
-        var entityParser = new MimeParser(MboxOptions, s, MimeFormat.Entity);
+        var entityParser = new MimeParser(MboxOptions, s, MimeFormat.Entity)
+        {
+            ComplianceLogger = damage,
+            ComplianceOptions = DamageOptions,
+        };
         return entityParser.ParseMessage();
     }
 

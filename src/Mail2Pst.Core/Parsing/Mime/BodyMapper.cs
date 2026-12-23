@@ -102,6 +102,9 @@ internal sealed class BodyMapper(Func<MimeEntity, MailAttachment?> addFile)
         var items = multipart.Select(part => Walk(part, group.Parts, subtype == "alternative", asFile || (root is not null && part != root))).ToList();
         if (group.Parts.Count > 0) shapes.Add(group);
         else _changed = true;
+        // Without a usable boundary the parser finds no parts. The text it could not divide must stay readable.
+        if (multipart.Count == 0 && multipart.Preamble is { Length: > 0 } undivided)
+            return new Item(new Content(new List<Piece> { new(undivided, null) }, null), null, multipart);
         if (root is not null) return new Item(items[multipart.IndexOf(root)].Content, null, multipart);
         return new Item(subtype == "alternative" ? Choose(items) : JoinAll(items), null, multipart);
     }

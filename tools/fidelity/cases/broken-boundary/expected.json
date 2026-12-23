@@ -71,46 +71,9 @@
   },
   "knownFailures": [
     {
-      "check": "outcome",
-      "expected": "source-damaged",
-      "actual": "complete",
-      "finding": "FID-029",
-      "stage": "unassigned"
-    },
-    {
-      "check": "pst.0x1000",
-      "expected": "--other\nContent-Type: text/plain; charset=utf-8\n\nText behind a wrong boundary\n--other--\n",
-      "actual": "stored without data",
-      "finding": "FID-029",
-      "stage": "unassigned"
-    },
-    {
-      "check": "pst.visible",
-      "expected": [
-        "--other\nContent-Type: text/plain; charset=utf-8\n\nText behind a wrong boundary\n--other--"
-      ],
-      "actual": "",
-      "finding": "FID-029",
-      "stage": "unassigned"
-    },
-    {
-      "check": "pst.recoverable[0]",
-      "expected": "Text behind a wrong boundary",
-      "actual": "absent",
-      "finding": "FID-029",
-      "stage": "unassigned"
-    },
-    {
       "check": "mbox.structure",
       "expected": "multipart/mixed",
       "actual": "text/plain",
-      "finding": "FID-029",
-      "stage": "unassigned"
-    },
-    {
-      "check": "mbox.parts[0].content",
-      "expected": "da213e693b681448f20a4a7769badf62c3125870fad64b501088b5e877549b54",
-      "actual": "7eb70257593da06f682a3ddda54a9d260d4fc514f645237f5ca74b08f8da61a6",
       "finding": "FID-029",
       "stage": "unassigned"
     },
