@@ -82,20 +82,5 @@
       "star"
     ]
   },
-  "knownFailures": [
-    {
-      "check": "pst.0x1000",
-      "expected": "Doubly marked.\n",
-      "actual": "Doubly marked.\n\n",
-      "finding": "FID-050",
-      "stage": "unassigned"
-    },
-    {
-      "check": "mbox.parts[0].content",
-      "expected": "Doubly marked.",
-      "actual": "Doubly marked.\n",
-      "finding": "FID-050",
-      "stage": "unassigned"
-    }
-  ]
+  "knownFailures": []
 }

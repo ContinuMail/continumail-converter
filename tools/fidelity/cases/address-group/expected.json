@@ -83,13 +83,6 @@
   },
   "knownFailures": [
     {
-      "check": "pst.0x1000",
-      "expected": "Dear board.\n",
-      "actual": "Dear board.\n\n",
-      "finding": "FID-050",
-      "stage": "unassigned"
-    },
-    {
       "check": "mbox.header[to]",
       "expected": [
         "group \"The Board\", \"Bo Example\" <bo@example.org>, \"\" <cara@example.org>, end of group, \"Dan Example\" <dan@example.org>"
@@ -98,13 +91,6 @@
         "\"Bo Example\" <bo@example.org>, \"cara@example.org\" <cara@example.org>, \"Dan Example\" <dan@example.org>"
       ],
       "finding": "FID-097",
-      "stage": "unassigned"
-    },
-    {
-      "check": "mbox.parts[0].content",
-      "expected": "Dear board.",
-      "actual": "Dear board.\n",
-      "finding": "FID-050",
       "stage": "unassigned"
     }
   ]

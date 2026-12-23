@@ -71,20 +71,5 @@
       "keywords": []
     }
   },
-  "knownFailures": [
-    {
-      "check": "pst.0x1000",
-      "expected": "Dear Bo, I wanted to\n",
-      "actual": "Dear Bo, I wanted to\n\n",
-      "finding": "FID-050",
-      "stage": "unassigned"
-    },
-    {
-      "check": "mbox.parts[0].content",
-      "expected": "Dear Bo, I wanted to",
-      "actual": "Dear Bo, I wanted to\n",
-      "finding": "FID-050",
-      "stage": "unassigned"
-    }
-  ]
+  "knownFailures": []
 }

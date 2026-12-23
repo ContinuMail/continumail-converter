@@ -67,20 +67,5 @@
       "keywords": []
     }
   },
-  "knownFailures": [
-    {
-      "check": "pst.0x1000",
-      "expected": "No sent time.\n",
-      "actual": "No sent time.\n\n",
-      "finding": "FID-050",
-      "stage": "unassigned"
-    },
-    {
-      "check": "mbox.parts[0].content",
-      "expected": "No sent time.",
-      "actual": "No sent time.\n",
-      "finding": "FID-050",
-      "stage": "unassigned"
-    }
-  ]
+  "knownFailures": []
 }

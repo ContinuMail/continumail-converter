@@ -67,26 +67,12 @@
   },
   "knownFailures": [
     {
-      "check": "pst.0x1000",
-      "expected": "Mass mail.\n",
-      "actual": "Mass mail.\n\n",
-      "finding": "FID-050",
-      "stage": "unassigned"
-    },
-    {
       "check": "mbox.header[to]",
       "expected": [
         "group \"undisclosed-recipients\", end of group"
       ],
       "actual": "absent",
       "finding": "FID-097",
-      "stage": "unassigned"
-    },
-    {
-      "check": "mbox.parts[0].content",
-      "expected": "Mass mail.",
-      "actual": "Mass mail.\n",
-      "finding": "FID-050",
       "stage": "unassigned"
     }
   ]

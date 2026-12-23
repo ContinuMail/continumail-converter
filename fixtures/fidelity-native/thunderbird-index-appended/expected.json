@@ -122,13 +122,6 @@
           "stage": "1A"
         },
         {
-          "check": "pst.0x1000",
-          "expected": "BODY1\n",
-          "actual": "BODY1\n\n",
-          "finding": "FID-050",
-          "stage": "unassigned"
-        },
-        {
           "check": "pst.recoverable[0]",
           "expected": "Star",
           "actual": "absent",
@@ -155,13 +148,6 @@
             "\"b@example.com\" <b@example.com>"
           ],
           "finding": "FID-097",
-          "stage": "unassigned"
-        },
-        {
-          "check": "mbox.parts[0].content",
-          "expected": "BODY1",
-          "actual": "BODY1\n",
-          "finding": "FID-050",
           "stage": "unassigned"
         },
         {
@@ -286,13 +272,6 @@
       },
       "knownFailures": [
         {
-          "check": "pst.0x1000",
-          "expected": "BODY2\n",
-          "actual": "BODY2\n\n",
-          "finding": "FID-050",
-          "stage": "unassigned"
-        },
-        {
           "check": "pst.recoverable[0]",
           "expected": "Star",
           "actual": "absent",
@@ -319,13 +298,6 @@
             "\"b@example.com\" <b@example.com>"
           ],
           "finding": "FID-097",
-          "stage": "unassigned"
-        },
-        {
-          "check": "mbox.parts[0].content",
-          "expected": "BODY2",
-          "actual": "BODY2\n",
-          "finding": "FID-050",
           "stage": "unassigned"
         },
         {
@@ -438,13 +410,6 @@
       },
       "knownFailures": [
         {
-          "check": "pst.0x1000",
-          "expected": "BODY3\n",
-          "actual": "BODY3\n\n",
-          "finding": "FID-050",
-          "stage": "unassigned"
-        },
-        {
           "check": "pst.recoverable[0]",
           "expected": "Important",
           "actual": "absent",
@@ -471,13 +436,6 @@
             "\"b@example.com\" <b@example.com>"
           ],
           "finding": "FID-097",
-          "stage": "unassigned"
-        },
-        {
-          "check": "mbox.parts[0].content",
-          "expected": "BODY3",
-          "actual": "BODY3\n",
-          "finding": "FID-050",
           "stage": "unassigned"
         },
         {
@@ -589,13 +547,6 @@
       },
       "knownFailures": [
         {
-          "check": "pst.0x1000",
-          "expected": "BODY5\n",
-          "actual": "BODY5\n\n",
-          "finding": "FID-050",
-          "stage": "unassigned"
-        },
-        {
           "check": "mbox.header[from]",
           "expected": [
             "\"\" <a@example.com>"
@@ -615,13 +566,6 @@
             "\"b@example.com\" <b@example.com>"
           ],
           "finding": "FID-097",
-          "stage": "unassigned"
-        },
-        {
-          "check": "mbox.parts[0].content",
-          "expected": "BODY5",
-          "actual": "BODY5\n",
-          "finding": "FID-050",
           "stage": "unassigned"
         }
       ]

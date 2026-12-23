@@ -71,20 +71,5 @@
       "keywords": []
     }
   },
-  "knownFailures": [
-    {
-      "check": "pst.0x1000",
-      "expected": "Both answered.\n",
-      "actual": "Both answered.\n\n",
-      "finding": "FID-050",
-      "stage": "unassigned"
-    },
-    {
-      "check": "mbox.parts[0].content",
-      "expected": "Both answered.",
-      "actual": "Both answered.\n",
-      "finding": "FID-050",
-      "stage": "unassigned"
-    }
-  ]
+  "knownFailures": []
 }

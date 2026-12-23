@@ -62,13 +62,6 @@
           "stage": "1A"
         },
         {
-          "check": "pst.0x1000",
-          "expected": "Dear board.\n",
-          "actual": "Dear board.\n\n",
-          "finding": "FID-050",
-          "stage": "unassigned"
-        },
-        {
           "check": "pst.0x0E04",
           "expected": "Bo Example; cara@example.org; Dan Example",
           "actual": "The Board: Bo Example; cara@example.org; Dan Example",
@@ -216,15 +209,7 @@
     {
       "case": "bcc-only",
       "outcome": "complete",
-      "knownFailures": [
-        {
-          "check": "pst.0x1000",
-          "expected": "Secretly.\n",
-          "actual": "Secretly.\n\n",
-          "finding": "FID-050",
-          "stage": "unassigned"
-        }
-      ]
+      "knownFailures": []
     },
     {
       "case": "bounce",
@@ -392,7 +377,7 @@
         {
           "check": "pst.0x1000",
           "expected": "--other\nContent-Type: text/plain; charset=utf-8\n\nText behind a wrong boundary\n--other--",
-          "actual": "--other\nContent-Type: text/plain; charset=utf-8\n\nText behind a wrong boundary\n--other--\n\n",
+          "actual": "--other\nContent-Type: text/plain; charset=utf-8\n\nText behind a wrong boundary\n--other--\n",
           "finding": "FID-050",
           "stage": "unassigned"
         }
@@ -521,7 +506,7 @@
         {
           "check": "pst.0x1013",
           "expected": "<p>The budget meeting is cancelled.</p>",
-          "actual": "<p>The budget meeting is cancelled.</p>\n\n",
+          "actual": "<p>The budget meeting is cancelled.</p>\n",
           "finding": "FID-050",
           "stage": "unassigned"
         },
@@ -582,15 +567,7 @@
     {
       "case": "date-received-conflict",
       "outcome": "complete",
-      "knownFailures": [
-        {
-          "check": "pst.0x1000",
-          "expected": "Wrong clock.\n",
-          "actual": "Wrong clock.\n\n",
-          "finding": "FID-050",
-          "stage": "unassigned"
-        }
-      ]
+      "knownFailures": []
     },
     {
       "case": "delay-notice",
@@ -677,54 +654,22 @@
     {
       "case": "dkim",
       "outcome": "complete",
-      "knownFailures": [
-        {
-          "check": "pst.0x1000",
-          "expected": "The provider signed  this body.\n\nTwo  spaces and a blank line count.\n",
-          "actual": "The provider signed  this body.\n\nTwo  spaces and a blank line count.\n\n",
-          "finding": "FID-050",
-          "stage": "unassigned"
-        }
-      ]
+      "knownFailures": []
     },
     {
       "case": "draft",
       "outcome": "complete",
-      "knownFailures": [
-        {
-          "check": "pst.0x1000",
-          "expected": "Dear Bo, I wanted to\n",
-          "actual": "Dear Bo, I wanted to\n\n",
-          "finding": "FID-050",
-          "stage": "unassigned"
-        }
-      ]
+      "knownFailures": []
     },
     {
       "case": "dst-autumn",
       "outcome": "complete",
-      "knownFailures": [
-        {
-          "check": "pst.0x1000",
-          "expected": "Autumn.\n",
-          "actual": "Autumn.\n\n",
-          "finding": "FID-050",
-          "stage": "unassigned"
-        }
-      ]
+      "knownFailures": []
     },
     {
       "case": "dst-spring",
       "outcome": "complete",
-      "knownFailures": [
-        {
-          "check": "pst.0x1000",
-          "expected": "Spring.\n",
-          "actual": "Spring.\n\n",
-          "finding": "FID-050",
-          "stage": "unassigned"
-        }
-      ]
+      "knownFailures": []
     },
     {
       "case": "duplicate-names",
@@ -746,15 +691,7 @@
     {
       "case": "duplicate-recipients",
       "outcome": "complete",
-      "knownFailures": [
-        {
-          "check": "pst.0x1000",
-          "expected": "Hello Bo, Bo and Bo.\n",
-          "actual": "Hello Bo, Bo and Bo.\n\n",
-          "finding": "FID-050",
-          "stage": "unassigned"
-        }
-      ]
+      "knownFailures": []
     },
     {
       "case": "empty-html",
@@ -786,7 +723,7 @@
         {
           "check": "pst.0x1000",
           "expected": "absent",
-          "actual": "\n\n",
+          "actual": "\n",
           "finding": "FID-096",
           "stage": "1B"
         }
@@ -855,7 +792,7 @@
         {
           "check": "pst.0x1000",
           "expected": "",
-          "actual": "\n\n",
+          "actual": "\n",
           "finding": "FID-098",
           "stage": "unassigned"
         }
@@ -983,15 +920,7 @@
     {
       "case": "from-line-body",
       "outcome": "complete",
-      "knownFailures": [
-        {
-          "check": "pst.0x1000",
-          "expected": "First line\nFrom here on, mbox needs quoting.\n>From a quoted reply\nLast line\n",
-          "actual": "First line\nFrom here on, mbox needs quoting.\n>From a quoted reply\nLast line\n\n",
-          "finding": "FID-050",
-          "stage": "unassigned"
-        }
-      ]
+      "knownFailures": []
     },
     {
       "case": "header-70000",
@@ -1016,80 +945,32 @@
     {
       "case": "headers",
       "outcome": "complete",
-      "knownFailures": [
-        {
-          "check": "pst.0x1000",
-          "expected": "Header test.\n",
-          "actual": "Header test.\n\n",
-          "finding": "FID-050",
-          "stage": "unassigned"
-        }
-      ]
+      "knownFailures": []
     },
     {
       "case": "html-only",
       "outcome": "complete",
-      "knownFailures": [
-        {
-          "check": "pst.0x1013",
-          "expected": "<html><body><p>Only <i>HTML</i> here</p></body></html>\n",
-          "actual": "<html><body><p>Only <i>HTML</i> here</p></body></html>\n\n",
-          "finding": "FID-050",
-          "stage": "unassigned"
-        }
-      ]
+      "knownFailures": []
     },
     {
       "case": "identical-copy-a",
       "outcome": "complete",
-      "knownFailures": [
-        {
-          "check": "pst.0x1000",
-          "expected": "Copy.\n",
-          "actual": "Copy.\n\n",
-          "finding": "FID-050",
-          "stage": "unassigned"
-        }
-      ]
+      "knownFailures": []
     },
     {
       "case": "identical-copy-b",
       "outcome": "complete",
-      "knownFailures": [
-        {
-          "check": "pst.0x1000",
-          "expected": "Copy.\n",
-          "actual": "Copy.\n\n",
-          "finding": "FID-050",
-          "stage": "unassigned"
-        }
-      ]
+      "knownFailures": []
     },
     {
       "case": "importance-high",
       "outcome": "complete",
-      "knownFailures": [
-        {
-          "check": "pst.0x1000",
-          "expected": "Act now.\n",
-          "actual": "Act now.\n\n",
-          "finding": "FID-050",
-          "stage": "unassigned"
-        }
-      ]
+      "knownFailures": []
     },
     {
       "case": "in-reply-to-two",
       "outcome": "complete",
-      "knownFailures": [
-        {
-          "check": "pst.0x1000",
-          "expected": "Both answered.\n",
-          "actual": "Both answered.\n\n",
-          "finding": "FID-050",
-          "stage": "unassigned"
-        }
-      ]
+      "knownFailures": []
     },
     {
       "case": "inline-no-content-id",
@@ -1188,15 +1069,7 @@
           "reason": "Outlook does not turn the X-Mozilla lines into read, reply, star or tag state. The lines are still in 0x007D, and we choose not to restore state from there."
         }
       ],
-      "knownFailures": [
-        {
-          "check": "pst.0x1000",
-          "expected": "Buy.\n",
-          "actual": "Buy.\n\n",
-          "finding": "FID-050",
-          "stage": "unassigned"
-        }
-      ]
+      "knownFailures": []
     },
     {
       "case": "latin1-body",
@@ -1212,13 +1085,6 @@
           },
           "finding": "FID-012",
           "stage": "1A"
-        },
-        {
-          "check": "pst.0x1000",
-          "expected": "Rødgrød med fløde på ø\n",
-          "actual": "Rødgrød med fløde på ø\n\n",
-          "finding": "FID-050",
-          "stage": "unassigned"
         }
       ]
     },
@@ -1401,7 +1267,7 @@
         {
           "check": "pst.0x1013",
           "expected": "<p>Bo Example has accepted.</p>",
-          "actual": "<p>Bo Example has accepted.</p>\n\n",
+          "actual": "<p>Bo Example has accepted.</p>\n",
           "finding": "FID-050",
           "stage": "unassigned"
         },
@@ -1571,7 +1437,7 @@
         {
           "check": "pst.0x1013",
           "expected": "<p>You are invited to the budget meeting.</p>",
-          "actual": "<p>You are invited to the budget meeting.</p>\n\n",
+          "actual": "<p>You are invited to the budget meeting.</p>\n",
           "finding": "FID-050",
           "stage": "unassigned"
         },
@@ -1766,13 +1632,6 @@
           "stage": "1A"
         },
         {
-          "check": "pst.0x1000",
-          "expected": "Written together.\n",
-          "actual": "Written together.\n\n",
-          "finding": "FID-050",
-          "stage": "unassigned"
-        },
-        {
           "check": "pst.recoverable[0]",
           "expected": "dora@example.com",
           "actual": "absent",
@@ -1843,7 +1702,7 @@
         {
           "check": "pst.0x1013",
           "expected": "<p>HTML text</p>",
-          "actual": "<p>HTML text</p>\n\n",
+          "actual": "<p>HTML text</p>\n",
           "finding": "FID-050",
           "stage": "unassigned"
         }
@@ -2097,41 +1956,18 @@
           },
           "finding": "FID-012",
           "stage": "1A"
-        },
-        {
-          "check": "pst.0x1000",
-          "expected": "Undated.\n",
-          "actual": "Undated.\n\n",
-          "finding": "FID-050",
-          "stage": "unassigned"
         }
       ]
     },
     {
       "case": "no-message-id",
       "outcome": "complete",
-      "knownFailures": [
-        {
-          "check": "pst.0x1000",
-          "expected": "Anonymous.\n",
-          "actual": "Anonymous.\n\n",
-          "finding": "FID-050",
-          "stage": "unassigned"
-        }
-      ]
+      "knownFailures": []
     },
     {
       "case": "offset-date",
       "outcome": "complete",
-      "knownFailures": [
-        {
-          "check": "pst.0x1000",
-          "expected": "Sent from the west.\n",
-          "actual": "Sent from the west.\n\n",
-          "finding": "FID-050",
-          "stage": "unassigned"
-        }
-      ]
+      "knownFailures": []
     },
     {
       "case": "pgp-encrypted",
@@ -2365,7 +2201,7 @@
         {
           "check": "pst.0x1000",
           "expected": "Your message was displayed.",
-          "actual": "Your message was displayed.\n\n",
+          "actual": "Your message was displayed.\n",
           "finding": "FID-050",
           "stage": "unassigned"
         },
@@ -2381,54 +2217,22 @@
     {
       "case": "received-26kb",
       "outcome": "complete",
-      "knownFailures": [
-        {
-          "check": "pst.0x1000",
-          "expected": "Many hops.\n",
-          "actual": "Many hops.\n\n",
-          "finding": "FID-050",
-          "stage": "unassigned"
-        }
-      ]
+      "knownFailures": []
     },
     {
       "case": "received-only",
       "outcome": "complete",
-      "knownFailures": [
-        {
-          "check": "pst.0x1000",
-          "expected": "No sent time.\n",
-          "actual": "No sent time.\n\n",
-          "finding": "FID-050",
-          "stage": "unassigned"
-        }
-      ]
+      "knownFailures": []
     },
     {
       "case": "repeated-id-first",
       "outcome": "complete",
-      "knownFailures": [
-        {
-          "check": "pst.0x1000",
-          "expected": "Text one.\n",
-          "actual": "Text one.\n\n",
-          "finding": "FID-050",
-          "stage": "unassigned"
-        }
-      ]
+      "knownFailures": []
     },
     {
       "case": "repeated-id-second",
       "outcome": "complete",
-      "knownFailures": [
-        {
-          "check": "pst.0x1000",
-          "expected": "Text two.\n",
-          "actual": "Text two.\n\n",
-          "finding": "FID-050",
-          "stage": "unassigned"
-        }
-      ]
+      "knownFailures": []
     },
     {
       "case": "replied-forwarded",
@@ -2460,15 +2264,7 @@
           "reason": "Outlook does not turn the X-Mozilla lines into read, reply, star or tag state. The lines are still in 0x007D, and we choose not to restore state from there."
         }
       ],
-      "knownFailures": [
-        {
-          "check": "pst.0x1000",
-          "expected": "Popular mail.\n",
-          "actual": "Popular mail.\n\n",
-          "finding": "FID-050",
-          "stage": "unassigned"
-        }
-      ]
+      "knownFailures": []
     },
     {
       "case": "replied-no-time",
@@ -2490,15 +2286,7 @@
           "reason": "Outlook does not turn the X-Mozilla lines into read, reply, star or tag state. The lines are still in 0x007D, and we choose not to restore state from there."
         }
       ],
-      "knownFailures": [
-        {
-          "check": "pst.0x1000",
-          "expected": "Please answer.\n",
-          "actual": "Please answer.\n\n",
-          "finding": "FID-050",
-          "stage": "unassigned"
-        }
-      ]
+      "knownFailures": []
     },
     {
       "case": "reply-to-several",
@@ -2525,13 +2313,6 @@
           },
           "finding": "FID-012",
           "stage": "1A"
-        },
-        {
-          "check": "pst.0x1000",
-          "expected": "Reply elsewhere.\n",
-          "actual": "Reply elsewhere.\n\n",
-          "finding": "FID-050",
-          "stage": "unassigned"
         }
       ]
     },
@@ -2555,28 +2336,12 @@
     {
       "case": "sender-differs",
       "outcome": "complete",
-      "knownFailures": [
-        {
-          "check": "pst.0x1000",
-          "expected": "Sent for the manager.\n",
-          "actual": "Sent for the manager.\n\n",
-          "finding": "FID-050",
-          "stage": "unassigned"
-        }
-      ]
+      "knownFailures": []
     },
     {
       "case": "sensitivity-private",
       "outcome": "complete",
-      "knownFailures": [
-        {
-          "check": "pst.0x1000",
-          "expected": "Only for you.\n",
-          "actual": "Only for you.\n\n",
-          "finding": "FID-050",
-          "stage": "unassigned"
-        }
-      ]
+      "knownFailures": []
     },
     {
       "case": "smime-in-list",
@@ -2755,15 +2520,7 @@
           "reason": "Outlook does not turn the X-Mozilla lines into read, reply, star or tag state. The lines are still in 0x007D, and we choose not to restore state from there."
         }
       ],
-      "knownFailures": [
-        {
-          "check": "pst.0x1000",
-          "expected": "Doubly marked.\n",
-          "actual": "Doubly marked.\n\n",
-          "finding": "FID-050",
-          "stage": "unassigned"
-        }
-      ]
+      "knownFailures": []
     },
     {
       "case": "star",
@@ -2783,15 +2540,7 @@
       "pendingActual": {
         "pst.{00020329-0000-0000-C000-000000000046}:Keywords": "absent"
       },
-      "knownFailures": [
-        {
-          "check": "pst.0x1000",
-          "expected": "Starred mail.\n",
-          "actual": "Starred mail.\n\n",
-          "finding": "FID-050",
-          "stage": "unassigned"
-        }
-      ]
+      "knownFailures": []
     },
     {
       "case": "subject-400",
@@ -2818,13 +2567,6 @@
           },
           "finding": "FID-004",
           "stage": "1B"
-        },
-        {
-          "check": "pst.0x1000",
-          "expected": "Long subject.\n",
-          "actual": "Long subject.\n\n",
-          "finding": "FID-050",
-          "stage": "unassigned"
         },
         {
           "check": "pst.0x0E1D",
@@ -2875,13 +2617,6 @@
           },
           "finding": "FID-012",
           "stage": "1A"
-        },
-        {
-          "check": "pst.0x1000",
-          "expected": "Emoji subject.\n",
-          "actual": "Emoji subject.\n\n",
-          "finding": "FID-050",
-          "stage": "unassigned"
         },
         {
           "check": "pst.0x0E1D",
@@ -2936,13 +2671,6 @@
           "stage": "1A"
         },
         {
-          "check": "pst.0x1000",
-          "expected": "Whitespace subject.\n",
-          "actual": "Whitespace subject.\n\n",
-          "finding": "FID-050",
-          "stage": "unassigned"
-        },
-        {
           "check": "pst.recoverable[0]",
           "expected": "  Budget   2024 \tfinal  ",
           "actual": "absent",
@@ -2966,15 +2694,7 @@
           "reason": "Outlook does not turn the X-Mozilla lines into read, reply, star or tag state. The lines are still in 0x007D, and we choose not to restore state from there."
         }
       ],
-      "knownFailures": [
-        {
-          "check": "pst.0x1000",
-          "expected": "Tagged mail.\n",
-          "actual": "Tagged mail.\n\n",
-          "finding": "FID-050",
-          "stage": "unassigned"
-        }
-      ]
+      "knownFailures": []
     },
     {
       "case": "tags-default",
@@ -2991,15 +2711,7 @@
           "reason": "Outlook does not turn the X-Mozilla lines into read, reply, star or tag state. The lines are still in 0x007D, and we choose not to restore state from there."
         }
       ],
-      "knownFailures": [
-        {
-          "check": "pst.0x1000",
-          "expected": "Tagged twice.\n",
-          "actual": "Tagged twice.\n\n",
-          "finding": "FID-050",
-          "stage": "unassigned"
-        }
-      ]
+      "knownFailures": []
     },
     {
       "case": "text-arabic",
@@ -3015,13 +2727,6 @@
           },
           "finding": "FID-012",
           "stage": "1A"
-        },
-        {
-          "check": "pst.0x1000",
-          "expected": "المبلغ هو ١٢٥٠ كرونة\n",
-          "actual": "المبلغ هو ١٢٥٠ كرونة\n\n",
-          "finding": "FID-050",
-          "stage": "unassigned"
         }
       ]
     },
@@ -3039,13 +2744,6 @@
           },
           "finding": "FID-012",
           "stage": "1A"
-        },
-        {
-          "check": "pst.0x1000",
-          "expected": "Café and ñ, not café and ñ\n",
-          "actual": "Café and ñ, not café and ñ\n\n",
-          "finding": "FID-050",
-          "stage": "unassigned"
         }
       ]
     },
@@ -3063,13 +2761,6 @@
           },
           "finding": "FID-012",
           "stage": "1A"
-        },
-        {
-          "check": "pst.0x1000",
-          "expected": "Rødgrød med fløde. ÆØÅ æøå\n",
-          "actual": "Rødgrød med fløde. ÆØÅ æøå\n\n",
-          "finding": "FID-050",
-          "stage": "unassigned"
         }
       ]
     },
@@ -3140,13 +2831,6 @@
           },
           "finding": "FID-012",
           "stage": "1A"
-        },
-        {
-          "check": "pst.0x1000",
-          "expected": "金額は１２５０クローネです。\n",
-          "actual": "金額は１２５０クローネです。\n\n",
-          "finding": "FID-050",
-          "stage": "unassigned"
         }
       ]
     },
@@ -3204,13 +2888,6 @@
           "stage": "1A"
         },
         {
-          "check": "pst.0x1000",
-          "expected": "Mass mail.\n",
-          "actual": "Mass mail.\n\n",
-          "finding": "FID-050",
-          "stage": "unassigned"
-        },
-        {
           "check": "pst.recoverable[0]",
           "expected": "undisclosed-recipients",
           "actual": "absent",
@@ -3237,15 +2914,7 @@
           "reason": "Outlook does not turn the X-Mozilla lines into read, reply, star or tag state. The lines are still in 0x007D, and we choose not to restore state from there."
         }
       ],
-      "knownFailures": [
-        {
-          "check": "pst.0x1000",
-          "expected": "New mail.\n",
-          "actual": "New mail.\n\n",
-          "finding": "FID-050",
-          "stage": "unassigned"
-        }
-      ]
+      "knownFailures": []
     },
     {
       "case": "zero-byte-attachment",

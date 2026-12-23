@@ -93,20 +93,5 @@
       "keywords": []
     }
   },
-  "knownFailures": [
-    {
-      "check": "pst.0x1000",
-      "expected": "Header test.\n",
-      "actual": "Header test.\n\n",
-      "finding": "FID-050",
-      "stage": "unassigned"
-    },
-    {
-      "check": "mbox.parts[0].content",
-      "expected": "Header test.",
-      "actual": "Header test.\n",
-      "finding": "FID-050",
-      "stage": "unassigned"
-    }
-  ]
+  "knownFailures": []
 }

@@ -70,20 +70,5 @@
       "keywords": []
     }
   },
-  "knownFailures": [
-    {
-      "check": "pst.0x1000",
-      "expected": "Secretly.\n",
-      "actual": "Secretly.\n\n",
-      "finding": "FID-050",
-      "stage": "unassigned"
-    },
-    {
-      "check": "mbox.parts[0].content",
-      "expected": "Secretly.",
-      "actual": "Secretly.\n",
-      "finding": "FID-050",
-      "stage": "unassigned"
-    }
-  ]
+  "knownFailures": []
 }

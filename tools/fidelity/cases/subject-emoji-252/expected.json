@@ -92,13 +92,6 @@
       "stage": "1B"
     },
     {
-      "check": "pst.0x1000",
-      "expected": "Emoji subject.\n",
-      "actual": "Emoji subject.\n\n",
-      "finding": "FID-050",
-      "stage": "unassigned"
-    },
-    {
       "check": "pst.0x0E1D",
       "expected": {
         "valueSha256": "66d13d5925441b7af7fa54a7082c601101b1addd2f01bdb7c904cb3ef401b782"
@@ -119,13 +112,6 @@
       },
       "finding": "FID-004",
       "stage": "1B"
-    },
-    {
-      "check": "mbox.parts[0].content",
-      "expected": "Emoji subject.",
-      "actual": "Emoji subject.\n",
-      "finding": "FID-050",
-      "stage": "unassigned"
     }
   ]
 }

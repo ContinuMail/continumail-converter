@@ -86,13 +86,6 @@
   },
   "knownFailures": [
     {
-      "check": "pst.0x1000",
-      "expected": "Reply elsewhere.\n",
-      "actual": "Reply elsewhere.\n\n",
-      "finding": "FID-050",
-      "stage": "unassigned"
-    },
-    {
       "check": "mbox.header[reply-to]",
       "expected": [
         "\"Desk Example\" <desk@example.com>, \"\" <archive@example.com>"
@@ -101,13 +94,6 @@
         "\"Desk Example\" <desk@example.com>, \"archive@example.com\" <archive@example.com>"
       ],
       "finding": "FID-097",
-      "stage": "unassigned"
-    },
-    {
-      "check": "mbox.parts[0].content",
-      "expected": "Reply elsewhere.",
-      "actual": "Reply elsewhere.\n",
-      "finding": "FID-050",
       "stage": "unassigned"
     }
   ]

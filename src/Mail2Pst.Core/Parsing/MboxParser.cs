@@ -89,6 +89,7 @@ public class MboxParser : IMailSourceParser
             ParseResult? failure = null;
             try
             {
+                raw.RemoveSeparator();
                 using var s = raw.OpenRead();
                 mime = ParseMimeMessage(s);
             }
@@ -169,6 +170,7 @@ public class MboxParser : IMailSourceParser
             string? error = null;
             try
             {
+                raw.RemoveSeparator();
                 using var s = raw.OpenRead();
                 mime = ParseMimeMessage(s);
             }

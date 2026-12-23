@@ -66,20 +66,5 @@
       "keywords": []
     }
   },
-  "knownFailures": [
-    {
-      "check": "pst.0x1013",
-      "expected": "<html><body><p>Only <i>HTML</i> here</p></body></html>\n",
-      "actual": "<html><body><p>Only <i>HTML</i> here</p></body></html>\n\n",
-      "finding": "FID-050",
-      "stage": "unassigned"
-    },
-    {
-      "check": "mbox.parts[0].content",
-      "expected": "<html><body><p>Only <i>HTML</i> here</p></body></html>",
-      "actual": "<html><body><p>Only <i>HTML</i> here</p></body></html>\n",
-      "finding": "FID-096",
-      "stage": "1B"
-    }
-  ]
+  "knownFailures": []
 }

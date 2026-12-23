@@ -74,20 +74,5 @@
       "keywords": []
     }
   },
-  "knownFailures": [
-    {
-      "check": "pst.0x1000",
-      "expected": "The provider signed  this body.\n\nTwo  spaces and a blank line count.\n",
-      "actual": "The provider signed  this body.\n\nTwo  spaces and a blank line count.\n\n",
-      "finding": "FID-050",
-      "stage": "unassigned"
-    },
-    {
-      "check": "mbox.parts[0].content",
-      "expected": "The provider signed  this body.\n\nTwo  spaces and a blank line count.",
-      "actual": "The provider signed  this body.\n\nTwo  spaces and a blank line count.\n",
-      "finding": "FID-050",
-      "stage": "unassigned"
-    }
-  ]
+  "knownFailures": []
 }

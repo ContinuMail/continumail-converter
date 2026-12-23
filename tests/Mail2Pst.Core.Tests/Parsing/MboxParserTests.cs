@@ -37,6 +37,26 @@ public class MboxParserTests
         finally { File.Delete(path); }
     }
 
+    // The blank line before the next message belongs to the mbox format, not to the mail (RFC 4155).
+    [Theory]
+    [InlineData("Text\n", "\n", "Text\r\n")]
+    [InlineData("Text\r\n", "\r\n", "Text\r\n")]
+    [InlineData("Text\n\n\n", "\n", "Text\r\n\r\n\r\n")]
+    [InlineData("Text\n", "", "Text\r\n")]            // a program that writes no blank line
+    [InlineData("", "\n", "")]
+    public void BlankLineBetweenMails_IsNotPartOfTheText(string body, string separator, string expected)
+    {
+        string path = Path.GetTempFileName();
+        try
+        {
+            string mail = "From - Mon Jan 01 00:00:00 2024\nSubject: x\n\n" + body + separator;
+            File.WriteAllText(path, mail + mail);
+            foreach (long spill in new[] { long.MaxValue, 0 })
+                Assert.All(new MboxParser(rawSpillThreshold: spill).Parse(path), r => Assert.Equal(expected, r.Message!.TextBody));
+        }
+        finally { File.Delete(path); }
+    }
+
     [Fact]
     public void Parse_ReturnsBothMessagesWithExpectedFields()
     {

@@ -76,20 +76,5 @@
       "keywords": []
     }
   },
-  "knownFailures": [
-    {
-      "check": "pst.0x1000",
-      "expected": "Hello Bo, Bo and Bo.\n",
-      "actual": "Hello Bo, Bo and Bo.\n\n",
-      "finding": "FID-050",
-      "stage": "unassigned"
-    },
-    {
-      "check": "mbox.parts[0].content",
-      "expected": "Hello Bo, Bo and Bo.",
-      "actual": "Hello Bo, Bo and Bo.\n",
-      "finding": "FID-050",
-      "stage": "unassigned"
-    }
-  ]
+  "knownFailures": []
 }

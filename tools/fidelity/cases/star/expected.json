@@ -76,20 +76,5 @@
     "pst.0x1090": 2,
     "pst.{00020329-0000-0000-C000-000000000046}:Keywords": "absent"
   },
-  "knownFailures": [
-    {
-      "check": "pst.0x1000",
-      "expected": "Starred mail.\n",
-      "actual": "Starred mail.\n\n",
-      "finding": "FID-050",
-      "stage": "unassigned"
-    },
-    {
-      "check": "mbox.parts[0].content",
-      "expected": "Starred mail.",
-      "actual": "Starred mail.\n",
-      "finding": "FID-050",
-      "stage": "unassigned"
-    }
-  ]
+  "knownFailures": []
 }

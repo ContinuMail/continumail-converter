@@ -92,13 +92,6 @@
       "stage": "1B"
     },
     {
-      "check": "pst.0x1000",
-      "expected": "Long subject.\n",
-      "actual": "Long subject.\n\n",
-      "finding": "FID-050",
-      "stage": "unassigned"
-    },
-    {
       "check": "pst.0x0E1D",
       "expected": {
         "valueSha256": "3071389a59b9deeeb94afacbcc661e6deb0819e6220e35fbc443dbe57c67aa7c"
@@ -119,13 +112,6 @@
       },
       "finding": "FID-004",
       "stage": "1B"
-    },
-    {
-      "check": "mbox.parts[0].content",
-      "expected": "Long subject.",
-      "actual": "Long subject.\n",
-      "finding": "FID-050",
-      "stage": "unassigned"
     }
   ]
 }

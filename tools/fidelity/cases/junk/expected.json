@@ -78,20 +78,5 @@
       "Junk"
     ]
   },
-  "knownFailures": [
-    {
-      "check": "pst.0x1000",
-      "expected": "Buy.\n",
-      "actual": "Buy.\n\n",
-      "finding": "FID-050",
-      "stage": "unassigned"
-    },
-    {
-      "check": "mbox.parts[0].content",
-      "expected": "Buy.",
-      "actual": "Buy.\n",
-      "finding": "FID-050",
-      "stage": "unassigned"
-    }
-  ]
+  "knownFailures": []
 }

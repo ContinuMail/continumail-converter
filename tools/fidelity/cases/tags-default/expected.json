@@ -83,20 +83,6 @@
   },
   "knownFailures": [
     {
-      "check": "pst.0x1000",
-      "expected": "Tagged twice.\n",
-      "actual": "Tagged twice.\n\n",
-      "finding": "FID-050",
-      "stage": "unassigned"
-    },
-    {
-      "check": "mbox.parts[0].content",
-      "expected": "Tagged twice.",
-      "actual": "Tagged twice.\n",
-      "finding": "FID-050",
-      "stage": "unassigned"
-    },
-    {
       "check": "mbox.state.keywords",
       "expected": [
         "$label1",

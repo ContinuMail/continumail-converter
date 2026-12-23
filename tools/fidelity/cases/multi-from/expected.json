@@ -77,13 +77,6 @@
   },
   "knownFailures": [
     {
-      "check": "pst.0x1000",
-      "expected": "Written together.\n",
-      "actual": "Written together.\n\n",
-      "finding": "FID-050",
-      "stage": "unassigned"
-    },
-    {
       "check": "mbox.header[from]",
       "expected": [
         "\"Anna Example\" <anna@example.com>, \"Dora Example\" <dora@example.com>"
@@ -93,13 +86,6 @@
       ],
       "finding": "FID-011",
       "stage": "1A"
-    },
-    {
-      "check": "mbox.parts[0].content",
-      "expected": "Written together.",
-      "actual": "Written together.\n",
-      "finding": "FID-050",
-      "stage": "unassigned"
     }
   ]
 }

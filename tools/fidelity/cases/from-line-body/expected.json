@@ -66,20 +66,5 @@
       "keywords": []
     }
   },
-  "knownFailures": [
-    {
-      "check": "pst.0x1000",
-      "expected": "First line\nFrom here on, mbox needs quoting.\n>From a quoted reply\nLast line\n",
-      "actual": "First line\nFrom here on, mbox needs quoting.\n>From a quoted reply\nLast line\n\n",
-      "finding": "FID-050",
-      "stage": "unassigned"
-    },
-    {
-      "check": "mbox.parts[0].content",
-      "expected": "First line\nFrom here on, mbox needs quoting.\n>From a quoted reply\nLast line",
-      "actual": "First line\nFrom here on, mbox needs quoting.\n>From a quoted reply\nLast line\n",
-      "finding": "FID-050",
-      "stage": "unassigned"
-    }
-  ]
+  "knownFailures": []
 }
