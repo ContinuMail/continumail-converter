@@ -15,4 +15,6 @@ public class MailAttachment
     /// <summary>The HTML body shows this file, so it belongs to the text and not to the list of attachments.</summary>
     public bool IsInline { get; set; }
     public AttachmentContent Content { get; set; } = AttachmentContent.FromBytes([]);
+    /// <summary>Hash of the file in the original mail, when it is known.</summary>
+    internal byte[]? Sha256 { get; set; }
 }

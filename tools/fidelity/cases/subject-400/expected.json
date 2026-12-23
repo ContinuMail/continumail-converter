@@ -112,6 +112,13 @@
       },
       "finding": "FID-004",
       "stage": "1B"
+    },
+    {
+      "check": "outcome",
+      "expected": "complete",
+      "actual": "incomplete",
+      "finding": "FID-004",
+      "stage": "1B"
     }
   ]
 }

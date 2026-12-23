@@ -2537,6 +2537,13 @@
           },
           "finding": "FID-004",
           "stage": "1B"
+        },
+        {
+          "check": "outcome",
+          "expected": "complete",
+          "actual": "incomplete",
+          "finding": "FID-004",
+          "stage": "1B"
         }
       ]
     },
@@ -2585,6 +2592,13 @@
           "actual": {
             "valueSha256": "5a4df39abdc620be9891f45e48193cd5d196e8a503452634dde2c2df58d7fe78"
           },
+          "finding": "FID-004",
+          "stage": "1B"
+        },
+        {
+          "check": "outcome",
+          "expected": "complete",
+          "actual": "incomplete",
           "finding": "FID-004",
           "stage": "1B"
         }

@@ -119,12 +119,20 @@ public class PstWriter
         // Pre-flight: if already cancelled, create nothing so DeletedFiles stays empty.
         cancellationToken.ThrowIfCancellationRequested();
         _activeCancellationToken = cancellationToken;
+        _expected.Clear();
         _attachmentWriter = new AttachmentWriter(StreamingThresholdBytes, _attachmentStreamingDisabled);
 
         var contactWriter = new ContactWriter();
         var partManager = new PstPartManager(
             plan.Name, outputDirectory, plan.MaxSizeBytes, _checkIntervalMessages,
-            writeMessage: (file, folder, message) => WriteMessageCore(file, folder, message),
+            writeMessage: (file, folder, message) =>
+            {
+                string subject = SanitizeSubject(message.Subject);
+                if (subject != (message.Subject ?? ""))
+                    report.RecordWarning(message.Source, "The subject was shortened or lost control characters.", "content-changed");
+                _expected.Add(new(PstReadback.Of(message, folder.NodeID.Value, subject), message.Source));
+                WriteMessageCore(file, folder, message);
+            },
             writeContact: (file, folder, contact) => contactWriter.WriteContact(file, folder, contact),
             writeTask: WriteTaskCore,
             writeAppointment: WriteAppointmentCore,
@@ -675,6 +683,10 @@ public class PstWriter
     // deterministic write failure without contriving exotic message data. Production
     // behavior is unchanged — it simply calls WriteMessage. internal: visible to the
     // test assembly via InternalsVisibleTo("Mail2Pst.Core.Tests").
+    /// <summary>What the files of the last <c>WritePlan</c> must hold, for <see cref="PstReadback"/>.</summary>
+    internal IReadOnlyList<ExpectedMail> Expected => _expected;
+    private readonly List<ExpectedMail> _expected = new();
+
     internal virtual void WriteMessageCore(PSTFile file, PSTFolder folder, MailMessage message)
         => WriteMessage(file, folder, message);
 
@@ -881,7 +893,7 @@ public class PstWriter
     // Windows FILETIME epoch is 1601-01-01. DateTime.ToFileTimeUtc() throws
     // ArgumentOutOfRangeException for dates before that, which would skip the
     // whole message. Clamp to the valid range instead.
-    private static readonly DateTime MinFileTime = new DateTime(1601, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+    internal static readonly DateTime MinFileTime = new DateTime(1601, 1, 1, 0, 0, 0, DateTimeKind.Utc);
 
     private static DateTime ClampToFileTimeRange(DateTime utcDate) =>
         utcDate < MinFileTime ? MinFileTime : utcDate;

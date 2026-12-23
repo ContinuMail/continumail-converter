@@ -52,6 +52,7 @@ internal static class MailInventory
             while (at < files.Count && !Same(files[at], hash, length)) at++;
             if (at == files.Count) { unmatched.Add(leaf); continue; }
             used[at] = true;
+            files[at].Sha256 = hash;
             next = at + 1;
         }
 

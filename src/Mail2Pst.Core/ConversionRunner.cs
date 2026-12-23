@@ -375,6 +375,7 @@ public class ConversionRunner
                     // final name. A failure is not a cancellation, so it ends the run as a fatal error.
                     try { PstOutputVerifier.Verify(files, report.TotalWrittenItems - before); }
                     catch (Exception ex) { ex.Data["UnverifiedOutputs"] = files.ToArray(); throw; }
+                    PstReadback.Compare(files, _writer.Expected, report, cancellationToken);
 
                     RunOutcome outcome = report.OutcomeOf(i);
                     if (outcome <= RunOutcome.CompleteWithLimitations)
