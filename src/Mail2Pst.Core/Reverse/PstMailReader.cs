@@ -587,6 +587,11 @@ public static class PstMailReader
             onWarning?.Report("follow-up-omitted", $"The dates, reminder, text, colour or completion of the follow-up flag of {message} was not exported.");
         bool Has(PropertyID? id) => id is { } known && Optional(() => note.PC.GetRecordByPropertyID(known), $"the flag of {message}", onWarning) is not null;
 
+        // Who did not get the mail, or when and where the meeting is, is in properties of their own.
+        string? type = Text(PropertyID.PidTagMessageClass, "message class");
+        if (type is not null && (IsClass(type, "REPORT") || IsClass(type, "IPM.Schedule")))
+            onWarning?.Report("special-item-partial", $"Exported only the title, text, people and attachments of {message}: it is a {(IsClass(type, "REPORT") ? "delivery report" : "meeting message")}.");
+
         return new PstMailMessage(
             Subject: budget.Add(Optional(() => note.Subject, $"the subject of {message}", onWarning)),
             FromAddress: from,
@@ -622,7 +627,7 @@ public static class PstMailReader
             DeliveryTime = ReadDeliveryTime(note, onWarning),
             MessageCodepage = ReadMessageCodepage(note, folder, onWarning),
             ReplyRecipientEntries = ReadReplyEntries(note, onWarning),
-            MessageClass = Text(PropertyID.PidTagMessageClass, "message class"),
+            MessageClass = type,
         };
     }
 

@@ -19,6 +19,11 @@
         "outcome": "incomplete",
         "issues": [
           {
+            "code": "special-item-partial",
+            "origin": "converter",
+            "count": 4
+          },
+          {
             "code": "stored-value-unverified",
             "origin": "converter",
             "count": 1

@@ -9,6 +9,7 @@ using System.Reflection;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
+using Mail2Pst.Core.Reporting;
 using Mail2Pst.Core.Reverse;
 using MimeKit;
 using PSTFileFormat;
@@ -310,6 +311,54 @@ public class DamagedPstExportTests
         note.PC.SetBytesProperty(PropertyID.PidTagRtfCompressed, rtf);
         s.Add(note);
     });
+
+    private static string[] Codes(Result r) => r.Report.Issues.Select(i => i.Code).ToArray();
+
+    // The formatting is only in the RTF. Text marked as made from plain text has none.
+    [Theory]
+    [InlineData(@"{\rtf1\ansi\pard {\b Bold} text}", new[] { "part-omitted" })]
+    [InlineData(@"{\rtf1\ansi\fromtext\pard Bold text}", new string[0])]
+    public void FormattingBesideAPlainText_IsReported(string rtf, string[] codes) =>
+        Assert.Equal(codes, Codes(Rtf(UncompressedRtf(rtf), "Bold text")));
+
+    [Theory]
+    [InlineData(0x1090, 2)]     // PidTagFlagStatus
+    [InlineData(0x1081, 102)]   // PidTagLastVerbExecuted
+    public void StateOfAnAttachedEmail_IsReported(int property, int value)
+    {
+        Result One(bool set) => Export(s =>
+        {
+            Note outer = s.New("Outer", body: "a"), inner = s.New("Inner", body: "b");
+            if (set) inner.PC.SetInt32Property((PropertyID)property, value);
+            s.Embed(outer, inner, "Inner");
+            s.Add(outer);
+        });
+        Assert.Empty(Codes(One(false)));
+        Assert.Equal(new[] { "part-omitted" }, Codes(One(true)));
+    }
+
+    // Who did not get the mail and when the meeting is are in properties of their own. An mbox mail made from the text alone lacks them.
+    [Theory]
+    [InlineData("REPORT.IPM.Note.NDR", null)]
+    [InlineData("REPORT.IPM.Note.IPNRN", "Your message was read")]
+    [InlineData("report.IPM.Schedule.Meeting.Request.DR", null)]
+    [InlineData("IPM.Schedule.Meeting.Request", null)]
+    [InlineData("IPM.Schedule.Meeting.Resp.Pos", "Yes")]
+    public void ReportsAndMeetings_SayWhatTheyLose(string type, string? body)
+    {
+        var r = Export(s =>
+        {
+            s.Add(s.New("Special", type, body));
+            Note outer = s.New("Outer", body: "a");
+            s.Embed(outer, s.New("Inner", type, body), "Inner");
+            s.Add(outer);
+            s.Add(s.New("Post", "IPM.Post", "text"));
+        });
+        Assert.Equal(RunOutcome.Incomplete, r.Report.Outcome);
+        Assert.Equal(new[] { ("special-item-partial", 1), ("special-item-partial", 2) }, r.Report.Issues.Select(i => (i.Code, int.Parse(i.ItemReference!.Split('/', ':', '#')[^1]))));
+        Assert.Equal(body ?? "", r.Get("Special").TextBody.TrimEnd());
+        Assert.DoesNotContain(r.Report.Warnings, w => w.Contains("Special") || w.Contains("Inner"));
+    }
 
     [Fact]
     public void EncapsulatedRtfWithoutHtml_FallsBackToTheRtfText()
