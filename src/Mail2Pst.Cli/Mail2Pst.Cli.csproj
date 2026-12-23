@@ -11,6 +11,9 @@
          still size-independent and modest. See docs/pst-engine-benchmarks.md. -->
     <ServerGarbageCollection>true</ServerGarbageCollection>
     <ConcurrentGarbageCollection>true</ConcurrentGarbageCollection>
+    <!-- Runs last seconds. Profiling the code to compile it a second time cost 1.6 of 5.5 s on a small export
+         and gained nothing on 20,891 mails. -->
+    <TieredPGO>false</TieredPGO>
   </PropertyGroup>
   <ItemGroup>
     <!-- Mail bodies are often over 85 kB. As large objects, each few of them would cost a full garbage collection. -->
