@@ -36,7 +36,7 @@ public class ConversionRunner
         _writer = new PstWriter(checkIntervalMessages, progressIntervalMessages);
     }
 
-    public ConversionReport Run(ConversionConfig config, string outputDirectory, Action<ConversionProgressEvent>? onProgress = null, CancellationToken cancellationToken = default, DurableMemoryObserver? memoryObserver = null, int precomputedTotalMessages = -1, bool skipTasks = false, bool skipAppointments = false)
+    public ConversionReport Run(ConversionConfig config, string outputDirectory, Action<ConversionProgressEvent>? onProgress = null, CancellationToken cancellationToken = default, DurableMemoryObserver? memoryObserver = null, int precomputedTotalMessages = -1, bool skipTasks = false, bool skipAppointments = false, Action<ConversionReport>? prepare = null)
     {
         // Validate the config up front (output names, duplicates, sizes, sources)
         // so problems fail loudly before any output file is created.
@@ -48,9 +48,14 @@ public class ConversionRunner
         // Mirror-mode planning warnings (folder-name sanitization / collision disambiguation). Recorded
         // into the report now; the live WarningEvents are emitted after the ScanEvent below so the
         // documented event order (scan before any warning) is preserved.
+        prepare?.Invoke(report);   // what the caller already knows is missing decides whether anything is published
         var planningWarnings = plans.SelectMany(p => p.PlanningWarnings.Classified()).ToList();
-        foreach (var planningWarning in planningWarnings)
-            report.RecordWarning(new SourceReference { SourcePath = "", Identifier = "(mapping)" }, planningWarning.Message, planningWarning.Code, planningWarning.Origin);
+        for (int i = 0; i < plans.Count; i++)
+        {
+            report.CurrentOutput = i;
+            foreach (var planningWarning in plans[i].PlanningWarnings.Classified())
+                report.RecordWarning(new SourceReference { SourcePath = "", Identifier = "(mapping)" }, planningWarning.Message, planningWarning.Code, planningWarning.Origin);
+        }
 
         var enrichmentOptions = new MsfEnrichmentOptions
         {
@@ -68,6 +73,8 @@ public class ConversionRunner
                 ParserRegistry.Get(mapping.Source.Type);
                 report.NameSource(mapping.Source.Path, FolderPathDisplay.Join(mapping.TargetFolderPath));
             }
+            // Files are written in a folder of their own, so look for taken names here and before any work.
+            PstPartManager.EnsureOutputDoesNotExist(plan.Name, outputDirectory);
         }
 
         int total = 0;
@@ -127,11 +134,11 @@ public class ConversionRunner
             List<PlannedAppointment> PlannedAppointments,
             List<IReadOnlyList<string>> AppointmentFolders)>();
 
-        bool verifying = false;
         try
         {
             foreach (PstOutputPlan plan in plans)
             {
+                report.CurrentOutput = bundles.Count;
                 IEnumerable<PlannedMessage> plannedMessages = EnumeratePlannedMessages(plan, report, enrichmentOptions, onProgress);
 
                 // Assemble contacts for this output group before handing off to the writer.
@@ -357,37 +364,53 @@ public class ConversionRunner
                 config.ProfilePath, report.CalendarCategoryNames, includeStarCategory: hasMail);
 
             // Phase 2: write every output group now that the global FAI is known.
-            foreach (var bundle in bundles)
+            for (int i = 0; i < bundles.Count; i++)
             {
-                List<string> outputFiles = _writer.WritePlan(
-                    bundle.Plan, bundle.PlannedMessages, bundle.Planned, bundle.ContactFolders,
-                    bundle.PlannedTasks, bundle.TaskFolders, bundle.PlannedAppointments, bundle.AppointmentFolders,
-                    outputDirectory, report, total, onProgress, cancellationToken, memoryObserver, faiXml);
-                report.AddOutputFiles(outputFiles);
-            }
+                var bundle = bundles[i];
+                report.CurrentOutput = i;
+                cancellationToken.ThrowIfCancellationRequested();
+                StagedOutput staged = StagedOutput.Create(outputDirectory, bundle.Plan.Name);
+                try
+                {
+                    int before = report.TotalWrittenItems;
+                    List<string> files = _writer.WritePlan(
+                        bundle.Plan, bundle.PlannedMessages, bundle.Planned, bundle.ContactFolders,
+                        bundle.PlannedTasks, bundle.TaskFolders, bundle.PlannedAppointments, bundle.AppointmentFolders,
+                        staged.DirectoryPath, report, total, onProgress, cancellationToken, memoryObserver, faiXml);
 
-            // Post-conversion smoke test: prove every written PST opens and holds exactly the
-            // messages we counted, before this run can be reported as `done`. A failure throws
-            // InvalidDataException (not OperationCanceledException), so it is NOT caught below —
-            // it propagates out of Run to the CLI's fatal error path. Runs only here, on the
-            // fully-successful path: cancellation throws out of the loop above and never reaches
-            // this line, and the writer's own fatal aborts have already propagated.
-            verifying = true;
-            PstOutputVerifier.Verify(report.OutputFiles, report.TotalWrittenItems);
+                    // Prove that every PST of this output opens and holds what we counted, before it gets its
+                    // final name. A failure is not a cancellation, so it ends the run as a fatal error.
+                    try { PstOutputVerifier.Verify(files, report.TotalWrittenItems - before); }
+                    catch (Exception ex) { ex.Data["UnverifiedOutputs"] = files.ToArray(); throw; }
+
+                    RunOutcome outcome = report.OutcomeOf(i);
+                    if (outcome <= RunOutcome.CompleteWithLimitations)
+                        report.AddOutputFiles(staged.Publish(files.ConvertAll(f => Path.GetFileName(f)!)));
+                    else
+                    {
+                        staged.SetState(outcome == RunOutcome.SourceDamaged ? StagedState.AwaitingAcceptance : StagedState.Withheld);
+                        report.AddPartial(staged);
+                    }
+                }
+                catch
+                {
+                    report.RemoveOutputFilesIn(staged.DirectoryPath);
+                    if (staged.KeepFinishedOrRemove()) report.AddPartial(staged);
+                    throw;
+                }
+            }
         }
         catch (OperationCanceledException)
         {
-            // The writer already deleted the in-progress part and recorded both the
-            // deletion and any surviving completed parts on the report.
+            // The writer already deleted the in-progress part and recorded that. Completed parts
+            // stay in the partial folder, and outputs published earlier in this run stay published.
             report.MarkCancelled();
         }
         catch (Exception ex)
         {
             // Keep the original exception and include completed parts from earlier output groups.
-            // A failed check does not say which file is bad, so none of them counts as completed.
-            string[] files = report.OutputFiles.ToArray();
-            ex.Data["CompletedOutputs"] = verifying ? Array.Empty<string>() : files;
-            if (verifying) ex.Data["UnverifiedOutputs"] = files;
+            ex.Data["CompletedOutputs"] = report.OutputFiles.ToArray();
+            ex.Data["Partials"] = report.Partials.Select(p => p.DirectoryPath).ToArray();
             throw;
         }
 

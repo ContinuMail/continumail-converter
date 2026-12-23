@@ -53,7 +53,7 @@ public class PrefsTagNameRoundTripTests
                 },
             };
             ConversionReport report = new ConversionRunner().Run(config, outDir);
-            ReadBackMessage m = PstReader.Read(report.OutputFiles).SelectMany(f => f.Messages).Single();
+            ReadBackMessage m = PstReader.Read(report.WrittenFiles()).SelectMany(f => f.Messages).Single();
             return m.Categories;
         }
         finally

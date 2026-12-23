@@ -341,8 +341,9 @@ class Pipeline:
             return None, None
         folder = self._folder()
         run = execute([*self.cli, "export", "--input", str(pst), "--output", str(folder / "out")], folder)
-        files = {p.relative_to(folder / "out").as_posix(): p.read_bytes()
-                 for p in sorted((folder / "out").rglob("*")) if p.is_file() and p.stat().st_size}
+        # An export with losses stays in its "partial" folder, which is judged all the same.
+        out = next(iter([p for p in (folder / "out", *folder.glob("out.partial-*/out")) if p.is_dir()]), folder / "out")
+        files = {p.relative_to(out).as_posix(): p.read_bytes() for p in sorted(out.rglob("*")) if p.is_file() and p.stat().st_size}
         if not files:
             self.problems.append(f"run.export: exit {run.exit} without any mail. {self._message(run)}")
         return run, files

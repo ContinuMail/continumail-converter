@@ -30,7 +30,7 @@ public class PstReaderTests
             },
         };
         var report = new ConversionRunner().Run(config, outDir);
-        return (report.OutputFiles, outDir);
+        return (report.WrittenFiles(), outDir);
     }
 
     [Fact]
@@ -97,7 +97,7 @@ public class PstReaderTests
             };
             var report = new ConversionRunner().Run(config, outDir);
 
-            var allNames = PstReader.Read(report.OutputFiles)
+            var allNames = PstReader.Read(report.WrittenFiles())
                 .SelectMany(f => f.Messages).SelectMany(m => m.AttachmentNames).ToList();
 
             // Anchors below are real fixture values; if one fails, open

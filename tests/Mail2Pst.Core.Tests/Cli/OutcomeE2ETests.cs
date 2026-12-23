@@ -164,18 +164,6 @@ public sealed class OutcomeE2ETests : IDisposable
         Assert.Contains(blocked, run.stderr);
     }
 
-    [Fact]
-    public async Task Convert_ReportFailure_ListsFinishedParts()
-    {
-        root.CreateSubdirectory("conversion-report.json");
-        var run = await RunCliAsync("convert", "--config", "fixtures/sample-config.json", "--output", root.FullName);
-        Assert.Equal(1, run.exit);
-        var error = Events(run.stdout).Last();
-        Assert.Equal("error", error.GetProperty("type").GetString());
-        var output = Assert.Single(error.GetProperty("outputs").EnumerateArray());
-        Assert.True(File.Exists(output.GetString()));
-    }
-
     private static JsonElement Terminal(string stdout, string outcome)
     {
         var events = Events(stdout);

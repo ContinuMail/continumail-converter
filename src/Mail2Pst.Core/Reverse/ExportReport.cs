@@ -40,6 +40,8 @@ public sealed class ExportReport : FidelityReport
     public int MessagesExported { get; private set; }
     public int FoldersWritten { get; private set; }
     public IReadOnlyList<string> MboxFiles { get; private set; } = Array.Empty<string>();
+    /// <summary>Where the mail is when it was not published to <see cref="OutputRoot"/>.</summary>
+    internal string? StagedIn { get; private set; }
     public TimeSpan Elapsed { get; private set; }
 
     public IReadOnlyList<string> Warnings { get { lock (ReportLock) return _warnings.Select(w => w.Detail).ToArray(); } }
@@ -78,11 +80,12 @@ public sealed class ExportReport : FidelityReport
     }
 
     /// <summary>Folds the writer's result and the run duration into the report. Called once by the runner.</summary>
-    internal void Complete(MboxTreeWriteResult result, TimeSpan elapsed)
+    internal void Complete(MboxTreeWriteResult result, TimeSpan elapsed, string? stagedIn = null)
     {
         MessagesExported = result.MessagesWritten;
         FoldersWritten = result.FoldersWritten;
         MboxFiles = result.MboxFiles.ToArray();   // snapshot — do not retain the writer's backing list
+        StagedIn = stagedIn;
         Elapsed = elapsed;
     }
 
@@ -91,6 +94,7 @@ public sealed class ExportReport : FidelityReport
         string outcome;
         ReportIssue[] issues;
         ReportSource[] sources;
+        ReportPartial[] partials;
         string[] warnings;
         ExportSkip[] skipped;
         lock (ReportLock)
@@ -98,6 +102,7 @@ public sealed class ExportReport : FidelityReport
             outcome = OutcomeName;
             issues = SerializedIssues();
             sources = SerializedSources();
+            partials = SerializedPartials();
             warnings = _warnings.Select(w => w.Code).ToArray();
             skipped = SafeSkips();
         }
@@ -112,6 +117,7 @@ public sealed class ExportReport : FidelityReport
             outcome,
             issues,
             sources,
+            partials,
             foldersUnreadable = FoldersUnreadable,
             outputRoot = OutputRoot,
             messagesExported = MessagesExported,

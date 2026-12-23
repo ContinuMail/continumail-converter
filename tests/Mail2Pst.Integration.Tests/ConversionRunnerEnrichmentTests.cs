@@ -46,7 +46,7 @@ public class ConversionRunnerEnrichmentTests
         };
         var runner = new ConversionRunner();
         ConversionReport report = runner.Run(config, outDir);
-        var read = PstReader.Read(report.OutputFiles).SelectMany(f => f.Messages).ToList();
+        var read = PstReader.Read(report.WrittenFiles()).SelectMany(f => f.Messages).ToList();
         return (read, report);
     }
 

@@ -12,6 +12,7 @@ using Mail2Pst.Core;
 using Mail2Pst.Core.Config;
 using Mail2Pst.Core.Progress;
 using Mail2Pst.Core.Reporting;
+using Mail2Pst.Core.Writing;
 
 namespace Mail2Pst.Cli;
 
@@ -88,6 +89,7 @@ internal static class ConvertCommand
         });
 
         IReadOnlyList<string> completed = Array.Empty<string>();
+        var leftovers = StagedOutput.FindLeftovers(outputDir);
         var stopwatch = System.Diagnostics.Stopwatch.StartNew();
 
         try
@@ -118,7 +120,7 @@ internal static class ConvertCommand
                             reason = UserMessage.ForWarning(w.Code, w.Reason, "Conversion warning"), code = w.Code });
                         break;
                 }
-            }, cts.Token, precomputedTotalMessages: resolved.ExpectedTotal, skipTasks: resolved.NoTasks, skipAppointments: resolved.NoAppointments);
+            }, cts.Token, precomputedTotalMessages: resolved.ExpectedTotal, skipTasks: resolved.NoTasks, skipAppointments: resolved.NoAppointments, prepare: r => RecordDiscovery(resolved, r));
 
             stopwatch.Stop();
 
@@ -131,6 +133,9 @@ internal static class ConvertCommand
                     type = "cancelled",
                     deleted = report.DeletedFiles,
                     outputs = report.OutputFiles,
+                    partial = report.Partials.FirstOrDefault()?.DirectoryPath,
+                    partials = report.Partials.Select(p => p.DirectoryPath),
+                    leftovers,
                     converted = report.ConvertedCount,
                     skipped = report.SkippedCount,
                     sourcesSkipped = report.SourcesSkipped,
@@ -141,36 +146,8 @@ internal static class ConvertCommand
             }
 
             completed = report.OutputFiles;
-            if (resolved.Discovery is { } discovery)
-            {
-                // Most skips have a matching warning. Count each omitted entry once.
-                foreach (var skip in discovery.Skipped)
-                {
-                    if (skip.Code == "metadata-files-skipped") continue;
-                    report.RecordSourceSkipped("", "Profile entry skipped.", "profile-" + skip.Code);
-                }
-                // Every other warning is an issue too. A new code counts as a loss until someone decides otherwise.
-                var skipped = discovery.Skipped.Select(s => (s.Code, s.Path)).ToHashSet();
-                var storesRead = resolved.Config!.Outputs.SelectMany(o => o.Calendars).Select(c => Path.GetFullPath(c.StorePath))
-                    .ToHashSet(StringComparer.OrdinalIgnoreCase);
-                bool calendars = !resolved.NoTasks || !resolved.NoAppointments;
-                foreach (var warning in discovery.Warnings)
-                {
-                    if (skipped.Contains((warning.Code, warning.Path))) continue;
-                    if (warning.Code.Contains("calendar", StringComparison.Ordinal) && !calendars) continue;
-                    // The run read this store itself and recorded the same warnings.
-                    if (warning.Code == "calendar-reader-warning" && storesRead.Contains(Path.GetFullPath(warning.Path))) continue;
-                    // Imported in full, only without a name or an account to file it under.
-                    bool harmless = warning.Code is "unregistered-calendar" or "calendar-ambiguous-account" or "addressbook-ambiguous-account";
-                    report.RecordIssue(new("profile-" + warning.Code, harmless ? IssueOrigin.Notice : IssueOrigin.Converter, "", warning.Message));
-                }
-            }
-
-            string reportJsonPath = Path.Combine(outputDir, "conversion-report.json");
-            File.WriteAllText(reportJsonPath, report.ToJson());
-
-            string reportTxtPath = Path.Combine(outputDir, "conversion-report.txt");
-            File.WriteAllText(reportTxtPath, report.ToSummary());
+            string reportJsonPath = ReportFiles.Write(Path.Combine(outputDir, "conversion-report"), report.ToJson(), report.ToSummary());
+            foreach (var staged in report.Partials) staged.SetReport(reportJsonPath);
 
             // Built from the report's GLOBAL union of calendar/task category names across all output
             // groups; each PST only bakes its own per-plan subset, so for a multi-output config this
@@ -188,6 +165,9 @@ internal static class ConvertCommand
                 sourcesSkipped = report.SourcesSkipped,
                 warnings = report.WarningCount,
                 outputs = report.OutputFiles,
+                partial = report.Partials.FirstOrDefault()?.DirectoryPath,
+                partials = report.Partials.Select(p => p.DirectoryPath),
+                leftovers,
                 outputDirectory = outputDir,
                 report = reportJsonPath,
                 elapsedMs = stopwatch.ElapsedMilliseconds,
@@ -211,7 +191,7 @@ internal static class ConvertCommand
         catch (ConfigValidationException ex)
         {
             // Describes the caller's own configuration, never mail content.
-            CliArgs.WriteJsonLine(new { type = "error", stage = "convert", message = ex.Message, fatal = true, outputs = completed });
+            CliArgs.WriteJsonLine(new { type = "error", stage = "convert", message = ex.Message, fatal = true, outputs = completed, leftovers });
             Console.Error.WriteLine($"Config error: {ex.Message}");
             return 1;
         }
@@ -219,7 +199,9 @@ internal static class ConvertCommand
         {
             string message = UserMessage.ForError(ex, "Conversion failed.");
             var outputs = ex.Data["CompletedOutputs"] as string[] ?? completed;
+            var partials = ex.Data["Partials"] as string[] ?? Array.Empty<string>();
             CliArgs.WriteJsonLine(new { type = "error", stage = "convert", message, fatal = true, outputs,
+                partial = partials.FirstOrDefault(), partials, leftovers,
                 unverifiedOutputs = ex.Data["UnverifiedOutputs"] as string[] ?? Array.Empty<string>() });
             Console.Error.WriteLine(message);
             return 1;
@@ -227,6 +209,35 @@ internal static class ConvertCommand
         finally
         {
             // No temp template to clean up — output is created from scratch.
+        }
+    }
+
+    // Runs before the conversion, because what discovery left out decides whether anything is published.
+    private static void RecordDiscovery(ConvertResolution resolved, ConversionReport report)
+    {
+        if (resolved.Discovery is { } discovery)
+        {
+            // Most skips have a matching warning. Count each omitted entry once.
+            foreach (var skip in discovery.Skipped)
+            {
+                if (skip.Code == "metadata-files-skipped") continue;
+                report.RecordSourceSkipped("", "Profile entry skipped.", "profile-" + skip.Code);
+            }
+            // Every other warning is an issue too. A new code counts as a loss until someone decides otherwise.
+            var skipped = discovery.Skipped.Select(s => (s.Code, s.Path)).ToHashSet();
+            var storesRead = resolved.Config!.Outputs.SelectMany(o => o.Calendars).Select(c => Path.GetFullPath(c.StorePath))
+                .ToHashSet(StringComparer.OrdinalIgnoreCase);
+            bool calendars = !resolved.NoTasks || !resolved.NoAppointments;
+            foreach (var warning in discovery.Warnings)
+            {
+                if (skipped.Contains((warning.Code, warning.Path))) continue;
+                if (warning.Code.Contains("calendar", StringComparison.Ordinal) && !calendars) continue;
+                // The run read this store itself and recorded the same warnings.
+                if (warning.Code == "calendar-reader-warning" && storesRead.Contains(Path.GetFullPath(warning.Path))) continue;
+                // Imported in full, only without a name or an account to file it under.
+                bool harmless = warning.Code is "unregistered-calendar" or "calendar-ambiguous-account" or "addressbook-ambiguous-account";
+                report.RecordIssue(new("profile-" + warning.Code, harmless ? IssueOrigin.Notice : IssueOrigin.Converter, "", warning.Message));
+            }
         }
     }
 

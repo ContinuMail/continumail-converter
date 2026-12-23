@@ -199,71 +199,6 @@ public class ExportCommandE2ETests
     }
 
     [Fact]
-    public async Task Export_ReportWriteFails_PreservesPublishedTree_EmitsReportStageError()
-    {
-        string pstDir = Path.Combine(Path.GetTempPath(), "m2p-export-pst-" + Guid.NewGuid());
-        string mboxDir = Path.Combine(Path.GetTempPath(), "m2p-export-tree-" + Guid.NewGuid());
-        string blockingDir = mboxDir + ".export-report.json";        // a DIRECTORY where the report file must go
-        try
-        {
-            string pst = await ConvertSampleToPstAsync(pstDir);
-            Directory.CreateDirectory(blockingDir);                  // report publish is refused up front
-
-            (int exit, string stdout, _) = await RunCliAsync("export", "--input", pst, "--output", mboxDir);
-
-            Assert.NotEqual(0, exit);
-            JsonElement[] events = Events(stdout);
-            Assert.DoesNotContain(events, e => Type(e) == "done");   // never claims success
-            Assert.Equal("error", events.Select(Type).Last());       // terminal is the error
-            JsonElement err = Assert.Single(events.Where(e => Type(e) == "error"));
-            Assert.Equal("export", err.GetProperty("command").GetString());
-            Assert.Equal("report", err.GetProperty("stage").GetString());
-            Assert.True(err.GetProperty("fatal").GetBoolean());
-            Assert.True(err.GetProperty("outputPreserved").GetBoolean());
-            Assert.True(Directory.Exists(mboxDir), "the published mbox tree must survive a report failure");
-            Assert.NotEmpty(Directory.GetFileSystemEntries(mboxDir));
-        }
-        finally
-        {
-            if (Directory.Exists(pstDir)) Directory.Delete(pstDir, true);
-            if (Directory.Exists(mboxDir)) Directory.Delete(mboxDir, true);
-            if (Directory.Exists(blockingDir)) Directory.Delete(blockingDir, true);
-            if (File.Exists(mboxDir + ".export-report.txt")) File.Delete(mboxDir + ".export-report.txt");
-        }
-    }
-
-    [Fact]
-    public async Task Export_SecondReportPublishFails_RollsBackFirstReport()
-    {
-        string pstDir = Path.Combine(Path.GetTempPath(), "m2p-export-pst-" + Guid.NewGuid());
-        string mboxDir = Path.Combine(Path.GetTempPath(), "m2p-export-tree-" + Guid.NewGuid());
-        string blockingTxtDir = mboxDir + ".export-report.txt";      // .txt destination is occupied
-        try
-        {
-            string pst = await ConvertSampleToPstAsync(pstDir);
-            Directory.CreateDirectory(blockingTxtDir);
-
-            (int exit, string stdout, _) = await RunCliAsync("export", "--input", pst, "--output", mboxDir);
-
-            Assert.NotEqual(0, exit);
-            JsonElement err = Assert.Single(Events(stdout).Where(e => Type(e) == "error"));
-            Assert.Equal("report", err.GetProperty("stage").GetString());
-            // The JSON report must NOT be left published, and no temp files may remain (roll back / never publish).
-            Assert.False(File.Exists(mboxDir + ".export-report.json"), "the first report file must not be left behind");
-            string parent = Path.GetDirectoryName(mboxDir)!;
-            Assert.Empty(Directory.GetFiles(parent, Path.GetFileName(mboxDir) + "*.tmp-*"));
-            Assert.True(Directory.Exists(mboxDir), "the published mbox tree must survive");
-        }
-        finally
-        {
-            if (Directory.Exists(pstDir)) Directory.Delete(pstDir, true);
-            if (Directory.Exists(mboxDir)) Directory.Delete(mboxDir, true);
-            if (Directory.Exists(blockingTxtDir)) Directory.Delete(blockingTxtDir, true);
-            if (File.Exists(mboxDir + ".export-report.json")) File.Delete(mboxDir + ".export-report.json");
-        }
-    }
-
-    [Fact]
     public async Task Export_UnreadablePst_EmitsStartedThenSingleFatalError_ExitOne_NoReport()
     {
         // A file that EXISTS (passes the File.Exists guard) but is not a valid PST — the runner opens it
@@ -299,7 +234,7 @@ public class ExportCommandE2ETests
     }
 
     [Fact]
-    public async Task Export_PreExistingReportFile_IsRejectedWithoutOverwritingIt()
+    public async Task Export_PreExistingReportFile_IsKeptAndTheNextNumberUsed()
     {
         string pstDir = Path.Combine(Path.GetTempPath(), "m2p-export-pst-" + Guid.NewGuid());
         string mboxDir = Path.Combine(Path.GetTempPath(), "m2p-export-tree-" + Guid.NewGuid());
@@ -311,9 +246,9 @@ public class ExportCommandE2ETests
 
             (int exit, string stdout, _) = await RunCliAsync("export", "--input", pst, "--output", mboxDir);
 
-            Assert.NotEqual(0, exit);
-            JsonElement err = Assert.Single(Events(stdout).Where(e => Type(e) == "error"));
-            Assert.Equal("report", err.GetProperty("stage").GetString());
+            Assert.Equal(0, exit);
+            Assert.Equal(mboxDir + ".export-report-2.json", Events(stdout).Last().GetProperty("report").GetString());
+            Assert.True(File.Exists(mboxDir + ".export-report-2.txt"));
             Assert.Equal("ORIGINAL", File.ReadAllText(existingReport)); // NOT overwritten
             Assert.True(Directory.Exists(mboxDir), "the published mbox tree must survive");
         }
@@ -321,8 +256,7 @@ public class ExportCommandE2ETests
         {
             if (Directory.Exists(pstDir)) Directory.Delete(pstDir, true);
             if (Directory.Exists(mboxDir)) Directory.Delete(mboxDir, true);
-            if (File.Exists(existingReport)) File.Delete(existingReport);
-            if (File.Exists(mboxDir + ".export-report.txt")) File.Delete(mboxDir + ".export-report.txt");
+            foreach (string report in Directory.GetFiles(Path.GetTempPath(), Path.GetFileName(mboxDir) + ".export-report*")) File.Delete(report);
         }
     }
 }

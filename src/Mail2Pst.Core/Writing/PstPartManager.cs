@@ -85,7 +85,7 @@ internal sealed class PstPartManager
     public void Begin(IReadOnlyList<FolderToPrecreate> foldersToPrecreate)
     {
         ValidateFolderInventory(foldersToPrecreate);   // fail before touching the filesystem
-        EnsureOutputDoesNotExist();                    // fail before overwriting a pre-existing output PST
+        EnsureOutputDoesNotExist(_groupName, _outputDirectory);                    // fail before overwriting a pre-existing output PST
 
         _currentPath = StartNewFile(_groupName, null, _outputDirectory);
         _outputFiles.Add(_currentPath);
@@ -156,16 +156,16 @@ internal sealed class PstPartManager
     /// Checks the single-file name (<c>Name.pst</c>) and — because a prior run may have split into
     /// <c>Name-1.pst</c>, <c>Name-2.pst</c>, … and we cannot know up front how many parts this run
     /// makes — any converter-owned split part by pattern.</summary>
-    private void EnsureOutputDoesNotExist()
+    internal static void EnsureOutputDoesNotExist(string groupName, string outputDirectory)
     {
-        string singlePath = ResolveOutputPath(_groupName, partNumber: null, _outputDirectory);
+        string singlePath = ResolveOutputPath(groupName, partNumber: null, outputDirectory);
         if (File.Exists(singlePath))
             throw new ConfigValidationException(
                 $"Output file '{singlePath}' already exists. Remove it or choose a different output " +
                 "directory, then run the conversion again.");
 
         string dir = Path.GetDirectoryName(singlePath)!;   // = the resolved full output directory
-        string? existingPart = FindExistingSplitPart(dir, _groupName);
+        string? existingPart = FindExistingSplitPart(dir, groupName);
         if (existingPart is not null)
             throw new ConfigValidationException(
                 $"An output file from a previous run ('{existingPart}') already exists. Remove it or " +

@@ -94,8 +94,30 @@ public abstract class FidelityReport
                 Message = issue.Code
             });
             if (severity > _outcome) _outcome = severity;
+            int output = CurrentOutput ?? AllOutputs;
+            if (severity > _outcomes.GetValueOrDefault(output)) _outcomes[output] = severity;
         }
     }
+
+    // An issue belongs to the output being prepared or written. Without one it concerns them all.
+    private const int AllOutputs = -1;
+    private readonly Dictionary<int, RunOutcome> _outcomes = new();
+    internal int? CurrentOutput { get; set; }
+
+    internal RunOutcome OutcomeOf(int output)
+    {
+        lock (ReportLock)
+            return (RunOutcome)Math.Max((int)_outcomes.GetValueOrDefault(output), (int)_outcomes.GetValueOrDefault(AllOutputs));
+    }
+
+    private readonly List<Writing.StagedOutput> _partials = new();
+    internal IReadOnlyList<Writing.StagedOutput> Partials { get { lock (ReportLock) return _partials.ToArray(); } }
+    internal void AddPartial(Writing.StagedOutput staged) { lock (ReportLock) _partials.Add(staged); }
+
+    protected sealed record ReportPartial(string Folder, string State);
+
+    protected ReportPartial[] SerializedPartials() => _partials.ConvertAll(p => new ReportPartial(p.DirectoryPath,
+        p.State == Writing.StagedState.AwaitingAcceptance ? "awaiting-acceptance" : "withheld")).ToArray();
 
     public IssueCount[] IssueSummary => Issues.GroupBy(i => (i.Code, i.Origin))
         .Select(g => new IssueCount(g.Key.Code, g.Key.Origin.ToString().ToLowerInvariant(), g.Count()))
@@ -120,6 +142,8 @@ public abstract class FidelityReport
     protected string IssueText()
     {
         var text = new System.Text.StringBuilder();
+        foreach (var partial in SerializedPartials())
+            text.AppendLine($"Not published ({partial.State}): {partial.Folder}");
         foreach (var source in SerializedSources())
             text.AppendLine($"  {source.Reference}: {source.Name}");
         foreach (var group in IssueSummary)

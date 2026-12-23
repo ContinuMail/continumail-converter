@@ -68,7 +68,7 @@ public class ExpungedDropTests
             },
         };
         ConversionReport report = new ConversionRunner().Run(config, outDir);
-        return (PstReader.Read(report.OutputFiles).SelectMany(f => f.Messages).ToList(), report);
+        return (PstReader.Read(report.WrittenFiles()).SelectMany(f => f.Messages).ToList(), report);
     }
 
     [Fact]

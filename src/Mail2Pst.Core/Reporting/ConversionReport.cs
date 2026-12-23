@@ -73,6 +73,12 @@ public class ConversionReport : FidelityReport
         lock (ReportLock) _outputFiles.AddRange(files);
     }
 
+    // The writer lists the parts it completed. They only count as outputs once they are published.
+    internal void RemoveOutputFilesIn(string directory)
+    {
+        lock (ReportLock) _outputFiles.RemoveAll(f => string.Equals(System.IO.Path.GetDirectoryName(f), directory, StringComparison.OrdinalIgnoreCase));
+    }
+
     public bool Cancelled => _cancelled;
 
     public IReadOnlyList<string> DeletedFiles { get { lock (ReportLock) return _deletedFiles.ToArray(); } }
@@ -254,6 +260,7 @@ public class ConversionReport : FidelityReport
         string outcome;
         ReportIssue[] issues;
         ReportSource[] sources;
+        ReportPartial[] partials;
         // Single consistent snapshot under the lock, then serialize outside it.
         SkippedMessage[] skipped, warnings;
         lock (ReportLock)
@@ -261,6 +268,7 @@ public class ConversionReport : FidelityReport
             outcome = OutcomeName;
             issues = SerializedIssues();
             sources = SerializedSources();
+            partials = SerializedPartials();
             skipped = _skipped.ToArray();
             warnings = _warnings.ToArray();
         }
@@ -275,6 +283,7 @@ public class ConversionReport : FidelityReport
             outcome,
             issues,
             sources,
+            partials,
             sourcesSkipped = SourcesSkipped,
             converted = ConvertedCount,
             contactsConverted = ContactsConverted,

@@ -9,6 +9,7 @@ using System.Text.Json;
 using System.Threading;
 using Mail2Pst.Core.Reporting;
 using Mail2Pst.Core.Reverse;
+using Mail2Pst.Core.Writing;
 
 namespace Mail2Pst.Cli;
 
@@ -21,8 +22,6 @@ namespace Mail2Pst.Cli;
 /// </summary>
 internal static class ExportCommand
 {
-    private const string ReportJsonSuffix = ".export-report.json";
-    private const string ReportTxtSuffix = ".export-report.txt";
 
     private sealed record Selection(string Stamp, HashSet<uint> Ids);
     private static string Stamp(string path)
@@ -84,6 +83,7 @@ internal static class ExportCommand
 
         var runner = new PstExportRunner();
         ExportReport report;
+        IReadOnlyList<string> leftovers = Array.Empty<string>();
         try
         {
             if (preview)
@@ -105,6 +105,8 @@ internal static class ExportCommand
                 selected = selection.Ids;
             }
             CliArgs.WriteJsonLine(new { type = "started", command = "export", input, outputDirectory = output, includeEmpty });
+            string target = Path.TrimEndingDirectorySeparator(Path.GetFullPath(output!));
+            leftovers = StagedOutput.FindLeftovers(Path.GetDirectoryName(target) ?? target, Path.GetFileName(target));
             var progressGate = new ExportProgressGate(TimeSpan.FromMilliseconds(100));
             report = runner.Run(
                 input, output!, includeEmpty,
@@ -114,49 +116,33 @@ internal static class ExportCommand
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested)
         {
-            CliArgs.WriteJsonLine(new { type = "cancelled", command = "export" });
+            CliArgs.WriteJsonLine(new { type = "cancelled", command = "export", leftovers });
             return 2;
         }
         catch (Exception ex)
         {
             string message = UserMessage.ForError(ex, "Export failed.");
-            CliArgs.WriteJsonLine(new { type = "error", command = "export", stage = "export", message, fatal = true });
+            CliArgs.WriteJsonLine(new { type = "error", command = "export", stage = "export", message, fatal = true, leftovers });
             Console.Error.WriteLine(message);
             return 1;
         }
 
-        // The mbox tree is now PUBLISHED at report.OutputRoot. Report files go BESIDE the tree, never inside
-        // it: a PST folder can legally be named "export-report.json", and writing into the tree would clobber
-        // that mailbox. Refuse pre-existing destinations, write temps, then move each into place WITHOUT
-        // overwrite; if the second move fails, roll back the first. A report failure leaves the tree intact
-        // and never overwrites a pre-existing file.
-        string reportBase = Path.TrimEndingDirectorySeparator(report.OutputRoot);
-        string reportJsonPath = reportBase + ReportJsonSuffix;
-        string reportTxtPath = reportBase + ReportTxtSuffix;
-        string tmpJson = reportJsonPath + ".tmp-" + Guid.NewGuid().ToString("N");
-        string tmpTxt = reportTxtPath + ".tmp-" + Guid.NewGuid().ToString("N");
-        bool jsonPublished = false;
+        // Reports go BESIDE the tree, never inside it: a PST folder can legally be named "export-report.json".
+        string reportJsonPath;
+        string[] outputs = report.StagedIn is null ? new[] { report.OutputRoot } : Array.Empty<string>();
         try
         {
-            if (PathExists(reportJsonPath) || PathExists(reportTxtPath))
-                throw new IOException($"Export report destinations already exist beside '{report.OutputRoot}'.").Shown();
-            File.WriteAllText(tmpJson, report.ToJson());
-            File.WriteAllText(tmpTxt, report.ToSummary());
-            File.Move(tmpJson, reportJsonPath);
-            jsonPublished = true;
-            File.Move(tmpTxt, reportTxtPath);
+            reportJsonPath = ReportFiles.Write(Path.TrimEndingDirectorySeparator(report.OutputRoot) + ".export-report", report.ToJson(), report.ToSummary());
+            foreach (var staged in report.Partials) staged.SetReport(reportJsonPath);
         }
         catch (Exception ex)
         {
             string message = UserMessage.ForError(ex, "Export report could not be saved.");
-            TryDelete(tmpJson);
-            TryDelete(tmpTxt);
-            if (jsonPublished) TryDelete(reportJsonPath);   // roll back the first final file on a partial publish
             CliArgs.WriteJsonLine(new
             {
                 type = "error", command = "export", stage = "report", message, fatal = true,
-                outputs = new[] { report.OutputRoot },
-                outputDirectory = report.OutputRoot, outputPreserved = Directory.Exists(report.OutputRoot),
+                outputs, partial = report.StagedIn, leftovers,
+                outputDirectory = report.OutputRoot, outputPreserved = Directory.Exists(report.StagedIn ?? report.OutputRoot),
             });
             Console.Error.WriteLine($"Report write failed (mbox tree preserved): {message}");
             return 1;
@@ -173,7 +159,9 @@ internal static class ExportCommand
             skipped = report.SkippedCount,
             foldersUnreadable = report.FoldersUnreadable,
             warnings = report.WarningCount,
-            outputs = new[] { report.OutputRoot },
+            outputs,
+            partial = report.StagedIn,
+            leftovers,
             outputDirectory = report.OutputRoot,
             report = reportJsonPath,
             elapsedMs = (long)report.Elapsed.TotalMilliseconds,
@@ -191,12 +179,4 @@ internal static class ExportCommand
 
     internal static object BuildSkippedEvent(ExportSkip s, string code = "unclassified") =>
         new { type = "skipped", command = "export", folderPath = FidelityReport.HideAddresses(s.FolderPath), messageIndex = s.MessageIndex, reason = code };
-
-    private static bool PathExists(string path) => File.Exists(path) || Directory.Exists(path);
-
-    private static void TryDelete(string path)
-    {
-        try { if (File.Exists(path)) File.Delete(path); }
-        catch { /* best-effort cleanup; the published tree is what matters */ }
-    }
 }

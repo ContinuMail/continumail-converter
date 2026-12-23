@@ -50,7 +50,7 @@ public class LiveOffsetFilterIntegrationTests
                     Sources = { new SourceConfig { Path = mbox, Type = "mbox", MsfPath = msf } } } },
             };
             ConversionReport report = new ConversionRunner().Run(config, outDir);
-            var read = PstReader.Read(report.OutputFiles).SelectMany(f => f.Messages).ToList();
+            var read = PstReader.Read(report.WrittenFiles()).SelectMany(f => f.Messages).ToList();
 
             Assert.Equal(2, read.Count);                                   // dead copies dropped
             Assert.Equal(2, report.EnrichmentSummary.OrphanedCopiesDropped);
@@ -75,7 +75,7 @@ public class LiveOffsetFilterIntegrationTests
                     Sources = { new SourceConfig { Path = mbox, Type = "mbox", MsfPath = msf } } } },
             };
             ConversionReport report = new ConversionRunner().Run(config, outDir);
-            var read = PstReader.Read(report.OutputFiles).SelectMany(f => f.Messages).ToList();
+            var read = PstReader.Read(report.WrittenFiles()).SelectMany(f => f.Messages).ToList();
             Assert.Equal(2, read.Count);                                       // kept all
             Assert.Equal(0, report.EnrichmentSummary.OrphanedCopiesDropped);
             Assert.Equal(1, report.EnrichmentSummary.LiveOffsetFilterDisabledSources);

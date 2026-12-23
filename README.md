@@ -67,12 +67,22 @@ For `convert` and non-preview `export`, check the process exit code and the last
 | Exit | Event | Meaning |
 | --- | --- | --- |
 | 0 | `done` | `complete` or `complete-with-limitations` |
-| 1 | `error` | Fatal failure. `outputs` lists parts that were written to the end but not verified. Do not use files listed in `unverifiedOutputs`. |
+| 1 | `error` | Fatal failure. `outputs` lists files that were already finished and verified. Do not use files listed in `unverifiedOutputs`. |
 | 2 | `cancelled` | The run was interrupted. |
-| 3 | `incomplete` | `source-damaged` means confirmed source damage requires review and acceptance. |
-| 4 | `incomplete` | `incomplete` means the converter omitted, changed or could not verify data. |
+| 3 | `incomplete` | `source-damaged` means the source itself is damaged. The output waits in `partial` until you accept it. |
+| 4 | `incomplete` | `incomplete` means the converter omitted, changed or could not verify data. The output is withheld in `partial`. |
 
 Both `done` and `incomplete` include `outcome`, `outputs`, the report path in `report`, and an `issues` array grouped by `code` and `origin` with a `count` for each pair. Converter issues take precedence over source damage. `skipped` counts messages. Mailboxes, address books and calendars that could not be read are counted in `sourcesSkipped`, and PST folders in `foldersUnreadable`, because how much they held is unknown. In the report, `sources` names the folder behind each `source #N`. Profile discovery omissions can cause exit 4 even when every discovered message converted. Keep the originals and review the report before using partial output.
+
+Files are written in a folder named `<Name>.partial-<id>` beside the destination. They get their final names only when the output is complete, and nothing is ever replaced. With several outputs, each one is judged on its own. `partials` lists the folders of outputs that were not published, and `leftovers` lists folders from earlier runs. A folder whose `state.json` says `Running` comes from a run that was stopped. Delete such folders yourself when you no longer need them. They contain mail.
+
+To use an output after exit 3, read the report first and then accept what is missing:
+
+```powershell
+mail2pst-cli accept --partial "out/Archive.partial-<id>"
+```
+
+The files are published as `Archive (partial)`, and the report keeps its list of missing items. Withheld outputs from exit 4 cannot be accepted.
 
 ### Configure an archive conversion
 

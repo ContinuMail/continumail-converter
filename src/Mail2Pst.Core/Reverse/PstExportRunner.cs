@@ -3,6 +3,7 @@
 #nullable enable
 using System;
 using Mail2Pst.Core.Reporting;
+using Mail2Pst.Core.Writing;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
@@ -110,7 +111,9 @@ public sealed class PstExportRunner
             throw new ArgumentException("Folder selection is empty or out of date. Preview the PST again.").Shown();
 
         string parent = Path.GetDirectoryName(fullOutput) ?? fullOutput;
-        string staging = Path.Combine(parent, Path.GetFileName(fullOutput) + ".partial-" + Guid.NewGuid().ToString("N"));
+        string name = Path.GetFileName(fullOutput);
+        StagedOutput staged = StagedOutput.Create(parent, name);
+        string staging = Path.Combine(staged.DirectoryPath, name);
 
         bool removedEmptyDestination = false;
         try
@@ -129,22 +132,30 @@ public sealed class PstExportRunner
 
             // Pass 2: lazy stream straight into the writer (attachment OpenRead fires while the item is current;
             // no .ToList()). Skips flow to CollectSkip, warnings to Collect.
-            MboxTreeWriteResult staged = writer.Write(
+            MboxTreeWriteResult written = writer.Write(
                 PstMailReader.EnumerateMessages(pstPath, ExportIssues.Sink<string>((w, code, origin) =>
                 {
                     if (!folderWarnings.Remove(w)) Collect(w, code, origin);
                 }, Locate), ExportIssues.Sink<ExportSkip>(CollectSkip), selected, token),
                 folders, staging, includeEmpty, warnings, Written, token);
 
+            stopwatch.Stop();
+            Locate(null, null, null);
+            token.ThrowIfCancellationRequested();
+            if (report.Outcome > RunOutcome.CompleteWithLimitations)
+            {
+                staged.SetState(report.Outcome == RunOutcome.SourceDamaged ? StagedState.AwaitingAcceptance : StagedState.Withheld);
+                report.AddPartial(staged);
+                report.Complete(written, stopwatch.Elapsed, staged.DirectoryPath);
+                return report;
+            }
+
             // Build the published result BEFORE the move, so the move is the final throwable op.
-            string[] publishedFiles = staged.MboxFiles
+            string[] publishedFiles = written.MboxFiles
                 .Select(f => Path.Combine(fullOutput, Path.GetRelativePath(staging, f)))
                 .ToArray();
-            MboxTreeWriteResult published = staged with { MboxFiles = publishedFiles };
-            stopwatch.Stop();
-            report.Complete(published, stopwatch.Elapsed);
+            report.Complete(written with { MboxFiles = publishedFiles }, stopwatch.Elapsed);
 
-            token.ThrowIfCancellationRequested();
             // Re-check the destination immediately before publishing (TOCTOU): only remove an ALLOWED empty dir.
             if (allowEmptyDestination && Directory.Exists(fullOutput))
             {
@@ -152,7 +163,7 @@ public sealed class PstExportRunner
                 Directory.Delete(fullOutput, recursive: false);
                 removedEmptyDestination = true;
             }
-            Publish(staging, fullOutput, warnings, token);
+            staged.Publish(new[] { name }, n => n, moveDirectory: (from, to) => Publish(from, to, warnings, token));
             return report;
         }
         catch
@@ -162,11 +173,11 @@ public sealed class PstExportRunner
                 try { Directory.CreateDirectory(fullOutput); }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
             }
-            try { if (Directory.Exists(staging)) Directory.Delete(staging, recursive: true); }
+            try { if (Directory.Exists(staged.DirectoryPath)) Directory.Delete(staged.DirectoryPath, recursive: true); }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
                 // Preserve the original exception, including cancellation, if the warning sink fails.
-                try { Collect($"Temporary mail files may remain in '{staging}'. Check after closing open files.", "staging-cleanup-failed", IssueOrigin.Converter); }
+                try { Collect($"Temporary mail files may remain in '{staged.DirectoryPath}'. Check after closing open files.", "staging-cleanup-failed", IssueOrigin.Converter); }
                 catch { }
             }
             throw;

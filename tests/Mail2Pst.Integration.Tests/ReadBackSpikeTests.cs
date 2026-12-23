@@ -59,11 +59,11 @@ public class ReadBackSpikeTests
                 },
             };
             var report = new ConversionRunner().Run(config, outDir);
-            Assert.NotEmpty(report.OutputFiles);
+            Assert.NotEmpty(report.WrittenFiles());
 
             bool sawRecipient = false, sawTo = false, sawCc = false, sawMessageId = false, sawDate = false, sawFrom = false, sawBody = false;
 
-            var pst = new PSTFile(report.OutputFiles[0], FileAccess.Read);
+            var pst = new PSTFile(report.WrittenFiles()[0], FileAccess.Read);
             try
             {
                 foreach (PSTFolder folder in pst.TopOfPersonalFolders.GetChildFolders())
@@ -153,7 +153,7 @@ public class ReadBackSpikeTests
             var report = new ConversionRunner().Run(config, outDir);
 
             bool sawVisibleName = false, sawHidden = false;
-            var pst = new PSTFile(report.OutputFiles[0], FileAccess.Read);
+            var pst = new PSTFile(report.WrittenFiles()[0], FileAccess.Read);
             try
             {
                 foreach (PSTFolder folder in pst.TopOfPersonalFolders.GetChildFolders())

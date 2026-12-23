@@ -33,7 +33,7 @@ public class MozillaKeysFallbackTests
                 Sources = { new SourceConfig { Path = mbox, Type = "mbox", MsfPath = msf } } } },
         };
         ConversionReport report = new ConversionRunner().Run(config, dir);
-        return PstReader.Read(report.OutputFiles).SelectMany(f => f.Messages).ToList();
+        return PstReader.Read(report.WrittenFiles()).SelectMany(f => f.Messages).ToList();
     }
 
     [Fact]
