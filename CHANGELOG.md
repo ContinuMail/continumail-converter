@@ -18,6 +18,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 - Keep the Sender beside the author, sensitivity, read receipt requests, expiry dates, draft state, conversation topic and index, every In-Reply-To ID, and the exact white space of the subject. Mail without a date no longer gets the time of the conversion.
 - Reopen every finished PST and compare each mail in it, field by field and file by file, with what was converted. Before, only the number of mails was checked.
+- Reopen every exported mbox file and compare each mail in it with the PST: texts, files, people, dates, state and internet headers. Any difference withholds the export. Changed category names and formatting that exists only as RTF beside a plain text are now reported this way.
+- Report delivery reports, read receipts and meeting messages on export. Their title, text and files are exported, but not who failed to get the mail or when the meeting is.
+- Keep commas and comments between the message IDs in `References` on export. They became an ID of their own or disappeared.
 - Report a subject that is cut at 253 characters. This happened without a word.
 - Compare every imported mail with its original: texts, files, subject and people. Anything left out, changed or added makes the result incomplete. Mail inside a bounce or an unmarked forward was left out without a word; it is still left out, but now reported.
 - Export senders and recipients without a domain, such as `MAILER-DAEMON` and `root`. They were left out.

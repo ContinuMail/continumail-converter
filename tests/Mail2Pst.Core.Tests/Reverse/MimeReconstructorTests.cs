@@ -666,6 +666,18 @@ public class MimeReconstructorTests
         Assert.Contains(warnings, w => w.Contains("Message-Id"));
     }
 
+    // The library shows the given value, and writes another one.
+    private static string Written(MimeMessage mime, HeaderId id) =>
+        System.Text.Encoding.UTF8.GetString(mime.Headers.Single(h => h.Id == id).RawValue).Replace("\r\n", "").Trim();
+
+    [Theory]
+    [InlineData("<a@example.com> , <b@example.com>")]
+    [InlineData("<a@example.com>, <b@example.com>")]
+    [InlineData("<a@example.com>,<b@example.com>")]
+    [InlineData("<a@example.com> (first) <b@example.com>")]
+    public void ReferencesWithSomethingBetweenTheIds_StayAsTheyAre(string references) =>
+        Assert.Equal(references, Written(new MimeReconstructor().Reconstruct(Msg(references: references)), HeaderId.References));
+
     [Fact]
     public void Reconstruct_AdjacentReferencesPreserveBothAncestors()
     {

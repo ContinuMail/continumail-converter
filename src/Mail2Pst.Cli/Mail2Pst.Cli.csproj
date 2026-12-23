@@ -13,6 +13,10 @@
     <ConcurrentGarbageCollection>true</ConcurrentGarbageCollection>
   </PropertyGroup>
   <ItemGroup>
+    <!-- Mail bodies are often over 85 kB. As large objects, each few of them would cost a full garbage collection. -->
+    <RuntimeHostConfigurationOption Include="System.GC.LOHThreshold" Value="2097152" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="../Mail2Pst.Core/Mail2Pst.Core.csproj" />
   </ItemGroup>
 </Project>

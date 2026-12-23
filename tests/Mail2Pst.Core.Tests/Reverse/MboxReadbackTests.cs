@@ -1,0 +1,197 @@
+// SPDX-FileCopyrightText: 2026 Aksel Visby (ContinuMail)
+// SPDX-License-Identifier: GPL-3.0-or-later
+#nullable enable
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Text;
+using Mail2Pst.Core.Mapping;
+using Mail2Pst.Core.Models;
+using Mail2Pst.Core.Reporting;
+using Mail2Pst.Core.Reverse;
+using Mail2Pst.Core.Writing;
+using MimeKit;
+using Xunit;
+
+namespace Mail2Pst.Core.Tests.Reverse;
+
+/// <summary>Whatever goes wrong between the PST and the finished mbox files must be found.</summary>
+public class MboxReadbackTests
+{
+    // Changes the rebuilt mail, as a fault in the reconstructor would.
+    private sealed class Faulty(Action<string>? warn, Action<MimeMessage>? fault) : IMimeReconstructor
+    {
+        private readonly MimeReconstructor _real = new(warn);
+        public MimeMessage Reconstruct(PstMailMessage message)
+        {
+            MimeMessage mime = _real.Reconstruct(message);
+            fault?.Invoke(mime);
+            return mime;
+        }
+    }
+
+    private static MailMessage Mail() => new()
+    {
+        Subject = "Re: Secret æøå", TextBody = "Hello\r\nFrom here\r\n>From there", HtmlBody = "<p>Hello</p><img src=\"cid:p\">",
+        From = new() { Name = "Anna", Email = "anna@example.com" }, Sender = new() { Email = "office@example.com" },
+        To = { new() { Name = "Bo", Email = "bo@example.org" }, new() { Email = "root" } }, Cc = { new() { Name = "Cara", Email = "cara@example.org" } },
+        Bcc = { new() { Email = "dan@example.org" } }, ReplyTo = { new() { Name = "Desk", Email = "desk@example.com" } },
+        Date = new DateTimeOffset(2024, 3, 5, 10, 41, 0, TimeSpan.FromHours(1)), ReceivedDate = new DateTimeOffset(2024, 3, 5, 10, 42, 7, TimeSpan.Zero),
+        MessageId = "<m@example.com>", InReplyTo = "<p@example.com>", References = "<r@example.com> <p@example.com>",
+        TransportHeaders = "X-One: 1\r\nX-Two: a\r\n folded\r\nX-One: 2\r\n", IsRead = false, IsReplied = true, IsForwarded = true, IsFlagged = true,
+        Importance = MailImportance.High, Sensitivity = 2, ReadReceiptRequested = true, Expires = new DateTimeOffset(2025, 1, 1, 0, 0, 0, TimeSpan.Zero), Categories = { "Work", "Home" },
+        Attachments =
+        {
+            new() { FileName = "p.png", MimeType = "image/png", ContentId = "p", IsInline = true, Content = AttachmentContent.FromBytes([1, 2, 3]) },
+            new() { FileName = "n.txt", MimeType = "text/plain", Charset = "utf-8", ContentLocation = "n", Content = AttachmentContent.FromBytes(new byte[20_000]) },
+            new() { FileName = "empty", MimeType = "application/pdf", Content = AttachmentContent.FromBytes([]) },
+        },
+    };
+
+    private static (string Code, string Item)[] Export(Action<MimeMessage>? fault, Action<string>? afterwards, params MailMessage[] mails)
+    {
+        var dir = Directory.CreateTempSubdirectory();
+        try
+        {
+            var planned = mails.Select((m, i) => new PlannedMessage { TargetFolderPath = new[] { i % 2 == 0 ? "Inbox" : "Sent" }, Message = m }).ToArray();
+            string pst = Assert.Single(new PstWriter().WritePlan(new PstOutputPlan { Name = "A" }, planned, dir.FullName, new ConversionReport()));
+            var runner = new PstExportRunner(warn => new Faulty(warn, fault)) { BeforeReadback = folder => afterwards?.Invoke(Path.Combine(folder, "Inbox")) };
+            string output = Path.Combine(dir.FullName, "out");
+            ExportReport report = runner.Run(pst, output, false);
+            Assert.DoesNotContain(report.Warnings, w => w.Contains("Secret") || w.Contains("example"));
+            Assert.Equal(report.Outcome == RunOutcome.Complete, Directory.Exists(output));
+            return report.Issues.Select(i => (i.Code, i.ItemReference)).ToArray();
+        }
+        finally { dir.Delete(true); }
+    }
+
+    private static string[] Codes(Action<MimeMessage>? fault, params MailMessage[] mails) =>
+        Export(fault, null, mails.Length > 0 ? mails : [Mail()]).Select(i => i.Code).ToArray();
+
+    [Fact]
+    public void FaithfulFiles_RaiseNothing() => Assert.Empty(Codes(null, Mail(), new MailMessage(), new MailMessage { IsDraft = true, TextBody = "" },
+        new MailMessage { HtmlBody = "" }, new MailMessage { TextBody = "No line break at the end" }, new MailMessage { TextBody = "Two\r\n\r\n" },
+        new MailMessage { HtmlBody = "<p>æ</p>", TextBody = "From the start\n>>From a quote\nlast" }, Mail()));
+
+    // Enough messages for several readers at once.
+    [Fact]
+    public void ManyMessages_AreAllCompared()
+    {
+        var many = Enumerable.Range(0, 400).Select(i => new MailMessage { Subject = $"m{i}", TextBody = $"Text {i}" }).ToArray();
+        Assert.Empty(Codes(null, many));
+        // Number 237 is the 119th mail in its folder.
+        Assert.Equal(new[] { ("content-changed", "message #119") }, Export(m => { if (m.Subject == "m237") m.Body = new TextPart("plain") { Text = "Text 23" }; }, null, many));
+    }
+
+    private static MimePart File(MimeMessage m, string name) => m.BodyParts.OfType<MimePart>().Single(p => p.FileName == name);
+    private static Multipart Mixed(MimeMessage m) => (Multipart)m.Body!;
+    private static void Text(MimeMessage m, string kind, Func<string, string> change)
+    {
+        TextPart part = m.BodyParts.OfType<TextPart>().First(p => p.ContentType.MediaSubtype == kind && !p.IsAttachment);
+        part.Text = change(part.Text);
+    }
+
+    private static readonly (string Name, string Code, Action<MimeMessage> Do)[] All =
+    [
+        ("subject", "content-changed", m => m.Subject += "."), ("no subject", "content-changed", m => m.Headers.Remove("Subject")),
+        ("text", "content-changed", m => Text(m, "plain", t => t.Replace("Hello", "Helo"))), ("text end", "content-changed", m => Text(m, "plain", t => t + "x")),
+        ("html", "content-changed", m => Text(m, "html", t => t.Replace("Hello", "Helo"))),
+        ("author", "address-changed", m => m.From.Mailboxes.First().Address = "eve@example.com"), ("author name", "address-changed", m => m.From[0].Name = "Eve"),
+        ("second author", "address-changed", m => m.From.Add(new MailboxAddress("", "eve@example.com"))), ("sender", "address-changed", m => m.Sender = null),
+        ("recipient", "address-changed", m => m.To.Mailboxes.First().Address = "eve@example.org"), ("recipient name", "address-changed", m => m.To[0].Name = null),
+        ("lost recipient", "address-changed", m => m.Cc.Clear()), ("blind made visible", "address-changed", m => { m.Cc.AddRange(m.Bcc); m.Bcc.Clear(); }),
+        ("reply", "address-changed", m => m.ReplyTo.Clear()), ("date", "content-changed", m => m.Date = m.Date.AddSeconds(1)), ("no date", "content-changed", m => m.Headers.Remove("Date")),
+        ("received", "content-changed", m => m.Headers.Remove("Delivery-Date")), ("id", "content-changed", m => m.Headers.Remove("Message-Id")),
+        ("parent", "content-changed", m => m.Headers.Remove("In-Reply-To")), ("references", "content-changed", m => m.References.RemoveAt(0)),
+        ("lost header", "content-changed", m => m.Headers.Remove("X-Two")), ("changed header", "content-changed", m => m.Headers["X-Two"] = "b"),
+        ("header order", "content-changed", m => { Header first = m.Headers.First(h => h.Field == "X-One"); m.Headers.Remove(first); m.Headers.Add(first); }),
+        ("added header", "part-added", m => m.Headers.Add("X-Three", "3")),
+        ("importance", "content-changed", m => { m.Headers.Remove("Importance"); m.Headers.Remove("X-Priority"); }), ("sensitivity", "content-changed", m => m.Headers["Sensitivity"] = "Personal"),
+        ("receipt", "content-changed", m => m.Headers.Remove("Disposition-Notification-To")), ("expiry", "content-changed", m => m.Headers.Remove("Expires")),
+        ("lost file", "part-omitted", m => Mixed(m).RemoveAt(2)), ("extra file", "part-added", m => Mixed(m).Add(new MimePart("text", "plain") { FileName = "new.txt", Content = new MimeContent(new MemoryStream([1])) })),
+        ("extra text", "part-added", m => Mixed(m).Add(new TextPart("plain") { Text = "Sent by a machine" })),
+        ("file order", "content-changed", m => { MimeEntity last = Mixed(m)[2]; Mixed(m).RemoveAt(2); Mixed(m).Insert(1, last); }),
+        ("file name", "content-changed", m => File(m, "n.txt").FileName = "m.txt"), ("file type", "content-changed", m => File(m, "n.txt").ContentType.MediaSubtype = "html"),
+        ("file byte", "content-changed", m => File(m, "p.png").Content = new MimeContent(new MemoryStream([1, 2, 4]))), ("content id", "content-changed", m => File(m, "p.png").ContentId = "q"),
+        ("inline", "content-changed", m => File(m, "p.png").ContentDisposition!.Disposition = "attachment"), ("charset", "content-changed", m => File(m, "n.txt").ContentType.Charset = "latin1"),
+        ("location", "content-changed", m => File(m, "n.txt").ContentLocation = null),
+    ];
+
+    public static TheoryData<string> Faults => new(All.Select(f => f.Name));
+
+    [Theory, MemberData(nameof(Faults))]
+    public void AnyChangeWhileRebuilding_IsDetected(string fault)
+    {
+        var (_, code, change) = All.Single(f => f.Name == fault);
+        Assert.Equal(new[] { code }, Codes(change));
+    }
+
+    private static Action<string> Edit(Func<string, string> change) => path =>
+    {
+        string before = System.IO.File.ReadAllText(path, Encoding.Latin1), after = change(before);
+        Assert.NotEqual(before, after);
+        System.IO.File.WriteAllText(path, after, Encoding.Latin1);
+    };
+
+    public static TheoryData<string, string, string, string> Edits => new()
+    {
+        { "text byte", "Hello\r\n", "Hellp\r\n", "content-changed" },
+        { "file byte", "AQID", "AQIE", "content-changed" },
+        { "read", "X-Mozilla-Status: 1006", "X-Mozilla-Status: 1007", "content-changed" },
+        { "star", "X-Mozilla-Status: 1006", "X-Mozilla-Status: 1002", "content-changed" },
+        { "replied", "X-Mozilla-Status: 1006", "X-Mozilla-Status: 1004", "content-changed" },
+        { "forwarded", "X-Mozilla-Status: 1006", "X-Mozilla-Status: 0006", "content-changed" },
+        { "deleted", "X-Mozilla-Status: 1006", "X-Mozilla-Status: 100e", "content-changed" },
+        { "category", "Keys: Work Home", "Keys: Work     ", "content-changed" },
+        { "quote mark lost", "\r\n>From here", "\r\nFrom here", "readback-mismatch" },
+        { "separator", "From - Tue", "Form - Tue", "readback-mismatch" },
+    };
+
+    [Theory, MemberData(nameof(Edits))]
+    public void ChangedByteInStagedMbox_IsDetected(string name, string from, string to, string code)
+    {
+        Assert.NotEmpty(name);
+        Assert.Equal(new[] { code }, Export(null, Edit(t => t.Replace(from, to)), Mail()).Select(i => i.Code).Distinct());
+    }
+
+    [Fact]
+    public void AddedOrCutBytesInStagedMbox_AreDetected()
+    {
+        Assert.Contains("readback-mismatch", Export(null, Edit(t => t + "more\r\n"), Mail()).Select(i => i.Code));
+        Assert.Contains("readback-mismatch", Export(null, Edit(t => t[..^40]), Mail()).Select(i => i.Code));
+        Assert.Contains("readback-mismatch", Export(null, System.IO.File.Delete, Mail()).Select(i => i.Code));
+    }
+
+    [Theory]
+    [InlineData("  Budget   2024 \tfinal  ")]
+    [InlineData("Two  spaces in a subject that is so long that it has to be  folded somewhere, and then again  after that")]
+    [InlineData("Et meget langt emne med æøå og  to mellemrum, som skal deles over flere linjer i filen, og så lidt til 😀")]
+    [InlineData("=?utf-8?Q?looks_encoded?=")]
+    public void AnySubject_IsComparedAsWritten(string subject)
+    {
+        Assert.Empty(Codes(null, new MailMessage { Subject = subject }));
+        Assert.Equal(new[] { "content-changed" }, Codes(m => m.Subject = m.Subject!.Replace("  ", " ") + ".", new MailMessage { Subject = subject }));
+    }
+
+    // The library lists the fields of the body apart from the others.
+    [Fact]
+    public void ContentFieldBetweenOthers_IsNoDifference()
+    {
+        MailMessage mail = new() { Subject = "a", TextBody = "b", TransportHeaders = "X-One: 1\r\nContent-Language: da\r\nX-Two: 2\r\n" };
+        Assert.Empty(Codes(null, mail));
+        Assert.Equal(new[] { "content-changed" }, Codes(m => m.Headers.Remove("Content-Language"), mail));
+        Assert.Equal(new[] { "content-changed" }, Codes(m => m.Headers.Remove("X-Two"), mail));
+    }
+
+    [Fact]
+    public void CommasBetweenReferences_AreKept() => Assert.Empty(Codes(null, new MailMessage { References = "<a@example.com> , <b@example.com>" }));
+
+    // The way a category is written cannot hold every name (FID-023). The user must know that it is another one.
+    [Theory]
+    [InlineData("Work", true)]
+    [InlineData("Work stuff", false)]
+    [InlineData("Kundemøde", false)]
+    public void CategoryUnderAnotherName_IsReported(string category, bool same) =>
+        Assert.Equal(same ? [] : new[] { "content-changed" }, Codes(null, new MailMessage { Subject = "a", Categories = { category } }));
+}

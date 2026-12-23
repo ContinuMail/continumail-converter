@@ -41,6 +41,9 @@ public sealed class PstExportRunner
 {
     private readonly Func<Action<string>?, IMimeReconstructor> _reconstructorFactory;
 
+    /// <summary>For tests: changes the finished files before they are read back.</summary>
+    internal Action<string>? BeforeReadback { get; init; }
+
     public PstExportRunner(Func<Action<string>?, IMimeReconstructor>? reconstructorFactory = null)
         => _reconstructorFactory = reconstructorFactory ?? (onWarning => new MimeReconstructor(onWarning));
 
@@ -74,14 +77,21 @@ public sealed class PstExportRunner
         // Two DISTINCT sinks: Collect writes report.Warnings (+ live warning stream). CollectSkip writes
         // report.Skipped ONLY (never report.Warnings — no double count) and forwards the STRUCTURED skip to
         // the live skip sink, so a consumer's warning and skip counts stay disjoint and match the report.
+        var known = new HashSet<(uint, int)>();      // every item that was exported or skipped
+        var reportedFolders = new HashSet<uint>();
+        var codes = new List<string>();              // of the mail being written
+        uint FolderId() => uint.TryParse(report.CurrentFolder, out uint id) ? id : 0;
         void Collect(string message, string code, IssueOrigin origin)
         {
+            codes.Add(code);
+            if (origin != IssueOrigin.Notice) reportedFolders.Add(FolderId());
             report.RecordWarning(message, code, origin);
             onWarning?.Report(code, message, origin);
         }
         var warnings = ExportIssues.Sink<string>(Collect);
         void CollectSkip(ExportSkip skip, string code, IssueOrigin origin)
         {
+            if (skip.MessageIndex is { } index) known.Add((FolderId(), index));
             report.RecordSkipped(skip, code, origin);
             onSkipped?.Report(code, skip, origin);
         }
@@ -89,6 +99,7 @@ public sealed class PstExportRunner
         void Locate(string? folder, int? index, string? name)
         {
             if (folder != null && name != null) report.NameSource(folder, name);
+            if (index != report.CurrentIndex || folder != report.CurrentFolder) codes.Clear();
             report.CurrentFolder = folder;
             report.CurrentIndex = index;
         }
@@ -118,6 +129,7 @@ public sealed class PstExportRunner
         bool removedEmptyDestination = false, finished = false;
         try
         {
+            using var readback = new MboxReadback.Session(pstPath, wait: BeforeReadback is not null, token);
             var conversionWarnings = new PstMailReader.WarningCap(warnings);
             IMimeReconstructor reconstructor = _reconstructorFactory(conversionWarnings.Add)
                 ?? throw new InvalidOperationException("Reconstructor factory returned null.");
@@ -127,6 +139,9 @@ public sealed class PstExportRunner
             void Written(PstMailItem item, int count)
             {
                 conversionWarnings.Finish();
+                int index = report.CurrentIndex ?? -1;
+                known.Add((FolderId(), index));
+                readback.Add(new WrittenMail(writer.LastEntry.Path, writer.LastEntry.Start, writer.LastEntry.End, FolderId(), index, codes.Count == 0 ? [] : codes.ToArray()));
                 onProgress?.Invoke(new ExportProgress(count, FolderPathDisplay.Join(item.FolderPath)));
             }
 
@@ -139,6 +154,17 @@ public sealed class PstExportRunner
                 }, Locate), ExportIssues.Sink<ExportSkip>(CollectSkip), selected, token),
                 folders, staging, includeEmpty, warnings, Written, token);
 
+            BeforeReadback?.Invoke(staging);
+            readback.Finish(written.MboxFiles, (mail, code) =>
+            {
+                Locate(mail.Index < 0 ? null : mail.Folder.ToString(System.Globalization.CultureInfo.InvariantCulture), mail.Index < 0 ? null : mail.Index, null);
+                Collect(MboxReadback.Describe(code), code, IssueOrigin.Converter);
+            });
+            foreach (uint folder in MboxReadback.Unaccounted(pstPath, known, reportedFolders, selected, token).ToList())
+            {
+                Locate(folder.ToString(System.Globalization.CultureInfo.InvariantCulture), null, null);
+                Collect("Mail in this folder was neither exported nor reported.", MboxReadback.Mismatch, IssueOrigin.Converter);
+            }
             stopwatch.Stop();
             Locate(null, null, null);
             token.ThrowIfCancellationRequested();

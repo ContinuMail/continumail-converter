@@ -34,6 +34,9 @@ public sealed class MboxTreeWriter
     private const int XMozillaKeywordsBlankLen = 80;
 
     private readonly IMimeReconstructor _reconstructor;
+
+    /// <summary>The file and the bytes of the mail that was written last.</summary>
+    internal (string Path, long Start, long End) LastEntry { get; private set; }
     private readonly FormatOptions _formatOptions;
 
     public MboxTreeWriter(IMimeReconstructor reconstructor)
@@ -115,8 +118,10 @@ public sealed class MboxTreeWriter
                     open = new FileStream(mboxPath, FileMode.Append, FileAccess.Write, FileShare.Read, 1 << 16);
                     openPath = mboxPath;
                 }
+                long start = open.Position;
                 AppendMessage(open, item.Message, onWarning);   // throws (fatal) on reconstruct/serialize/write failure
                 open.Flush();   // hand the complete entry to the OS before reporting it written
+                LastEntry = (mboxPath, start, open.Position);
                 messages++;
                 onMessageWritten?.Invoke(item, messages);   // fires only AFTER a successful append
             }

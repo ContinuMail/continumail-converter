@@ -272,7 +272,7 @@ public sealed class MimeReconstructor : IMimeReconstructor
             try { mime.InReplyTo = StripAngle(m.InReplyTo!); }
             catch (Exception ex) when (ex is ArgumentException or FormatException)
             {
-                mime.Headers.Add(HeaderId.InReplyTo, SingleLine(m.InReplyTo!));
+                AddAsWritten(mime, HeaderId.InReplyTo, SingleLine(m.InReplyTo!));
             }
         }
         if (!string.IsNullOrWhiteSpace(m.References))
@@ -281,14 +281,32 @@ public sealed class MimeReconstructor : IMimeReconstructor
                 .Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
             try
             {
+                // Between IDs there may be commas or comments, which must not become IDs of their own.
+                if (ids.Any(id => id[0] == '<') && !ids.All(id => id[0] == '<' && id[^1] == '>')) throw new FormatException();
                 foreach (string id in ids) mime.References.Add(StripAngle(id));
             }
             catch (Exception ex) when (ex is ArgumentException or FormatException)
             {
                 mime.Headers.Remove(HeaderId.References);
-                mime.Headers.Add(HeaderId.References, string.Join(" ", ids));
+                AddAsWritten(mime, HeaderId.References, string.Join(" ", ids));
             }
         }
+    }
+
+    // The library drops what it does not understand when it formats these fields. Long values are folded at spaces.
+    private static void AddAsWritten(MimeMessage mime, HeaderId id, string value)
+    {
+        var text = new StringBuilder();
+        int line = id.ToString().Length + 2;
+        foreach (string word in value.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries))
+        {
+            bool fold = text.Length > 0 && line + 1 + word.Length > 78;
+            text.Append(fold ? "\r\n " : " ").Append(word);
+            line = (fold ? 0 : line) + 1 + word.Length;
+        }
+        var header = new Header(id, string.Empty);
+        header.SetRawValue(Encoding.UTF8.GetBytes(text.Append("\r\n").ToString()));
+        mime.Headers.Add(header);
     }
 
     // A header value from a PST property must never add header lines.
@@ -908,9 +926,9 @@ public sealed class MimeReconstructor : IMimeReconstructor
             mime.Headers.Add(HeaderId.MessageId, mid);
         }
         if (!mime.Headers.Contains(HeaderId.InReplyTo) && headers.Get(HeaderId.InReplyTo)?.Value is { } irt)
-            mime.Headers.Add(HeaderId.InReplyTo, irt);
+            AddAsWritten(mime, HeaderId.InReplyTo, irt);
         if (!mime.Headers.Contains(HeaderId.References) && headers.Get(HeaderId.References)?.Value is { } refs)
-            mime.Headers.Add(HeaderId.References, refs);
+            AddAsWritten(mime, HeaderId.References, refs);
 
         // Never resolve a directory address by guessing from the display name.
         // Fill only empty roles. A transport Bcc list may be stale or redacted.
