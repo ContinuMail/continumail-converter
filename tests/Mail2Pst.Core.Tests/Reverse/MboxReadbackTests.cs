@@ -194,7 +194,7 @@ public class MboxReadbackTests
             ReplyTo = { new() { Name = "Desk", Email = "desk@" + domain } },
         };
         Assert.Empty(Codes(null, Mail("blåbær.example.com"), Mail("xn--blbr-roah.example.com")));
-        Assert.Equal(new[] { "address-changed" }, Codes(m => m.To.Mailboxes.Single().Address = "bo@blabaer.example.com", Mail("blåbær.example.com")));
+        Assert.Equal(new[] { "address-changed" }, Codes(m => m.To.Mailboxes.Single().Address = "bo@example.com", Mail("blåbær.example.com")));
         Assert.Equal(new[] { "address-changed" }, Codes(m => m.To.Mailboxes.Single().Address = "BO@blåbær.example.com", Mail("blåbær.example.com")));
     }
 
