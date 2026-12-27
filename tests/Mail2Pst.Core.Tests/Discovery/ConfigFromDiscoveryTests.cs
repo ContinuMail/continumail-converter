@@ -73,6 +73,41 @@ public class ConfigFromDiscoveryTests
         Assert.Equal("/p/Inbox", g.Sources[0].Path);
     }
 
+    /// <summary>Every option, also one that somebody adds later. A forgotten one was ignored without a word: keepOriginals.</summary>
+    [Fact]
+    public void Build_WithTemplate_ForgetsNoOption()
+    {
+        var template = new ConversionConfig { Outputs = { new OutputGroupConfig() } };
+        ConversionConfig plain = new() { Outputs = { new OutputGroupConfig() } };
+        var changed = new List<(System.Reflection.PropertyInfo Option, bool Group)>();
+        void Change(object target, bool group)
+        {
+            foreach (var option in target.GetType().GetProperties().Where(p => p.Name is not ("Outputs" or "ProfilePath" or "Sources" or "Contacts" or "Calendars")))   // discovery has these
+            {
+                Type type = Nullable.GetUnderlyingType(option.PropertyType) ?? option.PropertyType;
+                object? value = type == typeof(bool) ? !(bool)option.GetValue(target)! : type == typeof(string) ? "other" : type == typeof(long) ? 777L
+                    : type.IsEnum ? Enum.GetValues(type).Cast<object>().First(v => !v.Equals(option.GetValue(target))) : null;
+                Assert.True(value is not null, $"This test does not know the type of {option.Name}.");
+                option.SetValue(target, value);
+                changed.Add((option, group));
+            }
+        }
+        Change(template, false); Change(template.Outputs[0], true);
+        ConversionConfig cfg = ConfigFromDiscovery.Build(Discovery(), template);
+        object On(ConversionConfig c, bool group) => group ? c.Outputs[0] : c;
+        Assert.Equal([], changed.Where(c => !Equals(c.Option.GetValue(On(cfg, c.Group)), c.Option.GetValue(On(template, c.Group)))).Select(c => c.Option.Name));
+        Assert.All(changed, c => Assert.NotEqual(c.Option.GetValue(On(plain, c.Group)), c.Option.GetValue(On(cfg, c.Group))));
+    }
+
+    /// <summary>As with contacts: what the config says about calendars counts, and is not dropped without a word.</summary>
+    [Fact]
+    public void Build_WithTemplateCalendars_UsesThem()
+    {
+        var mine = new CalendarSourceConfig { StorePath = "/p/mine.sqlite", CalId = "c", IncludeAppointments = true, AppointmentFolderPath = ["Mine"] };
+        CalendarSourceConfig used = Assert.Single(ConfigFromDiscovery.Build(Discovery(), new() { Outputs = { new() { Calendars = { mine } } } }).Outputs[0].Calendars);
+        Assert.Equal(("/p/mine.sqlite", "c", "Mine"), (used.StorePath, used.CalId, Assert.Single(used.AppointmentFolderPath!)));
+    }
+
     [Fact]
     public void Build_TemplateWithMultipleOutputGroups_Throws()
     {

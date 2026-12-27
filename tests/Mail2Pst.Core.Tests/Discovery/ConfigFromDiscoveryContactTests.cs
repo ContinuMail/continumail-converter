@@ -36,6 +36,18 @@ public class ConfigFromDiscoveryContactTests
     }
 
     [Fact]
+    public void EmptyBook_IsLeftOutOnlyWithTheOtherEmptyFolders()
+    {
+        DiscoveryResult found = Sample();
+        found.AddressBooks[0].ContactCount = 0;
+        Assert.Single(ConfigFromDiscovery.Build(found).Outputs.SelectMany(o => o.Contacts));
+        var without = new ConversionConfig { Outputs = { new() { IncludeEmptyFolders = false } } };
+        Assert.Empty(ConfigFromDiscovery.Build(found, without).Outputs.SelectMany(o => o.Contacts));
+        found.AddressBooks[0].ContactCount = null;   // could not be counted
+        Assert.Single(ConfigFromDiscovery.Build(found, without).Outputs.SelectMany(o => o.Contacts));
+    }
+
+    [Fact]
     public void Build_NoContacts_OmitsContactSources()
     {
         ConversionConfig config = ConfigFromDiscovery.Build(Sample(), includeContacts: false);

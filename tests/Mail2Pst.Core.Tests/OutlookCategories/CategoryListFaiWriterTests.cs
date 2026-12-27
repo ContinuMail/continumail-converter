@@ -98,6 +98,9 @@ public class CategoryListFaiWriterTests
             var reopened = new PSTFile(path, FileAccess.Read, WriterCompatibilityMode.Outlook2007RTM);
             PSTFolder cal = reopened.TopOfPersonalFolders.FindChildFolder("Calendar");
             Assert.Equal(1, cal.AssociatedMessageCount);           // still exactly one
+            // Without this Outlook does not look for the list, unless the PST is the primary one.
+            byte[] store = PSTNode.GetPSTNode(reopened, new NodeID(0x21)).PC.GetBytesProperty(PropertyID.PidTagRecordKey);
+            Assert.Equal([0, 0, 0, 0, .. store, .. BitConverter.GetBytes(cal.NodeID.Value)], reopened.RootFolder.PC.GetBytesProperty((PropertyID)0x36D0));
             Assert.Equal(second, cal.GetAssociatedMessage(0).PC.GetBytesProperty(PropertyID.PidTagRoamingXmlStream));
             reopened.CloseFile();
         }

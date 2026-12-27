@@ -8,6 +8,12 @@ namespace Mail2Pst.Core.Mapping;
 
 public class PstOutputPlan
 {
+    internal SavedSearches.SavedSearchWriter? Searches { get; set; }
+    internal OutlookCategories.PartCategories? PartCategories { get; set; }
+    internal Writing.CalendarColours CalendarColours { get; } = new();
+    internal Writing.OriginalFolderNames FolderNames { get; } = new();
+    internal bool ToDoBar { get; set; }
+    internal Writing.OutgoingViews OutgoingViews { get; } = new();
     public string Name { get; set; } = string.Empty;
     public long? MaxSizeBytes { get; set; }
 
@@ -22,5 +28,5 @@ public class PstOutputPlan
 
     /// <summary>Warnings raised while building this plan (e.g. a mirror-mode folder-name collision that
     /// was disambiguated). Drained into the ConversionReport by ConversionRunner before writing.</summary>
-    public List<string> PlanningWarnings { get; set; } = new();
+    public List<string> PlanningWarnings { get; set; } = new ForwardWarnings();
 }

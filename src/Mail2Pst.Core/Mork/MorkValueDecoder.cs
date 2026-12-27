@@ -10,15 +10,6 @@ namespace Mail2Pst.Core.Mork;
 /// <summary>Decodes a Mork value's assembled byte run to a string using the active charset.</summary>
 internal static class MorkValueDecoder
 {
-    static MorkValueDecoder()
-    {
-        // Real Thunderbird profiles worldwide carry legacy code pages (windows-1252,
-        // shift_jis, big5, euc-jp, koi8-r, …) that .NET Core+ does NOT support out of the
-        // box. Registering the CodePages provider makes Encoding.GetEncoding resolve them
-        // so a non-ASCII/UTF-8 profile is readable instead of rejected at parse time.
-        Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
-    }
-
     private static readonly Encoding StrictUtf8 =
         new UTF8Encoding(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
 

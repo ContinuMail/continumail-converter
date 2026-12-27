@@ -46,19 +46,19 @@ public class ScanRunnerTests
     {
         var runner = new ScanRunner();
         ScanReport report = runner.Scan(
-            new[] { Fixture("sample.mbox"), Fixture("mbox-with-broken-attachment.mbox") }, "mbox");
+            new[] { Fixture("sample.mbox"), Fixture("mbox-with-second-author.mbox") }, "mbox");
 
         Assert.Equal(2, report.Totals.Sources);
         Assert.Equal(3, report.Totals.Messages); // 2 + 1
         Assert.Equal(2, report.Sources.Count);
 
-        SourceScanResult broken = report.Sources.Single(s => s.Id == "mbox-with-broken-attachment");
+        SourceScanResult broken = report.Sources.Single(s => s.Id == "mbox-with-second-author");
         Assert.Equal(1, broken.Messages);
         Assert.Equal(1, broken.Warnings);
 
         // Detailed top-level warning is preserved and tagged with its source path.
         Assert.Single(report.Warnings);
-        Assert.Contains("broken.bin", report.Warnings[0].Reason);
+        Assert.Contains("one author", report.Warnings[0].Reason);
     }
 
     [Fact]

@@ -44,7 +44,12 @@ public static class ConfigFromDiscovery
                     $"found {template.Outputs.Count}.");
 
             config.JunkHandling = template.JunkHandling;
+            config.IncludeSavedSearches = template.IncludeSavedSearches;
+            config.IncludeToDoBar = template.IncludeToDoBar;
             config.DropExpunged = template.DropExpunged;
+            config.IncludeAllCategories = template.IncludeAllCategories;
+            config.KeepOriginals = template.KeepOriginals;
+            config.DetachedFilesFolder = template.DetachedFilesFolder;
 
             if (template.Outputs.Count == 1)
             {
@@ -63,6 +68,7 @@ public static class ConfigFromDiscovery
                         Format = c.Format,
                         TargetFolderPath = c.TargetFolderPath,
                     }).ToList();
+                group.Calendars = (t.Calendars ?? new List<CalendarSourceConfig>()).ToList();
             }
         }
 
@@ -88,12 +94,12 @@ public static class ConfigFromDiscovery
             foreach (OutputGroupConfig output in config.Outputs)
             {
                 if (output.Contacts.Count > 0) continue; // explicit template contacts win for this group
-                foreach (DiscoveredAddressBook book in discovery.AddressBooks)
+                foreach (DiscoveredAddressBook book in discovery.AddressBooks.Where(b => output.IncludeEmptyFolders || b.ContactCount != 0))
                     output.Contacts.Add(new ContactSourceConfig
                     {
                         Path = book.Path,
                         Format = book.Format,
-                        TargetFolderPath = new[] { "Contacts", book.DisplayName },
+                        TargetFolderPath = book.DefaultFolderPath.Count > 0 ? book.DefaultFolderPath.ToArray() : new[] { "Contacts", book.DisplayName },
                     });
             }
         }
@@ -108,8 +114,9 @@ public static class ConfigFromDiscovery
                 if (output.Calendars.Count > 0) continue; // explicit template calendars win for this group
                 foreach (DiscoveredCalendarSource src in discovery.Calendars)
                 {
-                    bool wantAppts = includeAppointments && src.EventCount > 0;
                     bool wantTasks = includeTasks && src.TaskCount > 0;
+                    // An empty calendar is kept as an empty folder. Thunderbird has one list for both kinds, so one folder is enough.
+                    bool wantAppts = includeAppointments && (src.EventCount > 0 || output.IncludeEmptyFolders && src.TaskCount == 0);
                     if (!wantAppts && !wantTasks) continue;
 
                     output.Calendars.Add(new CalendarSourceConfig

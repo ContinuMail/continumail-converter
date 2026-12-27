@@ -4,6 +4,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 using Mail2Pst.Core.Mork;
 
 namespace Mail2Pst.Core.Msf;
@@ -32,7 +33,7 @@ public static class MsfMessageReader
         if (tables.Count == 0)
         {
             // Empty folder: a .msf with no msgs table is "zero messages", not a malformed file.
-            return new MsfReadResult(System.Array.Empty<MsfMessage>(), System.Array.Empty<MsfDiagnostic>());
+            return new MsfReadResult(System.Array.Empty<MsfMessage>(), System.Array.Empty<MsfDiagnostic>()) { FolderSize = ReadFolderNumber(doc, "folderSize"), DeletedBytes = ReadFolderNumber(doc, "expungedBytes") };
         }
         if (tables.Count > 1)
         {
@@ -47,8 +48,14 @@ public static class MsfMessageReader
             messages.Add(ReadRow(row, diagnostics));
         }
 
-        return new MsfReadResult(messages, diagnostics);
+        return new MsfReadResult(messages, diagnostics) { FolderSize = ReadFolderNumber(doc, "folderSize"), DeletedBytes = ReadFolderNumber(doc, "expungedBytes") };
     }
+
+    // Hexadecimal, unlike storeToken.
+    private static long? ReadFolderNumber(MorkDocument doc, string column) =>
+        doc.TryGetSingleTable("ns:msg:db:row:scope:dbfolderinfo:all", "ns:msg:db:table:kind:dbfolderinfo", out MorkTable table)
+        && table.Rows.TryGetValue("1", out MorkRow? row) && row.TryGetCell(column, out string size)
+        && long.TryParse(size, NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out long value) ? value : null;
 
     // Diagnostic order is contractual: flags, junkscore, label, msgOffset, priority.
     // (storeToken is parsed here too but is intentionally diagnostic-free — see ParseStoreToken.)
@@ -63,7 +70,19 @@ public static class MsfMessageReader
         int? priority = ParsePriority(row, diagnostics);
         string? messageId = ParseMessageId(row);
 
-        return new MsfMessage(row.Id, flags, junkScore, keywords, label, msgOffset, storeToken, priority, messageId);
+        long? size = row.TryGetCell("size", out string bytes) && long.TryParse(bytes, NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out long parsed) && parsed > 0 ? parsed : null;
+        ulong? serverId = row.TryGetCell("X-GM-MSGID", out string given) && ulong.TryParse(given, NumberStyles.None, CultureInfo.InvariantCulture, out ulong number) && number > 0 ? number : null;
+
+        return new MsfMessage(row.Id, flags, junkScore, keywords, label, msgOffset, storeToken, priority, messageId) { StoreName = row.TryGetCell("storeToken", out string name) && name.Length > 0 ? name : null,
+            Size = size, ServerId = serverId, IsPlaceholder = row.TryGetCell("pseudoHdr", out string pseudo) && pseudo is not ("" or "0"),
+            Identity = serverId is null || size is null || messageId is null ? null : IdentityOf(row) };
+    }
+
+    private static UInt128 IdentityOf(MorkRow row)
+    {
+        // The length before each value keeps two values from passing for one.
+        string all = string.Concat(new[] { "message-id", "date", "subject", "sender", "size" }.Select(c => row.TryGetCell(c, out string value) ? $"{value.Length}:{value}" : "-"));
+        return System.Buffers.Binary.BinaryPrimitives.ReadUInt128BigEndian(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(all)));
     }
 
     // Thunderbird nsMsgPriority (decimal, like junkscore/label — not the hex `flags`). Kept verbatim

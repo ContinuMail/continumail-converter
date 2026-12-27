@@ -21,6 +21,18 @@ public sealed class MsfMessage
     /// <summary>The message's mbox byte offset Thunderbird records: storeToken (modern mbox store)
     /// preferred, msgOffset (legacy Berkeley) as fallback. Null if neither is a usable number.</summary>
     public long? LiveOffset => StoreToken ?? MsgOffset;
+    /// <summary>storeToken as it is written. In a folder where every mail has a file of its own, it is the name of the file.</summary>
+    internal string? StoreName { get; init; }
+    /// <summary>The ID that Gmail gives a mail, the same in every folder that shows it (X-GM-MSGID). Null without a usable one.</summary>
+    internal ulong? ServerId { get; init; }
+    /// <summary>As many bytes as the mail server announced, or as Thunderbird got from it.</summary>
+    internal long? Size { get; init; }
+    /// <summary>A hash of Message-ID, date, subject, sender and size. Null where the row lacks an ID of the mail or its size.</summary>
+    internal UInt128? Identity { get; init; }
+    /// <summary>Thunderbird made the row for a copy that the server does not know of yet. Its values are those of another row.</summary>
+    internal bool IsPlaceholder { get; init; }
+    /// <summary>The same row for a mail at another place, or at none.</summary>
+    internal MsfMessage At(long? place) => new(RowId, RawFlags, JunkScore, Keywords, Label, null, place, Priority, MessageId) { StoreName = StoreName, ServerId = ServerId, Size = Size, Identity = Identity, IsPlaceholder = IsPlaceholder };
     /// <summary>Raw Thunderbird nsMsgPriority (0=notSet,1=none,2=lowest,3=low,4=normal,5=high,6=highest); null if absent. Faithful mirror — mapping to importance is the enricher's job.</summary>
     public int? Priority { get; }
     public string? MessageId { get; }

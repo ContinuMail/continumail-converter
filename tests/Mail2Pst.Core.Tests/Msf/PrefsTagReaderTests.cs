@@ -60,7 +60,7 @@ public class PrefsTagReaderTests
             "user_pref(\"mailnews.tags.a.tag\", \"q\\\"q\");\n" +        // q"q
             "user_pref(\"mailnews.tags.b.tag\", \"x\\\\y\");\n" +       // x\y
             "user_pref(\"mailnews.tags.c.tag\", \"u\\u00e9\");\n" +     // ué
-            "user_pref(\"mailnews.tags.d.tag\", \"g\\nhi\\rj\\tk\");\n"; // g<LF>hi<CR>j<TAB>k
+            "user_pref(\"mailnews.tags.d.tag\", \"g\\nhi\\rj\tk\");\n"; // g<LF>hi<CR>j<TAB>k
         var map = PrefsTagReader.ParseText(text);
         Assert.Equal("q\"q", map["a"]);
         Assert.Equal("x\\y", map["b"]);
@@ -122,6 +122,20 @@ public class PrefsTagReaderTests
         File.WriteAllText(p, "user_pref(\"mailnews.tags.$label1.tag\", \"Important\");\n");
         try { Assert.Equal("Important", PrefsTagReader.Read(p)["$label1"]); }
         finally { File.Delete(p); }
+    }
+
+    /// <summary>Thunderbird 153 and 162 do not take a name with NUL, however it is written. They take the other control characters.</summary>
+    [Theory]
+    [InlineData("LLL\0MMM", null)]
+    [InlineData("LLL\\x00MMM", null)]
+    [InlineData("LLL\\u0000MMM", null)]
+    [InlineData("LLL\u0001MMM", "LLL\u0001MMM")]
+    [InlineData("LLL\tMMM", "LLL\tMMM")]
+    public void ANameWithNul_IsNoName(string written, string? name)
+    {
+        var map = PrefsTagReader.ParseText($"user_pref(\"mailnews.tags.a.tag\", \"{written}\");\nuser_pref(\"mailnews.tags.b.tag\", \"After\");\n");
+        Assert.Equal(name, map.GetValueOrDefault("a"));
+        Assert.Equal("After", map["b"]);
     }
 
     [Fact]

@@ -33,7 +33,7 @@ public class MsfEnricherTests
         MailMessage mail, MsfReadResult msf, MsfEnrichmentOptions opts)
     {
         var result = new MsfEnrichmentResult();
-        bool keep = MsfEnricher.TryApply(mail, MsfJoinIndex.Build(msf), opts, result);
+        bool keep = MsfEnricher.TryApply(mail, 0, true, MsfJoinIndex.Build(msf), opts, result);
         return (keep, result);
     }
 
@@ -41,7 +41,7 @@ public class MsfEnricherTests
     public void DropExpunged_True_UniqueExpungedMatch_DropsAndCounts()
     {
         var mail = new MailMessage { MessageId = "<x@h>" };
-        MsfReadResult msf = Msf(Row("1", ("message-id", "x@h"), ("flags", "8"))); // 0x8 = expunged
+        MsfReadResult msf = Msf(Row("1", ("message-id", "x@h"), ("flags", "8"), ("storeToken", "0"))); // 0x8 = expunged
         var (keep, result) = ApplyOne(mail, msf, Opts(dropExpunged: true));
         Assert.False(keep);
         Assert.Equal(1, result.Matched);
@@ -53,7 +53,7 @@ public class MsfEnricherTests
     public void DropExpunged_False_UniqueExpungedMatch_KeptAndNotDropped()
     {
         var mail = new MailMessage { MessageId = "<x@h>" };
-        MsfReadResult msf = Msf(Row("1", ("message-id", "x@h"), ("flags", "8")));
+        MsfReadResult msf = Msf(Row("1", ("message-id", "x@h"), ("flags", "8"), ("storeToken", "0")));
         var (keep, result) = ApplyOne(mail, msf, Opts(dropExpunged: false));
         Assert.True(keep);
         Assert.Equal(1, result.ExpungedMatched);
@@ -150,16 +150,21 @@ public class MsfEnricherTests
     }
 
     [Fact]
-    public void DuplicateId_OnMsfSide_SkipsAll_NoEnrichment()
+    public void DuplicateId_OnMsfSide_TakesOnlyWhatAllRowsSay()
     {
         var mail = new MailMessage { MessageId = "<dup@h>", IsRead = false };
         MsfReadResult msf = Msf(
             Row("1", ("message-id", "dup@h"), ("flags", "1")),
-            Row("2", ("message-id", "dup@h"), ("flags", "1")));
+            Row("2", ("message-id", "dup@h"), ("flags", "5")));
         var result = MsfEnricher.Enrich(new[] { mail }, msf, Opts());
         Assert.Equal(0, result.Matched);
         Assert.Equal(1, result.SkippedDuplicateId);
-        Assert.False(mail.IsRead); // untouched
+        Assert.True(mail.IsRead);     // both rows say so
+        Assert.False(mail.IsFlagged); // only one does
+
+        var known = new MailMessage { MessageId = "<dup@h>", IsRead = false, ReadStateSource = ReadStateSource.Header };
+        MsfEnricher.Enrich(new[] { known }, msf, Opts());
+        Assert.False(known.IsRead);   // its own state is more certain
     }
 
     [Fact]
@@ -252,5 +257,18 @@ public class MsfEnricherTests
         Assert.True(mail.IsJunk);
         Assert.DoesNotContain("Junk", mail.Categories); // synthetic "Junk" is Category-mode only
         Assert.Contains("work", mail.Categories);        // user tag still becomes a category
+    }
+
+    /// <summary>Thunderbird 162 notes the answer in the index only, not in the mail file.</summary>
+    [Theory]
+    [InlineData("1", true, true)]
+    [InlineData("400001", true, true)]
+    [InlineData("800001", true, false)]
+    [InlineData("800001", false, true)]   // the user's own sent mail
+    public void AnsweredReceiptRequest_IsReadFromTheIndex(string flags, bool received, bool asks)
+    {
+        var mail = new MailMessage { MessageId = "<x@h>", ReadReceiptRequested = true, WasReceived = received };
+        ApplyOne(mail, Msf(Row("1", ("message-id", "x@h"), ("flags", flags))), Opts());
+        Assert.Equal(asks, mail.ReadReceiptRequested);
     }
 }

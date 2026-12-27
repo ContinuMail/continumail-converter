@@ -35,9 +35,9 @@ public class AddressBookAccountResolutionTests
         WriteBook(dir, "abook.sqlite");        // local Personal Address Book
         WriteBook(dir, "abook-1.sqlite");      // CardDAV-synced
         var accounts = new List<Account> { Acct("/p/ImapMail/imap.example.com", "user@example.com", "imap.example.com") };
-        var cardDav = new Dictionary<string, string> { ["abook-1.sqlite"] = "https://dav.example.com/user%40example.com/" };
+        File.WriteAllText(Path.Combine(dir, "prefs.js"), "user_pref(\"ldap_2.servers.x.filename\", \"abook-1.sqlite\");\nuser_pref(\"ldap_2.servers.x.carddav.url\", \"https://dav.example.com/user%40example.com/\");\n");
 
-        var books = MailProfileDiscovery.DiscoverAddressBooks(dir, accounts, cardDav, out var warnings);
+        var books = MailProfileDiscovery.DiscoverAddressBooks(dir, accounts, out var warnings);
 
         Assert.Null(books.Find(b => Path.GetFileName(b.Path) == "abook.sqlite")!.AccountId);
         Assert.Equal("/p/ImapMail/imap.example.com",

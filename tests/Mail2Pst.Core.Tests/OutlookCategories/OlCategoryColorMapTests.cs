@@ -13,6 +13,10 @@ public class OlCategoryColorMapTests
     [InlineData("#009900", 20)]  // TB Personal -> Dark green (nearest-RGB, not Green)
     [InlineData("#3333FF", 8)]   // TB To Do    -> Blue
     [InlineData("#993399", 10)]  // TB Later    -> Maroon (nearest-RGB, not Purple)
+    [InlineData("#808080", 14)]  // greys -> Gray, not Olive (7)
+    [InlineData("#FFFFFF", 13)]
+    [InlineData("#404040", 15)]
+    [InlineData("#859A52", 7)]
     [InlineData("#D6252E", 1)]   // exact palette Red (214,37,46) -> Red
     [InlineData("#1c1c1c", 15)]  // near-black -> Black (case-insensitive, no leading-issue)
     public void MapsHexToNearestOlCategoryColor(string hex, int expected)

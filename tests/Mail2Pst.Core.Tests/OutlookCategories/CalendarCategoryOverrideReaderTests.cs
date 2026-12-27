@@ -19,7 +19,7 @@ public class CalendarCategoryOverrideReaderTests
     [Fact]
     public void Ignores_per_calendar_source_colours_and_unrelated_prefs()
     {
-        // The owner's real shape: per-calendar source colours + mail-tag colours, NO category colours.
+        // A shape that real profiles have: per-calendar source colours + mail-tag colours, NO category colours.
         string prefs =
             "user_pref(\"calendar.registry.94e695bc.color\", \"#ff0080\");\n" +
             "user_pref(\"mailnews.tags.$label1.color\", \"#FF0000\");\n";

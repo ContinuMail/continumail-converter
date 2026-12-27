@@ -154,7 +154,7 @@ public class ConfigValidatorTests
                     Name = "Out", MaxSizeMB = 100, FolderMapping = FolderMappingMode.Mirror,
                     Sources = new List<SourceConfig>
                     {
-                        new() { Type = "mbox", Path = "a.mbox", TargetFolderPath = new() { "A", "B/C" } },
+                        new() { Type = "mbox", Path = "a.mbox", TargetFolderPath = new() { "A", "B\nC" } },
                     },
                 },
             },

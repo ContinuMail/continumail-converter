@@ -31,6 +31,25 @@ public class MailTreeDiscoveryTests : IDisposable
     private static bool HasSource(DiscoveryResult r, params string[] path) =>
         r.Sources.Any(s => s.TargetFolderPath.SequenceEqual(path));
 
+    [Theory]
+    [InlineData("Backup.dat")]
+    [InlineData("History.sqlite")]
+    public void IndexedFolderWithMetadataSuffix_RequiresRealMboxContent(string name)
+    {
+        File_(name, Msg);
+        File_(name + ".msf", "index");
+        File_("other.dat", "data");
+        File_("other.dat.msf", "index");
+        File_("empty.dat", "");
+        File_("empty.dat.msf", "index");
+        var found = MailTreeDiscovery.Discover(_root).Sources;
+        var source = Assert.Single(found, s => s.Type == "mbox");
+        Assert.Equal(name, source.DisplayName);
+        Assert.Equal(Path.Combine(_root, name + ".msf"), source.MsfPath);
+        Assert.Equal("empty.dat", Assert.Single(found, s => s.Type == "index").DisplayName);      // a folder without its mail
+        Assert.Equal("other.dat", Assert.Single(found, s => s.Type == "not-mbox").DisplayName);  // the file is there, and is no mailbox
+    }
+
     [Fact]
     public void ParentFile_AndSiblingSbd_BothEmitted_WithNesting()
     {
@@ -98,6 +117,17 @@ public class MailTreeDiscoveryTests : IDisposable
         Assert.Contains(r.Skipped, s => s.Code == "not-mbox");
     }
 
+    // An export has no index files yet, and a folder can have any name.
+    [Theory]
+    [InlineData("budget.dat")]
+    [InlineData("notes.sqlite")]
+    public void MailUnderANameOfMetadata_IsFoundWithoutAnIndex(string name)
+    {
+        File_(name, Msg);
+        File_("popstate.dat", "data");
+        Assert.Equal(new[] { name }, Assert.Single(MailTreeDiscovery.Discover(_root).Sources).TargetFolderPath);
+    }
+
     [Fact]
     public void MetadataFiles_SummarizedAsOneSkip_NoWarning()
     {
@@ -121,24 +151,22 @@ public class MailTreeDiscoveryTests : IDisposable
     }
 
     [Fact]
-    public void InvalidSegmentFromSbdDir_SourceSanitized_PlusWarning()
+    public void NameThatWindowsReserves_IsKept()
     {
         File_("CON.sbd/Child", Msg);   // "CON" is a reserved Windows name
         var r = MailTreeDiscovery.Discover(_root);
-        Assert.True(HasSource(r, "Folder", "Child"));   // reserved name coerced via the fallback
-        Assert.False(HasSource(r, "CON", "Child"));
-        Assert.Contains(r.Warnings, w => w.Code == "invalid-folder-name" && w.Segment == "CON" && w.SegmentIndex == 0);
+        Assert.True(HasSource(r, "CON", "Child"));      // a folder in a PST is no file
+        Assert.Empty(r.Warnings);
     }
 
     [Fact]
-    public void DuplicateTargetPath_BothEmitted_PlusWarningWithRelatedPaths()
+    public void NameWithAndWithoutMbox_AreTwoFolders()
     {
         File_("Foo", Msg);
-        File_("Foo.mbox", Msg);   // both strip to ["Foo"]
+        File_("Foo.mbox", Msg);   // Thunderbird shows both. They were merged into "Foo" once.
         var r = MailTreeDiscovery.Discover(_root);
-        Assert.Equal(2, r.Sources.Count(s => s.TargetFolderPath.SequenceEqual(new[] { "Foo" })));
-        DiscoveryWarning w = Assert.Single(r.Warnings, x => x.Code == "duplicate-target-folder-path");
-        Assert.Equal(2, w.RelatedPaths!.Count);
+        Assert.Equal(["Foo", "Foo.mbox"], r.Sources.Select(s => string.Join('/', s.TargetFolderPath)));
+        Assert.DoesNotContain(r.Warnings, x => x.Code == "duplicate-target-folder-path");
     }
 
     [Fact]
@@ -195,15 +223,14 @@ public class MailTreeDiscoveryTests : IDisposable
     }
 
     [Fact]
-    public void HugeBlankPrefixThenPostmark_IsNotMbox()
+    public void HugeBlankPrefixThenPostmark_IsMbox()
     {
-        // > 4 KB of blank lines before a valid From_ line: the sniff reads only the prefix, so it
-        // must NOT find the postmark and must classify as not-mbox (pins the small-prefix rule).
+        // Conversion finds the mail after any number of blank lines, so discovery may not leave the file out.
         string blanks = new string('\n', 5000);
         File_("Bloated", blanks + Msg);
         var r = MailTreeDiscovery.Discover(_root);
-        Assert.Empty(r.Sources);
-        Assert.Contains(r.Skipped, s => s.Code == "not-mbox");
+        Assert.True(HasSource(r, "Bloated"));
+        Assert.DoesNotContain(r.Skipped, s => s.Code == "not-mbox");
     }
 
     [SkippableFact]
@@ -224,26 +251,23 @@ public class MailTreeDiscoveryTests : IDisposable
         Assert.DoesNotContain(r.Sources, s => s.TargetFolderPath.Count > 0 && s.TargetFolderPath[0] == "Link");
     }
 
-    // Leading spaces are the one PST-invalid folder-name form that is portably creatable on disk
-    // (Windows preserves leading — not trailing — spaces; Linux preserves both). FolderNameValidator
-    // rejects leading/trailing whitespace, so this exercises the sanitize path on any CI OS.
     [Fact]
-    public void LeadingSpaceLeafFolderName_IsSanitized_AndWarned_ButDisplayNameStaysRaw()
+    public void LeadingSpace_IsKept()
     {
-        File_(" To Read", Msg);   // leaf " To Read" -> "To Read"
+        File_(" To Read", Msg);
         var r = MailTreeDiscovery.Discover(_root);
         DiscoveredSource s = Assert.Single(r.Sources);
-        Assert.Equal(new[] { "To Read" }, s.TargetFolderPath.ToArray());   // trimmed, valid path
-        Assert.Equal(" To Read", s.DisplayName);                          // raw name kept for the UI
-        Assert.Contains(r.Warnings, w => w.Code == "invalid-folder-name");
+        Assert.Equal(new[] { " To Read" }, s.TargetFolderPath.ToArray());
+        Assert.Equal(" To Read", s.DisplayName);
+        Assert.Empty(r.Warnings);
     }
 
     [Fact]
-    public void LeadingSpaceSbdParentSegment_IsSanitized_InChildPath_AndWarned()
+    public void LeadingSpaceInAFolderAround_IsKept()
     {
-        File_(" Parent.sbd/Child", Msg);   // parent segment " Parent" -> "Parent"
+        File_(" Parent.sbd/Child", Msg);
         var r = MailTreeDiscovery.Discover(_root);
-        Assert.True(HasSource(r, "Parent", "Child"));
-        Assert.Contains(r.Warnings, w => w.Code == "invalid-folder-name");
+        Assert.True(HasSource(r, " Parent", "Child"));
+        Assert.Empty(r.Warnings);
     }
 }

@@ -11,21 +11,20 @@ public class LiveOffsetFilterTests
     private const long Len = 1_000_000;
 
     [Fact]
-    public void AllAligned_Active_KeepsLiveIndicesOnly()
+    public void AllAligned_Active_KnowsTheLivePlaces()
     {
         // physical: 4 dead (low) + 4 live (high); .msf live = the high 4.
         var physical = new List<long> { 0, 100, 200, 300, 542614, 683025, 885105, 911121 };
         var live = new List<long?> { 542614, 683025, 885105, 911121 };
-        var r = LiveOffsetFilter.Evaluate(live, physical, Len);
+        var r = LiveOffsetFilter.Evaluate(live, physical.Contains, Len);
         Assert.True(r.Active);
-        Assert.Equal(new HashSet<int> { 4, 5, 6, 7 }, r.KeepIndices);
-        Assert.Equal(4, r.MatchedOffsets);
+        Assert.Equal(new HashSet<long> { 542614, 683025, 885105, 911121 }, r.Live);
     }
 
     [Fact]
     public void EmptyLiveSet_Disabled_NeverDropsAll()
     {
-        var r = LiveOffsetFilter.Evaluate(new List<long?>(), new List<long> { 0, 100 }, Len);
+        var r = LiveOffsetFilter.Evaluate(new List<long?>(), new List<long> { 0, 100 }.Contains, Len);
         Assert.False(r.Active);
         Assert.Equal("empty live set", r.DisabledReason);
     }
@@ -34,7 +33,7 @@ public class LiveOffsetFilterTests
     public void RowWithoutUsableOffset_Disabled()
     {
         var r = LiveOffsetFilter.Evaluate(
-            new List<long?> { 0, null, 200 }, new List<long> { 0, 100, 200 }, Len);
+            new List<long?> { 0, null, 200 }, new List<long> { 0, 100, 200 }.Contains, Len);
         Assert.False(r.Active);
         Assert.Equal("row without usable offset", r.DisabledReason);
     }
@@ -43,28 +42,28 @@ public class LiveOffsetFilterTests
     public void OffsetBeyondFileLength_NotUsable_Disabled()
     {
         var r = LiveOffsetFilter.Evaluate(
-            new List<long?> { 0, 2_000_000 }, new List<long> { 0, 100 }, Len);
+            new List<long?> { 0, 2_000_000 }, new List<long> { 0, 100 }.Contains, Len);
         Assert.False(r.Active);
         Assert.Equal("row without usable offset", r.DisabledReason);
     }
 
     [Fact]
-    public void OffsetNotAtBoundary_Disabled_WithSample()
+    public void OffsetNotAtBoundary_Disabled()
     {
         var r = LiveOffsetFilter.Evaluate(
-            new List<long?> { 100, 999 }, new List<long> { 0, 100, 200 }, Len);
+            new List<long?> { 100, 999 }, new List<long> { 0, 100, 200 }.Contains, Len);
         Assert.False(r.Active);
         Assert.Equal("live offset did not match an mbox boundary", r.DisabledReason);
-        Assert.Contains(999L, r.UnmatchedSample);
+        Assert.Empty(r.Live);
     }
 
     [Fact]
     public void DuplicateLiveOffsets_Active_KeptOnce_AndCounted()
     {
         var r = LiveOffsetFilter.Evaluate(
-            new List<long?> { 200, 200 }, new List<long> { 0, 100, 200 }, Len);
+            new List<long?> { 200, 200 }, new List<long> { 0, 100, 200 }.Contains, Len);
         Assert.True(r.Active);
-        Assert.Equal(new HashSet<int> { 2 }, r.KeepIndices);
+        Assert.Equal(new HashSet<long> { 200 }, r.Live);
         Assert.Equal(1, r.DuplicateLiveOffsets);
     }
 }

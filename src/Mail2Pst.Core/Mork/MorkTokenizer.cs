@@ -182,7 +182,7 @@ public sealed class MorkTokenizer
     // Grammar (from Task-0 spike):
     //   GroupStart  = @$${  <hexid>  {@
     //   GroupCommit = @$$}  <hexid>  }@
-    //   GroupAbort  = @$$!  <hexid>  !@   (kept in enum but not seen in the wild)
+    //   GroupAbort  = @$$}~~}@   (or @$$!  <hexid>  !@, not seen in the wild)
     // -------------------------------------------------------------------------
     private MorkToken? TryReadGroupMarker()
     {
@@ -220,6 +220,7 @@ public sealed class MorkTokenizer
             throw new MorkFormatException($"Missing trailing '@' in transaction group marker at {start}");
         _pos++; // consume @
 
+        if (kind == MorkTokenKind.GroupCommit && hexId is [(byte)'~', ..]) kind = MorkTokenKind.GroupAbort;
         return new MorkToken(kind, hexId);
     }
 

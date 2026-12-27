@@ -19,6 +19,26 @@ user_pref(""mail.server.server2.directory-rel"", ""[ProfD]Mail/Local Folders"");
 user_pref(""mail.server.server2.type"", ""none"");
 ";
 
+    /// <summary>The address of a login is one of the user, also when no identity has it. That of a shared calendar is not.</summary>
+    [Fact]
+    public void OwnAddresses_AreThoseOfIdentitiesAndLogins()
+    {
+        string dir = System.IO.Directory.CreateTempSubdirectory().FullName;
+        try
+        {
+            System.IO.File.WriteAllText(System.IO.Path.Combine(dir, "prefs.js"), """
+                user_pref("mail.identity.id1.useremail", "me@example.org");
+                user_pref("mail.server.server1.userName", "login@example.com");
+                user_pref("mail.server.server2.userName", "nobody");
+                user_pref("calendar.registry.5c0e.username", "calendar@example.net");
+                user_pref("calendar.registry.5c0e.name", "colleague@example.net");
+                user_pref("calendar.registry.5c0e.uri", "https://example.com/colleague@example.net/");
+                """);
+            Assert.Equal(["calendar@example.net", "login@example.com", "me@example.org"], System.Linq.Enumerable.Order(PrefsAccountReader.OwnAddresses(dir)));
+        }
+        finally { System.IO.Directory.Delete(dir, true); }
+    }
+
     [Fact]
     public void ParseText_ResolvesIdentityEmail()
     {

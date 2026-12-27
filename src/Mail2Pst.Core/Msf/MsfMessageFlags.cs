@@ -22,6 +22,8 @@ public enum MsfMessageFlags : uint
     Offline    = 0x00000080u,
     Forwarded  = 0x00001000u,
     New        = 0x00010000u,
+    /// <summary>A receipt request was answered or declined. Thunderbird sets it on every mail that it sends itself, too.</summary>
+    ReceiptHandled = 0x00800000u,
     LabelsMask = 0x0E000000u,
     Attachment = 0x10000000u,
 }

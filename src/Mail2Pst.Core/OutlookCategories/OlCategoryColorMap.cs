@@ -7,7 +7,7 @@ using System.Globalization;
 namespace Mail2Pst.Core.OutlookCategories;
 
 /// <summary>
-/// Maps a #RRGGBB hex to the nearest Outlook category colour by Euclidean RGB distance. The returned
+/// Maps a #RRGGBB hex to the nearest Outlook category colour by Euclidean RGB distance, and a grey to a grey. The returned
 /// integer is the OlCategoryColor enum value (1=Red .. 25=DarkMaroon; 0=None is never returned). RGBs are
 /// the canonical MS-OXOCFG §2.2.5.1.1 base colours; OlCategoryColor = MS-OXOCFG index + 1.
 /// </summary>
@@ -23,6 +23,13 @@ public static class OlCategoryColorMap
         (46, 125, 100), (95, 108, 58),  (42, 81, 145),  (80, 50, 143),  (130, 55, 95),
     };
 
+    /// <summary>The colour that Outlook shows, as #rrggbb.</summary>
+    internal static string Hex(int olCategoryColor)
+    {
+        var (r, g, b) = Palette[olCategoryColor - 1];
+        return $"#{r:x2}{g:x2}{b:x2}";
+    }
+
     public static bool TryNearestIndex(string hex, out int olCategoryColor)
     {
         olCategoryColor = 0;
@@ -30,7 +37,9 @@ public static class OlCategoryColorMap
 
         int bestIdx = 0;
         long bestDist = long.MaxValue;
-        for (int i = 0; i < Palette.Length; i++)
+        // A grey stays a grey. By the numbers alone the olive green is nearer to many of them.
+        bool grey = Math.Max(r, Math.Max(g, b)) - Math.Min(r, Math.Min(g, b)) <= 8;
+        for (int i = grey ? 12 : 0; i < (grey ? 15 : Palette.Length); i++)
         {
             long dr = r - Palette[i].R, dg = g - Palette[i].G, db = b - Palette[i].B;
             long dist = dr * dr + dg * dg + db * db;

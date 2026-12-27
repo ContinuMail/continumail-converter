@@ -20,6 +20,14 @@ public static class CategoryListXml
     private const string DefaultNamespace = "CategoryList.xsd";
     private const char Bom = '﻿';
 
+    /// <summary>XML has no place for most control characters, not even as a code. Outlook's list is XML.</summary>
+    internal static bool CanHold(string name)
+    {
+        for (int i = 0; i < name.Length; i++)
+            if (!XmlConvert.IsXmlChar(name[i]) && !(i + 1 < name.Length && XmlConvert.IsXmlSurrogatePair(name[i + 1], name[i]) && ++i > 0)) return false;
+        return true;
+    }
+
     /// <summary>Category names present in the list, compared OrdinalIgnoreCase. Empty/whitespace input
     /// yields an empty set. Throws <see cref="FormatException"/> on malformed (non-empty) XML.</summary>
     public static IReadOnlySet<string> ReadNames(string xml)
@@ -40,7 +48,8 @@ public static class CategoryListXml
     /// <c>color</c> attribute (value = xml color + 1, inverting <see cref="Append"/>). Names compared
     /// OrdinalIgnoreCase, last-wins on duplicates. Categories with a missing/unparseable color are
     /// skipped. Empty input → empty map. Throws <see cref="FormatException"/> on malformed XML.</summary>
-    public static IReadOnlyDictionary<string, int> ReadNameToColourIndex(string xml)
+    /// <param name="withoutColour">Gives the categories that have no colour too, with 0. Outlook writes -1 for them.</param>
+    public static IReadOnlyDictionary<string, int> ReadNameToColourIndex(string xml, bool withoutColour = false)
     {
         var map = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
         XmlElement? root = Load(xml).DocumentElement;
@@ -54,6 +63,7 @@ public static class CategoryListXml
                 if (int.TryParse(el.GetAttribute("color"), NumberStyles.Integer, CultureInfo.InvariantCulture, out int zeroBased)
                     && zeroBased >= 0 && zeroBased <= 24)
                     map[name] = zeroBased + 1;
+                else if (withoutColour) map[name] = 0;
             }
         return map;
     }
@@ -102,7 +112,7 @@ public static class CategoryListXml
             return doc;
         }
         try { doc.LoadXml(trimmed); }
-        catch (XmlException ex) { throw new FormatException("The Outlook category list XML is malformed.", ex); }
+        catch (Exception ex) when (ex is XmlException or ArgumentException) { throw new FormatException("The Outlook category list XML is malformed.", ex); }
         if (doc.DocumentElement is null)
             throw new FormatException("The Outlook category list XML has no root element.");
         return doc;

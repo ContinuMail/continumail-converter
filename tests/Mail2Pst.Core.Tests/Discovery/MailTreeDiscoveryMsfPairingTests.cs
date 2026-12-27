@@ -49,7 +49,7 @@ public class MailTreeDiscoveryMsfPairingTests : IDisposable
     {
         Touch("Ghost.msf"); // no sibling base file at all
         DiscoveryResult r = MailTreeDiscovery.Discover(_dir);
-        Assert.Empty(r.Sources);
+        Assert.Equal("index", Assert.Single(r.Sources).Type);
         Assert.Equal(1, r.Pairing.OrphanMsfCount);
         Assert.Contains(r.Skipped, s => s.Code == "orphan-msf" && s.Path.EndsWith("Ghost.msf", StringComparison.Ordinal));
     }
@@ -62,7 +62,7 @@ public class MailTreeDiscoveryMsfPairingTests : IDisposable
         File.WriteAllText(Path.Combine(_dir, "Foo"), "this is not an mbox postmark\n");
         Touch("Foo.msf");
         DiscoveryResult r = MailTreeDiscovery.Discover(_dir);
-        Assert.Empty(r.Sources);                    // Foo is not-mbox
+        Assert.Equal("not-mbox", Assert.Single(r.Sources).Type);      // one folder, not another one for its index
         Assert.Equal(0, r.Pairing.PairedMsfCount);
         Assert.Equal(1, r.Pairing.OrphanMsfCount);  // Foo.msf has no ACCEPTED mbox sibling
     }

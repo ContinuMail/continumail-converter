@@ -89,7 +89,7 @@ public class MboxMessageSplitterTests
         // well past the 64 KiB back-window so backStart > 0 and context must be re-bootstrapped.
         string msg1 = "From a@b Thu Jan 01 00:00:00 2026\r\nSubject: a\r\n\r\n"
                       + new string('x', 80_000) + "\r\n";
-        string blankThenBareFrom = "\r\nFrom notapostmark\r\nSubject: b\r\n\r\nbody\r\n";
+        string blankThenBareFrom = "\r\nFrom \r\nSubject: b\r\n\r\nbody\r\n";
         string all = msg1 + blankThenBareFrom;
         string path = Write(all);
         try

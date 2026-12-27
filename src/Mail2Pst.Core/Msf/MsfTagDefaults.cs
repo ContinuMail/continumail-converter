@@ -16,6 +16,23 @@ internal static class MsfTagDefaults
     internal static readonly IReadOnlySet<string> Filtered =
         new HashSet<string>(StringComparer.Ordinal) { "NonJunk" };
 
+    /// <summary>
+    /// What mail servers and programs note about a mail (IMAP keywords registered with IANA). Thunderbird shows no tag
+    /// for them. A tag of the user has a key in small letters. "Junk" is not here: without an index it is the only sign.
+    /// </summary>
+    internal static bool IsState(string key) => States.Contains(key[0] == '$' ? key.ToLowerInvariant() : key);
+
+    private static readonly HashSet<string> States = new(StringComparer.Ordinal)
+    {
+        "$forwarded", "$mdnsent", "$submitpending", "$submitted", "$notjunk", "$nonjunk", "$phishing", "$important", "$draft", "$seen", "$flagged", "$answered", "$recent",
+        "$autosent", "$canunsubscribe", "$followed", "$hasattachment", "$hasmemo", "$hasnoattachment", "$imported", "$istrusted", "$mailflagbit0", "$mailflagbit1", "$mailflagbit2",
+        "$maskedemail", "$memo", "$muted", "$new", "$notify", "$unsubscribed",
+        "NotJunk", "NonJunk", "JunkRecorded", "Forwarded", "Redirected",
+    };
+
+    /// <summary>The mark of a junk filter. It is no name that the user chose, so there is no doubt about it.</summary>
+    internal static bool IsJunk(string key) => key is "Junk" or "$Junk";
+
     internal static readonly IReadOnlyDictionary<string, string> BuiltinLabels =
         new Dictionary<string, string>(StringComparer.Ordinal)
         {

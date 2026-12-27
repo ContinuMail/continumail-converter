@@ -9,6 +9,7 @@ using Mail2Pst.Core.Calendar;
 using Mail2Pst.Core.Config;
 using Mail2Pst.Core.Contacts;
 using Mail2Pst.Core.Msf;
+using Mail2Pst.Core.Parsing;
 
 namespace Mail2Pst.Core.Discovery;
 
@@ -21,13 +22,19 @@ namespace Mail2Pst.Core.Discovery;
 public static class MailProfileDiscovery
 {
     private static readonly string[] StoreNames = { "Mail", "ImapMail" };
+    // Other folders can have this name too, so it counts only in a profile.
+    private const string NewsStore = "News";
 
     public static DiscoveryResult Discover(string path)
     {
+        path = Path.GetFullPath(path);
+        // A folder with a file for every mail can have the name of a store, and an account can have such a folder.
+        if (MaildirStore.Is(Path.TrimEndingDirectorySeparator(path))) return MailTreeDiscovery.Discover(path);
         string ownName = new DirectoryInfo(path.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)).Name;
 
         // 1) Store-root: the input directory itself is named Mail/ImapMail.
-        if (StoreNames.Contains(ownName, StringComparer.OrdinalIgnoreCase))
+        if (StoreNames.Contains(ownName, StringComparer.OrdinalIgnoreCase)
+            || ownName.Equals(NewsStore, StringComparison.OrdinalIgnoreCase) && Directory.GetParent(path) is { } above && File.Exists(Path.Combine(above.FullName, "prefs.js")))
         {
             string? storeRootPrefs = Directory.GetParent(path)?.FullName;
             return DiscoverStores(path, new[] { path }, "thunderbird-store-root", storeRootPrefs);
@@ -36,14 +43,33 @@ public static class MailProfileDiscovery
         // 2) Profile: contains Mail and/or ImapMail child directories.
         var stores = StoreNames
             .Select(s => Path.Combine(path, s))
-            .Where(Directory.Exists)
+            .Where(s => Directory.Exists(s) && !MaildirStore.Is(s))
             .ToList();
+        string news = Path.Combine(path, NewsStore);
+        if ((stores.Count > 0 || File.Exists(Path.Combine(path, "prefs.js"))) && Directory.Exists(news) && !MaildirStore.Is(news)) stores.Add(news);
         if (stores.Count > 0)
             return DiscoverStores(path, stores, "thunderbird-profile", path);
 
-        // 3) Single tree: today's behaviour, no prefix.
-        return MailTreeDiscovery.Discover(path);
+        // Preserve standalone exports even if they sit next to a copied prefs.js.
+        var tree = MailTreeDiscovery.Discover(path);
+        if (File.Exists(Path.Combine(path, "prefs.js")) &&
+            PrefsAccountReader.Read(Path.Combine(path, "prefs.js")).Any(IsCustomMailLocation))
+            return tree with { Warnings = tree.Warnings.Append(CustomLocationWarning(path)).ToList() };
+        return tree;
     }
+
+    // Treat paths from prefs.js as hints only. Never follow them outside the selected tree.
+    private static bool IsCustomMailLocation(KeyValuePair<string, PrefsAccount> pref)
+    {
+        string[] parts = pref.Key.Split('/');
+        return pref.Value.IsMailStore &&
+            (parts.Length != 2 || parts[0] is not ("mail" or "imapmail" or "news") || parts[1] is "" or "." or "..");
+    }
+
+    private static DiscoveryWarning CustomLocationWarning(string root) =>
+        new DiscoveryWarning("custom-mail-location", root, null, null, null, null,
+            "Thunderbird lists a custom mail location outside the usual Mail, ImapMail and News folders. " +
+            "Check the account's Local Directory in Thunderbird and use Select folder tree to scan that location separately.");
 
     private static DiscoveryResult DiscoverStores(string root, IReadOnlyList<string> stores, string layout, string? prefsRoot)
     {
@@ -53,8 +79,19 @@ public static class MailProfileDiscovery
         var indexed = new List<(DiscoveredSource Source, string OriginKey)>();
         var warnings = new List<DiscoveryWarning>();
         var skipped = new List<DiscoverySkipped>();
+        var notes = new List<AccountNote>();
         int paired = 0, unpaired = 0, orphan = 0;
+        var prefs = string.IsNullOrEmpty(prefsRoot)
+            ? new Dictionary<string, PrefsAccount>()
+            : PrefsAccountReader.Read(Path.Combine(prefsRoot, "prefs.js"));
+        // Our own export has one account, which stands for the PST and not for a folder in it.
+        bool isExport = layout == "thunderbird-profile" && prefs.Count == 1 && Reverse.ThunderbirdProfileWriter.IsExport(prefs.Values.Single().Host);
 
+        // The names of all directories count from the start, because the order must not matter.
+        var accountNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (string store in stores)
+            try { accountNames.UnionWith(Directory.GetDirectories(store).Select(d => Path.GetFileName(d))); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }      // reported below
         foreach (string store in stores)
         {
             string[] entries;
@@ -82,11 +119,17 @@ public static class MailProfileDiscovery
                     skipped.Add(new DiscoverySkipped("symlink-skipped", entry, "Symlink/reparse-point not followed."));
                     warnings.Add(new DiscoveryWarning("symlink-skipped", entry, null, null, null, null,
                         "Symlink/reparse-point skipped."));
+                    if ((attr & FileAttributes.Directory) != 0) notes.Add(new(FolderState.Moved, Path.GetFileName(entry), null, LinkTarget(entry)));
                     continue;
                 }
 
                 if ((attr & FileAttributes.Directory) == 0)
                 {
+                    // The index that Thunderbird keeps for the account itself. It has no mail.
+                    if (Path.GetExtension(entry).Equals(".msf", StringComparison.OrdinalIgnoreCase) && Directory.Exists(entry[..^4])) continue;
+                    // The numbers of the messages that were read in each newsgroup.
+                    if (Path.GetFileName(store).Equals(NewsStore, StringComparison.OrdinalIgnoreCase)
+                        && (Path.GetExtension(entry).Equals(".rc", StringComparison.OrdinalIgnoreCase) || Path.GetFileName(entry).StartsWith("newsrc", StringComparison.OrdinalIgnoreCase))) continue;
                     // Loose file directly under Mail/ or ImapMail/ — accounts are directories only.
                     skipped.Add(new DiscoverySkipped("unexpected-file-in-store-root", entry, "Not an account directory."));
                     warnings.Add(new DiscoveryWarning("unexpected-file-in-store-root", entry, null, null, null, null,
@@ -95,13 +138,21 @@ public static class MailProfileDiscovery
                 }
 
                 string account = Path.GetFileName(entry);
+                // The directory of an account of ours has a name that nobody has seen.
+                if (prefs.GetValueOrDefault($"{Path.GetFileName(store)}/{account}".ToLowerInvariant()) is { Name: { } shown } known
+                    && Reverse.ThunderbirdProfileWriter.IsExport(known.Host) && !string.IsNullOrWhiteSpace(shown) && !shown.Any(char.IsControl))
+                {
+                    account = shown;
+                    for (int n = 2; !accountNames.Add(account); n++) account = FolderSegment.Numbered(shown, n);
+                }
                 DiscoveryResult acct;
-                try { acct = MailTreeDiscovery.Discover(entry, new[] { account }); }
+                try { acct = MailTreeDiscovery.Discover(entry, isExport ? null : new[] { account }, isAccount: true); }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
                 {
                     skipped.Add(new DiscoverySkipped("unreadable", entry, ex.Message));
                     warnings.Add(new DiscoveryWarning("unreadable", entry, null, null, null, null,
                         $"Could not read account: {ex.Message}"));
+                    indexed.Add((new DiscoveredSource(entry, Parsing.FolderWithoutMail.Unreadable, [account], account, 0, null, entry) { State = FolderState.Unreadable }, entry));
                     continue;
                 }
 
@@ -119,9 +170,8 @@ public static class MailProfileDiscovery
 
         var sources = indexed.Select(x => x.Source).ToList();
 
-        var prefs = string.IsNullOrEmpty(prefsRoot)
-            ? new Dictionary<string, PrefsAccount>()
-            : PrefsAccountReader.Read(Path.Combine(prefsRoot, "prefs.js"));
+        if (layout == "thunderbird-profile" && prefs.Any(IsCustomMailLocation))
+            warnings.Add(CustomLocationWarning(root));
 
         var accounts = indexed
             .Select(x => x.OriginKey)
@@ -135,15 +185,29 @@ public static class MailProfileDiscovery
                 AddressResolution fallback = IsLocalFolders(store, seg)
                     ? AddressResolution.LocalFolders
                     : AddressResolution.NotFound;
-                return new Account(dir, seg, dir, store, pa?.Email, pa?.Host, pa?.Resolution ?? fallback);
+                return new Account(dir, Reverse.ThunderbirdProfileWriter.IsExport(pa?.Host) && !string.IsNullOrWhiteSpace(pa!.Name) ? pa.Name : seg, dir, store, pa?.Email, pa?.Host, pa?.Resolution ?? fallback);
             })
             .ToList();
 
-        var cardDavByFile = string.IsNullOrEmpty(prefsRoot)
-            ? new Dictionary<string, string>()
-            : (IReadOnlyDictionary<string, string>)AddressBookRegistryReader
-                .ReadFilenameToCardDavUrl(Path.Combine(prefsRoot, "prefs.js"));
-        var addressBooks = DiscoverAddressBooks(prefsRoot ?? root, accounts, cardDavByFile, out var abWarnings);
+        notes.AddRange(NotesOn(prefs, accounts).Where(n => n.Note.State != FolderState.NoFolder || !WasLeftOut(n.Key)).Select(n => n.Note));
+
+        // A place that is there and was not read, such as a link, must not pass for one that is not there.
+        bool WasLeftOut(string key)
+        {
+            if (string.IsNullOrEmpty(prefsRoot) || key.Split('/') is not [var store, var leaf]) return false;
+            string? parent = Below(prefsRoot, store), place = parent is null ? null : Below(parent, leaf);
+            if (parent is null) return false;
+            if (!stores.Any(s => Path.GetFullPath(s).Equals(Path.GetFullPath(parent), StringComparison.OrdinalIgnoreCase))) return true;
+            return skipped.Any(s => s.Path.Equals(parent, StringComparison.OrdinalIgnoreCase) || place is not null
+                && (s.Path + Path.DirectorySeparatorChar).StartsWith(place + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase));
+        }
+        static string? Below(string folder, string name)
+        {
+            try { return Directory.EnumerateDirectories(folder).FirstOrDefault(d => Path.GetFileName(d).Equals(name, StringComparison.OrdinalIgnoreCase)); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return null; }
+        }
+
+        var addressBooks = DiscoverAddressBooks(prefsRoot ?? root, accounts, out var abWarnings);
         warnings.AddRange(abWarnings);
 
         var calendarResult = DiscoverCalendars(prefsRoot ?? root, accounts);
@@ -153,10 +217,40 @@ public static class MailProfileDiscovery
             new DiscoveryPairingSummary(paired, unpaired, orphan))
         {
             Accounts = accounts,
+            AccountNotes = notes,
             AddressBooks = addressBooks,
             Calendars = calendarResult.Calendars,
         };
     }
+
+    /// <summary>What the settings say about accounts whose folders here do not show their mail. The settings are only read. No place in them is opened.</summary>
+    private static IEnumerable<(string Key, AccountNote Note)> NotesOn(IReadOnlyDictionary<string, PrefsAccount> prefs, IReadOnlyList<Account> accounts)
+    {
+        static string KeyOf(Account a) => $"{a.Store}/{Path.GetFileName(a.AccountPath)}".ToLowerInvariant();
+        foreach (var (key, account) in prefs)
+        {
+            string name = account.Email ?? account.Name ?? account.Host ?? key;
+            string? id = accounts.FirstOrDefault(a => KeyOf(a) == key)?.Id;
+            if (IsCustomMailLocation(new(key, account)))
+            {
+                // Thunderbird names the directory after the server, with a number when there is one already.
+                id = account.Host is not { Length: > 0 } host ? null : accounts.Where(a => !prefs.ContainsKey(KeyOf(a)))
+                    .FirstOrDefault(a => Path.GetFileName(a.AccountPath) is var leaf && (leaf.Equals(host, StringComparison.OrdinalIgnoreCase)
+                        || leaf.StartsWith(host + "-", StringComparison.OrdinalIgnoreCase) && leaf[(host.Length + 1)..].All(char.IsAsciiDigit)))?.Id;
+                yield return (key, new(FolderState.Moved, name, id, account.Place));
+            }
+            else if (account.DeliversTo is { } target) yield return (key, new(FolderState.DeliversElsewhere, name, id, target));
+            else if (id is null && (account.Type is "imap" or "pop3" or "ews")) yield return (key, new(FolderState.NoFolder, name, null, null));
+        }
+    }
+
+    private static string? LinkTarget(string link)
+    {
+        try { return Directory.ResolveLinkTarget(link, false)?.FullName; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return null; }
+    }
+
+    internal const string StoreReadFailed = "calendar-store-read-failed";
 
     /// <summary>
     /// Discovers calendars for a Thunderbird profile directory.  Joins the prefs.js registry
@@ -184,11 +278,22 @@ public static class MailProfileDiscovery
         var localData = new Dictionary<string, RawCalendarRead>(StringComparer.Ordinal);
         var cacheData = new Dictionary<string, RawCalendarRead>(StringComparer.Ordinal);
 
-        var reader = new SqliteCalendarReader();
+        // One that another program holds must not keep the mail from being converted.
+        var failed = new HashSet<string>(StringComparer.Ordinal);
+        CalendarReadResult Read(string store)
+        {
+            try { return IcsCalendarReader.For(store).Read(store); }
+            catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException or Microsoft.Data.Sqlite.SqliteException)
+            {
+                failed.Add(store);
+                result.Warnings.Add(new DiscoveryWarning(StoreReadFailed, store, null, null, null, null, "A calendar file could not be read, so its calendars were not converted."));
+                return new CalendarReadResult();
+            }
+        }
 
         if (File.Exists(localPath))
         {
-            CalendarReadResult localResult = reader.Read(localPath);
+            CalendarReadResult localResult = Read(localPath);
             foreach (string w in localResult.Warnings)
                 result.Warnings.Add(new DiscoveryWarning("calendar-reader-warning", localPath, null, null, null, null, w));
             foreach (RawCalendarRead cal in localResult.Calendars)
@@ -197,18 +302,62 @@ public static class MailProfileDiscovery
 
         if (File.Exists(cachePath))
         {
-            CalendarReadResult cacheResult = reader.Read(cachePath);
+            CalendarReadResult cacheResult = Read(cachePath);
             foreach (string w in cacheResult.Warnings)
                 result.Warnings.Add(new DiscoveryWarning("calendar-reader-warning", cachePath, null, null, null, null, w));
             foreach (RawCalendarRead cal in cacheResult.Calendars)
                 cacheData[cal.CalId] = cal;
         }
 
-        // Union all cal_ids that actually have rows.
+        // A calendar can be a file of its own. When Thunderbird also keeps a copy in the profile, it shows that one.
+        var files = new Dictionary<string, (string Path, RawCalendarRead? Read)>(StringComparer.Ordinal);
+        foreach (CalendarRegistryEntry entry in registry.Values.Where(e => e.CalendarType.Equals("ics", StringComparison.OrdinalIgnoreCase) && !localData.ContainsKey(e.CalId) && !cacheData.ContainsKey(e.CalId)))
+        {
+            string? file = CalendarFile(entry.Uri, out string name);
+            if (file is null && name.Length > 0 && Path.Combine(profileDir, "Calendars", name) is var beside && File.Exists(beside))
+            {
+                // A profile that was copied to another place can have it in the folder where the export puts calendars. Another calendar can have a file of that name too.
+                beside = Path.GetFullPath(beside);
+                if (!registry.Values.Any(e => e.CalId != entry.CalId && (CalendarFile(e.Uri, out string its)?.Equals(beside, StringComparison.OrdinalIgnoreCase) == true || its.Equals(name, StringComparison.OrdinalIgnoreCase))))
+                {
+                    file = beside;
+                    result.Warnings.Add(new DiscoveryWarning("calendar-file-moved", file, null, null, null, null, $"The file of calendar {entry.CalId} is not at its address. The one with the same name in the profile was used."));
+                }
+            }
+            if (file is not null)
+            {
+                CalendarReadResult read = Read(file);
+                foreach (string w in read.Warnings)
+                    result.Warnings.Add(new DiscoveryWarning("calendar-reader-warning", file, null, null, null, null, w));
+                files[entry.CalId] = (file, read.Calendars.FirstOrDefault());
+            }
+        }
+
+        // A calendar without entries has no rows. It is still a calendar of the user.
+        foreach (CalendarRegistryEntry entry in registry.Values.Where(e => !localData.ContainsKey(e.CalId) && !cacheData.ContainsKey(e.CalId) && !files.ContainsKey(e.CalId)))
+        {
+            bool storage = entry.CalendarType.Equals("storage", StringComparison.OrdinalIgnoreCase);
+            if (!storage && !entry.Cached) continue;     // reported below
+            string store = storage ? localPath : cachePath;
+            if (failed.Contains(store)) continue;        // nobody knows what is in it
+            bool there = File.Exists(store);
+            // A calendar of a server can be empty, or was never loaded. Nobody knows which.
+            if (!storage || !there)
+                result.Warnings.Add(new DiscoveryWarning("calendar-nothing-stored", prefsPath, null, null, null, null, $"Calendar {entry.CalId} has no entries in the profile."));
+            if (there) (storage ? localData : cacheData)[entry.CalId] = new RawCalendarRead { CalId = entry.CalId };
+        }
+
+        // Union all cal_ids that have rows, and the empty ones.
         var allCalIds = new HashSet<string>(StringComparer.Ordinal);
         foreach (string id in localData.Keys) allCalIds.Add(id);
         foreach (string id in cacheData.Keys) allCalIds.Add(id);
+        foreach (var (id, file) in files) if (file.Read is not null) allCalIds.Add(id);
 
+        // Thunderbird reads such a calendar from its server or file each time, and keeps no copy in the profile.
+        foreach (CalendarRegistryEntry entry in registry.Values.Where(e => !allCalIds.Contains(e.CalId) && !files.ContainsKey(e.CalId) && !e.Cached && !e.CalendarType.Equals("storage", StringComparison.OrdinalIgnoreCase)))
+            result.Warnings.Add(new DiscoveryWarning("calendar-not-in-profile", prefsPath, null, null, null, null, $"Calendar {entry.CalId} is not stored in the profile, so it was not converted."));
+
+        var folders = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (string calId in allCalIds)
         {
             bool inLocal = localData.ContainsKey(calId);
@@ -238,6 +387,10 @@ public static class MailProfileDiscovery
                         null, null, null, null,
                         $"Calendar {calId} found in both local and cache stores; local store ignored."));
                 }
+            }
+            else if (files.TryGetValue(calId, out var own))
+            {
+                chosenKind = "file"; chosenPath = own.Path; chosenRead = own.Read!;
             }
             else if (inLocal)
             {
@@ -271,19 +424,16 @@ public static class MailProfileDiscovery
             int eventCount = chosenRead.EventGroups.Count;
             int taskCount  = chosenRead.TodoGroups.Count;
 
-            // Sanitize the raw registry name into a valid PST folder segment (it may contain '/',
-            // control chars, etc.). DisplayName keeps the real name for the UI; only the synthesized
-            // folder leaf is coerced, so an odd calendar name can't fail ConfigValidator and abort the
-            // whole conversion (pre-merge review #9).
-            string folderLeaf = FolderNameValidator.Sanitize(
-                displayName, "Calendar " + calId[..Math.Min(8, calId.Length)]);
+            string folderLeaf = FolderSegment.Unique(displayName, displayName.Length > 0 ? Writing.OriginalFolderNames.Calendar : "Calendar " + calId[..Math.Min(8, calId.Length)], folders);
+            if (entry?.RemindersOff == true && (chosenRead.EventGroups.Any(g => g.HasReminders) || chosenRead.TodoGroups.Any(g => g.HasReminders)))
+                result.Warnings.Add(new DiscoveryWarning("calendar-reminders-off", chosenPath, null, null, null, null, $"Calendar {calId} does not remind in Thunderbird. Its reminders are in the PST."));
 
             string? calUri = registry.TryGetValue(calId, out CalendarRegistryEntry? uriEntry) ? uriEntry.Uri : null;
             AccountMatch match = PimAccountMatcher.Match(calUri, accounts);
             if (match.Ambiguous)
                 result.Warnings.Add(new DiscoveryWarning("calendar-ambiguous-account", chosenPath,
                     null, null, null, null,
-                    $"Calendar {displayName} matched more than one account; treated as local (Local Folders)."));
+                    $"Calendar {calId} matched more than one account; treated as local (Local Folders)."));
 
             result.Calendars.Add(new DiscoveredCalendarSource
             {
@@ -306,38 +456,66 @@ public static class MailProfileDiscovery
         return result;
     }
 
-    public static List<DiscoveredAddressBook> DiscoverAddressBooks(
-        string profileDir,
-        IReadOnlyList<Account> accounts,
-        IReadOnlyDictionary<string, string> cardDavByFile,
-        out List<DiscoveryWarning> warnings)
+    /// <summary>
+    /// The file of a calendar with this address, when it is on this computer. Null when it is not there, and for an address on the network,
+    /// which is not even tried.
+    /// </summary>
+    /// <param name="name">Of the file. Empty for an address on the network.</param>
+    private static string? CalendarFile(string address, out string name)
+    {
+        name = "";
+        if (!Uri.TryCreate(address, UriKind.Absolute, out Uri? uri) || !uri.OriginalString.StartsWith("file:", StringComparison.OrdinalIgnoreCase) || !uri.IsFile || uri.IsUnc || uri.Host.Length > 0) return null;
+        string path = uri.LocalPath;
+        if (path.TrimStart('/').StartsWith(@"\\", StringComparison.Ordinal) || path.StartsWith("//", StringComparison.Ordinal)) return null;
+        bool drive = path.Length > 2 && path[1] == ':';
+        if (OperatingSystem.IsWindows() && !drive) return null;
+        bool there = !OperatingSystem.IsWindows() || new DriveInfo(path[..1]).DriveType is not DriveType.Network;     // a mapped drive is the network too
+        name = path[(path.LastIndexOfAny(['/', '\\']) + 1)..];
+        return there && File.Exists(path) ? Path.GetFullPath(path) : null;
+    }
+
+    /// <summary>The address books of a profile, with the names that the user gave them.</summary>
+    public static List<DiscoveredAddressBook> DiscoverAddressBooks(string profileDir, IReadOnlyList<Account> accounts, out List<DiscoveryWarning> warnings)
     {
         warnings = new List<DiscoveryWarning>();
+        string prefs = Path.Combine(profileDir, "prefs.js");
+        IReadOnlyList<AddressBookRegistryReader.Entry> entries = AddressBookRegistryReader.Read(prefs);
         var books = new List<DiscoveredAddressBook>();
-        foreach (DiscoveredAddressBook book in DiscoverAddressBooks(profileDir)) // existing enumerator
+        var folders = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        List<string> listed = entries.Where(e => e.FileName.Length > 0 && e.Uri?.StartsWith("ldap", StringComparison.OrdinalIgnoreCase) != true).Select(e => e.FileName).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        foreach (string _ in listed.Where(f => !File.Exists(Path.Combine(profileDir, f))))
+            warnings.Add(new DiscoveryWarning("addressbook-file-missing", prefs, null, null, null, null, "Thunderbird lists an address book whose file is not in the profile."));
+        foreach (DiscoveredAddressBook book in Books(profileDir, listed).OrderBy(b => b.Path, StringComparer.OrdinalIgnoreCase))
         {
             string file = Path.GetFileName(book.Path);
-            if (cardDavByFile.TryGetValue(file, out string? url))
+            var entry = entries.FirstOrDefault(e => e.FileName.Equals(file, StringComparison.OrdinalIgnoreCase));
+            if (entry?.Name is { } name && !string.IsNullOrWhiteSpace(name) && !name.StartsWith("chrome:", StringComparison.OrdinalIgnoreCase)) book.DisplayName = name;
+            book.DefaultFolderPath = new[] { "Contacts", FolderSegment.Unique(book.DisplayName, Writing.OriginalFolderNames.Book, folders) };
+            if (!string.IsNullOrEmpty(entry?.CardDavUrl))
             {
-                AccountMatch m = PimAccountMatcher.Match(url, accounts);
+                AccountMatch m = PimAccountMatcher.Match(entry.CardDavUrl, accounts);
                 book.AccountId = m.AccountId;
                 if (m.Ambiguous)
-                    warnings.Add(new DiscoveryWarning("addressbook-ambiguous-account", book.Path,
-                        null, null, null, null,
-                        $"Address book {book.DisplayName} matched more than one account; treated as local (Local Folders)."));
+                    warnings.Add(new DiscoveryWarning("addressbook-ambiguous-account", book.Path, null, null, null, null, "An address book matched more than one account; treated as local (Local Folders)."));
             }
             books.Add(book);
         }
+        foreach (var _ in entries.Where(e => e.Uri?.StartsWith("ldap", StringComparison.OrdinalIgnoreCase) == true))
+            warnings.Add(new DiscoveryWarning("addressbook-not-in-profile", prefs, null, null, null, null, "A directory on a server is not in the profile, so it was not converted."));
         return books;
     }
 
-    public static IEnumerable<DiscoveredAddressBook> DiscoverAddressBooks(string profileDir)
+    public static IEnumerable<DiscoveredAddressBook> DiscoverAddressBooks(string profileDir) =>
+        Books(profileDir, AddressBookRegistryReader.Read(Path.Combine(profileDir, "prefs.js")).Where(e => e.Uri?.StartsWith("ldap", StringComparison.OrdinalIgnoreCase) != true).Select(e => e.FileName).ToList());
+
+    /// <param name="listed">The files in Thunderbird's own list. A book that was imported long ago can have any name.</param>
+    private static IEnumerable<DiscoveredAddressBook> Books(string profileDir, IReadOnlyList<string> listed)
     {
         if (!Directory.Exists(profileDir)) yield break;
         foreach (string sqlite in Directory.EnumerateFiles(profileDir, "*.sqlite"))
         {
             string name = Path.GetFileName(sqlite);
-            if (name is "abook.sqlite" or "history.sqlite" || name.StartsWith("abook", StringComparison.OrdinalIgnoreCase))
+            if (name is "abook.sqlite" or "history.sqlite" || name.StartsWith("abook", StringComparison.OrdinalIgnoreCase) || listed.Contains(name, StringComparer.OrdinalIgnoreCase))
             {
                 var book = new DiscoveredAddressBook
                 {
@@ -375,7 +553,7 @@ public static class MailProfileDiscovery
     private static void AddCrossAccountDuplicateWarnings(
         List<(DiscoveredSource Source, string OriginKey)> indexed, List<DiscoveryWarning> warnings)
     {
-        var groups = indexed
+        var groups = indexed.Where(x => !MailTreeDiscovery.IsDirectoryOfChildren(x.Source))
             .GroupBy(x => string.Join('\0', x.Source.TargetFolderPath), StringComparer.OrdinalIgnoreCase)
             .Where(g => g.Count() > 1
                      && g.Select(x => x.OriginKey).Distinct(StringComparer.OrdinalIgnoreCase).Count() > 1);
@@ -385,7 +563,7 @@ public static class MailProfileDiscovery
             DiscoveredSource first = g.First().Source;
             warnings.Add(new DiscoveryWarning("duplicate-target-folder-path", first.Path,
                 first.TargetFolderPath, null, null, g.Select(x => x.Source.Path).ToList(),
-                $"Multiple sources map to target folder {string.Join(" / ", first.TargetFolderPath)}."));
+                "Several folders have the same name and place."));
         }
     }
 }

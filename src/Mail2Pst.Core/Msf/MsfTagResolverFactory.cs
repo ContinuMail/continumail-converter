@@ -3,6 +3,7 @@
 #nullable enable
 using System.Collections.Generic;
 using System.IO;
+using Mail2Pst.Core.Reverse;
 
 namespace Mail2Pst.Core.Msf;
 

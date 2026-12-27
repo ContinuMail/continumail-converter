@@ -115,6 +115,26 @@ public class ConfigLoaderTests
         finally { File.Delete(tempPath); }
     }
 
+    /// <summary>The names that the app writes (mailConfig in options.ts). An unknown name would be ignored without a word.</summary>
+    [Fact]
+    public void Load_KnowsTheNamesThatTheAppUses()
+    {
+        string file = Path.GetTempFileName();
+        try
+        {
+            File.WriteAllText(file, """
+                { "junkHandling": "Category", "dropExpunged": true, "keepOriginals": false, "includeSavedSearches": false, "includeToDoBar": false,
+                  "includeAllCategories": true, "detachedFilesFolder": "saved", "profilePath": "p",
+                  "outputs": [ { "name": "A", "includeEmptyFolders": false, "folderMapping": "flatten", "sources": [] } ] }
+                """);
+            ConversionConfig c = ConfigLoader.Load(file);
+            Assert.Equal((JunkHandlingMode.Category, true, false, false, false, true, "saved", "p"),
+                (c.JunkHandling, c.DropExpunged, c.KeepOriginals, c.IncludeSavedSearches, c.IncludeToDoBar, c.IncludeAllCategories, c.DetachedFilesFolder, c.ProfilePath));
+            Assert.Equal((false, FolderMappingMode.Flatten), (c.Outputs[0].IncludeEmptyFolders, c.Outputs[0].FolderMapping));
+        }
+        finally { File.Delete(file); }
+    }
+
     [Fact]
     public void DropExpunged_DefaultsToFalse()
         => Assert.False(new ConversionConfig().DropExpunged);

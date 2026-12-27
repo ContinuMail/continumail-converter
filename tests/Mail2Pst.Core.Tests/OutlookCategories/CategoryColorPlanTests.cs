@@ -53,10 +53,10 @@ public class CategoryColorPlanTests
     }
 
     [Fact]
-    public void NameWithComma_SkippedInvalidName()
+    public void NameWithComma_KeepsItsColour()
     {
         var plan = CategoryColorPlan.Build(D(("proj", "Foo, Bar")), D(("proj", "#FF0000")));
-        Assert.Equal("skipped-invalid-name", plan.Single(x => x.Name == "Foo, Bar").Action);
+        Assert.Equal("would-add", plan.Single(x => x.Name == "Foo, Bar").Action);
     }
 
     [Fact]
