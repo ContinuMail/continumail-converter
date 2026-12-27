@@ -1,6 +1,6 @@
 # Every change in 0.4.0
 
-The short list is in [CHANGELOG.md](CHANGELOG.md). Some entries correct things that existed only while 0.4.0 was made.
+The short list is in [CHANGELOG.md](../CHANGELOG.md). Some entries correct things that existed only while 0.4.0 was made.
 
 ### Added
 - Export contacts, appointments and tasks from Outlook to Thunderbird, in the app and with `export`. Each folder becomes an address book or a calendar of the exported profile, and mixed folders lose nothing. The preview and the selection show what each folder holds, and the result has `contactsExported`, `appointmentsExported` and `tasksExported`. Calendars stay in the exported folder, and those from Deleted Items are switched off.

@@ -1,6 +1,6 @@
 # Command line and details
 
-All commands and options of `mail2pst-cli`, its reports and exit codes, and details that also hold for the Windows app. For an overview and the downloads, see the [README](README.md).
+All commands and options of `mail2pst-cli`, its reports and exit codes, and details that also hold for the Windows app. For an overview and the downloads, see the [README](../README.md).
 
 - [Command-line usage](#command-line-usage)
 - [Conversion and export results](#conversion-and-export-results)
@@ -155,7 +155,7 @@ This operation reconstructs MIME messages from PST properties. Contacts, appoint
 
 `convert` writes one JSON event per line to standard output. Send `cancel` on standard input or press Ctrl+C to request cancellation. After an interrupted run, completed parts are in the folder named in `partial`. The [exit codes](#conversion-and-export-results) are the same for `convert` and `export`.
 
-The output directory contains `conversion-report.txt` and `conversion-report.json`. Earlier reports are kept, and later ones are numbered. Reports and diagnostic output can include local paths, folder names and message details. Redact sensitive information before sharing them. See [security and privacy](SECURITY.md).
+The output directory contains `conversion-report.txt` and `conversion-report.json`. Earlier reports are kept, and later ones are numbered. Reports and diagnostic output can include local paths, folder names and message details. Redact sensitive information before sharing them. See [security and privacy](../SECURITY.md).
 
 ## How mail metadata moves between Outlook and Thunderbird
 
