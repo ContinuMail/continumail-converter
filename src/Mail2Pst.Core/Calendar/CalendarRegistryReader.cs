@@ -10,10 +10,11 @@ using Mail2Pst.Core.Msf;   // PrefsJsEscape
 namespace Mail2Pst.Core.Calendar;
 
 public sealed record CalendarRegistryEntry(
-    string CalId, string DisplayName, string CalendarType, string Uri, bool VisibleInThunderbird);
+    string CalId, string DisplayName, string CalendarType, string Uri, bool VisibleInThunderbird,
+    bool Cached = false, bool RemindersOff = false, string? Colour = null);
 
 /// <summary>
-/// Reads <c>calendar.registry.&lt;id&gt;.{name,type,uri,calendar-main-in-composite}</c> from prefs.js.
+/// Reads <c>calendar.registry.&lt;id&gt;.{name,type,uri,calendar-main-in-composite,color}</c> from prefs.js.
 /// Line-oriented user_pref recognition (does NOT execute JS); mirrors PrefsTagReader and reuses
 /// PrefsJsEscape for \uXXXX / \" / \\ etc. One entry per cal_id that has a name OR type. Missing
 /// file -> empty list.
@@ -24,7 +25,7 @@ public static class CalendarRegistryReader
         "^\\s*user_pref\\s*\\(\\s*\"calendar\\.registry\\.(?<id>[^.\"]+)\\.(?<key>[^\"]+)\"\\s*,\\s*(?:\"(?<sval>(?:\\\\.|[^\"\\\\])*)\"|(?<bval>true|false|-?\\d+))\\s*\\)\\s*;?\\s*$",
         RegexOptions.CultureInvariant);
 
-    private sealed class Builder { public string Name = ""; public string Type = ""; public string Uri = ""; public bool Visible; }
+    private sealed class Builder { public string Name = ""; public string Type = ""; public string Uri = ""; public string? Colour; public bool Visible, Cached, RemindersOff; }
 
     public static IReadOnlyList<CalendarRegistryEntry> Read(string prefsJsPath)
     {
@@ -54,6 +55,9 @@ public static class CalendarRegistryReader
                 case "name": b.Name = val; break;
                 case "type": b.Type = val; break;
                 case "uri":  b.Uri = val; break;
+                case "color" when !string.IsNullOrWhiteSpace(val): b.Colour = val; break;
+                case "cache.enabled": b.Cached = val == "true"; break;
+                case "suppressAlarms" or "disabled": b.RemindersOff |= val == "true"; break;   // Thunderbird reminds of nothing in either
                 case "calendar-main-in-composite": b.Visible = string.Equals(val, "true", StringComparison.Ordinal); break;
             }
         }
@@ -61,7 +65,7 @@ public static class CalendarRegistryReader
         var result = new List<CalendarRegistryEntry>(byId.Count);
         foreach (var (id, b) in byId)
             if (b.Name.Length > 0 || b.Type.Length > 0)
-                result.Add(new CalendarRegistryEntry(id, b.Name, b.Type, b.Uri, b.Visible));
+                result.Add(new CalendarRegistryEntry(id, b.Name, b.Type, b.Uri, b.Visible, b.Cached, b.RemindersOff, b.Colour));
         return result;
     }
 }

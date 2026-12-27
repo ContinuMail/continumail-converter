@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 using System;
 using System.IO;
+using System.Linq;
 using Mail2Pst.Core.Calendar;
 using Mail2Pst.Core.Models;
 using Xunit;
@@ -23,7 +24,29 @@ public class CalendarAttachmentResolverTests
         Assert.Empty(warns);
     }
 
-    [Fact] public void Remote_url_is_link_only_with_warning_never_fetched()
+    [Theory]
+    [InlineData("ATTACH;FMTTYPE=text/plain;FILENAME=empty.txt;ENCODING=BASE64;VALUE=BINARY:")]
+    [InlineData("ATTACH;FMTTYPE=text/plain;FILENAME=empty.txt:data:text/plain;base64,")]
+    public void An_empty_file_is_a_file(string line)
+    {
+        var (atts, warns) = new CalendarAttachmentResolver(exportRoot: null).ResolveAll(new[] { Line(line) }, "evt");
+        CalendarAttachment a = Assert.Single(atts);
+        Assert.Equal((CalendarAttachmentKind.InlineBytes, "empty.txt", 0), (a.Kind, a.FileName, a.InlineData!.Length));
+        Assert.Empty(warns);
+    }
+
+    /// <summary>Outlook opens a file by its ending. The name is marked as ours, as in mail.</summary>
+    [Fact] public void A_file_without_a_name_gets_one_with_its_number_and_ending()
+    {
+        const string data = ";ENCODING=BASE64;VALUE=BINARY:aGk=";
+        var (atts, _) = new CalendarAttachmentResolver(exportRoot: null).ResolveAll(new[]
+        {
+            Line("ATTACH;FMTTYPE=application/pdf" + data), Line("ATTACH;FMTTYPE=text/x-vcard" + data), Line("ATTACH;FMTTYPE=no type" + data), Line("ATTACH" + data), Line("ATTACH;X-FILENAME=mine.txt" + data),
+        }, "evt");
+        Assert.Equal(new[] { ("attachment-1.pdf", true), ("attachment-2.vcf", true), ("attachment-3", true), ("attachment-4", true), ("mine.txt", false) }, atts.Select(a => (a.FileName, a.NameMadeUp)));
+    }
+
+    [Fact] public void Remote_url_is_a_link_and_never_fetched()
     {
         var r = new CalendarAttachmentResolver(exportRoot: null);
         var (atts, warns) = r.ResolveAll(new[] {
@@ -31,7 +54,12 @@ public class CalendarAttachmentResolverTests
         var a = Assert.Single(atts);
         Assert.Equal(CalendarAttachmentKind.LinkOnly, a.Kind);
         Assert.Equal("https://drive.example.com/doc.pdf", a.PreservedReference);
-        Assert.Contains(warns, w => w.Contains("preserved as link") && w.Contains("not fetched"));
+        Assert.Empty(warns);   // Outlook shows and opens it
+
+        // Outlook shows no other kind of link, so that is reported. Without a name it is called after its address.
+        (atts, warns) = r.ResolveAll(new[] { Line("ATTACH:http://drive.example.com/a/my%20doc.pdf") }, "evt");
+        Assert.Equal("my doc.pdf", Assert.Single(atts).FileName);
+        Assert.Contains(warns, w => w.Contains("not fetched"));
     }
 
     // Build file: URIs with new Uri(path).AbsoluteUri (correct across Windows/Linux, spaces, drive letters).

@@ -30,7 +30,11 @@ public static class AddressBookContactCounter
     {
         using SqliteSnapshot snap = SqliteSnapshot.Open(path);
         using var cmd = snap.Connection.CreateCommand();
-        cmd.CommandText = "SELECT COUNT(DISTINCT card) FROM properties";
+        // A mailing list becomes a contact group, which is an item too.
+        cmd.CommandText = "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'lists'";
+        bool lists = cmd.ExecuteScalar() is 1L;
+        // A card that our export made because a list needed it, or to link a list in a list, does not become a contact.
+        cmd.CommandText = "SELECT (SELECT COUNT(DISTINCT card) FROM properties WHERE card NOT IN (SELECT card FROM properties WHERE name = '_vCard' AND value LIKE '%' || char(10) || 'X-CONTINUMAIL-MEMBER:%'" + (lists ? " OR name = '_vCard' AND value LIKE '%' || char(10) || 'X-CONTINUMAIL-GROUP:%' AND EXISTS (SELECT 1 FROM lists)" : "") + "))" + (lists ? " + (SELECT COUNT(*) FROM lists)" : "");
         object? result = cmd.ExecuteScalar();
         return result is long l ? (int)l : null;
     }

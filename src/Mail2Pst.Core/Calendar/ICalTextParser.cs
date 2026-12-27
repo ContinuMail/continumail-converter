@@ -48,7 +48,11 @@ public sealed record ParsedAttendee(
     string? Role,
     string? ParticipationStatus,
     string? CuType,
-    bool IsOrganizer);
+    bool IsOrganizer)
+{
+    /// <summary>The line as it is written.</summary>
+    public string Line { get; init; } = "";
+}
 
 /// <summary>Parsed VALARM for a VEVENT.</summary>
 public sealed record ParsedAlarm(
@@ -70,7 +74,10 @@ public sealed record ParsedAttachment(
     string? Uri,
     byte[]? InlineData,
     string? FileName,
-    string? FormatType);
+    string? FormatType)
+{
+    internal PictureLink? Picture { get; init; }
+}
 
 // ---------------------------------------------------------------------------
 // ICalTextParser — first slice: ParseRecurrence.
@@ -163,48 +170,33 @@ public static class ICalTextParser
     }
 
     /// <summary>
-    /// Parses ATTENDEE and ORGANIZER lines from a flat list of iCal property lines.
-    /// All lines are wrapped into one VEVENT and loaded together so that attendees
-    /// and the organizer coexist in one calendar event.  On load failure the method
-    /// falls back to loading each line individually, emitting a warning per failure.
-    /// The returned <c>Value</c> is never null — it may be an empty or partial list.
+    /// Reads ATTENDEE and ORGANIZER lines. A person whose address is no mail address has none here, and <see cref="ParsedAttendee.Line"/> has all of it.
     /// </summary>
     public static ParseResult<IReadOnlyList<ParsedAttendee>> ParseAttendees(IReadOnlyList<string> icalLines)
     {
-        var warnings = new List<string>();
+        var warnings = new ForwardWarnings();
         var result   = new List<ParsedAttendee>();
-
-        // Attempt: load all lines in one VEVENT so organizer + attendees coexist.
-        var combined = string.Join("\r\n", icalLines);
-        try
+        foreach (string line in icalLines)
         {
-            var cal = IcalCalendar.Load(IcalParseSupport.WrapVevent(combined));
-            var evt = cal?.Events.Count > 0 ? cal.Events[0] : null;
-            if (evt is not null)
-                ExtractAttendeesFromEvent(evt, result);
-        }
-        catch (Exception ex)
-        {
-            warnings.Add($"Combined ATTENDEE/ORGANIZER load failed, falling back to per-line: {ex.Message}");
-
-            // Per-line fallback — collect whatever parses.
-            foreach (var line in icalLines)
+            if (IcalLine.Parse(line) is not { Name: "ATTENDEE" or "ORGANIZER" } person)
             {
-                try
-                {
-                    var cal = IcalCalendar.Load(IcalParseSupport.WrapVevent(line));
-                    var evt = cal?.Events.Count > 0 ? cal.Events[0] : null;
-                    if (evt is not null)
-                        ExtractAttendeesFromEvent(evt, result);
-                }
-                catch (Exception lineEx)
-                {
-                    warnings.Add($"Attendee line parse failed: {lineEx.Message} (line: {line})");
-                }
+                warnings.Warn("attendee-parse-failed", "Attendee line parse failed");
+                continue;
             }
+            bool organizer = person.Name == "ORGANIZER";
+            result.Add(new ParsedAttendee(person["CN"], MailOf(person), organizer ? null : person["ROLE"], organizer ? null : person["PARTSTAT"], organizer ? null : person["CUTYPE"], organizer) { Line = line.Trim() });
         }
-
         return new ParseResult<IReadOnlyList<ParsedAttendee>>(result, warnings);
+    }
+
+    /// <summary>Servers of Apple write a path or a number and put the mail address beside it (RFC 7986).</summary>
+    private static string? MailOf(IcalLine person)
+    {
+        string value = person.Value.Trim();
+        if (value.StartsWith("mailto:", StringComparison.OrdinalIgnoreCase)) value = Uri.UnescapeDataString(value["mailto:".Length..]).Trim();
+        else if (value.AsSpan().IndexOfAny(':', '/') >= 0) value = "";
+        if (!value.Contains('@')) value = "";
+        return value.Length > 0 ? value : person["EMAIL"];
     }
 
     /// <summary>
@@ -265,119 +257,26 @@ public static class ICalTextParser
     /// </summary>
     public static ParseResult<ParsedAttachment> ParseAttachment(string attachLine)
     {
-        Ical.Net.CalendarComponents.CalendarEvent? evt;
-        try
+        if (IcalLine.Parse(attachLine) is not { Name: "ATTACH" } line) return ParseResult<ParsedAttachment>.Fail("ATTACH: the line cannot be read.");
+        string? fileName = line["FILENAME"] ?? line["X-FILENAME"], formatType = line["FMTTYPE"];
+        string value = line.Value.Trim();
+        if ("BASE64".Equals(line["ENCODING"], StringComparison.OrdinalIgnoreCase) || "BINARY".Equals(line["VALUE"], StringComparison.OrdinalIgnoreCase))
         {
-            var cal = IcalCalendar.Load(IcalParseSupport.WrapVevent(attachLine));
-            evt = cal?.Events.Count > 0 ? cal.Events[0] : null;
+            try { return ParseResult<ParsedAttachment>.Ok(new ParsedAttachment(null, Convert.FromBase64String(value), fileName, formatType) { Picture = PictureLink.Read(line[PictureLink.Parameter]) }); }
+            catch (FormatException) { return ParseResult<ParsedAttachment>.Fail("ATTACH: the data cannot be decoded."); }
         }
-        catch (Exception ex)
+        if (value.StartsWith("data:", StringComparison.OrdinalIgnoreCase))
         {
-            return ParseResult<ParsedAttachment>.Fail($"ATTACH parse failed: {ex.Message}");
+            if (!IcalDataUri.TryDecode(value, out var mediaType, out var inlineData)) return ParseResult<ParsedAttachment>.Fail("ATTACH: malformed or undecodable data: URI");
+            return ParseResult<ParsedAttachment>.Ok(new ParsedAttachment(null, inlineData, fileName, string.IsNullOrEmpty(formatType) && mediaType.Length > 0 ? mediaType : formatType) { Picture = PictureLink.Read(line[PictureLink.Parameter]) });
         }
-
-        if (evt is null)
-            return ParseResult<ParsedAttachment>.Fail("ATTACH: no VEVENT found after wrapping.");
-
-        if (evt.Attachments is null || evt.Attachments.Count == 0)
-            return ParseResult<ParsedAttachment>.Fail("ATTACH: no ATTACH property found in VEVENT.");
-
-        var att = evt.Attachments[0];
-
-        var fileName   = att.Parameters?.Get("FILENAME");
-        var formatType = att.FormatType;
-
-        try
-        {
-            // Case 1: inline binary — Ical.Net decoded ENCODING=BASE64;VALUE=BINARY into att.Data.
-            if (att.Data is not null)
-            {
-                return ParseResult<ParsedAttachment>.Ok(
-                    new ParsedAttachment(null, att.Data, fileName, formatType));
-            }
-
-            // Case 2: data: URI — Ical.Net leaves the raw URI in att.Uri without decoding.
-            var uriStr = att.Uri?.ToString();
-            if (uriStr is not null &&
-                uriStr.StartsWith("data:", StringComparison.OrdinalIgnoreCase))
-            {
-                if (!IcalDataUri.TryDecode(uriStr, out var mediaType, out var inlineData))
-                    return ParseResult<ParsedAttachment>.Fail($"ATTACH: malformed or undecodable data: URI: {uriStr}");
-
-                // Use the data: media type as FormatType when Ical.Net didn't provide one.
-                var resolvedFormatType = string.IsNullOrEmpty(formatType) && !string.IsNullOrEmpty(mediaType)
-                    ? mediaType
-                    : formatType;
-
-                return ParseResult<ParsedAttachment>.Ok(
-                    new ParsedAttachment(null, inlineData, fileName, resolvedFormatType));
-            }
-
-            // Case 3: remote/external URI.
-            if (uriStr is not null)
-            {
-                return ParseResult<ParsedAttachment>.Ok(
-                    new ParsedAttachment(uriStr, null, fileName, formatType));
-            }
-
-            return ParseResult<ParsedAttachment>.Fail("ATTACH: no data, no URI — unrecognised attachment.");
-        }
-        catch (Exception ex)
-        {
-            return ParseResult<ParsedAttachment>.Fail($"ATTACH classification failed: {ex.Message}");
-        }
+        // Exactly as it is written: an address with other escapes can be another address.
+        return value.Length > 0 ? ParseResult<ParsedAttachment>.Ok(new ParsedAttachment(value, null, fileName, formatType) { Picture = PictureLink.Read(line[PictureLink.Parameter]) }) : ParseResult<ParsedAttachment>.Fail("ATTACH: no data, no URI");
     }
 
     // -----------------------------------------------------------------------
     // Helpers
     // -----------------------------------------------------------------------
-
-    /// <summary>
-    /// Extracts attendees and the organizer from a calendar event, appending
-    /// <see cref="ParsedAttendee"/> entries to <paramref name="target"/>.
-    /// </summary>
-    private static void ExtractAttendeesFromEvent(
-        Ical.Net.CalendarComponents.CalendarEvent evt,
-        List<ParsedAttendee> target)
-    {
-        if (evt.Attendees is not null)
-        {
-            foreach (var att in evt.Attendees)
-            {
-                target.Add(new ParsedAttendee(
-                    CommonName:          att.CommonName,
-                    Email:               ExtractEmail(att.Value),
-                    Role:                att.Role,
-                    ParticipationStatus: att.ParticipationStatus,
-                    CuType:              att.Parameters?.Get("CUTYPE"),
-                    IsOrganizer:         false));
-            }
-        }
-
-        if (evt.Organizer is not null)
-        {
-            target.Add(new ParsedAttendee(
-                CommonName:          evt.Organizer.CommonName,
-                Email:               ExtractEmail(evt.Organizer.Value),
-                Role:                null,
-                ParticipationStatus: null,
-                CuType:              null,
-                IsOrganizer:         true));
-        }
-    }
-
-    /// <summary>
-    /// Strips a leading <c>mailto:</c> scheme (case-insensitive) and
-    /// percent-decodes the remainder to get a plain e-mail address.
-    /// </summary>
-    private static string? ExtractEmail(Uri? uri)
-    {
-        if (uri is null) return null;
-        var s = uri.ToString();
-        if (s.StartsWith("mailto:", StringComparison.OrdinalIgnoreCase))
-            s = s.Substring("mailto:".Length);
-        return Uri.UnescapeDataString(s);
-    }
 
     /// <summary>
     /// Parses a single EXDATE or RDATE line into a <see cref="ParsedDateList"/>.

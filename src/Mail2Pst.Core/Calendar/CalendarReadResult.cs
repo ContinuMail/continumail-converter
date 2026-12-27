@@ -73,6 +73,8 @@ public sealed class RawEvent
     public long? LastModified { get; set; }
     public int? Priority { get; set; }
     public string? Privacy { get; set; }
+    /// <summary>When the user last closed or put off a reminder of it.</summary>
+    public long? AlarmLastAck { get; set; }
     public string? IcalStatus { get; set; }
 
     // Side collections (default to empty list)
@@ -115,6 +117,9 @@ public sealed class RawTodo
     public string? TodoCompletedTz { get; set; }
     public int? TodoComplete { get; set; }
 
+    /// <summary>When the user last dismissed a reminder.</summary>
+    public long? AlarmLastAck { get; set; }
+
     // Side collections (default to empty list)
     public List<RawSideText> Recurrence { get; set; } = new();
     public List<RawSideText> Attendees { get; set; } = new();
@@ -133,12 +138,18 @@ public sealed class RawEventGroup
 {
     public RawEvent? Master { get; set; }
     public List<RawEvent> Overrides { get; set; } = new();
+    /// <summary>The kinds of data of the item that were not read.</summary>
+    internal List<string> Left { get; } = new();
+    public bool HasReminders => Master?.Alarms.Count > 0 || Overrides.Exists(o => o.Alarms.Count > 0);
 }
 
 public sealed class RawTodoGroup
 {
     public RawTodo? Master { get; set; }
     public List<RawTodo> Overrides { get; set; } = new();
+    /// <summary>The kinds of data of the item that were not read.</summary>
+    internal List<string> Left { get; } = new();
+    public bool HasReminders => Master?.Alarms.Count > 0 || Overrides.Exists(o => o.Alarms.Count > 0);
 }
 
 // ---------------------------------------------------------------------------
@@ -148,12 +159,18 @@ public sealed class RawTodoGroup
 public sealed class RawCalendarRead
 {
     public string CalId { get; set; } = "";
+    /// <summary>The store is this one calendar and does not say its ID.</summary>
+    internal bool IsWholeStore { get; init; }
     public List<RawEventGroup> EventGroups { get; set; } = new();
     public List<RawTodoGroup> TodoGroups { get; set; } = new();
+    /// <summary>How many were deleted while the server could not be reached. Thunderbird keeps them until the next sync, and does not show them.</summary>
+    internal int DeletedEvents, DeletedTasks;
 }
 
 public sealed class CalendarReadResult
 {
     public List<RawCalendarRead> Calendars { get; set; } = new();
-    public List<string> Warnings { get; set; } = new();
+    /// <summary>The calendar with this ID, or all of them without one.</summary>
+    internal IEnumerable<RawCalendarRead> Of(string? calId) => string.IsNullOrEmpty(calId) ? Calendars : Calendars.Where(c => c.CalId == calId || c.IsWholeStore);
+    public List<string> Warnings { get; set; } = new ForwardWarnings();
 }

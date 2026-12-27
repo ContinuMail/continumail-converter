@@ -16,4 +16,9 @@ public sealed class AppointmentAttendee
     public AttendeeKind Kind { get; set; } = AttendeeKind.Required;
     public AttendeeResponse Response { get; set; } = AttendeeResponse.None;
     public bool IsOrganizer { get; set; }
+    /// <summary>The organizer as one of the guests, when the calendar lists them there too. The PST gets one row.</summary>
+    public AppointmentAttendee? AsGuest { get; set; }
+
+    /// <summary>What further lines of the source say of a guest. A PST gets one row for each address, so only the check of an exported file needs them.</summary>
+    internal List<AppointmentAttendee> Again { get; } = [];
 }

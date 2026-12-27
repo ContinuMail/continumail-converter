@@ -14,6 +14,7 @@ public class TaskWriter
     public void WriteTask(PSTFile file, PSTFolder folder, TaskRecord t)
     {
         TaskMessage msg = TaskMessage.CreateNewTask(file, folder.NodeID);
+        AppointmentWriter.NeverSent(msg.PC);
 
         // Defensive invariants — TaskWriter must never emit invalid MAPI even if handed a bad
         // TaskRecord (it is called directly in tests / future pipelines, not only via CalendarTaskMapper).
@@ -23,16 +24,21 @@ public class TaskWriter
         if (status == TaskStatusKind.Complete && percent < 100) percent = 100;
         bool reminderSet = t.ReminderSet && t.ReminderTime is not null;
 
-        // Body with optional link-only attachment appendix (tasks are plain-text only; no HTML body).
-        string? appendix = CalendarBodyAppendix.Format(t.Attachments,
-            t.Relations,
-            existingText: t.Body);
-        string? effectiveBody = appendix is null ? t.Body
-            : string.IsNullOrEmpty(t.Body) ? appendix : t.Body + "\n\n" + appendix;
-
         // Static-tag props
         SetIf(msg, PropertyID.PidTagSubject, t.Subject);
-        SetIf(msg, PropertyID.PidTagBody, effectiveBody);
+        SetIf(msg, PropertyID.PidTagConversationTopic, t.Subject);       // ScanPST gives an item without it no row in its folder
+        msg.PC.SetInt32Property(PropertyID.PidTagIconIndex, t.Recurrence is null ? 0x500 : 0x501);
+        SetIf(msg, PropertyID.PidTagBody, string.IsNullOrEmpty(t.Body) && t.BodyHtml is { Length: > 0 } ? PstWriter.HtmlToPlainText(t.BodyHtml) : t.Body);
+        if (t.BodyHtml is { Length: > 0 } html)
+        {
+            msg.PC.SetBytesProperty(PropertyID.PidTagHtml, System.Text.Encoding.UTF8.GetBytes(html));
+            msg.PC.SetInt32Property(PropertyID.PidTagNativeBody, 3);
+            msg.PC.SetInt32Property(PropertyID.PidTagInternetCodepage, 65001);
+        }
+        msg.SourceModified = t.ModifiedUtc is { Year: >= 1601 } ? t.ModifiedUtc : null;
+        if (t.CreatedUtc is { Year: >= 1601 } created) msg.PC.SetDateTimeProperty(PropertyID.PidTagCreationTime, created);
+        UserFieldWriter.Write(file, msg.PC, t.UserFields);
+        if (t.Mark is { } mark) msg.PC.SetStringProperty((PropertyID)PropertyNameToIDMap.GetOrCreateStringNamedProperty(file, 2, ItemMark.PropertyName), mark.ToString());
         msg.PC.SetInt32Property(PropertyID.PidTagImportance, t.Importance);
         msg.PC.SetInt32Property(PropertyID.PidTagSensitivity, t.Sensitivity);
 
@@ -52,39 +58,43 @@ public class TaskWriter
         // reminders (below) are written as absolute instants — this matches Outlook ground truth.
         if (t.StartDate is { } sd)
             SetNamedDateOnly(file, msg, PropertyLongID.PidLidTaskStartDate, PropertySetGuid.PSETID_Task, sd);
+        // Outlook also keeps the midnight of this computer on both days.
+        if (t.StartDate is { } from) SetNamedDate(file, msg, PropertyLongID.PidLidCommonStart, PropertySetGuid.PSETID_Common, Midnight(from));
+        if (t.DueDate is { } to) SetNamedDate(file, msg, PropertyLongID.PidLidCommonEnd, PropertySetGuid.PSETID_Common, Midnight(to));
         if (t.DueDate is { } dd)
             SetNamedDateOnly(file, msg, PropertyLongID.PidLidTaskDueDate, PropertySetGuid.PSETID_Task, dd);
         if (t.CompletedDate is { } cd)
-            SetNamedDate(file, msg, PropertyLongID.PidLidTaskDateCompleted, PropertySetGuid.PSETID_Task, cd); // instant
+            SetNamedDate(file, msg, PropertyLongID.PidLidTaskDateCompleted, PropertySetGuid.PSETID_Task, Midnight(cd));
 
         // Reminder — tasks use an ABSOLUTE time (Task 0 ground-truth): ReminderTime + ReminderSignalTime,
         // PidLidReminderDelta stays 0. The appointment-style minutes-before delta does NOT apply to tasks.
         // Never write ReminderSet=true without a ReminderTime (the `reminderSet` guard above enforces this).
         SetNamedBool(file, msg, PropertyLongID.PidLidReminderSet, PropertySetGuid.PSETID_Common, reminderSet);
-        if (reminderSet && t.ReminderTime is { } rt)
+        if (t.ReminderTime is { } rt)
         {
             SetNamedDate(file, msg, PropertyLongID.PidLidReminderTime,       PropertySetGuid.PSETID_Common, rt);
-            SetNamedDate(file, msg, PropertyLongID.PidLidReminderSignalTime, PropertySetGuid.PSETID_Common, rt);
+            SetNamedDate(file, msg, PropertyLongID.PidLidReminderSignalTime, PropertySetGuid.PSETID_Common, t.ReminderSnoozedTo ?? rt);
             SetNamedInt(file, msg, PropertyLongID.PidLidReminderDelta,       PropertySetGuid.PSETID_Common, 0);
         }
 
-        // Categories (reuse the mail "Keywords" path — PstWriter.cs:603)
+        // Categories (reuse the mail "Keywords" path of PstWriter)
         if (t.Categories.Count > 0)
         {
             ushort kw = PropertyNameToIDMap.GetOrCreateStringNamedProperty(file, 2, "Keywords");
             msg.PC.SetMultiStringProperty((PropertyID)kw, t.Categories);
         }
 
-        // Recurrence — only PidLidTaskRecurrence (the bare pattern) + PidLidTaskFRecurring=true.
+        // Recurrence — PidLidTaskRecurrence (the bare pattern), PidLidTaskFRecurring=true and PidLidTaskDeadOccurrence=false.
         // Non-recurring tasks write neither prop (absent is equivalent to FRecurring=false per GT).
         if (t.Recurrence is { } rec)
         {
-            var zone = rec.TimeZone ?? TimeZoneInfo.Utc;   // deterministic; mapper passes UTC. NEVER TimeZoneInfo.Local.
             SetNamedBytes(file, msg, PropertyLongID.PidLidTaskRecurrence,  PropertySetGuid.PSETID_Task,
-                TaskRecurrenceBlob.Build(rec, zone));
+                TaskRecurrenceBlob.Build(rec, TimeZoneInfo.Utc));
             SetNamedBool(file, msg, PropertyLongID.PidLidTaskFRecurring, PropertySetGuid.PSETID_Task, true);
+            SetNamedBool(file, msg, (PropertyLongID)0x8109, PropertySetGuid.PSETID_Task, false);   // PidLidTaskDeadOccurrence: the last one is yet to come
         }
 
+        KeptItemValues.Write(file, msg.PC, t);
         WriteAttachments(file, msg, t.Attachments);   // ByValue inline/local-file attachments + no-op for LinkOnly
 
         msg.SaveChanges();
@@ -100,16 +110,19 @@ public class TaskWriter
         var writer = new AttachmentWriter();
         foreach (CalendarAttachment att in atts)
         {
-            // No IsInline: task attachments are VISIBLE ByValue attachments, never hidden CID resources.
+            // Visible, but for a picture in the text that Outlook had out of its list.
             if (att.Kind == CalendarAttachmentKind.InlineBytes && att.InlineData is not null)
                 writer.Write(file, msg, new AttachmentSpec(att.FileName, att.MimeType,
-                    AttachmentContent.FromBytes(att.InlineData)));
+                    AttachmentContent.FromBytes(att.InlineData)) { NameMadeUp = att.NameMadeUp, Picture = att.Picture });
             else if (att.Kind == CalendarAttachmentKind.LocalFileByValue && att.LocalPath is not null)
                 writer.Write(file, msg, new AttachmentSpec(att.FileName, att.MimeType,
-                    AttachmentContent.FromExistingFile(att.LocalPath)));   // NEVER FromTempFile — that deletes the source
-            // LinkOnly → body appendix only; no PST attachment row.
+                    AttachmentContent.FromExistingFile(att.LocalPath)) { Picture = att.Picture });   // NEVER FromTempFile — that deletes the source
+            else if (att.PreservedReference is { } link)
+                writer.Write(file, msg, new AttachmentSpec(att.FileName, att.MimeType, AttachmentContent.FromBytes(Array.Empty<byte>())) { Link = link, NameMadeUp = att.NameMadeUp });
         }
     }
+
+    private static DateTimeOffset Midnight(DateTimeOffset day) => new(Calendar.CalendarEventMapper.LocalToUtc(day.DateTime.Date, TimeZoneInfo.Local), TimeSpan.Zero);
 
     private static void SetIf(TaskMessage msg, PropertyID id, string? value)
     {

@@ -92,6 +92,7 @@ public class ContactWriterTests
         DateTime? stored = RoundTrip(record, (pst, folder) =>
             FirstContact(pst, folder).PC.GetDateTimeProperty(PropertyID.PidTagBirthday));
         Assert.NotNull(stored);
+        stored = TimeZoneInfo.ConvertTimeFromUtc(stored.Value, TimeZoneInfo.Local);   // Outlook stores the midnight of the computer's clock
         Assert.Equal(20, stored.Value.Day);
         Assert.Equal(5, stored.Value.Month);
     }

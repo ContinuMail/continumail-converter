@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #nullable enable
 using System;
+using System.Linq;
 using Mail2Pst.Core.Models;
 using PSTFileFormat;
 // Alias disambiguates our model enum from PSTFileFormat.RecurrenceFrequency (the vendor blob type).
@@ -47,7 +48,6 @@ internal static class TaskRecurrenceBlob
         int period  = Math.Max(1, spec.Interval);
 
         AppointmentRecurrencePatternStructure structure;
-        int dayForCount; // passed to CalendarHelper.CalculateNumberOfOccurences as 'day'
 
         switch (freq)
         {
@@ -57,7 +57,6 @@ internal static class TaskRecurrenceBlob
                 var mask = ToDaysMask(spec.DaysOfWeek);
                 if (mask == 0) mask = ToDaysMask(new[] { spec.FirstStartLocal.DayOfWeek });
                 var w = new WeeklyRecurrencePatternStructure { DaysOfWeek = mask };
-                dayForCount = (int)mask;
                 structure   = w;
                 break;
             }
@@ -67,13 +66,11 @@ internal static class TaskRecurrenceBlob
                 if (patType == PSTFileFormat.PatternType.Month)
                 {
                     m.DayOfMonth = (uint)(spec.DayOfMonth ?? spec.FirstStartLocal.Day);
-                    dayForCount  = (int)m.DayOfMonth;
                 }
                 else // MonthNth
                 {
-                    m.DayOfWeek          = ToOutlookDay(spec.DaysOfWeek.Length > 0 ? spec.DaysOfWeek[0] : DayOfWeek.Monday);
+                    m.DayOfWeek          = (OutlookDayOfWeek)ToDaysMask(spec.DaysOfWeek.Length > 0 ? spec.DaysOfWeek : new[] { DayOfWeek.Monday });
                     m.DayOccurenceNumber = ToOccurrenceNumber(spec.NthOccurrence);
-                    dayForCount          = (int)m.DayOfWeek;
                 }
                 structure = m;
                 break;
@@ -84,13 +81,11 @@ internal static class TaskRecurrenceBlob
                 if (patType == PSTFileFormat.PatternType.Month)
                 {
                     y.DayOfMonth = (uint)(spec.DayOfMonth ?? spec.FirstStartLocal.Day);
-                    dayForCount  = (int)y.DayOfMonth;
                 }
                 else // MonthNth
                 {
-                    y.DayOfWeek          = ToOutlookDay(spec.DaysOfWeek.Length > 0 ? spec.DaysOfWeek[0] : DayOfWeek.Monday);
+                    y.DayOfWeek          = (OutlookDayOfWeek)ToDaysMask(spec.DaysOfWeek.Length > 0 ? spec.DaysOfWeek : new[] { DayOfWeek.Monday });
                     y.DayOccurenceNumber = ToOccurrenceNumber(spec.NthOccurrence);
-                    dayForCount          = (int)y.DayOfWeek;
                 }
                 structure = y;
                 break;
@@ -98,7 +93,6 @@ internal static class TaskRecurrenceBlob
             default: // Daily
             {
                 structure   = new DailyRecurrencePatternStructure();
-                dayForCount = 0;
                 break;
             }
         }
@@ -115,23 +109,18 @@ internal static class TaskRecurrenceBlob
         // Must use zone-local start (not UTC) — same convention as RecurringAppointment.GetRecurrencePattern.
         DateTime startDTZone = TimeZoneInfo.ConvertTimeFromUtc(spec.FirstStartUtc, zone);
         structure.FirstDateTimeInDays = AppointmentRecurrencePatternStructure.CalculateFirstDateTimeInDays(
-            freq, patType, period, startDTZone);
+            freq, patType, period, startDTZone, spec.WeekStart);
+        structure.FirstDOW = (uint)spec.WeekStart;
 
         // EndType + OccurrenceCount + EndDate (LastInstanceStartDate).
         if ((spec.EndKind is RecurrenceEndKind.Count or RecurrenceEndKind.Until)
-            && spec.LastInstanceStartUtc is { } last)
+            && spec.LastDay is { } last)
         {
             bool isCount = (spec.EndKind == RecurrenceEndKind.Count);
             structure.EndType = isCount
                 ? PSTFileFormat.RecurrenceEndType.EndAfterNOccurrences
                 : PSTFileFormat.RecurrenceEndType.EndAfterDate;
-            // For a COUNT series, OccurrenceCount is the RRULE COUNT itself — NOT a date-span heuristic,
-            // which overcounts period-skipping patterns (e.g. BYMONTHDAY=31 skips 30-day months). The
-            // heuristic is retained only for the end-by-date (UNTIL) branch, where it matches Outlook.
-            structure.OccurrenceCount = isCount
-                ? (uint)Math.Max(1, spec.Count ?? 1)   // must not be 0 (Outlook 2003 recurrence-window guard)
-                : (uint)CalendarHelper.CalculateNumberOfOccurences(
-                    spec.FirstStartUtc, last, recType, period, dayForCount);
+            structure.OccurrenceCount = (uint)Math.Max(1, spec.DateCount());   // must not be 0 (Outlook 2003 recurrence-window guard)
             structure.LastInstanceStartDate = last;
         }
         else // NoEnd
@@ -141,8 +130,11 @@ internal static class TaskRecurrenceBlob
             structure.LastInstanceStartDate = new DateTime(4500, 8, 31, 0, 0, 0, DateTimeKind.Utc);
         }
 
-        // Tasks never carry deleted/modified exceptions in PidLidTaskRecurrence.
-        // DeletedInstanceDates and ModifiedInstanceDates remain empty (default).
+        // Dates that are left out or on another day. Outlook 16 follows both in a task.
+        // With a time of the day in a moved date Outlook 16 shows that date again after every tick, so none may ever be written.
+        if (spec.Moved.Any(m => m.To.TimeOfDay != default || m.From.TimeOfDay != default)) throw new ArgumentException("A moved date of a task is a day.", nameof(spec));
+        foreach (DateTime day in spec.LeftOut.Concat(spec.Moved.Select(m => m.From)).Order()) structure.DeletedInstanceDates.Add(DateTime.SpecifyKind(day.Date, DateTimeKind.Utc));
+        foreach (DateTime to in spec.Moved.Select(m => m.To).Order()) structure.ModifiedInstanceDates.Add(DateTime.SpecifyKind(to, DateTimeKind.Utc));
         return structure;
     }
 

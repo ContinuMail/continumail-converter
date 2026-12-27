@@ -3,7 +3,9 @@
 #nullable enable
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Text;
+using Mail2Pst.Core.Calendar;
 using Mail2Pst.Core.Models;
 using PSTFileFormat;
 // Alias disambiguates our model enum from PSTFileFormat.RecurrenceFrequency (the vendor blob type).
@@ -53,9 +55,9 @@ public sealed class AppointmentWriter
 
         // Defensive normalization — AppointmentWriter must never emit invalid MAPI even if handed a
         // bad AppointmentRecord (it is called directly in tests / future pipelines, not only via the mapper).
-        int busy        = a.BusyStatus  is >= 0 and <= 3  ? a.BusyStatus  : 2;   // default Busy
+        int busy        = a.BusyStatus  is >= 0 and <= 4  ? a.BusyStatus  : 2;   // default Busy
         int importance  = a.Importance  is >= 0 and <= 2  ? a.Importance  : 1;
-        int sensitivity = a.Sensitivity is 0 or 2 or 3   ? a.Sensitivity : 0;
+        int sensitivity = a.Sensitivity is >= 0 and <= 3 ? a.Sensitivity : 0;
 
         // Resolve and apply timezone BEFORE SetStartAndDuration.
         // RecurringAppointment.StartDTUtc setter computes PidLidClipStart using this.OriginalTimeZone;
@@ -66,22 +68,18 @@ public sealed class AppointmentWriter
         //   - Recurring appointments: MUST be non-null — SaveChanges() falls back to Win32
         //     TimeZoneInfo.Local when OriginalTimeZone is unset, breaking cross-platform builds.
         //     UTC is always a safe fallback for the blob's KeyName.
-        TimeZoneInfo? zone = ResolveWindowsZone(a) ?? (a.Recurrence is null ? null : TimeZoneInfo.Utc);
-        // Recurring appointments write the legacy PidLidTimeZoneStruct via TimeZoneStructure.FromTimeZoneInfo,
-        // which THROWS on a zone with >1 DST rule (real Windows/IANA zones such as "Eastern Standard Time"
-        // carry historical rules). Collapse to a single-rule static zone — keeping the FIRST rule, the same
-        // rule the vendor's GetFirstRule/FromTimeZoneInfo select for a natively single-rule zone — so the
-        // blob stays consistent and a 0/1-rule zone (UTC / Asia-Bangkok, owner-validated) is returned
-        // UNCHANGED (byte-identical). Single appointments never touch the throwing path (they use the
-        // tolerant TimeZoneDefinitionStructure overload with an explicit effective rule), so leave them be.
-        if (zone is not null && a.Recurrence is not null)
-            zone = ToStaticSingleRuleZone(zone);
+        var (zone, endZone) = ZonesOf(a);
         if (zone is not null)
             appt.SetOriginalTimeZone(zone);   // MUST precede SetStartAndDuration (RecurringAppointment ClipStart depends on the zone)
+        if (zone is not null)
+            appt.TimeZoneDefinitionEndDisplay = endZone is not null ? Definition(endZone) : appt.TimeZoneDefinitionStartDisplay;
 
         // SetStartAndDuration writes PidLidAppointmentStartWhole / EndWhole + Clip + Common.
         int durationMinutes = (int)Math.Max(0, Math.Round((a.EndUtc - a.StartUtc).TotalMinutes));
         appt.SetStartAndDuration(a.StartUtc, durationMinutes);
+        if (appt is SingleAppointment one) one.EndDTUtc = a.EndUtc > a.StartUtc ? a.EndUtc : a.StartUtc;   // the end can have seconds, the length of a series cannot
+        if (a.IsAllDay && appt is RecurringAppointment days) days.SetWholeDays((int)Math.Round(durationMinutes / 1440.0));
+        else if (a.ClockLength is { } length && appt is RecurringAppointment hours) hours.SetClockLength(durationMinutes = (int)Math.Round(length.TotalMinutes));
 
         appt.IsAllDayEvent = a.IsAllDay;
 
@@ -105,7 +103,7 @@ public sealed class AppointmentWriter
         {
             ApplyRecurrence(ra, a.Recurrence!, durationMinutes);
             ApplyDeletions(ra, a, out var deletedDates);
-            ApplyExceptions(ra, a, durationMinutes, (BusyStatus)busy, zone ?? TimeZoneInfo.Utc, deletedDates);
+            ApplyExceptions(file, ra, a, durationMinutes, (BusyStatus)busy, ResolveWindowsZone(a) ?? TimeZoneInfo.Utc, deletedDates);
         }
 
         WriteAttendees(file, appt, a);   // recipients + organizer + meeting state (no-op when no attendees)
@@ -114,10 +112,29 @@ public sealed class AppointmentWriter
 
         WriteGlobalObjectId(file, appt, a);
 
+        const int AsfCancelled = 0x4;
+        if (a.IsCancelled) appt.StateFlags = AsfCancelled | MeetingFlags(a);
+        if (a.Sequence > 0) appt.PC.SetInt32Property(file.NameToIDMap.ObtainIDFromName(new PropertyName(PropertyLongID.PidLidAppointmentSequence, PropertySetGuid.PSETID_Appointment)), a.Sequence);
+        if (a.NoCounterProposal)
+            appt.PC.SetBooleanProperty(file.NameToIDMap.ObtainIDFromName(new PropertyName((PropertyLongID)0x825A, PropertySetGuid.PSETID_Appointment)), true);   // PidLidAppointmentNotAllowPropose
+        appt.SourceModified = a.ModifiedUtc is { Year: >= 1601 } ? a.ModifiedUtc : null;
+        if (a.CreatedUtc is { Year: >= 1601 } created) appt.PC.SetDateTimeProperty(PropertyID.PidTagCreationTime, created);
+        // The template has the time of the conversion here, and Outlook shows it as the time of the invitation.
+        NeverSent(appt.PC);
+        if (a.SentUtc is { } sent) foreach (PropertyID id in SendingTimes) appt.PC.SetDateTimeProperty(id, sent);
+        UserFieldWriter.Write(file, appt.PC, a.UserFields);
+        if (a.Mark is { } mark) appt.PC.SetStringProperty((PropertyID)PropertyNameToIDMap.GetOrCreateStringNamedProperty(file, 2, ItemMark.PropertyName), mark.ToString());
+
+        KeptItemValues.Write(file, appt.PC, a);
         appt.SaveChanges();
         folder.AddMessage(appt);
         // folder.SaveChanges() is the caller's responsibility (must be called before EndSavingChanges).
     }
+
+    private static readonly PropertyID[] SendingTimes = { PropertyID.PidTagClientSubmitTime, PropertyID.PidTagMessageDeliveryTime };
+
+    /// <summary>Takes away the time of now, which every new item of the library has as its time of sending and delivery.</summary>
+    internal static void NeverSent(PropertyContext pc) { foreach (PropertyID id in SendingTimes) pc.RemoveProperty(id); }
 
     // -----------------------------------------------------------------------
     // Recurrence helpers (Task 3)
@@ -137,13 +154,30 @@ public sealed class AppointmentWriter
     ///   <item>Any failure → <see cref="TimeZoneInfo.Utc"/> (last-resort safety guard, no warning).</item>
     /// </list>
     /// </summary>
-    private static TimeZoneInfo? ResolveWindowsZone(AppointmentRecord a)
+    internal static TimeZoneInfo? ResolveWindowsZone(AppointmentRecord a)
     {
-        if (a.OriginatingTimeZoneId is null)
-            return a.TimeZone;  // null = floating or unresolved → caller decides (recurring gets UTC fallback)
+        return a.OriginatingTimeZoneId is { } id ? ZoneOf(id) ?? a.TimeZone ?? TimeZoneInfo.Utc   // the zone the mapper found, so the rule fits the start
+            : a.TimeZone;  // null = floating or unresolved → caller decides (recurring gets UTC fallback)
+    }
 
-        string id = a.OriginatingTimeZoneId;
+    /// <summary>The time zone of the end, when it is another one than that of the start.</summary>
+    /// <summary>The zones that the item gets, as they are in its year. No second one means the same zone.</summary>
+    internal static (TimeZoneInfo? Start, TimeZoneInfo? End) ZonesOf(AppointmentRecord a) =>
+        (ResolveWindowsZone(a) ?? (a.Recurrence is null ? null : TimeZoneInfo.Utc)) is not { } zone ? (null, null)
+            : (OutlookTimeZone.InYearOf(zone, a.StartUtc), EndZone(a) is { } end ? OutlookTimeZone.InYearOf(end, a.EndUtc) : null);
 
+    private static TimeZoneInfo? EndZone(AppointmentRecord a) =>
+        a.IsAllDay || a.EndTimeZoneId is null || a.EndTimeZoneId == a.OriginatingTimeZoneId ? null : ZoneOf(a.EndTimeZoneId) ?? Calendar.TimeZoneResolver.Resolve(a.EndTimeZoneId).Zone;
+
+    internal static TimeZoneDefinitionStructure Definition(TimeZoneInfo zone) =>
+        TimeZoneDefinitionStructure.FromTimeZoneInfo(zone, zone.GetAdjustmentRules().FirstOrDefault(), DateTime.Now.Year, false);
+
+    // Windows takes long to answer, and most events of a calendar have the same few zones.
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, TimeZoneInfo?> Zones = new();
+    private static TimeZoneInfo? ZoneOf(string id) => Zones.GetOrAdd(id, FindZone);
+
+    private static TimeZoneInfo? FindZone(string id)
+    {
         // Strip tzone://Microsoft/ prefix → use remainder as Windows zone id
         const string TzonePrefix = "tzone://Microsoft/";
         if (id.StartsWith(TzonePrefix, StringComparison.Ordinal))
@@ -154,43 +188,10 @@ public sealed class AppointmentWriter
             return TimeZoneInfo.Utc;
 
         // Try IANA → Windows id first (.NET 6+ TryConvertIanaIdToWindowsId works cross-platform via ICU)
-        if (TimeZoneInfo.TryConvertIanaIdToWindowsId(id, out string? winId) && winId is not null)
-        {
-            try { return TimeZoneInfo.FindSystemTimeZoneById(winId); }
-            catch { /* fall through */ }
-        }
+        if (TimeZoneInfo.TryConvertIanaIdToWindowsId(id, out string? winId) && winId is not null && ZoneNames.ForOutlook(id, winId) is { } windows) return windows;
 
         // Try directly as a Windows/system id (also handles already-Windows ids from tzone:// prefix)
-        try { return TimeZoneInfo.FindSystemTimeZoneById(id); }
-        catch { /* fall through */ }
-
-        // Any failure → prefer the zone the mapper already resolved (e.g. the machine-local zone
-        // anchored to a floating all-day event) so the recurrence/tz blob matches StartWhole;
-        // UTC only as a last resort. (No warning — mapper already warned for a bogus id.)
-        return a.TimeZone ?? TimeZoneInfo.Utc;
-    }
-
-    /// <summary>
-    /// Collapses a timezone that carries multiple DST adjustment rules into an equivalent single-rule
-    /// static zone, keeping only the FIRST rule — the same rule the vendor's <c>GetFirstRule</c> /
-    /// <c>TimeZoneStructure.FromTimeZoneInfo</c> select for a natively single-rule zone. Zones with 0 or 1
-    /// rules are returned UNCHANGED, so their serialized timezone blobs stay byte-identical to the pre-fix
-    /// output (preserving the owner-validated UTC / Asia-Bangkok recurrence path).
-    ///
-    /// Required for the recurring path: <see cref="RecurringAppointment.SetOriginalTimeZone(TimeZoneInfo, TimeZoneInfo, int)"/>
-    /// writes the legacy <c>PidLidTimeZoneStruct</c> via <see cref="TimeZoneStructure.FromTimeZoneInfo"/>,
-    /// which throws <see cref="ArgumentException"/> on a zone with &gt;1 rule — aborting the whole
-    /// conversion (pre-merge review #1).
-    /// </summary>
-    private static TimeZoneInfo ToStaticSingleRuleZone(TimeZoneInfo zone)
-    {
-        TimeZoneInfo.AdjustmentRule[] rules = zone.GetAdjustmentRules();
-        if (rules.Length <= 1)
-            return zone;   // already static (0 or 1 rule) — unchanged, preserves byte-identity
-
-        return TimeZoneInfo.CreateCustomTimeZone(
-            zone.Id, zone.BaseUtcOffset, zone.DisplayName, zone.StandardName, zone.DaylightName,
-            new[] { rules[0] });
+        return ZoneNames.Find(id);
     }
 
     /// <summary>
@@ -214,6 +215,7 @@ public sealed class AppointmentWriter
         // Period: natural units (days, weeks, months, or years depending on frequency).
         // Vendored setter scales to the internal blob unit automatically.
         ra.Period = Math.Max(1, s.Interval);
+        ra.FirstDayOfWeek = s.WeekStart;
 
         // Day: day-mask for weekly; OutlookDayOfWeek for nth-day patterns; day-of-month for others.
         ra.Day = s.Frequency switch
@@ -224,7 +226,7 @@ public sealed class AppointmentWriter
             RecurrenceFrequency.Weekly =>
                 (int)(ToMask(s.DaysOfWeek) is { } m && m != 0 ? m : ToMask(new[] { s.FirstStartLocal.DayOfWeek })),
             RecurrenceFrequency.MonthlyNth or RecurrenceFrequency.YearlyNth =>
-                (int)ToOutlookDay(s.DaysOfWeek.Length > 0 ? s.DaysOfWeek[0] : DayOfWeek.Monday),
+                (int)ToMask(s.DaysOfWeek.Length > 0 ? s.DaysOfWeek : new[] { DayOfWeek.Monday }),   // several days: the first weekday
             // Day-of-month defaults to the LOCAL start day, not the UTC day: an all-day event anchored
             // to a positive-offset zone stores StartUtc as local-midnight-in-UTC (e.g. the prior day),
             // so FirstStartUtc.Day would be off by one. FirstStartLocal == FirstStartUtc when no zone.
@@ -242,13 +244,10 @@ public sealed class AppointmentWriter
         // End-of-series: Count / Until → EndAfterNumberOfOccurrences + LastInstanceStartDate;
         //               NoEnd → sentinel year 4500.
         if ((s.EndKind is RecurrenceEndKind.Count or RecurrenceEndKind.Until)
-            && s.LastInstanceStartUtc is { } last)
+            && s.LastDay is { } last)
         {
             ra.EndAfterNumberOfOccurences = (s.EndKind == RecurrenceEndKind.Count);
-            // For a COUNT series, write the RRULE COUNT verbatim (not the date-span heuristic, which
-            // overcounts period-skipping patterns like BYMONTHDAY=31). UNTIL keeps the heuristic path.
-            if (s.EndKind == RecurrenceEndKind.Count)
-                ra.OccurrenceCount = s.Count;
+            ra.OccurrenceCount = s.DateCount();
             ra.LastInstanceStartDate = last;
         }
         else // NoEnd
@@ -307,7 +306,8 @@ public sealed class AppointmentWriter
     /// PR7a encodes Subject / StartEnd / Location / BusyStatus changes only; other changed fields
     /// are warned at MAP time (Task 2 <c>ToException</c>) and silently ignored here.
     /// </summary>
-    private static void ApplyExceptions(RecurringAppointment ra, AppointmentRecord master,
+    /// <param name="zone">With the rules of every year. Outlook reads the clock time of a changed date by the rule of the year of that date, and not by the one that is stored with the series.</param>
+    private static void ApplyExceptions(PSTFile file, RecurringAppointment ra, AppointmentRecord master,
         int masterDurationMinutes, BusyStatus masterBusy, TimeZoneInfo zone, HashSet<DateTime> deletedDates)
     {
         // MS-OXOCAL stores at most one exception per calendar day: ModifiedInstanceDates is keyed by day,
@@ -329,20 +329,82 @@ public sealed class AppointmentWriter
             int newDuration = (int)Math.Max(0, Math.Round((newEndUtc - newStartUtc).TotalMinutes));
             BusyStatus busy = ex.BusyStatus is { } bs ? (BusyStatus)bs : masterBusy;
 
+            // For the calendar the item keeps the midnight of this computer, and for the series that of its own zone, as in Outlook.
+            (DateTime hereStart, DateTime hereEnd) = (newStartUtc, newEndUtc);
+            (newStartUtc, newEndUtc) = TimesInSeries(master, ex, newStartUtc, newEndUtc, zone);
+            newDuration = (int)Math.Max(0, Math.Round((newEndUtc - newStartUtc).TotalMinutes));
+
             ra.AddModifiedInstanceAttachment(origStartUtc, masterDurationMinutes, newStartUtc, newDuration,
-                ex.Subject ?? master.Subject, ex.Location ?? "", busy, 0, MessagePriority.Normal, zone);
+                ex.Subject ?? master.Subject, ex.Location, busy, 0, MessagePriority.Normal, zone, one => WriteChanges(ra, one, master, ex, newStartUtc, newEndUtc, hereStart, hereEnd, zone),
+                ex.Attendees is null && ex.Attachments.Count == 0 ? null : one =>
+                {
+                    if (ex.Attendees is { } people) one.AddRecipients(Recipients(ex.Organizer ?? master.Organizer, people, master.Attendees));
+                    WriteAttachments(file, one, ex.Attachments);
+                });
+            if (ex.Attendees is not null) ra.PC.SetBooleanProperty(file.NameToIDMap.ObtainIDFromName(new PropertyName((PropertyLongID)0x822B, PropertySetGuid.PSETID_Appointment)), true);   // PidLidFExceptionalAttendees
 
             var info = new ExceptionInfoStructure();
             info.SetOriginalStartDTUtc(origStartUtc, zone);
             info.SetStartAndDuration(newStartUtc, newDuration, zone);
-            if (ex.ChangeFlags.HasFlag(AppointmentExceptionChangeFlags.Subject))  { info.HasModifiedSubject  = true; info.Subject  = ex.Subject  ?? master.Subject; }
-            if (ex.ChangeFlags.HasFlag(AppointmentExceptionChangeFlags.Location)) { info.HasModifiedLocation = true; info.Location = ex.Location ?? ""; }
-            if (ex.ChangeFlags.HasFlag(AppointmentExceptionChangeFlags.BusyStatus)) { info.HasModifiedBusyStatus = true; info.BusyStatus = busy; }
+            info.NewEndDT = TimeZoneInfo.ConvertTimeFromUtc(newStartUtc.AddMinutes(newDuration), zone);   // the clock can change before the end
+            if (master.IsAllDay) info.OriginalStartDT = info.OriginalStartDT.Date;
+            if (ex.IsAllDay ?? master.IsAllDay) (info.NewStartDT, info.NewEndDT) = (info.NewStartDT.Date, info.NewEndDT.Date);
+            if (ex.Subject is not null) { info.HasModifiedSubject = true; info.Subject = ex.Subject; }
+            if (ex.ReminderMinutesBefore is { } minutes) { info.Flags |= OverrideFlags.ModifiedReminderTime; info.ReminderTime = unchecked((uint)minutes); }
+            if (ex.ReminderSet is { } set) { info.Flags |= OverrideFlags.ModifiedIsReminderSet; info.IsReminderSet = set; }
+            if (ex.Location is not null) { info.HasModifiedLocation = true; info.Location = ex.Location; }
+            if (ex.BusyStatus is not null) { info.HasModifiedBusyStatus = true; info.BusyStatus = busy; }
+            if (ex.IsAllDay is { } allDay) { info.Flags |= OverrideFlags.ModifiedIsAllDayEvent; info.IsAllDayEvent = allDay; }
+            if (StateOf(master, ex) is { } state && state != StateOf(master)) { info.Flags |= OverrideFlags.ModifiedStateFlags; info.AppointmentStateFlags = (uint)state; }
+            if (ex.Body is not null) info.Flags |= OverrideFlags.ModifiedBody;
+            if (ex.HasFiles is { } files) { info.Flags |= OverrideFlags.ModifiedHasAttachment; info.HasAttachment = files; }
             ra.ExceptionList.Add(info);
 
             // Original date must also be a deleted instance (count-equality; de-dups shared set vs EXDATE).
             AddDeletedDate(ra, deletedDates, origDay);
         }
+    }
+
+    /// <summary>What Outlook keeps with a changed date itself: its text, reminder, importance and what makes it a meeting.</summary>
+    private static void WriteChanges(RecurringAppointment ra, ModifiedAppointmentInstance one, AppointmentRecord master, AppointmentException ex, DateTime startUtc, DateTime endUtc, DateTime hereStart, DateTime hereEnd, TimeZoneInfo zone)
+    {
+        PropertyID Id(PropertyLongID id, Guid set) => ra.File.NameToIDMap.ObtainIDFromName(new PropertyName(id, set));
+        PropertyID Own(int id) => Id((PropertyLongID)id, PropertySetGuid.PSETID_Appointment);
+        if ((ex.CreatedUtc ?? master.CreatedUtc) is { Year: >= 1601 } made) one.PC.SetDateTimeProperty(PropertyID.PidTagCreationTime, made);
+        one.SourceModified = (ex.ModifiedUtc ?? master.ModifiedUtc) is { Year: >= 1601 } changed ? changed : null;
+        if (StateOf(master, ex) is { } state)
+        {
+            // As for a meeting without a series.
+            one.PC.SetInt32Property(Own(0x8217), state);
+            if (AnswerOn(master, ex) is { } answer) one.PC.SetInt32Property(Own(0x8218), (int)answer);
+            if ((ex.Answer ?? master.Answer) is { } said) one.PC.SetInt32Property(Own(0x8207), said == AttendeeResponse.None ? 9 : 0);
+        }
+        if (ex.Organizer is { } organizer) WriteOrganizer(one.PC, organizer);
+        if (ex.WasSent) one.PC.SetBooleanProperty(Own(0x8229), true);
+        if (ex.SentUtc is { } sent) foreach (PropertyID id in SendingTimes) one.PC.SetDateTimeProperty(id, sent);
+        if (ex.NoCounterProposal is { } no) one.PC.SetBooleanProperty(Own(0x825A), no);
+        (one.StartDate, one.EndDate) = (hereStart, hereEnd);
+        foreach (var (id, group, time) in new[] { (0x8235, PropertySetGuid.PSETID_Appointment, hereStart), (0x8236, PropertySetGuid.PSETID_Appointment, hereEnd),
+            (0x8516, PropertySetGuid.PSETID_Common, hereStart), (0x8517, PropertySetGuid.PSETID_Common, hereEnd) }) one.PC.SetDateTimeProperty(Id((PropertyLongID)id, group), time);
+        if (ra.TimeZoneDefinitionStartDisplay is not null)
+        {
+            TimeZoneDefinitionStructure definition = Definition(OutlookTimeZone.InYearOf(zone, startUtc));
+            one.PC.SetBytesProperty(Id(PropertyLongID.PidLidAppointmentTimeZoneDefinitionStartDisplay, PropertySetGuid.PSETID_Appointment), definition.GetBytes());
+            one.PC.SetBytesProperty(Id(PropertyLongID.PidLidAppointmentTimeZoneDefinitionEndDisplay, PropertySetGuid.PSETID_Appointment), definition.GetBytes());
+        }
+        if (ex.IsAllDay is { } allDay) one.AppointmentSubType = allDay;
+        one.PC.SetInt32Property(Own(0x8213), LengthOf(startUtc, endUtc, ex.IsAllDay ?? master.IsAllDay));
+        if (ex.Sequence > 0) one.PC.SetInt32Property(Id(PropertyLongID.PidLidAppointmentSequence, PropertySetGuid.PSETID_Appointment), ex.Sequence);
+        if (ex.Importance is { } importance) one.PC.SetInt32Property(PropertyID.PidTagImportance, importance);
+        if (ex.ReminderSet is { } set) one.PC.SetBooleanProperty(Id(PropertyLongID.PidLidReminderSet, PropertySetGuid.PSETID_Common), set);
+        if (ex.ReminderMinutesBefore is { } minutes) one.PC.SetInt32Property(Id(PropertyLongID.PidLidReminderDelta, PropertySetGuid.PSETID_Common), minutes);
+        one.PC.SetDateTimeProperty(Id(PropertyLongID.PidLidReminderTime, PropertySetGuid.PSETID_Common), hereStart);
+        KeptItemValues.Write(ra.File, one.PC, ex);
+        if (ex.Body is null) return;
+        one.PC.SetBooleanProperty(Id(PropertyLongID.PidLidFExceptionalBody, PropertySetGuid.PSETID_Appointment), true);
+        one.PC.SetInt32Property(PropertyID.PidTagInternetCodepage, 65001);
+        if (ex.BodyHtml is not null) { one.PC.SetBytesProperty(PropertyID.PidTagHtml, Encoding.UTF8.GetBytes(ex.BodyHtml)); one.PC.SetInt32Property(PropertyID.PidTagNativeBody, 3); }
+        one.PC.SetStringProperty(PropertyID.PidTagBody, ex.Body.Length > 0 || ex.BodyHtml is null ? ex.Body : PstWriter.HtmlToPlainText(ex.BodyHtml));
     }
 
     /// <summary>Converts a <see cref="DayOfWeek"/> array to a bitfield mask for weekly recurrence.</summary>
@@ -386,102 +448,142 @@ public sealed class AppointmentWriter
     {
         // Promotes to a meeting ONLY when there is ≥1 non-organizer attendee. An organizer-only event
         // (just an ORGANIZER line, no attendees) is a plain appointment — no recipient rows, no meeting state
-        // (avoids the hybrid "recipient table but not a meeting" state). The mapper guarantees every entry in
-        // a.Attendees has a non-empty Email; the organizer may be display-only (no email).
+        // (avoids the hybrid "recipient table but not a meeting" state). An attendee can have no address, as in a mail;
+        // the organizer may be display-only (no email).
         if (a.Attendees.Count == 0) return;
 
-        // Organizer → sender (mail precedent): name always, SMTP address only when present.
-        if (a.Organizer is { } org)
-        {
-            appt.SentRepresentingName = org.DisplayName;
-            if (!string.IsNullOrEmpty(org.Email))
-            {
-                appt.SentRepresentingAddressType = "SMTP";
-                appt.SentRepresentingEmailAddress = org.Email;
-            }
-        }
+        if (a.Organizer is { } org) WriteOrganizer(appt.PC, org);
 
+        appt.AddRecipients(Recipients(a.Organizer, a.Attendees));
+
+        // asfMeeting = 0x1 (PidLidAppointmentStateFlags, PSETID_Appointment 0x8217)
+        appt.StateFlags = MeetingFlags(a);
+        appt.IconIndex = appt is RecurringAppointment ? IconIndex.RecurringMeeting : IconIndex.SingleInstanceMeeting;
+
+        // PidLidFInvited: without it Outlook says that the invitation was not sent yet, and hides the answers.
+        if (a.WasSent) appt.PC.SetBooleanProperty(file.NameToIDMap.ObtainIDFromName(new PropertyName((PropertyLongID)0x8229, PropertySetGuid.PSETID_Appointment)), true);
+
+        // PidLidAppointmentAuxiliaryFlags as Outlook writes them for a copied meeting: the user is not a guest, so Outlook must
+        // not ask for an answer. With 1 alone, the documented "copied", Outlook 16 still asks.
+        if (a.Answer == AttendeeResponse.None) appt.PC.SetInt32Property(file.NameToIDMap.ObtainIDFromName(new PropertyName((PropertyLongID)0x8207, PropertySetGuid.PSETID_Appointment)), 9);
+
+        // PidLidResponseStatus: respOrganized for the user's own meeting. Only written when a.Organizer is known.
+        if (a.Organizer is not null)
+        {
+            PropertyID rs = file.NameToIDMap.ObtainIDFromName(
+                new PropertyName(PropertyLongID.PidLidResponseStatus, PropertySetGuid.PSETID_Appointment));
+            appt.PC.SetInt32Property(rs, (int)(a.Answer ?? AttendeeResponse.Organized));
+        }
+    }
+
+    /// <summary>Organizer → sender (mail precedent): name always, SMTP address only when present.</summary>
+    private static void WriteOrganizer(PropertyContext pc, AppointmentAttendee org)
+    {
+        // The window of a meeting that somebody else organises shows the sender, 0x0C1A and so on.
+        foreach (int id in new[] { 0x0042, 0x0C1A }) pc.SetStringProperty((PropertyID)id, org.DisplayName);
+        if (string.IsNullOrEmpty(org.Email)) return;
+        byte[] entry = ReplyRecipientEntries.BuildOneOffEntryId(org.DisplayName, org.Email);
+        foreach (int id in new[] { 0x0064, 0x0C1E }) pc.SetStringProperty((PropertyID)id, "SMTP");
+        foreach (int id in new[] { 0x0065, 0x0C1F }) pc.SetStringProperty((PropertyID)id, org.Email);
+        foreach (int id in new[] { 0x0041, 0x0C19 }) pc.SetBytesProperty((PropertyID)id, entry);
+    }
+
+    private static int StateOf(AppointmentRecord a) => MeetingFlags(a) | (a.IsCancelled ? 4 : 0);
+
+    /// <summary>The state of a changed date. Null when it says no more than the series.</summary>
+    internal static int? StateOf(AppointmentRecord series, AppointmentException date) =>
+        date.Answer is null && !date.IsOnlyMeeting(series) && date.IsCancelled is null ? null
+            : (series.Attendees.Count == 0 && !date.IsOnlyMeeting(series) ? 0 : (date.Answer ?? series.Answer) is null ? 1 : 3) | (date.IsCancelled ?? series.IsCancelled ? 4 : 0);
+
+    /// <summary>What the window of such a date shows as the answer of the user, who can be the organizer.</summary>
+    internal static AttendeeResponse? AnswerOn(AppointmentRecord series, AppointmentException date) =>
+        date.Answer ?? series.Answer ?? ((date.IsOnlyMeeting(series) || series.Attendees.Count > 0) && (date.Organizer ?? series.Organizer) is not null ? AttendeeResponse.Organized : null);
+
+    /// <summary>The minutes of PidLidAppointmentDuration. A whole day has 1440 in Outlook 16, also when the clock changes on it. With 1380 it ended at 23:00.</summary>
+    internal static int LengthOf(DateTime start, DateTime end, bool wholeDays)
+    {
+        double minutes = Math.Max(0, Math.Round((end - start).TotalMinutes));
+        return wholeDays ? (int)Math.Round(minutes / 1440) * 1440 : (int)minutes;
+    }
+
+    /// <summary>A whole day in a series with times begins at midnight in the zone of the series: seen in series that Outlook 16 made.</summary>
+    internal static (DateTime Start, DateTime End) TimesInSeries(AppointmentRecord series, AppointmentException date, DateTime start, DateTime end, TimeZoneInfo zone)
+    {
+        DateTime There(DateTime here) => Calendar.CalendarEventMapper.LocalToUtc(TimeZoneInfo.ConvertTimeFromUtc(here, TimeZoneInfo.Local).Date, zone);
+        return date.IsAllDay == true && !series.IsAllDay ? (There(start), There(end)) : (start, end);
+    }
+
+    /// <summary>asfMeeting, and asfReceived when it is the meeting of somebody else.</summary>
+    private static int MeetingFlags(AppointmentRecord a) => a.Attendees.Count == 0 ? 0 : a.Answer is null ? 1 : 3;
+
+    /// <summary>The rows of the people, for the item or for one date of a series.</summary>
+    /// <param name="series">The people of the series. Outlook adds them to those of a date, with the answer to the series, unless a row says otherwise.</param>
+    private static List<MessageRecipient> Recipients(AppointmentAttendee? organizer, IReadOnlyList<AppointmentAttendee> attendees, IReadOnlyList<AppointmentAttendee>? series = null)
+    {
         // Recipient rows — Task 0 CONFIRMED the organizer is a MeetingOrganizer-flagged To row
         // (isOrganizer:true sets RecipientFlags.MeetingOrganizer) AND attendees are To/Cc/Bcc.
         // AddRecipients also builds PidTagDisplayTo/Cc/Bcc automatically.
         var recipients = new List<MessageRecipient>();
 
         // Organizer recipient row ONLY when it has an email (a row with an empty address is invalid MAPI).
-        if (a.Organizer is { Email: { Length: > 0 } } orgWithEmail)
+        if (organizer is { Email: { Length: > 0 } } orgWithEmail)
             recipients.Add(new MessageRecipient(orgWithEmail.DisplayName, orgWithEmail.Email, isOrganizer: true,
-                RecipientType.To) { ResponseStatus = (int)AttendeeResponse.Organized });   // organizer copy = respOrganized
+                RecipientType.To) { ResponseStatus = (int)AttendeeResponse.None });   // as in the mailboxes of Exchange: the organizer answers nobody
 
-        foreach (var att in a.Attendees)   // each has a non-empty Email (mapper-enforced)
-            recipients.Add(new MessageRecipient(att.DisplayName, att.Email, isOrganizer: false,
-                MapRecipientType(att.Kind)) { ResponseStatus = (int)att.Response });
+        foreach (var att in attendees)
+            recipients.Add(Row(att, series?.FirstOrDefault(p => IsSame(p, att)) is { } there && Answer(there) != Answer(att) ? RecipientFlags.ExceptionalResponse : 0));
+        foreach (var gone in NotOn(attendees, series)) recipients.Add(Row(gone, RecipientFlags.ExceptionalDeleted));
+        return recipients;
 
-        appt.AddRecipients(recipients);
-
-        // asfMeeting = 0x1 (PidLidAppointmentStateFlags, PSETID_Appointment 0x8217)
-        const int AsfMeeting = 0x1;
-        appt.StateFlags = AsfMeeting;
-
-        // PidLidResponseStatus = respOrganized(1) — PR6 organizer-copy default (Task 0 recipe).
-        // Only written when a.Organizer is known.
-        if (a.Organizer is not null)
-        {
-            PropertyID rs = file.NameToIDMap.ObtainIDFromName(
-                new PropertyName(PropertyLongID.PidLidResponseStatus, PropertySetGuid.PSETID_Appointment));
-            appt.PC.SetInt32Property(rs, (int)AttendeeResponse.Organized);
-        }
+        static MessageRecipient Row(AppointmentAttendee p, RecipientFlags more) =>
+            new(p.DisplayName, p.Email, isOrganizer: false, MapRecipientType(p.Kind)) { ResponseStatus = Answer(p), MoreFlags = more };
     }
+
+    /// <summary>"No answer yet" is only a state of the item, MS-OXOCAL 2.2.4.10.2.</summary>
+    private static int Answer(AppointmentAttendee p) => p.Response == AttendeeResponse.NotResponded ? 0 : (int)p.Response;
+
+    internal static bool IsSame(AppointmentAttendee one, AppointmentAttendee other) => one.Email.Length + other.Email.Length > 0
+        ? one.Email.Equals(other.Email, StringComparison.OrdinalIgnoreCase) : one.DisplayName == other.DisplayName;
+
+    /// <summary>Who is in the series and not on the date.</summary>
+    internal static IEnumerable<AppointmentAttendee> NotOn(IReadOnlyList<AppointmentAttendee> date, IReadOnlyList<AppointmentAttendee>? series) =>
+        (series ?? []).Where(p => !date.Any(d => IsSame(p, d)));
 
     // WriteBody rules (ground-truthed from PstWriter.WriteMessage pattern):
     //   - If a.Body present → PidTagBody (plain text).
     //   - If a.BodyHtml present → PidTagHtml (UTF-8 bytes) + PidTagNativeBody=3 + InternetCodepage=65001;
     //     AND ensure PidTagBody exists — derive it from HTML via PstWriter.HtmlToPlainText if a.Body is empty.
     //   - PstWriter.HtmlToPlainText is internal-static in the same assembly (Mail2Pst.Core); no HtmlBody.cs needed.
-    //   - LinkOnly attachments produce a body appendix (dedup-aware) appended to BOTH plain text and HTML.
     private static void WriteBody(Appointment appt, AppointmentRecord a)
     {
-        // Compute appendix once (dedup against the original body text before any append).
-        string? appendix = CalendarBodyAppendix.Format(a.Attachments,
-            a.Relations,
-            existingText: a.Body ?? a.BodyHtml);
-
         string? plain = a.Body;
         if (!string.IsNullOrEmpty(a.BodyHtml))
         {
-            // Append HTML-escaped block to the HTML body when there is a link-only appendix.
-            string htmlBody = appendix is null
-                ? a.BodyHtml
-                : a.BodyHtml + "\n<pre>" + HtmlEscape(appendix) + "</pre>";
-            appt.PC.SetBytesProperty(PropertyID.PidTagHtml, Encoding.UTF8.GetBytes(htmlBody));
+            appt.PC.SetBytesProperty(PropertyID.PidTagHtml, Encoding.UTF8.GetBytes(a.BodyHtml));
             appt.PC.SetInt32Property(PropertyID.PidTagNativeBody, 3);
             // InternetCodepage=65001 already set unconditionally at the top of WriteAppointment.
             if (string.IsNullOrEmpty(plain))
                 plain = PstWriter.HtmlToPlainText(a.BodyHtml);
         }
 
-        // Append link-only references to the plain-text body.
-        if (appendix is not null)
-            plain = string.IsNullOrEmpty(plain) ? appendix : plain + "\n\n" + appendix;
-
         if (!string.IsNullOrEmpty(plain))
             appt.PC.SetStringProperty(PropertyID.PidTagBody, plain);
     }
 
-    private static string HtmlEscape(string text) =>
-        text.Replace("&", "&amp;").Replace("<", "&lt;").Replace(">", "&gt;");
-
-    private static void WriteAttachments(PSTFile file, Appointment appt, IReadOnlyList<CalendarAttachment> atts)
+    private static void WriteAttachments(PSTFile file, MessageObject appt, IReadOnlyList<CalendarAttachment> atts)
     {
         var writer = new AttachmentWriter();
         foreach (CalendarAttachment att in atts)
         {
-            // No IsInline: calendar attachments are VISIBLE ByValue attachments, never hidden CID resources.
+            // Visible, but for a picture in the text that Outlook had out of its list.
             if (att.Kind == CalendarAttachmentKind.InlineBytes && att.InlineData is not null)
                 writer.Write(file, appt, new AttachmentSpec(att.FileName, att.MimeType,
-                    AttachmentContent.FromBytes(att.InlineData)));
+                    AttachmentContent.FromBytes(att.InlineData)) { NameMadeUp = att.NameMadeUp, Picture = att.Picture });
             else if (att.Kind == CalendarAttachmentKind.LocalFileByValue && att.LocalPath is not null)
                 writer.Write(file, appt, new AttachmentSpec(att.FileName, att.MimeType,
-                    AttachmentContent.FromExistingFile(att.LocalPath)));   // NEVER FromTempFile — that deletes the source
-            // LinkOnly → body appendix only; no PST attachment row.
+                    AttachmentContent.FromExistingFile(att.LocalPath)) { Picture = att.Picture });   // NEVER FromTempFile — that deletes the source
+            else if (att.PreservedReference is { } link)
+                writer.Write(file, appt, new AttachmentSpec(att.FileName, att.MimeType, AttachmentContent.FromBytes(Array.Empty<byte>())) { Link = link, NameMadeUp = att.NameMadeUp });
         }
     }
 
@@ -528,21 +630,20 @@ public sealed class AppointmentWriter
     /// </summary>
     private static void WriteReminder(PSTFile file, Appointment appt, AppointmentRecord a)
     {
-        appt.IsReminderSet = a.ReminderSet;
-        if (!a.ReminderSet) return;
+        appt.IsReminderSet = a.ReminderSet && !a.ReminderDone;
+        // Without the time in the series, Outlook takes the reminder of a changed date for one that is off.
+        if (!a.ReminderSet && a.ReminderSignalUtc is null) return;
 
         PropertyID deltaId = file.NameToIDMap.ObtainIDFromName(
             new PropertyName(PropertyLongID.PidLidReminderDelta, PropertySetGuid.PSETID_Common));
-        appt.PC.SetInt32Property(deltaId, a.ReminderMinutesBefore);
+        if (a.ReminderSet) appt.PC.SetInt32Property(deltaId, a.ReminderMinutesBefore);
 
         PropertyID signalId = file.NameToIDMap.ObtainIDFromName(
             new PropertyName(PropertyLongID.PidLidReminderSignalTime, PropertySetGuid.PSETID_Common));
         // Signal time = start − delta (UTC). This is the instant Outlook fires the reminder.
-        // A past-dated signal is written verbatim (not suppressed): the reminder is a faithful property
-        // of the source event, and the past instant is correct. NOTE: Outlook shows overdue reminders
-        // when a PST carrying past signals is *imported* into the default mailbox (not when merely opened
-        // as a data file) — a one-time dismiss-all is the expected user action, by design.
-        DateTime signalTime = a.StartUtc.AddMinutes(-a.ReminderMinutesBefore);
+        // One in the past is written as it is. A series with dates to come has the next one, as in Outlook.
+        DateTime signalTime = a.ReminderSignalUtc ?? a.StartUtc.AddMinutes(-a.ReminderMinutesBefore);
         appt.PC.SetDateTimeProperty(signalId, signalTime);
+        appt.PC.SetDateTimeProperty(file.NameToIDMap.ObtainIDFromName(new PropertyName(PropertyLongID.PidLidReminderTime, PropertySetGuid.PSETID_Common)), a.StartUtc);
     }
 }

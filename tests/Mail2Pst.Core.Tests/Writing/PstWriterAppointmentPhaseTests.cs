@@ -71,8 +71,10 @@ public class PstWriterAppointmentPhaseTests
     /// land, and the store must reopen cleanly. Before the fix only ConfigValidationException was
     /// caught, so the IOException was fatal and deleted the in-progress part (all prior items).
     /// </summary>
-    [Fact]
-    public void WritePlan_AppointmentWithUnreadableAttachment_IsSkipped_NotFatal()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void WritePlan_SkipsUnreadableAttachmentBeforeWrite(bool locked)
     {
         string dir = Directory.CreateTempSubdirectory().FullName;
         try
@@ -110,12 +112,16 @@ public class PstWriterAppointmentPhaseTests
             };
             var report = new ConversionReport();
 
-            // Must not throw.
-            new PstWriter().WritePlan(plan, new List<PlannedMessage>(),
+            void Write() => new PstWriter().WritePlan(plan, new List<PlannedMessage>(),
                 new List<PlannedContact>(), new List<IReadOnlyList<string>>(),
                 new List<PlannedTask>(), new List<IReadOnlyList<string>>(),
                 appointments, appointmentFolders, dir, report);
 
+            // A file another program holds open is detected before the store is touched.
+            using FileStream? held = locked
+                ? File.Open(missing, FileMode.CreateNew, FileAccess.Write, FileShare.None)
+                : null;
+            Write();
             Assert.Equal(1, report.AppointmentsConverted);       // only the good one
             Assert.True(report.AppointmentsSkipped >= 1);        // the bad one skipped
 

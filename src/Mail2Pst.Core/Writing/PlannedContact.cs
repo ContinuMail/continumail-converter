@@ -10,5 +10,7 @@ namespace Mail2Pst.Core.Writing;
 public class PlannedContact
 {
     public ContactRecord Contact { get; set; } = new();
+    /// <summary>A mailing list, in place of a contact. It comes after its members.</summary>
+    public ContactGroup? Group { get; set; }
     public IReadOnlyList<string> TargetFolderPath { get; set; } = Array.Empty<string>();
 }

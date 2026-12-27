@@ -4,6 +4,8 @@ using System.IO;
 using System.Linq;
 using Microsoft.Data.Sqlite;
 using Mail2Pst.Core.Calendar;
+using Mail2Pst.Core.Models;
+using Mail2Pst.Core.Writing;
 using Xunit;
 
 namespace Mail2Pst.Core.Tests.Calendar;
@@ -39,6 +41,49 @@ public class SqliteCalendarReaderTests
         X("INSERT INTO cal_events (cal_id,id,title,flags,event_start,event_start_tz,recurrence_id) VALUES ('CAL2','E1','Other',0,1782810000000000,'UTC',NULL);");
         X("INSERT INTO cal_attendees (item_id,cal_id,icalString) VALUES ('E1','CAL2','ATTENDEE;CN=Z:mailto:z@example.com');");
         return path;
+    }
+
+    [Fact]
+    public void What_belongs_to_an_item_and_is_not_read_into_it_is_named()
+    {
+        string path = MakeStore();
+        try
+        {
+            string[] Left() => ItemInventory.Missing(new SqliteCalendarReader().Read(path).Calendars.Single(c => c.CalId == "CAL").TodoGroups.Single(), System.Array.Empty<TaskRecord>(), new System.Collections.Generic.HashSet<string>()).ToArray();
+            void X(string sql) { using var c = new SqliteConnection($"Data Source={path}"); c.Open(); using var cmd = c.CreateCommand(); cmd.CommandText = sql; cmd.ExecuteNonQuery(); }
+            Assert.Empty(Left());
+            X("INSERT INTO cal_attendees (item_id,cal_id,recurrence_id,icalString) VALUES ('T1','CAL',5,'ATTENDEE:mailto:a@example.com')");
+            Assert.Equal(new[] { "a row of a date that is not there" }, Left());
+            X("ALTER TABLE cal_todos ADD COLUMN todo_new TEXT"); X("UPDATE cal_todos SET todo_new='x'");
+            Assert.Equal(new[] { "a row of a date that is not there", "a column of the calendar" }, Left());
+            X("INSERT INTO cal_todos (cal_id,id,title) VALUES ('CAL','T1','Other')");
+            Assert.Contains("a second row of the item", Left());
+        }
+        finally { SqliteConnection.ClearAllPools(); File.Delete(path); }
+    }
+
+    [Fact]
+    public void A_row_without_an_id_is_an_item_of_its_own()
+    {
+        string path = MakeStore();
+        try
+        {
+            void X(string sql) { using var c = new SqliteConnection($"Data Source={path}"); c.Open(); using var cmd = c.CreateCommand(); cmd.CommandText = sql; cmd.ExecuteNonQuery(); }
+            X("INSERT INTO cal_events (cal_id,title,event_start,event_start_tz) VALUES ('CAL','N1',1782810000000000,'UTC'),('CAL','N2',1782810000000000,'UTC'),(NULL,'N3',1782810000000000,'UTC')");
+            X("INSERT INTO cal_todos (cal_id,title) VALUES ('CAL','N4')");
+            CalendarReadResult read = new SqliteCalendarReader().Read(path); RawCalendarRead cal = read.Calendars.Single(c => c.CalId == "CAL");
+            Assert.Equal(new[] { "Standup", "N1", "N2" }, cal.EventGroups.Select(g => g.Master!.Title));
+            Assert.Equal(new[] { "Report", "N4" }, cal.TodoGroups.Select(g => g.Master!.Title));
+            Assert.Equal("event-id-missing", Assert.Single(read.Warnings.Classified()).Code);      // of no calendar
+            string[] Left(int i) => ItemInventory.Missing(cal.EventGroups[i], System.Array.Empty<AppointmentRecord>(), new System.Collections.Generic.HashSet<string>()).ToArray();
+            Assert.Empty(Left(1));
+            // Nobody can say to which of them a person without an ID belongs.
+            X("INSERT INTO cal_attendees (cal_id,icalString) VALUES ('CAL','ATTENDEE:mailto:a@example.com')");
+            cal = new SqliteCalendarReader().Read(path).Calendars.Single(c => c.CalId == "CAL");
+            const string Lost = "a row of a date that is not there";
+            Assert.Equal((false, true, true), (Left(0).Contains(Lost), Left(1).Contains(Lost), Left(2).Contains(Lost)));
+        }
+        finally { SqliteConnection.ClearAllPools(); File.Delete(path); }
     }
 
     [Fact]

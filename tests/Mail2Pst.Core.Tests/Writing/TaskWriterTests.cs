@@ -146,12 +146,12 @@ public class TaskWriterTests
             Assert.NotNull(pct);
             Assert.Equal(1.0, pct!.Value, 3);
 
-            // PidLidTaskDateCompleted written as instant
+            // PidLidTaskDateCompleted: the day begins at midnight of this computer (MS-OXOTASK 2.2.2.2.9)
             PropertyID dcId = pst.NameToIDMap.ObtainIDFromName(
                 new PropertyName(PropertyLongID.PidLidTaskDateCompleted, PropertySetGuid.PSETID_Task));
             DateTime? dc = msg.PC.GetDateTimeProperty(dcId);
             Assert.NotNull(dc);
-            Assert.Equal(completedAt.UtcDateTime, dc!.Value);
+            Assert.Equal(new DateTime(2026, 6, 25), TimeZoneInfo.ConvertTimeFromUtc(dc!.Value, TimeZoneInfo.Local));
 
             return true;
         });
@@ -270,7 +270,7 @@ public class TaskWriterTests
     /// Byte-gate: <see cref="TaskRecurrenceBlob.Build"/> must reproduce the exact
     /// PidLidTaskRecurrence bytes dumped from real Outlook for "GT Task Weekly"
     /// (weekly Mon, COUNT=5, due 2026-07-06).
-    /// Oracle source: docs/research/2026-07-01-pr7a-recurrence-ground-truth.md,
+    /// Oracle source: Outlook 16,
     /// "Task recurrence ground truth" section.
     /// </summary>
     [Fact]
@@ -306,7 +306,7 @@ public class TaskWriterTests
             Count             = 5,
             FirstStartUtc     = new DateTime(2026, 7, 6, 0, 0, 0, DateTimeKind.Utc),
             FirstStartLocal   = new DateTime(2026, 7, 6, 0, 0, 0),
-            LastInstanceStartUtc = new DateTime(2026, 8, 3, 0, 0, 0, DateTimeKind.Utc),
+            LastDay = new DateTime(2026, 8, 3),
         };
 
         byte[] actual = TaskRecurrenceBlob.Build(spec, TimeZoneInfo.Utc);
@@ -336,7 +336,7 @@ public class TaskWriterTests
             Count                = 5,
             FirstStartUtc        = new DateTime(2026, 1, 31, 0, 0, 0, DateTimeKind.Utc),
             FirstStartLocal      = new DateTime(2026, 1, 31, 0, 0, 0),
-            LastInstanceStartUtc = new DateTime(2026, 8, 31, 0, 0, 0, DateTimeKind.Utc), // Jan,Mar,May,Jul,Aug
+            LastDay = new DateTime(2026, 8, 31), // Jan,Mar,May,Jul,Aug
         };
 
         byte[] blob = TaskRecurrenceBlob.Build(spec, TimeZoneInfo.Utc);
@@ -383,7 +383,7 @@ public class TaskWriterTests
             Count             = 5,
             FirstStartUtc     = new DateTime(2026, 7, 6, 0, 0, 0, DateTimeKind.Utc),
             FirstStartLocal   = new DateTime(2026, 7, 6, 0, 0, 0),
-            LastInstanceStartUtc = new DateTime(2026, 8, 3, 0, 0, 0, DateTimeKind.Utc),
+            LastDay = new DateTime(2026, 8, 3),
         };
         var t = new TaskRecord
         {
