@@ -35,7 +35,9 @@ public sealed class MailInItselfTests : IDisposable
     private string Pst() => Assert.Single(new PstWriter().WritePlan(new PstOutputPlan { Name = "A" }, new MboxParser(keepOriginals: true).Parse(Mbox(Plain("first"), Holder(Plain("inner")), Plain("last")))
         .Select(m => new PlannedMessage { TargetFolderPath = ["Inbox"], Message = m.Message! }), _dir, new ConversionReport()));
 
-    private static (int Code, string Output) Cli(params string[] args) => Guard.Run(args, TimeSpan.FromSeconds(100), typeof(Mail2Pst.Cli.CleanCopyCommand).Assembly.Location);
+    // The limit is only there for a program that never ends. Linux gives it 8 MB of stack and Windows 1.5 MB, so there it goes deeper into the
+    // chain: 47 seconds instead of 8 on the same computer, and more when other tests run beside it.
+    private static (int Code, string Output) Cli(params string[] args) => Guard.Run(args, TimeSpan.FromMinutes(5), typeof(Mail2Pst.Cli.CleanCopyCommand).Assembly.Location);
 
     private void ExportKeepsTheOthers(string pst)
     {
