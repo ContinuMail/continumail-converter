@@ -1,0 +1,23 @@
+X-Mozilla-Status: 0001
+X-Mozilla-Status2: 00000000
+Received: from mail.example.com by mx.example.org with ESMTPS id q116;
+	Tue, 05 Mar 2024 11:56:05 +0100
+From: Anna Example <anna@example.com>
+To: Bo Example <bo@example.org>
+Subject: CSV file
+Date: Tue, 05 Mar 2024 11:56:00 +0100
+Message-ID: <text-attachment-csv@example.com>
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary="m1"
+
+--m1
+Content-Type: text/plain; charset=utf-8
+
+See the file.
+--m1
+Content-Type: text/csv; charset=iso-8859-1; name="data.csv"
+Content-Disposition: attachment; filename="data.csv"
+Content-Transfer-Encoding: base64
+
+bmF2bjtiZWz4YgpCbOVi5nI7MTI1MCwwMArYbDszMTIsNTAK
+--m1--

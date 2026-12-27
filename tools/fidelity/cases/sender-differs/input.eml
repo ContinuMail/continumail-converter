@@ -1,0 +1,14 @@
+X-Mozilla-Status: 0001
+X-Mozilla-Status2: 00000000
+Received: from mail.example.com by mx.example.org with ESMTPS id q28;
+	Tue, 05 Mar 2024 10:28:05 +0100
+From: Mona Manager <mona@example.com>
+Sender: Sam Secretary <sam@example.com>
+To: Bo Example <bo@example.org>
+Subject: On behalf of
+Date: Tue, 05 Mar 2024 10:28:00 +0100
+Message-ID: <sender-differs@example.com>
+MIME-Version: 1.0
+Content-Type: text/plain; charset=utf-8
+
+Sent for the manager.

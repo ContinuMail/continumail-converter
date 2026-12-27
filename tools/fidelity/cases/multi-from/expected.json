@@ -1,0 +1,91 @@
+{
+  "description": "Two authors in From, with the required Sender.",
+  "outcome": "complete-with-limitations",
+  "class": "IPM.Note",
+  "pst": {
+    "0x0037": "Two authors",
+    "0x0070": "Two authors",
+    "0x0042": "Anna Example",
+    "0x0065": "anna@example.com",
+    "0x0C1A": "Anna Example",
+    "0x0C1F": "anna@example.com",
+    "0x0039": "133541044200000000",
+    "0x0E06": "133541044250000000",
+    "0x0E07": {
+      "mask": 61,
+      "value": 1
+    },
+    "0x0017": 1,
+    "0x0036": "absent",
+    "0x1035": "<multi-from@example.com>",
+    "0x1039": "absent",
+    "0x1042": "absent",
+    "0x004F": {
+      "people": [
+        [
+          "Anna Example",
+          "anna@example.com"
+        ],
+        [
+          "Dora Example",
+          "dora@example.com"
+        ]
+      ]
+    },
+    "0x0050": "Anna Example; Dora Example",
+    "{00020329-0000-0000-C000-000000000046}:ContinuMailReplyIsAuthors": "AC8C05D1059F38865DBCB0AD0C4F5E29E0D297A215EC4BD39B2ADFE7C3073F2B",
+    "0x007D": {
+      "headersSha256": "a29b903581ab6fbc8266429206367a2734454fe64458ba20f901ff95f2aecd1a"
+    },
+    "0x1000": "Written together.\n",
+    "0x1013": "absent",
+    "0x1081": "absent",
+    "0x1082": "absent",
+    "0x1090": "absent",
+    "{00020329-0000-0000-C000-000000000046}:Keywords": "absent",
+    "0x3FDE": 65001
+  },
+  "visible": [
+    "Written together."
+  ],
+  "recoverable": [
+    "dora@example.com",
+    "Dora Example"
+  ],
+  "recipients": [
+    {
+      "type": 1,
+      "name": "Bo Example",
+      "address": "bo@example.org"
+    }
+  ],
+  "attachments": [],
+  "mbox": {
+    "headers": {
+      "Subject": [
+        "Two authors"
+      ],
+      "From": [
+        "Anna Example <anna@example.com>, Dora Example <dora@example.com>"
+      ],
+      "Sender": [
+        "Anna Example <anna@example.com>"
+      ]
+    },
+    "structure": "text/plain",
+    "parts": [
+      {
+        "type": "text/plain",
+        "text": "Written together."
+      }
+    ],
+    "state": {
+      "read": true,
+      "replied": false,
+      "starred": false,
+      "forwarded": false,
+      "keywords": []
+    }
+  },
+  "knownFailures": []
+}

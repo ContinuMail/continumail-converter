@@ -1,0 +1,72 @@
+X-Mozilla-Status: 0001
+X-Mozilla-Status2: 00000000
+Received: from mail.example.com by mx.example.org with ESMTPS id p1;
+	Tue, 05 Mar 2024 10:11:05 +0100
+From: Anna Example <anna@example.com>
+To: Bo Example <bo@example.org>
+Subject: S/MIME signed on a list
+Date: Tue, 05 Mar 2024 10:11:00 +0100
+Message-ID: <smime-in-list@example.com>
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary="list1"
+
+--list1
+Content-Type: multipart/signed; protocol="application/pkcs7-signature";
+ micalg=sha-256; boundary="sig2"
+
+This is an S/MIME signed message
+
+--sig2
+Content-Type: text/plain; charset=utf-8
+Content-Transfer-Encoding: quoted-printable
+
+The signed amount is 1,250.00 kr.
+Bl=C3=A5b=C3=A6r og trailing space =20
+
+--sig2
+Content-Type: application/pkcs7-signature; name="smime.p7s"
+Content-Disposition: attachment; filename="smime.p7s"
+Content-Transfer-Encoding: base64
+
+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
+--sig2--
+
+--list1
+Content-Type: text/plain; charset=us-ascii
+Content-Disposition: inline
+
+_______________
+Synthetic list footer
+--list1--

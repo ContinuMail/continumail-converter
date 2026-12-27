@@ -1,0 +1,23 @@
+X-Mozilla-Status: 0001
+X-Mozilla-Status2: 00000000
+Received: from mail.example.com by mx.example.org with ESMTPS id p1;
+	Tue, 05 Mar 2024 10:15:05 +0100
+DKIM-Signature: v=1;
+	a=rsa-sha256;
+	c=relaxed/simple;
+	d=example.com;
+	s=test;
+	h=from:to:subject:date:message-id;
+	bh=PT7B+OGIMaMTCm/wmiPAwuPZF4kPVmBO0gLgI4b/F+A=;
+	b=fmal6JtbuFGD7tFHc5sV0BWtbzDuPpYjSMHw4tBI7QIYUy2v1PXiTIMQPfeJoaTxFpcFW2JP0r0QViztLk6rS2j4lgE9sN/F7UrYOYABUbP4OeGNj9S8jaC24pyjNQRjG/o6R6YqnbbrC233nWPTcLnHbM5hGNilXAb4odh2hG4D4vquyvZ6k6z8wUVxAwvGjorELCskBNdmYOEFsn/TpYLAhbIwr9G4j8ZwyJz4w0Dn0PAw1/tSDXyM/ipDmVRdNlhIT5aIqH77xhwZjZgmlI+Odre9vhTHV595SPYldLbbSeIvK+Fq9/zetnnQ2ZsgthbjOiqGCc+G3AIzDlbQvw==
+From: Anna Example <anna@example.com>
+To: Bo Example <bo@example.org>
+Subject: DKIM signed
+Date: Tue, 05 Mar 2024 10:15:00 +0100
+Message-ID: <dkim@example.com>
+MIME-Version: 1.0
+Content-Type: text/plain; charset=utf-8
+
+The provider signed  this body.
+
+Two  spaces and a blank line count.

@@ -1,0 +1,13 @@
+X-Mozilla-Status: 0001
+X-Mozilla-Status2: 00000000
+From: Anna Example <anna@example.com>
+To: Bo Example <bo@example.org>
+Subject: Unfinished
+Date: Tue, 05 Mar 2024 10:45:00 +0100
+Message-ID: <draft@example.com>
+X-Mozilla-Draft-Info: internal/draft; vcard=0; receipt=0; DSN=0; uuencode=0;
+ attachmentreminder=0; deliveryformat=4
+MIME-Version: 1.0
+Content-Type: text/plain; charset=utf-8
+
+Dear Bo, I wanted to

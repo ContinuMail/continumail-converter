@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <!-- The entry point is internal. This is a name that the product trusts already, as in Mail2Pst.Fuzz. -->
+    <AssemblyName>Mail2Pst.Core.Tests</AssemblyName>
+    <RootNamespace>Mail2Pst.CalendarExport</RootNamespace>
+    <IsPackable>false</IsPackable>
+    <!-- Deliberately NOT added to Mail2Pst.sln: a tool for development. -->
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/Mail2Pst.Core/Mail2Pst.Core.csproj" />
+  </ItemGroup>
+</Project>

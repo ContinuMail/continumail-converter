@@ -1,0 +1,39 @@
+X-Mozilla-Status: 0001
+X-Mozilla-Status2: 00000000
+Received: from mail.example.com by mx.example.org with ESMTPS id p1;
+	Tue, 05 Mar 2024 10:17:05 +0100
+From: Anna Example <anna@example.com>
+To: Bo Example <bo@example.org>
+Subject: PGP encrypted
+Date: Tue, 05 Mar 2024 10:17:00 +0100
+Message-ID: <pgp-encrypted@example.com>
+MIME-Version: 1.0
+Content-Type: multipart/encrypted; protocol="application/pgp-encrypted";
+ boundary="pgp2"
+
+--pgp2
+Content-Type: application/pgp-encrypted
+Content-Description: PGP/MIME version identification
+
+Version: 1
+
+--pgp2
+Content-Type: application/octet-stream; name="encrypted.asc"
+Content-Description: OpenPGP encrypted message
+Content-Disposition: inline; filename="encrypted.asc"
+
+-----BEGIN PGP MESSAGE-----
+
+hQEMAyJOqPbMlj7TAQf/YYvWPaug8PARpOU6F4th+zTdWfsyDOugLzjLUQvYspbb
+o9P6/6LdetTb+b5jy7J4sw+5qxIhdRURWij0MI64cqPxk+/u7Ljh//xXebD0dslt
+2XTsagNJk2/4y396N0S2t4FOh1/RJt4NEdPhVQTvBZXE+21wUgml8NT3LZavu5WI
+Nub+wB36deGkC8ZYz3asDMT69MXwsTX8Wz2yakjOk++jIy0J7t+SA9pOEe3/vBlq
+v0XRHxWH/+pZeMptVoOeMCWxGmDsQGkL8yN9cGA4iIpqU6OOSoQSjNQBVPIbhbTH
+grmmfDsHy1QPsjSxZxvoT3qCRxoDLNTapFj5Wlj5T9STAQkCENskds68gHkYAvCj
+5MdGkZlCnaTIGfKjaOGP2FM4steHHmCVjjShd9iykdiotP6k8msMQxfdXH4DR//N
+w37qB3QMaSxTiEcWVIwStmmCrUL7dSFj5yUAIpLa7tONDAG7hZWXQiKdS7ZjR9zO
+eeRk9fw4rexDk4VjV0gGiVf6ZX6zVdHGaodfSl3tG2nLBhTc
+=pg6n
+-----END PGP MESSAGE-----
+
+--pgp2--

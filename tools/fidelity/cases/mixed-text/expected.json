@@ -1,0 +1,85 @@
+{
+  "description": "Two text parts in different charsets are both body text.",
+  "outcome": "complete",
+  "class": "IPM.Note",
+  "pst": {
+    "0x0037": "Two text parts",
+    "0x0070": "Two text parts",
+    "0x0042": "Anna Example",
+    "0x0065": "anna@example.com",
+    "0x0C1A": "Anna Example",
+    "0x0C1F": "anna@example.com",
+    "0x0039": "133541040000000000",
+    "0x0E06": "133541040050000000",
+    "0x0E07": {
+      "mask": 61,
+      "value": 1
+    },
+    "0x0017": 1,
+    "0x0036": "absent",
+    "0x1035": "<mixed-text@example.com>",
+    "0x1039": "absent",
+    "0x1042": "absent",
+    "0x004F": "absent",
+    "0x0050": "absent",
+    "0x007D": {
+      "headersSha256": "bfc628ad2d673deb7a305bd33d4ea6bfd54f3bc8908377ed89a58ddd37a12a9c"
+    },
+    "0x1000": {
+      "texts": [
+        "First: 1,250.00 kr.",
+        "Second: blåbær"
+      ]
+    },
+    "0x1013": "absent",
+    "0x1081": "absent",
+    "0x1082": "absent",
+    "0x1090": "absent",
+    "{00020329-0000-0000-C000-000000000046}:Keywords": "absent",
+    "0x3FDE": {
+      "anyOf": [
+        65001,
+        28591
+      ]
+    }
+  },
+  "visible": [
+    "First: 1,250.00 kr.",
+    "Second: blåbær"
+  ],
+  "recoverable": [],
+  "recipients": [
+    {
+      "type": 1,
+      "name": "Bo Example",
+      "address": "bo@example.org"
+    }
+  ],
+  "attachments": [],
+  "mbox": {
+    "headers": {
+      "Subject": [
+        "Two text parts"
+      ]
+    },
+    "structure": "multipart/mixed(text/plain, text/plain)",
+    "parts": [
+      {
+        "type": "text/plain",
+        "text": "First: 1,250.00 kr."
+      },
+      {
+        "type": "text/plain",
+        "text": "Second: blåbær"
+      }
+    ],
+    "state": {
+      "read": true,
+      "replied": false,
+      "starred": false,
+      "forwarded": false,
+      "keywords": []
+    }
+  },
+  "knownFailures": []
+}

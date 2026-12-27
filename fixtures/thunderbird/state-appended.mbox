@@ -1,0 +1,82 @@
+From - Mon Jan 01 00:00:01 2024
+X-Mozilla-Status: 0001
+X-Mozilla-Status2: 00000000
+Message-ID: <same@example.com>
+From: Anna Example <anna@example.com>
+To: bo@example.org
+Date: Mon, 01 Jan 2024 10:01:00 +0000
+Subject: state 1
+Content-Type: text/plain
+
+Text 1
+
+From - Mon Jan 01 00:00:02 2024
+X-Mozilla-Status: 0004
+X-Mozilla-Status2: 00000000
+Message-ID: <same@example.com>
+From: Anna Example <anna@example.com>
+To: bo@example.org
+Date: Mon, 01 Jan 2024 10:02:00 +0000
+Subject: state 2
+Content-Type: text/plain
+
+Text 2
+
+From - Mon Jan 01 00:00:03 2024
+X-Mozilla-Status: 0001
+X-Mozilla-Status2: 00000000
+From: Anna Example <anna@example.com>
+To: bo@example.org
+Date: Mon, 01 Jan 2024 10:03:00 +0000
+Subject: state 3
+Content-Type: text/plain
+
+Text 3
+
+From - Mon Jan 01 00:00:04 2024
+X-Mozilla-Status: 0004
+X-Mozilla-Status2: 00000000
+From: Anna Example <anna@example.com>
+To: bo@example.org
+Date: Mon, 01 Jan 2024 10:04:00 +0000
+Subject: state 4
+Content-Type: text/plain
+
+Text 4
+
+From - Mon Jan 01 00:00:05 2024
+X-Mozilla-Status: 0000
+X-Mozilla-Status2: 00000000
+Message-ID: <five@example.com>
+From: Anna Example <anna@example.com>
+To: bo@example.org
+Date: Mon, 01 Jan 2024 10:05:00 +0000
+Subject: state 5
+Content-Type: text/plain
+
+Text 5
+
+From - Mon Jan 01 00:00:06 2024
+X-Mozilla-Status: 0008
+X-Mozilla-Status2: 00000000
+Message-ID: <six@example.com>
+From: Anna Example <anna@example.com>
+To: bo@example.org
+Date: Mon, 01 Jan 2024 10:06:00 +0000
+Subject: state 6
+Content-Type: text/plain
+
+Text 6
+
+From - Mon Jan 01 00:00:07 2024
+X-Mozilla-Status: 0005
+X-Mozilla-Status2: 00000000
+Message-ID: <seven@example.com>
+From: Anna Example <anna@example.com>
+To: bo@example.org
+Date: Mon, 01 Jan 2024 10:07:00 +0000
+Subject: state 7
+Content-Type: text/plain
+
+Text 7
+

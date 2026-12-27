@@ -1,0 +1,87 @@
+{
+  "description": "Two illegal characters inside Base64; every real byte can still be read.",
+  "outcome": "source-damaged",
+  "class": "IPM.Note",
+  "pst": {
+    "0x0037": "Damaged Base64",
+    "0x0070": "Damaged Base64",
+    "0x0042": "Anna Example",
+    "0x0065": "anna@example.com",
+    "0x0C1A": "Anna Example",
+    "0x0C1F": "anna@example.com",
+    "0x0039": "133541062200000000",
+    "0x0E06": "133541062250000000",
+    "0x0E07": {
+      "mask": 61,
+      "value": 17
+    },
+    "0x0017": 1,
+    "0x0036": "absent",
+    "0x1035": "<invalid-base64@example.com>",
+    "0x1039": "absent",
+    "0x1042": "absent",
+    "0x004F": "absent",
+    "0x0050": "absent",
+    "0x007D": {
+      "headersSha256": "66c5a3bb68b09690fb88fd7efcb672a8d8e64fa596170ca2c744099df0a3bcc2"
+    },
+    "0x1000": "Damaged file.",
+    "0x1013": "absent",
+    "0x1081": "absent",
+    "0x1082": "absent",
+    "0x1090": "absent",
+    "{00020329-0000-0000-C000-000000000046}:Keywords": "absent",
+    "0x3FDE": 65001
+  },
+  "visible": [
+    "Damaged file."
+  ],
+  "recoverable": [],
+  "recipients": [
+    {
+      "type": 1,
+      "name": "Bo Example",
+      "address": "bo@example.org"
+    }
+  ],
+  "attachments": [
+    {
+      "name": "damaged.bin",
+      "mimeType": "application/octet-stream",
+      "contentId": "absent",
+      "location": "absent",
+      "flags": "absent",
+      "hidden": "absent",
+      "sha256": "f8b8ab42fc8e042bf5c8a924d87e1878bb179c9d9177d2d33fead3b75d347392"
+    }
+  ],
+  "mbox": {
+    "headers": {
+      "Subject": [
+        "Damaged Base64"
+      ]
+    },
+    "structure": "multipart/mixed(text/plain, application/octet-stream)",
+    "parts": [
+      {
+        "type": "text/plain",
+        "text": "Damaged file."
+      },
+      {
+        "type": "application/octet-stream",
+        "sha256": "f8b8ab42fc8e042bf5c8a924d87e1878bb179c9d9177d2d33fead3b75d347392",
+        "name": "damaged.bin",
+        "disposition": "attachment",
+        "damaged": true
+      }
+    ],
+    "state": {
+      "read": true,
+      "replied": false,
+      "starred": false,
+      "forwarded": false,
+      "keywords": []
+    }
+  },
+  "knownFailures": []
+}

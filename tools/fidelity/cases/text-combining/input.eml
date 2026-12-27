@@ -1,0 +1,14 @@
+X-Mozilla-Status: 0001
+X-Mozilla-Status2: 00000000
+Received: from mail.example.com by mx.example.org with ESMTPS id q64;
+	Tue, 05 Mar 2024 11:04:05 +0100
+From: =?utf-8?B?Wm9lzIggRXhhbXBsZQ==?= <anna@example.com>
+To: Bo Example <bo@example.org>
+Subject: =?utf-8?B?UmXMgXN1bWXMgSBBzIo=?=
+Date: Tue, 05 Mar 2024 11:04:00 +0100
+Message-ID: <text-combining@example.com>
+MIME-Version: 1.0
+Content-Type: text/plain; charset=utf-8
+Content-Transfer-Encoding: base64
+
+Q2FmZcyBIGFuZCBuzIMsIG5vdCBjYWbDqSBhbmQgw7ENCg==

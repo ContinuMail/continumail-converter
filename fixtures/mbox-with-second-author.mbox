@@ -1,0 +1,11 @@
+From - Mon Jan 01 10:00:00 2024
+From: Alice Example <alice@example.com>, Dora Example <dora@example.com>
+To: Bob Example <bob@example.com>
+Subject: Two authors
+Date: Mon, 01 Jan 2024 10:00:00 +0000
+Message-ID: <two-authors@example.com>
+MIME-Version: 1.0
+Content-Type: text/plain; charset=utf-8
+
+Hello.
+

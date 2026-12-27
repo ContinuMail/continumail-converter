@@ -1,0 +1,33 @@
+X-Mozilla-Status: 0001
+X-Mozilla-Status2: 00000000
+Received: from mail.example.com by mx.example.org with ESMTPS id q48;
+	Tue, 05 Mar 2024 10:47:05 +0100
+From: Anna Example <anna@example.com>
+To: Bo Example <bo@example.org>
+Subject: Flowed text
+Date: Tue, 05 Mar 2024 10:47:00 +0100
+Message-ID: <text-flowed@example.com>
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary="m1"
+
+This is a multi-part message in MIME format.
+--m1
+Content-Type: text/plain; charset=UTF-8; format=flowed
+Content-Transfer-Encoding: 7bit
+Content-Language: en-US
+
+This paragraph goes on after the end of the line, because the line ends 
+with a space.
+
+> A quoted line that 
+> goes on too.
+--m1
+Content-Type: application/pdf; name="offer.pdf"; x-unix-mode=0644
+Content-Disposition: attachment; filename="offer.pdf"; size=27;
+ modification-date="Tue, 05 Mar 2024 09:00:00 GMT"
+Content-Description: The offer of March
+X-Attachment-Id: f_abc123
+Content-Transfer-Encoding: base64
+
+JVBERi0xLjQgc3ludGhldGljDQoA/4AgZW5k
+--m1--

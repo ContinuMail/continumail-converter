@@ -1,0 +1,25 @@
+X-Mozilla-Status: 0001
+X-Mozilla-Status2: 00000000
+Received: from mail.example.com by mx.example.org with ESMTPS id q21;
+	Tue, 05 Mar 2024 10:21:05 +0100
+From: Anna Example <anna@example.com>
+To: Bo Example <bo@example.org>
+Subject: Plain around HTML
+Date: Tue, 05 Mar 2024 10:21:00 +0100
+Message-ID: <mixed-html@example.com>
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary="m1"
+
+--m1
+Content-Type: text/plain; charset=utf-8
+
+Before: a < b & c > d
+--m1
+Content-Type: text/html; charset=utf-8
+
+<p>Middle <b>bold</b></p>
+--m1
+Content-Type: text/plain; charset=utf-8
+
+After: <not a tag>
+--m1--

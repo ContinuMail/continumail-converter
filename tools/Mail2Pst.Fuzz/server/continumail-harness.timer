@@ -1,0 +1,11 @@
+# SPDX-FileCopyrightText: 2026 Aksel Visby (ContinuMail)
+# SPDX-License-Identifier: GPL-3.0-or-later
+[Unit]
+Description=Starts the coverage-guided fuzz targets of ContinuMail 5 minutes after the last batch ended
+
+[Timer]
+OnBootSec=10min
+OnUnitInactiveSec=5min
+
+[Install]
+WantedBy=timers.target

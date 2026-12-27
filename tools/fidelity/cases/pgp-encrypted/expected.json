@@ -1,0 +1,94 @@
+{
+  "description": "PGP/MIME encrypted: both parts stay exact and in this structure.",
+  "outcome": "complete",
+  "class": "IPM.Note",
+  "pst": {
+    "0x0037": "PGP encrypted",
+    "0x0070": "PGP encrypted",
+    "0x0042": "Anna Example",
+    "0x0065": "anna@example.com",
+    "0x0C1A": "Anna Example",
+    "0x0C1F": "anna@example.com",
+    "0x0039": "133541038200000000",
+    "0x0E06": "133541038250000000",
+    "0x0E07": {
+      "mask": 61,
+      "value": 17
+    },
+    "0x0017": 1,
+    "0x0036": "absent",
+    "0x1035": "<pgp-encrypted@example.com>",
+    "0x1039": "absent",
+    "0x1042": "absent",
+    "0x004F": "absent",
+    "0x0050": "absent",
+    "0x007D": {
+      "headersSha256": "2e4d903c4d53ca94f1453e48470c31fe0c5f1c498b02003aa867079eec5ae2b3"
+    },
+    "0x1000": "",
+    "0x1013": "absent",
+    "0x1081": "absent",
+    "0x1082": "absent",
+    "0x1090": "absent",
+    "{00020329-0000-0000-C000-000000000046}:Keywords": "absent",
+    "0x3FDE": 65001
+  },
+  "visible": [],
+  "recoverable": [],
+  "recipients": [
+    {
+      "type": 1,
+      "name": "Bo Example",
+      "address": "bo@example.org"
+    }
+  ],
+  "attachments": [
+    {
+      "name": "PGP_MIME version identification.dat",
+      "mimeType": "application/pgp-encrypted",
+      "contentId": "absent",
+      "location": "absent",
+      "flags": "absent",
+      "hidden": "absent",
+      "nameMadeUp": true,
+      "sha256": "771a7e027f9c9914c7e60a3b59ec73cda422d88e9f2e5915b87a67fe14c81675"
+    },
+    {
+      "name": "encrypted.asc",
+      "mimeType": "application/octet-stream",
+      "contentId": "absent",
+      "location": "absent",
+      "flags": "absent",
+      "hidden": "absent",
+      "sha256": "cfa01e020e1b1ba4cdb8bff3a7bbb95e415fb16940128207217815670294d67a"
+    }
+  ],
+  "mbox": {
+    "headers": {
+      "Subject": [
+        "PGP encrypted"
+      ]
+    },
+    "structure": "multipart/encrypted(application/pgp-encrypted, application/octet-stream)",
+    "parts": [
+      {
+        "type": "application/pgp-encrypted",
+        "sha256": "771a7e027f9c9914c7e60a3b59ec73cda422d88e9f2e5915b87a67fe14c81675"
+      },
+      {
+        "type": "application/octet-stream",
+        "sha256": "cfa01e020e1b1ba4cdb8bff3a7bbb95e415fb16940128207217815670294d67a",
+        "name": "encrypted.asc",
+        "disposition": "inline"
+      }
+    ],
+    "state": {
+      "read": true,
+      "replied": false,
+      "starred": false,
+      "forwarded": false,
+      "keywords": []
+    }
+  },
+  "knownFailures": []
+}
