@@ -1,0 +1,76 @@
+{
+  "description": "A secretary sends on behalf of the manager.",
+  "outcome": "complete",
+  "class": "IPM.Note",
+  "pst": {
+    "0x0037": "On behalf of",
+    "0x0070": "On behalf of",
+    "0x0042": "Mona Manager",
+    "0x0065": "mona@example.com",
+    "0x0C1A": "Sam Secretary",
+    "0x0C1F": "sam@example.com",
+    "0x0039": "133541044800000000",
+    "0x0E06": "133541044850000000",
+    "0x0E07": {
+      "mask": 61,
+      "value": 1
+    },
+    "0x0017": 1,
+    "0x0036": "absent",
+    "0x1035": "<sender-differs@example.com>",
+    "0x1039": "absent",
+    "0x1042": "absent",
+    "0x004F": "absent",
+    "0x0050": "absent",
+    "0x007D": {
+      "headersSha256": "c64b6a156f8f3d7087872e4fca484171195ce8b30a70b9c32e6260902091925c"
+    },
+    "0x1000": "Sent for the manager.\n",
+    "0x1013": "absent",
+    "0x1081": "absent",
+    "0x1082": "absent",
+    "0x1090": "absent",
+    "{00020329-0000-0000-C000-000000000046}:Keywords": "absent",
+    "0x3FDE": 65001
+  },
+  "visible": [
+    "Sent for the manager."
+  ],
+  "recoverable": [],
+  "recipients": [
+    {
+      "type": 1,
+      "name": "Bo Example",
+      "address": "bo@example.org"
+    }
+  ],
+  "attachments": [],
+  "mbox": {
+    "headers": {
+      "Subject": [
+        "On behalf of"
+      ],
+      "From": [
+        "Mona Manager <mona@example.com>"
+      ],
+      "Sender": [
+        "Sam Secretary <sam@example.com>"
+      ]
+    },
+    "structure": "text/plain",
+    "parts": [
+      {
+        "type": "text/plain",
+        "text": "Sent for the manager."
+      }
+    ],
+    "state": {
+      "read": true,
+      "replied": false,
+      "starred": false,
+      "forwarded": false,
+      "keywords": []
+    }
+  },
+  "knownFailures": []
+}

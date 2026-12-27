@@ -1,0 +1,160 @@
+{
+  "description": "A forwarded message marked as attachment with a file name.",
+  "outcome": "complete",
+  "class": "IPM.Note",
+  "pst": {
+    "0x0037": "Fwd: Original offer, attached",
+    "0x0070": "Original offer, attached",
+    "0x0042": "Anna Example",
+    "0x0065": "anna@example.com",
+    "0x0C1A": "Anna Example",
+    "0x0C1F": "anna@example.com",
+    "0x0039": "133541043000000000",
+    "0x0E06": "133541043050000000",
+    "0x0E07": {
+      "mask": 61,
+      "value": 17
+    },
+    "0x0017": 1,
+    "0x0036": "absent",
+    "0x1035": "<forward-marked@example.com>",
+    "0x1039": "absent",
+    "0x1042": "absent",
+    "0x004F": "absent",
+    "0x0050": "absent",
+    "0x007D": {
+      "headersSha256": "f2041e1ce5f4f3e5c8405be7e44ac9bd416c584fe6fc2d64f44c143a9c6f3d86"
+    },
+    "0x1000": "See attached.",
+    "0x1013": "absent",
+    "0x1081": "absent",
+    "0x1082": "absent",
+    "0x1090": "absent",
+    "{00020329-0000-0000-C000-000000000046}:Keywords": "absent",
+    "0x3FDE": 65001
+  },
+  "visible": [
+    "See attached."
+  ],
+  "recoverable": [],
+  "recipients": [
+    {
+      "type": 1,
+      "name": "Bo Example",
+      "address": "bo@example.org"
+    }
+  ],
+  "attachments": [
+    {
+      "name": "Original offer.eml",
+      "flags": "absent",
+      "hidden": "absent",
+      "message": {
+        "class": "IPM.Note",
+        "pst": {
+          "0x0037": "Original offer",
+          "0x0070": "Original offer",
+          "0x0042": "Carl Example",
+          "0x0065": "carl@example.net",
+          "0x0C1A": "Carl Example",
+          "0x0C1F": "carl@example.net",
+          "0x0039": "133540236000000000",
+          "0x0E06": "133540236000000000",
+          "0x0E07": {
+            "mask": 61,
+            "value": 17
+          },
+          "0x0017": 1,
+          "0x0036": "absent",
+          "{00020329-0000-0000-C000-000000000046}:ContinuMailReadStateUnknown": true,
+          "0x1035": "<offer@example.net>",
+          "0x1039": "absent",
+          "0x1042": "absent",
+          "0x004F": "absent",
+          "0x0050": "absent",
+          "0x007D": {
+            "headersSha256": "45d8df2b414d5985d8f2bd25a8ac41d64fbc0b30f101beefb63a2a2efb121bbf"
+          },
+          "0x1000": "The offer is 9,000 kr.",
+          "0x1013": "absent",
+          "0x1081": "absent",
+          "0x1082": "absent",
+          "0x1090": "absent",
+          "{00020329-0000-0000-C000-000000000046}:Keywords": "absent",
+          "0x3FDE": 65001
+        },
+        "visible": [
+          "The offer is 9,000 kr."
+        ],
+        "recipients": [
+          {
+            "type": 1,
+            "name": "Anna Example",
+            "address": "anna@example.com"
+          }
+        ],
+        "attachments": [
+          {
+            "name": "offer.csv",
+            "mimeType": "text/csv",
+            "contentId": "absent",
+            "location": "absent",
+            "flags": "absent",
+            "hidden": "absent",
+            "sha256": "a4635f48e2a43c414adb3ca69d94b2693385e9e4a8be21d3fdeea0312f3f7649"
+          }
+        ]
+      }
+    }
+  ],
+  "mbox": {
+    "headers": {
+      "Subject": [
+        "Fwd: Original offer, attached"
+      ]
+    },
+    "structure": "multipart/mixed(text/plain, message/rfc822)",
+    "parts": [
+      {
+        "type": "text/plain",
+        "text": "See attached."
+      },
+      {
+        "type": "message/rfc822",
+        "name": "Original offer.eml",
+        "disposition": "attachment",
+        "message": {
+          "headers": {
+            "Subject": [
+              "Original offer"
+            ],
+            "From": [
+              "Carl Example <carl@example.net>"
+            ]
+          },
+          "structure": "multipart/mixed(text/plain, text/csv)",
+          "parts": [
+            {
+              "type": "text/plain",
+              "text": "The offer is 9,000 kr."
+            },
+            {
+              "type": "text/csv",
+              "name": "offer.csv",
+              "disposition": "attachment",
+              "sha256": "a4635f48e2a43c414adb3ca69d94b2693385e9e4a8be21d3fdeea0312f3f7649"
+            }
+          ]
+        }
+      }
+    ],
+    "state": {
+      "read": true,
+      "replied": false,
+      "starred": false,
+      "forwarded": false,
+      "keywords": []
+    }
+  },
+  "knownFailures": []
+}

@@ -1,0 +1,3 @@
+[
+  {"id": "F8", "check": "^reader\\.value$", "change": "^IPM\\.(Contact|DistList|Appointment|Task).* data after a NUL", "note": "A NUL in a contact, a list, an event or a task is stored as it is, so the text after it cannot be seen"}
+]

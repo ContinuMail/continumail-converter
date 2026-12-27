@@ -1,0 +1,44 @@
+# SPDX-FileCopyrightText: 2026 Aksel Visby (ContinuMail)
+# SPDX-License-Identifier: GPL-3.0-or-later
+[Unit]
+Description=One batch of the coverage-guided fuzz targets of ContinuMail
+Documentation=file:/opt/continumail-harness/current/README.md
+
+[Service]
+Type=oneshot
+User=continumail-harness
+Group=continumail-harness
+WorkingDirectory=/var/lib/continumail-harness
+Environment=PYTHONUTF8=1 PYTHONDONTWRITEBYTECODE=1 HOME=/var/lib/continumail-harness
+# The files of one input are in memory, with a limit.
+TemporaryFileSystem=/tmp:rw,size=600M,mode=1777
+ExecStart=/bin/bash /opt/continumail-harness/current/batch.sh
+# 1 means that there are new findings. 2 means that the batch proves nothing, and that is a failure.
+SuccessExitStatus=1
+TimeoutStartSec=90min
+TimeoutStopSec=1min
+KillMode=control-group
+
+# The other fuzzer of this server goes first.
+Nice=15
+CPUWeight=20
+CPUQuota=150%
+IOWeight=20
+MemoryMax=3G
+MemorySwapMax=0
+TasksMax=200
+LimitFSIZE=1G
+LimitCORE=0
+NoNewPrivileges=yes
+PrivateNetwork=yes
+PrivateIPC=yes
+PrivateDevices=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+CapabilityBoundingSet=
+ReadWritePaths=/var/lib/continumail-harness
+# MemoryDenyWriteExecute must stay off: .NET compiles while it runs.

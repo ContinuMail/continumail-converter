@@ -1,0 +1,29 @@
+X-Mozilla-Status: 0001
+X-Mozilla-Status2: 00000000
+Received: from mail.example.com by mx.example.org with ESMTPS id q46;
+	Tue, 05 Mar 2024 10:46:05 +0100
+From: Anna Example <anna@example.com>
+To: Bo Example <bo@example.org>
+Subject: Same name twice
+Date: Tue, 05 Mar 2024 10:46:00 +0100
+Message-ID: <duplicate-names@example.com>
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary="m1"
+
+--m1
+Content-Type: text/plain; charset=utf-8
+
+Two scans.
+--m1
+Content-Type: application/pdf; name="scan.pdf"
+Content-Disposition: attachment; filename="scan.pdf"
+Content-Transfer-Encoding: base64
+
+JVBERi0xLjQgc3ludGhldGljDQoA/4AgZW5k
+--m1
+Content-Type: application/pdf; name="scan.pdf"
+Content-Disposition: attachment; filename="scan.pdf"
+Content-Transfer-Encoding: base64
+
+JVBERi0xLjQgc3ludGhldGljDQoA/4AgZW5kMg==
+--m1--

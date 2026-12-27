@@ -1,0 +1,60 @@
+From - Thu Jan 01 10:00:00 2026
+X-Mozilla-Status: 0005
+X-Mozilla-Status2: 00000000
+From: a@example.com
+To: b@example.com
+Subject: m1
+Message-ID: <m1@example.com>
+Date: Thu, 1 Jan 2026 10:00:01 +0100
+Content-Type: text/plain
+
+BODY1
+
+From - Thu Jan 01 10:00:00 2026
+X-Mozilla-Status: 0005
+X-Mozilla-Status2: 00000000
+From: a@example.com
+To: b@example.com
+Subject: m2
+Message-ID: <m2@example.com>
+Date: Thu, 1 Jan 2026 10:00:02 +0100
+Content-Type: text/plain
+
+BODY2
+
+From - Thu Jan 01 10:00:00 2026
+X-Mozilla-Status: 0004
+X-Mozilla-Status2: 00000000
+From: a@example.com
+To: b@example.com
+Subject: m3
+Message-ID: <m3@example.com>
+Date: Thu, 1 Jan 2026 10:00:03 +0100
+Content-Type: text/plain
+
+BODY3
+
+From - Thu Jan 01 10:00:00 2026
+X-Mozilla-Status: 0008
+X-Mozilla-Status2: 00000000
+From: a@example.com
+To: b@example.com
+Subject: m4
+Message-ID: <m4@example.com>
+Date: Thu, 1 Jan 2026 10:00:04 +0100
+Content-Type: text/plain
+
+BODY4
+
+From - Thu Jan 01 10:00:00 2026
+X-Mozilla-Status: 0001
+X-Mozilla-Status2: 00000000
+From: a@example.com
+To: b@example.com
+Subject: m5
+Message-ID: <m5@example.com>
+Date: Thu, 1 Jan 2026 10:00:05 +0100
+Content-Type: text/plain
+
+BODY5
+

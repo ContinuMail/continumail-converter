@@ -1,0 +1,42 @@
+X-Mozilla-Status: 0001
+X-Mozilla-Status2: 00000000
+Received: from mail.example.com by mx.example.org with ESMTPS id q110;
+	Tue, 05 Mar 2024 11:50:05 +0100
+From: Anna Example <anna@example.com>
+To: Bo Example <bo@example.org>
+Subject: Cancelled: Budget meeting
+Date: Tue, 05 Mar 2024 11:50:00 +0100
+Message-ID: <cancellation@example.com>
+MIME-Version: 1.0
+Content-Type: multipart/alternative; boundary="a1"
+
+--a1
+Content-Type: text/plain; charset=utf-8
+
+The budget meeting is cancelled.
+--a1
+Content-Type: text/html; charset=utf-8
+
+<p>The budget meeting is cancelled.</p>
+--a1
+Content-Type: text/calendar; charset=utf-8; method=CANCEL
+
+BEGIN:VCALENDAR
+PRODID:-//Example//Synthetic//EN
+VERSION:2.0
+METHOD:CANCEL
+BEGIN:VEVENT
+UID:uid-budget@example.com
+DTSTAMP:20240305T090000Z
+DTSTART:20240312T130000Z
+DTEND:20240312T140000Z
+SEQUENCE:1
+SUMMARY:Budget meeting
+LOCATION:Room Synthetic 7
+STATUS:CANCELLED
+ORGANIZER;CN=Anna Example:mailto:anna@example.com
+ATTENDEE;PARTSTAT=NEEDS-ACTION;RSVP=TRUE:mailto:bo@example.org
+END:VEVENT
+END:VCALENDAR
+
+--a1--

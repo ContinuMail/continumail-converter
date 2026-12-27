@@ -1,0 +1,38 @@
+# SPDX-FileCopyrightText: 2026 Aksel Visby (ContinuMail)
+# SPDX-License-Identifier: GPL-3.0-or-later
+[Unit]
+Description=One batch of the ContinuMail fuzzer
+Documentation=file:/opt/continumail-fuzz/current/source/tools/fuzz/README.md
+
+[Service]
+Type=oneshot
+User=continumail-fuzz
+Group=continumail-fuzz
+WorkingDirectory=/var/lib/continumail-fuzz
+Environment=TMPDIR=/var/lib/continumail-fuzz/tmp PYTHONUTF8=1 PYTHONDONTWRITEBYTECODE=1 DOTNET_CLI_TELEMETRY_OPTOUT=1 DOTNET_EnableDiagnostics=0
+# What a killed batch left behind.
+ExecStartPre=/usr/bin/find /var/lib/continumail-fuzz/tmp -mindepth 1 -delete
+# "current" is read once, so a deployment during a batch does not mix two builds.
+ExecStart=/bin/sh -c 'here=$(readlink -f /opt/continumail-fuzz/current) && exec /usr/bin/python3 "$here/source/tools/fuzz/fuzz.py" run --cli "$here/cli/Mail2Pst.Cli" --validator "$here/pst-validate" --state /var/lib/continumail-fuzz/state --revision "$(cat "$here/revision")" --minutes 50 --jobs 3 --limit-mb 1500 --reserve-gb 5'
+# 1 means that there are new findings. 2 means that the batch proves nothing, and that is a failure.
+SuccessExitStatus=1
+TimeoutStartSec=80min
+TimeoutStopSec=5min
+KillMode=mixed
+
+Nice=10
+MemoryMax=4G
+TasksMax=600
+NoNewPrivileges=yes
+PrivateNetwork=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+CapabilityBoundingSet=
+ReadWritePaths=/var/lib/continumail-fuzz
+# MemoryDenyWriteExecute must stay off: .NET compiles while it runs.

@@ -81,7 +81,7 @@ Content-Disposition: inline; filename="pic.png"
 Content-ID: <test-image>
 Content-Transfer-Encoding: base64
 
-UE5HREFUQTEyMw==
+iVBORw0KGgpQTkdEQVRBMTIz
 --BOUNDARY4--
 
 From eve@example.com Mon Jan  1 14:00:00 2024
@@ -130,5 +130,5 @@ Content-Disposition: inline
 Content-ID: <logo123>
 Content-Transfer-Encoding: base64
 
-TE9HT0JZVEVTNDU=
+iVBORw0KGgpMT0dPQllURVM0NQ==
 --BOUNDARY7--

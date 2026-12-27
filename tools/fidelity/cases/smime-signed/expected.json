@@ -1,0 +1,95 @@
+{
+  "description": "S/MIME clear-signed: the signed bytes and the signature stay exact.",
+  "outcome": "complete",
+  "class": "IPM.Note.SMIME.MultipartSigned",
+  "pst": {
+    "0x0037": "S/MIME signed",
+    "0x0070": "S/MIME signed",
+    "0x0042": "Anna Example",
+    "0x0065": "anna@example.com",
+    "0x0C1A": "Anna Example",
+    "0x0C1F": "anna@example.com",
+    "0x0039": "133541034000000000",
+    "0x0E06": "133541034050000000",
+    "0x0E07": {
+      "mask": 61,
+      "value": 17
+    },
+    "0x0017": 1,
+    "0x0036": "absent",
+    "0x1035": "<smime-signed@example.com>",
+    "0x1039": "absent",
+    "0x1042": "absent",
+    "0x004F": "absent",
+    "0x0050": "absent",
+    "0x007D": {
+      "headersSha256": "40c59ecdbad34f0044e16aaf456f7320a5703c85e746757349643342aab59675"
+    },
+    "0x1000": "The signed amount is 1,250.00 kr.\nBlåbær og trailing space  \n",
+    "0x1013": "absent",
+    "0x1081": "absent",
+    "0x1082": "absent",
+    "0x1090": "absent",
+    "{00020329-0000-0000-C000-000000000046}:Keywords": "absent",
+    "0x3FDE": 65001
+  },
+  "visible": [
+    "The signed amount is 1,250.00 kr.\nBlåbær og trailing space  "
+  ],
+  "recoverable": [
+    "The signed amount is 1,250.00 kr."
+  ],
+  "recipients": [
+    {
+      "type": 1,
+      "name": "Bo Example",
+      "address": "bo@example.org"
+    }
+  ],
+  "attachments": [
+    {
+      "name": null,
+      "mimeType": "multipart/signed",
+      "contentId": "absent",
+      "location": "absent",
+      "flags": "absent",
+      "hidden": "absent",
+      "sha256": "51446dc159b974124257ec1f1ba573e237f589a8029e3a8f6f1258bab1ed5f21",
+      "sha256AsOutlook": "c4dcdf70cfdb289f69d95be5433a603b7321f7d7dff3bf1150961007bfbb1c26"
+    }
+  ],
+  "mbox": {
+    "headers": {
+      "Subject": [
+        "S/MIME signed"
+      ]
+    },
+    "structure": "multipart/signed(text/plain, application/pkcs7-signature)",
+    "parts": [
+      {
+        "type": "text/plain",
+        "text": "The signed amount is 1,250.00 kr.\nBlåbær og trailing space  \n"
+      },
+      {
+        "type": "application/pkcs7-signature",
+        "sha256": "e95c4d11d6366151f17533ec6895a57afee9529fc5237511a413665dfe25d450",
+        "name": "smime.p7s",
+        "disposition": "attachment"
+      }
+    ],
+    "protected": [
+      {
+        "part": "1",
+        "sha256": "458529f37cb7a09b8cd212ab85ed9cf543581821b120a2a96f5b6592259f69a0"
+      }
+    ],
+    "state": {
+      "read": true,
+      "replied": false,
+      "starred": false,
+      "forwarded": false,
+      "keywords": []
+    }
+  },
+  "knownFailures": []
+}

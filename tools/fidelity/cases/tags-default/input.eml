@@ -1,0 +1,14 @@
+X-Mozilla-Status: 0001
+X-Mozilla-Status2: 00000000
+X-Mozilla-Keys: $label1 project-x
+Received: from mail.example.com by mx.example.org with ESMTPS id q107;
+	Tue, 05 Mar 2024 11:47:05 +0100
+From: Anna Example <anna@example.com>
+To: Bo Example <bo@example.org>
+Subject: Two tags
+Date: Tue, 05 Mar 2024 11:47:00 +0100
+Message-ID: <tags-default@example.com>
+MIME-Version: 1.0
+Content-Type: text/plain; charset=utf-8
+
+Tagged twice.

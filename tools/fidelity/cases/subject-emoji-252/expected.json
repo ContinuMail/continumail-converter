@@ -1,0 +1,72 @@
+{
+  "description": "An emoji whose two UTF-16 halves sit on both sides of position 253.",
+  "outcome": "complete-with-limitations",
+  "class": "IPM.Note",
+  "pst": {
+    "0x0037": "Quarterly figures Quarterly figures Quarterly figures Quarterly figures Quarterly figures Quarterly figures Quarterly figures Quarterly figures Quarterly figures Quarterly figures Quarterly figures Quarterly figures Quarterly figures Quarterly figures 📈 end",
+    "0x0070": "Quarterly figures Quarterly figures Quarterly figures Quarterly figures Quarterly figures Quarterly figures Quarterly figures Quarterly figures Quarterly figures Quarterly figures Quarterly figures Quarterly figures Quarterly figures Quarterly figures 📈 end",
+    "0x0042": "Anna Example",
+    "0x0065": "anna@example.com",
+    "0x0C1A": "Anna Example",
+    "0x0C1F": "anna@example.com",
+    "0x0039": "133541046600000000",
+    "0x0E06": "133541046650000000",
+    "0x0E07": {
+      "mask": 61,
+      "value": 1
+    },
+    "0x0017": 1,
+    "0x0036": "absent",
+    "0x1035": "<subject-emoji-252@example.com>",
+    "0x1039": "absent",
+    "0x1042": "absent",
+    "0x004F": "absent",
+    "0x0050": "absent",
+    "0x007D": {
+      "headersSha256": "7509f872ada7626621f5aede4cababbddb35786920b3112aa9ed19bcf9c0e43d"
+    },
+    "0x1000": "Emoji subject.\n",
+    "0x1013": "absent",
+    "0x1081": "absent",
+    "0x1082": "absent",
+    "0x1090": "absent",
+    "{00020329-0000-0000-C000-000000000046}:Keywords": "absent",
+    "0x3FDE": 65001
+  },
+  "visible": [
+    "Emoji subject."
+  ],
+  "recoverable": [
+    "Quarterly figures Quarterly figures Quarterly figures Quarterly figures Quarterly figures Quarterly figures Quarterly figures Quarterly figures Quarterly figures Quarterly figures Quarterly figures Quarterly figures Quarterly figures Quarterly figures 📈 end"
+  ],
+  "recipients": [
+    {
+      "type": 1,
+      "name": "Bo Example",
+      "address": "bo@example.org"
+    }
+  ],
+  "attachments": [],
+  "mbox": {
+    "headers": {
+      "Subject": [
+        "Quarterly figures Quarterly figures Quarterly figures Quarterly figures Quarterly figures Quarterly figures Quarterly figures Quarterly figures Quarterly figures Quarterly figures Quarterly figures Quarterly figures Quarterly figures Quarterly figures 📈 end"
+      ]
+    },
+    "structure": "text/plain",
+    "parts": [
+      {
+        "type": "text/plain",
+        "text": "Emoji subject."
+      }
+    ],
+    "state": {
+      "read": true,
+      "replied": false,
+      "starred": false,
+      "forwarded": false,
+      "keywords": []
+    }
+  },
+  "knownFailures": []
+}

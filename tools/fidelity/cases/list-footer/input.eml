@@ -1,0 +1,24 @@
+X-Mozilla-Status: 0001
+X-Mozilla-Status2: 00000000
+Received: from mail.example.com by mx.example.org with ESMTPS id q44;
+	Tue, 05 Mar 2024 10:44:05 +0100
+From: Anna Example <anna@example.com>
+To: Bo Example <bo@example.org>
+Subject: [list] News
+Date: Tue, 05 Mar 2024 10:44:00 +0100
+Message-ID: <list-footer@example.com>
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary="m1"
+
+--m1
+Content-Type: text/plain; charset=utf-8
+
+The news itself.
+--m1
+Content-Type: text/plain; charset=us-ascii
+Content-Disposition: inline
+
+_______________________________________________
+Synthetic mailing list
+https://example.com/list
+--m1--

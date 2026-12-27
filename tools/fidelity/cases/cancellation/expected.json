@@ -1,0 +1,120 @@
+{
+  "description": "The organiser cancels the meeting.",
+  "outcome": "complete",
+  "class": "IPM.Schedule.Meeting.Canceled",
+  "pst": {
+    "0x0037": "Cancelled: Budget meeting",
+    "0x0070": "Cancelled: Budget meeting",
+    "0x0042": "Anna Example",
+    "0x0065": "anna@example.com",
+    "0x0C1A": "Anna Example",
+    "0x0C1F": "anna@example.com",
+    "0x0039": "133541094000000000",
+    "0x0E06": "133541094050000000",
+    "0x0E07": {
+      "mask": 61,
+      "value": 1
+    },
+    "0x0017": 1,
+    "0x0036": "absent",
+    "0x1035": "<cancellation@example.com>",
+    "0x1039": "absent",
+    "0x1042": "absent",
+    "0x004F": "absent",
+    "0x0050": "absent",
+    "0x007D": {
+      "headersSha256": "8eb816f5920a73c735ef6db3878fa5866a832a26a220661dc0a81bbb193fa294"
+    },
+    "0x1000": "The budget meeting is cancelled.",
+    "0x1013": "<p>The budget meeting is cancelled.</p>",
+    "0x1081": "absent",
+    "0x1082": "absent",
+    "0x1090": "absent",
+    "{00020329-0000-0000-C000-000000000046}:Keywords": "absent",
+    "0x3FDE": 65001,
+    "0x0060": "133547220000000000",
+    "0x0061": "133547256000000000",
+    "0x0063": true,
+    "0x0C17": true,
+    "{00062002-0000-0000-C000-000000000046}:0x8201": 1,
+    "{00062002-0000-0000-C000-000000000046}:0x8205": 0,
+    "{00062002-0000-0000-C000-000000000046}:0x8208": "Room Synthetic 7",
+    "{00062002-0000-0000-C000-000000000046}:0x820D": "133547220000000000",
+    "{00062002-0000-0000-C000-000000000046}:0x820E": "133547256000000000",
+    "{00062002-0000-0000-C000-000000000046}:0x8213": 60,
+    "{00062002-0000-0000-C000-000000000046}:0x8215": false,
+    "{00062002-0000-0000-C000-000000000046}:0x8217": 7,
+    "{00062002-0000-0000-C000-000000000046}:0x8218": 5,
+    "{00062002-0000-0000-C000-000000000046}:0x8223": false,
+    "{00062002-0000-0000-C000-000000000046}:0x8229": true,
+    "{6ED8DA90-450B-101B-98DA-00AA003F1305}:0x0002": "Room Synthetic 7",
+    "{6ED8DA90-450B-101B-98DA-00AA003F1305}:0x0003": {
+      "sha256": "707d097bd981aed5dbe1f8237361d9288cad1de74ff89db45933c6f78ef6a60a",
+      "size": 75
+    },
+    "{6ED8DA90-450B-101B-98DA-00AA003F1305}:0x0023": {
+      "sha256": "707d097bd981aed5dbe1f8237361d9288cad1de74ff89db45933c6f78ef6a60a",
+      "size": 75
+    },
+    "{6ED8DA90-450B-101B-98DA-00AA003F1305}:0x0005": false,
+    "{6ED8DA90-450B-101B-98DA-00AA003F1305}:0x000A": false,
+    "{6ED8DA90-450B-101B-98DA-00AA003F1305}:0x001A": "133541028000000000"
+  },
+  "visible": [
+    "The budget meeting is cancelled."
+  ],
+  "recoverable": [
+    {
+      "text": "uid-budget@example.com",
+      "orFile": "5e5d4dd5eabd7aca857cd48575290b13084bd5114a618d44eb724139f2290710",
+      "orProperty": {
+        "{6ed8da90-450b-101b-98da-00aa003f1305}:0x0003": {
+          "sha256": "707d097bd981aed5dbe1f8237361d9288cad1de74ff89db45933c6f78ef6a60a",
+          "size": 75
+        }
+      }
+    },
+    {
+      "text": "Room Synthetic 7",
+      "orFile": "5e5d4dd5eabd7aca857cd48575290b13084bd5114a618d44eb724139f2290710"
+    }
+  ],
+  "recipients": [
+    {
+      "type": 1,
+      "name": "Bo Example",
+      "address": "bo@example.org"
+    }
+  ],
+  "attachments": [],
+  "mbox": {
+    "headers": {
+      "Subject": [
+        "Cancelled: Budget meeting"
+      ]
+    },
+    "structure": "multipart/alternative(text/plain, text/html, text/calendar)",
+    "parts": [
+      {
+        "type": "text/plain",
+        "text": "The budget meeting is cancelled."
+      },
+      {
+        "type": "text/html",
+        "text": "<p>The budget meeting is cancelled.</p>"
+      },
+      {
+        "type": "text/calendar",
+        "text": "BEGIN:VCALENDAR\nPRODID:-//Example//Synthetic//EN\nVERSION:2.0\nMETHOD:CANCEL\nBEGIN:VEVENT\nUID:uid-budget@example.com\nDTSTAMP:20240305T090000Z\nDTSTART:20240312T130000Z\nDTEND:20240312T140000Z\nSEQUENCE:1\nSUMMARY:Budget meeting\nLOCATION:Room Synthetic 7\nSTATUS:CANCELLED\nORGANIZER;CN=Anna Example:mailto:anna@example.com\nATTENDEE;PARTSTAT=NEEDS-ACTION;RSVP=TRUE:mailto:bo@example.org\nEND:VEVENT\nEND:VCALENDAR\n"
+      }
+    ],
+    "state": {
+      "read": true,
+      "replied": false,
+      "starred": false,
+      "forwarded": false,
+      "keywords": []
+    }
+  },
+  "knownFailures": []
+}

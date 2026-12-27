@@ -1,0 +1,72 @@
+{
+  "description": "Both replied to and forwarded.",
+  "outcome": "complete-with-limitations",
+  "class": "IPM.Note",
+  "pst": {
+    "0x0037": "Replied and forwarded",
+    "0x0070": "Replied and forwarded",
+    "0x0042": "Anna Example",
+    "0x0065": "anna@example.com",
+    "0x0C1A": "Anna Example",
+    "0x0C1F": "anna@example.com",
+    "0x0039": "133541090400000000",
+    "0x0E06": "133541090450000000",
+    "0x0E07": {
+      "mask": 61,
+      "value": 1
+    },
+    "0x0017": 1,
+    "0x0036": "absent",
+    "0x1035": "<replied-forwarded@example.com>",
+    "0x1039": "absent",
+    "0x1042": "absent",
+    "0x004F": "absent",
+    "0x0050": "absent",
+    "0x007D": {
+      "headersSha256": "971b33a5ccdf6ab7288cfdccfe27132589013aaa36724aea9ac475b49612a48d"
+    },
+    "0x1000": "Popular mail.\n",
+    "0x1013": "absent",
+    "0x1081": 102,
+    "0x1082": "absent",
+    "0x1090": "absent",
+    "{00020329-0000-0000-C000-000000000046}:Keywords": "absent",
+    "0x1080": 261,
+    "0x3FDE": 65001,
+    "{00020329-0000-0000-C000-000000000046}:ContinuMailForwarded": true
+  },
+  "visible": [
+    "Popular mail."
+  ],
+  "recoverable": [],
+  "recipients": [
+    {
+      "type": 1,
+      "name": "Bo Example",
+      "address": "bo@example.org"
+    }
+  ],
+  "attachments": [],
+  "mbox": {
+    "headers": {
+      "Subject": [
+        "Replied and forwarded"
+      ]
+    },
+    "structure": "text/plain",
+    "parts": [
+      {
+        "type": "text/plain",
+        "text": "Popular mail."
+      }
+    ],
+    "state": {
+      "read": true,
+      "replied": true,
+      "starred": false,
+      "forwarded": true,
+      "keywords": []
+    }
+  },
+  "knownFailures": []
+}

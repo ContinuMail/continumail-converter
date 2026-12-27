@@ -1,0 +1,114 @@
+{
+  "description": "Delivery is delayed, not failed. Only the headers are returned.",
+  "outcome": "complete",
+  "class": "REPORT.IPM.Note.Delayed.DR",
+  "pst": {
+    "0x0037": "Delivery delayed",
+    "0x0070": "Delivery delayed",
+    "0x0042": "Mail Delivery System",
+    "0x0065": "mailer-daemon@example.org",
+    "0x0C1A": "Mail Delivery System",
+    "0x0C1F": "mailer-daemon@example.org",
+    "0x0039": "133541093400000000",
+    "0x0E06": "133541093450000000",
+    "0x0E07": {
+      "mask": 61,
+      "value": 17
+    },
+    "0x0017": 1,
+    "0x0036": "absent",
+    "0x1035": "<delay-notice@example.com>",
+    "0x1039": "absent",
+    "0x1042": "absent",
+    "0x004F": "absent",
+    "0x0050": "absent",
+    "0x007D": {
+      "headersSha256": "2fc358d6d5246b816c19ded0b7deca39ca195f4c5572051616948c69be4d85e5"
+    },
+    "0x1000": "Still trying. No action is needed.",
+    "0x1013": "absent",
+    "0x1081": "absent",
+    "0x1082": "absent",
+    "0x1090": "absent",
+    "{00020329-0000-0000-C000-000000000046}:Keywords": "absent",
+    "0x3FDE": 65001
+  },
+  "visible": [
+    "Still trying. No action is needed."
+  ],
+  "recoverable": [
+    {
+      "text": "4.4.1",
+      "orFile": "c314ce9709f28bfc46bee91d9c08a80903e3a38156c5116ea673c280d38a5300"
+    },
+    {
+      "text": "Fri, 08 Mar 2024 08:00:05 +0100",
+      "orFile": "c314ce9709f28bfc46bee91d9c08a80903e3a38156c5116ea673c280d38a5300"
+    },
+    {
+      "text": "Delayed subject",
+      "orFile": "78baffc91021e053d264573885a34abff84b0321a97a5da6aa4a3f829f025bec"
+    }
+  ],
+  "recipients": [
+    {
+      "type": 1,
+      "name": "Anna Example",
+      "address": "anna@example.com"
+    }
+  ],
+  "attachments": [
+    {
+      "name": "details.txt",
+      "mimeType": "message/delivery-status",
+      "contentId": "absent",
+      "location": "absent",
+      "flags": "absent",
+      "hidden": "absent",
+      "sha256": "c314ce9709f28bfc46bee91d9c08a80903e3a38156c5116ea673c280d38a5300",
+      "inReport": true,
+      "nameMadeUp": true
+    },
+    {
+      "name": "attachment-2.txt",
+      "mimeType": "text/rfc822-headers",
+      "contentId": "absent",
+      "location": "absent",
+      "flags": "absent",
+      "hidden": "absent",
+      "sha256": "78baffc91021e053d264573885a34abff84b0321a97a5da6aa4a3f829f025bec",
+      "inReport": true,
+      "nameMadeUp": true
+    }
+  ],
+  "mbox": {
+    "headers": {
+      "Subject": [
+        "Delivery delayed"
+      ]
+    },
+    "structure": "multipart/report(text/plain, message/delivery-status, text/rfc822-headers)",
+    "parts": [
+      {
+        "type": "text/plain",
+        "text": "Still trying. No action is needed."
+      },
+      {
+        "type": "message/delivery-status",
+        "text": "Reporting-MTA: dns; mx.example.org\n\nFinal-Recipient: rfc822; slow@example.org\nAction: delayed\nStatus: 4.4.1\nWill-Retry-Until: Fri, 08 Mar 2024 08:00:05 +0100\n"
+      },
+      {
+        "type": "text/rfc822-headers",
+        "text": "From: Anna Example <anna@example.com>\nTo: Slow Example <slow@example.org>\nSubject: Delayed subject\nMessage-ID: <slow@example.com>\n"
+      }
+    ],
+    "state": {
+      "read": true,
+      "replied": false,
+      "starred": false,
+      "forwarded": false,
+      "keywords": []
+    }
+  },
+  "knownFailures": []
+}

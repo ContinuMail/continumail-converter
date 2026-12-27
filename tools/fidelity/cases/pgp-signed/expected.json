@@ -1,0 +1,93 @@
+{
+  "description": "PGP/MIME signed: the signed bytes and the signature stay exact.",
+  "outcome": "complete",
+  "class": "IPM.Note.SMIME.MultipartSigned",
+  "pst": {
+    "0x0037": "PGP signed",
+    "0x0070": "PGP signed",
+    "0x0042": "Anna Example",
+    "0x0065": "anna@example.com",
+    "0x0C1A": "Anna Example",
+    "0x0C1F": "anna@example.com",
+    "0x0039": "133541037600000000",
+    "0x0E06": "133541037650000000",
+    "0x0E07": {
+      "mask": 61,
+      "value": 17
+    },
+    "0x0017": 1,
+    "0x0036": "absent",
+    "0x1035": "<pgp-signed@example.com>",
+    "0x1039": "absent",
+    "0x1042": "absent",
+    "0x004F": "absent",
+    "0x0050": "absent",
+    "0x007D": {
+      "headersSha256": "503ee474e17fd90f8cd1e70e0eb6530336c0042133dd2c5e63606a0406e3694e"
+    },
+    "0x1000": "The signed amount is 1,250.00 kr.\nBlåbær og trailing space  \n",
+    "0x1013": "absent",
+    "0x1081": "absent",
+    "0x1082": "absent",
+    "0x1090": "absent",
+    "{00020329-0000-0000-C000-000000000046}:Keywords": "absent",
+    "0x3FDE": 65001
+  },
+  "visible": [
+    "The signed amount is 1,250.00 kr.\nBlåbær og trailing space  "
+  ],
+  "recoverable": [],
+  "recipients": [
+    {
+      "type": 1,
+      "name": "Bo Example",
+      "address": "bo@example.org"
+    }
+  ],
+  "attachments": [
+    {
+      "name": null,
+      "mimeType": "multipart/signed",
+      "contentId": "absent",
+      "location": "absent",
+      "flags": "absent",
+      "hidden": "absent",
+      "sha256": "5fa1db624d76816fa2d1dfdd489e926f9dbe1e22da30b3a54376914d16cfe732",
+      "sha256AsOutlook": "f0b6a0d22c7ae5ce3168f2202ce57a01337cc6334b3ca7ec758b6bba4da46852"
+    }
+  ],
+  "mbox": {
+    "headers": {
+      "Subject": [
+        "PGP signed"
+      ]
+    },
+    "structure": "multipart/signed(text/plain, application/pgp-signature)",
+    "parts": [
+      {
+        "type": "text/plain",
+        "text": "The signed amount is 1,250.00 kr.\nBlåbær og trailing space  \n"
+      },
+      {
+        "type": "application/pgp-signature",
+        "sha256": "cf5231a8ff865b59fa724659b614ad99ada9c69b3a0330a0dac34392d791b39c",
+        "name": "signature.asc",
+        "disposition": "attachment"
+      }
+    ],
+    "protected": [
+      {
+        "part": "1",
+        "sha256": "458529f37cb7a09b8cd212ab85ed9cf543581821b120a2a96f5b6592259f69a0"
+      }
+    ],
+    "state": {
+      "read": true,
+      "replied": false,
+      "starred": false,
+      "forwarded": false,
+      "keywords": []
+    }
+  },
+  "knownFailures": []
+}

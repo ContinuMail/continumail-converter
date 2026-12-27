@@ -1,0 +1,70 @@
+{
+  "description": "HTML without a plain text alternative: none may be added.",
+  "outcome": "complete",
+  "class": "IPM.Note",
+  "pst": {
+    "0x0037": "Only HTML",
+    "0x0070": "Only HTML",
+    "0x0042": "Anna Example",
+    "0x0065": "anna@example.com",
+    "0x0C1A": "Anna Example",
+    "0x0C1F": "anna@example.com",
+    "0x0039": "133541095800000000",
+    "0x0E06": "133541095850000000",
+    "0x0E07": {
+      "mask": 61,
+      "value": 1
+    },
+    "0x0017": 1,
+    "0x0036": "absent",
+    "0x1035": "<html-only@example.com>",
+    "0x1039": "absent",
+    "0x1042": "absent",
+    "0x004F": "absent",
+    "0x0050": "absent",
+    "0x007D": {
+      "headersSha256": "32aa58c03110f51be722e66953ffdbfe80a95c17eaa93165022bbeaa66fefcb4"
+    },
+    "0x1000": "absent",
+    "0x1013": "<html><body><p>Only <i>HTML</i> here</p></body></html>\n",
+    "0x1081": "absent",
+    "0x1082": "absent",
+    "0x1090": "absent",
+    "{00020329-0000-0000-C000-000000000046}:Keywords": "absent",
+    "0x3FDE": 65001
+  },
+  "visible": [
+    "Only HTML here"
+  ],
+  "recoverable": [],
+  "recipients": [
+    {
+      "type": 1,
+      "name": "Bo Example",
+      "address": "bo@example.org"
+    }
+  ],
+  "attachments": [],
+  "mbox": {
+    "headers": {
+      "Subject": [
+        "Only HTML"
+      ]
+    },
+    "structure": "text/html",
+    "parts": [
+      {
+        "type": "text/html",
+        "text": "<html><body><p>Only <i>HTML</i> here</p></body></html>"
+      }
+    ],
+    "state": {
+      "read": true,
+      "replied": false,
+      "starred": false,
+      "forwarded": false,
+      "keywords": []
+    }
+  },
+  "knownFailures": []
+}

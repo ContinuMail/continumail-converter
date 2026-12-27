@@ -1,0 +1,1319 @@
+{
+  "description": "Outlook 16.0.20625.20232 opened 78 of the synthetic cases itself (outlook.exe /eml) and stored a copy of each in this PST. outlookChange lists what Outlook made different, with the value it stored.",
+  "folder": "Eml",
+  "hiddenItems": {},
+  "messages": [
+    {
+      "case": "address-group",
+      "outcome": "complete"
+    },
+    {
+      "case": "attachment-no-name",
+      "outcome": "complete",
+      "outlookChange": [
+        {
+          "check": "pst.attachments[0].name",
+          "value": "Untitled attachment 00004.pdf",
+          "reason": "Outlook gives a file without a name this one."
+        },
+        {
+          "check": "mbox.parts[1].name",
+          "value": "Untitled attachment 00004.pdf",
+          "reason": "Outlook gives a file without a name this one."
+        },
+        {
+          "check": "pst.attachments[0].{00020329-0000-0000-C000-000000000046}:ContinuMailMadeUpName",
+          "value": "absent",
+          "reason": "Outlook gave the file a name of its own, so the converter found one."
+        }
+      ]
+    },
+    {
+      "case": "attachment-only",
+      "outcome": "complete"
+    },
+    {
+      "case": "attachment-unicode-name",
+      "outcome": "complete"
+    },
+    {
+      "case": "bcc-only",
+      "outcome": "complete"
+    },
+    {
+      "case": "bounce",
+      "outcome": "complete",
+      "outlookChange": [
+        {
+          "check": "mbox.parts[1].name",
+          "value": "details.txt",
+          "reason": "Outlook has no form for the parts of a report and stores them as files."
+        },
+        {
+          "check": "mbox.parts[1].disposition",
+          "value": "attachment",
+          "reason": "Outlook has no form for the parts of a report and stores them as files."
+        },
+        {
+          "check": "mbox.parts[2].disposition",
+          "value": "attachment",
+          "reason": "Outlook stores no disposition for an attached mail. Every part that is not shown in the body is an attachment."
+        },
+        {
+          "check": "pst.attachments[0].{00020329-0000-0000-C000-000000000046}:ContinuMailMadeUpName",
+          "value": "absent",
+          "reason": "Outlook made this name up when it read the mail, so it is the name in the source here."
+        },
+        {
+          "check": "pst.attachments[1].message.{00020329-0000-0000-C000-000000000046}:ContinuMailReadStateUnknown",
+          "value": "absent",
+          "reason": "Outlook's PST says that the attached mail was read."
+        }
+      ]
+    },
+    {
+      "case": "broken-boundary",
+      "outcome": "complete",
+      "outlookChange": [
+        {
+          "check": "pst.0x1000",
+          "value": "--other\nContent-Type: text/plain; charset=utf-8\n\nText behind a wrong boundary\n--other--",
+          "reason": "Outlook leaves out the last line break of the raw text."
+        }
+      ],
+      "decidedChange": [
+        {
+          "check": "mbox.structure",
+          "value": "text/plain",
+          "reason": "The header names a boundary that the text never uses. Outlook shows the raw text. With this header Thunderbird 162 and ESR 153 show an empty mail, so the export states plain text and every character is visible."
+        },
+        {
+          "check": "mbox.parts[0].parameters",
+          "value": {
+            "charset": "utf-8"
+          },
+          "reason": "The header names a boundary that the text never uses. Outlook shows the raw text. With this header Thunderbird 162 and ESR 153 show an empty mail, so the export states plain text and every character is visible."
+        },
+        {
+          "check": "pst.0x007D[content-type]",
+          "value": [
+            "text/plain; charset=utf-8"
+          ],
+          "reason": "The header names a boundary that the text never uses. Outlook shows the raw text. With this header Thunderbird 162 and ESR 153 show an empty mail, so the export states plain text and every character is visible."
+        }
+      ]
+    },
+    {
+      "case": "cancellation",
+      "outcome": "complete",
+      "outlookChange": [
+        {
+          "check": "pst.0x0E07",
+          "value": {
+            "mask": 61,
+            "value": 0
+          },
+          "reason": "Outlook stores the meeting mail as unread."
+        },
+        {
+          "check": "mbox.state.read",
+          "value": false,
+          "reason": "Outlook stores the meeting mail as unread."
+        },
+        {
+          "check": "mbox.structure",
+          "value": "multipart/alternative(text/html, text/calendar)",
+          "reason": "Outlook stores only the HTML of a meeting mail (0x1009), so there is no plain text to export."
+        },
+        {
+          "check": "mbox.parts[0].content",
+          "value": "<p>The budget meeting is cancelled.</p>",
+          "reason": "Outlook stores only the HTML of a meeting mail (0x1009), so there is no plain text to export."
+        },
+        {
+          "check": "mbox.parts[1].content",
+          "value": "BEGIN:VCALENDAR\nPRODID:-//ContinuMail//EN\nVERSION:2.0\nMETHOD:CANCEL\nBEGIN:VEVENT\nUID:uid-budget@example.com\nDTSTAMP:20240305T090000Z\nDTSTART:20240312T130000Z\nDTEND:20240312T140000Z\nSEQUENCE:1\nSUMMARY:Budget meeting\nLOCATION:Room Synthetic 7\nSTATUS:CANCELLED\nORGANIZER;CN=\"Anna Example\":mailto:anna@example.com\nATTENDEE;CN=\"Bo Example\";PARTSTAT=NEEDS-ACTION;RSVP=TRUE:mailto:bo@example.\n org\nX-CONTINUMAIL-VALUE:0006200200000000c000000000000046/8200/000B/AQAAAA==\nX-CONTINUMAIL-SEAL:3943C7CD579F393D667E857592880A2E45C7D98B49944A1714D451AC\n 6C0596AF\nEND:VEVENT\nEND:VCALENDAR\n",
+          "reason": "Outlook keeps the meeting as properties and not the calendar text. The text is made from them."
+        },
+        {
+          "check": "mbox.parts[1].parameters",
+          "value": {
+            "method": "CANCEL"
+          },
+          "reason": "Outlook keeps the meeting as properties and not the calendar text. The text is made from them."
+        },
+        {
+          "check": "mbox.parts[2].content",
+          "value": "absent",
+          "reason": "Outlook stores only the HTML of a meeting mail (0x1009), so there is no plain text to export."
+        },
+        {
+          "check": "pst.0x1000",
+          "value": "absent",
+          "reason": "Outlook stores only the HTML of a meeting mail (0x1009), so there is no plain text to export."
+        },
+        {
+          "check": "pst.{00062002-0000-0000-C000-000000000046}:0x8200",
+          "value": true,
+          "reason": "Outlook notes that the meeting came as iCalendar. The calendar text keeps this in a line of its own."
+        }
+      ]
+    },
+    {
+      "case": "date-received-conflict",
+      "outcome": "complete"
+    },
+    {
+      "case": "delay-notice",
+      "outcome": "complete",
+      "outlookChange": [
+        {
+          "check": "pst.attachments[1].name",
+          "value": "Untitled attachment 00022.txt",
+          "reason": "Outlook has no form for the parts of a report and stores them as files."
+        },
+        {
+          "check": "mbox.parts[1].name",
+          "value": "details.txt",
+          "reason": "Outlook has no form for the parts of a report and stores them as files."
+        },
+        {
+          "check": "mbox.parts[1].disposition",
+          "value": "attachment",
+          "reason": "Outlook has no form for the parts of a report and stores them as files."
+        },
+        {
+          "check": "mbox.parts[2].name",
+          "value": "Untitled attachment 00022.txt",
+          "reason": "Outlook has no form for the parts of a report and stores them as files."
+        },
+        {
+          "check": "mbox.parts[2].disposition",
+          "value": "attachment",
+          "reason": "Outlook has no form for the parts of a report and stores them as files."
+        },
+        {
+          "check": "pst.attachments[0].{00020329-0000-0000-C000-000000000046}:ContinuMailMadeUpName",
+          "value": "absent",
+          "reason": "Outlook made this name up when it read the mail, so it is the name in the source here."
+        },
+        {
+          "check": "pst.attachments[1].{00020329-0000-0000-C000-000000000046}:ContinuMailMadeUpName",
+          "value": "absent",
+          "reason": "Outlook made this name up when it read the mail, so it is the name in the source here."
+        }
+      ]
+    },
+    {
+      "case": "dkim",
+      "outcome": "complete"
+    },
+    {
+      "case": "draft",
+      "outcome": "complete"
+    },
+    {
+      "case": "dst-autumn",
+      "outcome": "complete"
+    },
+    {
+      "case": "dst-spring",
+      "outcome": "complete"
+    },
+    {
+      "case": "duplicate-names",
+      "outcome": "complete"
+    },
+    {
+      "case": "duplicate-recipients",
+      "outcome": "complete"
+    },
+    {
+      "case": "empty-html",
+      "outcome": "complete"
+    },
+    {
+      "case": "empty-message",
+      "outcome": "complete",
+      "outlookChange": [
+        {
+          "check": "pst.{00020329-0000-0000-C000-000000000046}:ContinuMailReadStateUnknown",
+          "value": "absent",
+          "reason": "Our own mark. Outlook made this PST."
+        },
+        {
+          "check": "pst.0x0E06",
+          "value": "134424125310000000",
+          "reason": "Outlook gives a mail without Date the time of import. Whole seconds, as a mail header holds it."
+        },
+        {
+          "check": "pst.0x0E07",
+          "value": {
+            "mask": 61,
+            "value": 1
+          },
+          "reason": "Outlook stores the mail as read."
+        },
+        {
+          "check": "mbox.state.read",
+          "value": true,
+          "reason": "Outlook stores the mail as read."
+        },
+        {
+          "check": "mbox.header[delivery-date]",
+          "value": [
+            "Tue, 22 Dec 2026 11:28:51 +0000"
+          ],
+          "reason": "Outlook gives a mail without Date the time of import, and shows it as the time it was received."
+        },
+        {
+          "check": "pst.0x007D[delivery-date]",
+          "value": [
+            [
+              "Delivery-Date",
+              "Tue, 22 Dec 2026 11:28:51 +0000"
+            ]
+          ],
+          "reason": "Outlook gives a mail without Date the time of import, and shows it as the time it was received."
+        }
+      ]
+    },
+    {
+      "case": "forward-marked",
+      "outcome": "complete",
+      "outlookChange": [
+        {
+          "check": "pst.attachments[0].message.{00020329-0000-0000-C000-000000000046}:ContinuMailReadStateUnknown",
+          "value": "absent",
+          "reason": "Outlook's PST says that the attached mail was read."
+        }
+      ]
+    },
+    {
+      "case": "forward-unmarked",
+      "outcome": "complete",
+      "outlookChange": [
+        {
+          "check": "mbox.parts[1].disposition",
+          "value": "attachment",
+          "reason": "Outlook stores no disposition for an attached mail. Every part that is not shown in the body is an attachment."
+        },
+        {
+          "check": "pst.attachments[0].message.{00020329-0000-0000-C000-000000000046}:ContinuMailReadStateUnknown",
+          "value": "absent",
+          "reason": "Outlook's PST says that the attached mail was read."
+        }
+      ]
+    },
+    {
+      "case": "from-line-body",
+      "outcome": "complete"
+    },
+    {
+      "case": "header-70000",
+      "outcome": "complete"
+    },
+    {
+      "case": "headers",
+      "outcome": "complete"
+    },
+    {
+      "case": "html-only",
+      "outcome": "complete"
+    },
+    {
+      "case": "identical-copy-a",
+      "outcome": "complete"
+    },
+    {
+      "case": "identical-copy-b",
+      "outcome": "complete"
+    },
+    {
+      "case": "importance-high",
+      "outcome": "complete"
+    },
+    {
+      "case": "in-reply-to-two",
+      "outcome": "complete"
+    },
+    {
+      "case": "inline-no-content-id",
+      "outcome": "complete"
+    },
+    {
+      "case": "inline-repeated-content-id",
+      "outcome": "complete",
+      "outlookChange": [
+        {
+          "check": "pst.attachments[0].name",
+          "value": "one.png",
+          "reason": "Outlook imported the mail itself and shows the first picture in both places. The export keeps what it shows, so that one stays the first."
+        },
+        {
+          "check": "pst.attachments[0].content",
+          "value": "b1ff9c8ea3a780bad09b346c423d2d0e46815926879b18e841d928376a946640",
+          "reason": "Outlook imported the mail itself and shows the first picture in both places. The export keeps what it shows, so that one stays the first."
+        },
+        {
+          "check": "pst.attachments[1].name",
+          "value": "two.png",
+          "reason": "Outlook imported the mail itself and shows the first picture in both places. The export keeps what it shows, so that one stays the first."
+        },
+        {
+          "check": "pst.attachments[1].content",
+          "value": "fce481932ea5d07a91c7991c09fdadb4bf78f9b4cc8f927188384231f9d12679",
+          "reason": "Outlook imported the mail itself and shows the first picture in both places. The export keeps what it shows, so that one stays the first."
+        }
+      ]
+    },
+    {
+      "case": "inline-unused",
+      "outcome": "complete"
+    },
+    {
+      "case": "invalid-base64",
+      "outcome": "complete"
+    },
+    {
+      "case": "junk",
+      "outcome": "complete",
+      "outlookChange": [
+        {
+          "check": "pst.{00020329-0000-0000-C000-000000000046}:Keywords",
+          "value": "absent",
+          "reason": "Outlook does not turn the X-Mozilla lines into read, reply, star or tag state. The lines are still in 0x007D, and we choose not to restore state from there."
+        },
+        {
+          "check": "mbox.state.keywords",
+          "value": [],
+          "reason": "Outlook does not turn the X-Mozilla lines into read, reply, star or tag state. The lines are still in 0x007D, and we choose not to restore state from there."
+        }
+      ]
+    },
+    {
+      "case": "latin1-body",
+      "outcome": "complete"
+    },
+    {
+      "case": "list-footer",
+      "outcome": "complete",
+      "outlookChange": [
+        {
+          "check": "pst.0x1000",
+          "value": "The news itself.",
+          "reason": "Outlook shows only the first text part as the body and stores this one as a file."
+        },
+        {
+          "check": "pst.visible",
+          "value": "The news itself.",
+          "reason": "Outlook shows only the first text part as the body and stores this one as a file."
+        },
+        {
+          "check": "pst.attachments[0]",
+          "value": {
+            "name": "Untitled attachment 00053.txt",
+            "method": 1,
+            "sha256": "735756e7a4aa346679f9104ea2e585922455b01c167676415c52dc193953eaeb"
+          },
+          "reason": "Outlook shows only the first text part as the body and stores this one as a file."
+        },
+        {
+          "check": "mbox.parts[1].name",
+          "value": "Untitled attachment 00053.txt",
+          "reason": "Outlook shows only the first text part as the body and stores this one as a file."
+        },
+        {
+          "check": "mbox.parts[1].disposition",
+          "value": "attachment",
+          "reason": "Outlook shows only the first text part as the body and stores this one as a file."
+        },
+        {
+          "check": "pst.0x0E07",
+          "value": {
+            "mask": 61,
+            "value": 17
+          },
+          "reason": "Outlook stores a text part as a file, so the mail has an attachment."
+        }
+      ]
+    },
+    {
+      "case": "meeting-reply",
+      "outcome": "complete",
+      "outlookChange": [
+        {
+          "check": "pst.0x0E07",
+          "value": {
+            "mask": 61,
+            "value": 0
+          },
+          "reason": "Outlook stores the meeting mail as unread."
+        },
+        {
+          "check": "mbox.state.read",
+          "value": false,
+          "reason": "Outlook stores the meeting mail as unread."
+        },
+        {
+          "check": "mbox.structure",
+          "value": "multipart/alternative(text/html, text/calendar)",
+          "reason": "Outlook stores only the HTML of a meeting mail (0x1009), so there is no plain text to export."
+        },
+        {
+          "check": "mbox.parts[0].content",
+          "value": "<p>Bo Example has accepted.</p>",
+          "reason": "Outlook stores only the HTML of a meeting mail (0x1009), so there is no plain text to export."
+        },
+        {
+          "check": "mbox.parts[1].content",
+          "value": "BEGIN:VCALENDAR\nPRODID:-//ContinuMail//EN\nVERSION:2.0\nMETHOD:REPLY\nBEGIN:VEVENT\nUID:uid-budget@example.com\nDTSTAMP:20240305T090000Z\nDTSTART:20240312T130000Z\nDTEND:20240312T140000Z\nSEQUENCE:0\nSUMMARY:Budget meeting\nLOCATION:Room Synthetic 7\nORGANIZER;CN=\"Anna Example\":mailto:anna@example.com\nATTENDEE;CN=\"Bo Example\";PARTSTAT=ACCEPTED:mailto:bo@example.org\nX-CONTINUMAIL-VALUE:0006200200000000c000000000000046/8200/000B/AQAAAA==\nX-CONTINUMAIL-SEAL:985524768772D3084E4F7671A33A42C3CE45A824CFB1B01D9F23C9E4\n E7E9D185\nEND:VEVENT\nEND:VCALENDAR\n",
+          "reason": "Outlook keeps the meeting as properties and not the calendar text. The text is made from them."
+        },
+        {
+          "check": "mbox.parts[1].parameters",
+          "value": {
+            "method": "REPLY"
+          },
+          "reason": "Outlook keeps the meeting as properties and not the calendar text. The text is made from them."
+        },
+        {
+          "check": "mbox.parts[2].content",
+          "value": "absent",
+          "reason": "Outlook stores only the HTML of a meeting mail (0x1009), so there is no plain text to export."
+        },
+        {
+          "check": "pst.0x1000",
+          "value": "absent",
+          "reason": "Outlook stores only the HTML of a meeting mail (0x1009), so there is no plain text to export."
+        },
+        {
+          "check": "pst.{00062002-0000-0000-C000-000000000046}:0x8200",
+          "value": true,
+          "reason": "Outlook notes that the meeting came as iCalendar. The calendar text keeps this in a line of its own."
+        }
+      ]
+    },
+    {
+      "case": "meeting-request",
+      "outcome": "complete",
+      "outlookChange": [
+        {
+          "check": "pst.0x0E07",
+          "value": {
+            "mask": 61,
+            "value": 0
+          },
+          "reason": "Outlook stores the meeting mail as unread."
+        },
+        {
+          "check": "mbox.state.read",
+          "value": false,
+          "reason": "Outlook stores the meeting mail as unread."
+        },
+        {
+          "check": "mbox.structure",
+          "value": "multipart/alternative(text/html, text/calendar)",
+          "reason": "Outlook stores only the HTML of a meeting mail (0x1009), so there is no plain text to export."
+        },
+        {
+          "check": "mbox.parts[0].content",
+          "value": "<p>You are invited to the budget meeting.</p>",
+          "reason": "Outlook stores only the HTML of a meeting mail (0x1009), so there is no plain text to export."
+        },
+        {
+          "check": "mbox.parts[1].content",
+          "value": "BEGIN:VCALENDAR\nPRODID:-//ContinuMail//EN\nVERSION:2.0\nMETHOD:REQUEST\nBEGIN:VEVENT\nUID:uid-budget@example.com\nDTSTAMP:20240305T090000Z\nDTSTART:20240312T130000Z\nDTEND:20240312T140000Z\nSEQUENCE:0\nSUMMARY:Budget meeting\nLOCATION:Room Synthetic 7\nORGANIZER;CN=\"Anna Example\":mailto:anna@example.com\nATTENDEE;CN=\"Bo Example\";PARTSTAT=NEEDS-ACTION;RSVP=TRUE:mailto:bo@example.\n org\nX-CONTINUMAIL-VALUE:0006200200000000c000000000000046/8200/000B/AQAAAA==\nX-CONTINUMAIL-SEAL:37B859234CF26182CDEF20ADD38E7573AEB9334C04D944D9215E71A4\n C9E95CC1\nEND:VEVENT\nEND:VCALENDAR\n",
+          "reason": "Outlook keeps the meeting as properties and not the calendar text. The text is made from them."
+        },
+        {
+          "check": "mbox.parts[1].parameters",
+          "value": {
+            "method": "REQUEST"
+          },
+          "reason": "Outlook keeps the meeting as properties and not the calendar text. The text is made from them."
+        },
+        {
+          "check": "mbox.parts[2].content",
+          "value": "absent",
+          "reason": "Outlook stores only the HTML of a meeting mail (0x1009), so there is no plain text to export."
+        },
+        {
+          "check": "pst.0x1000",
+          "value": "absent",
+          "reason": "Outlook stores only the HTML of a meeting mail (0x1009), so there is no plain text to export."
+        },
+        {
+          "check": "pst.{00062002-0000-0000-C000-000000000046}:0x8200",
+          "value": true,
+          "reason": "Outlook notes that the meeting came as iCalendar. The calendar text keeps this in a line of its own."
+        }
+      ]
+    },
+    {
+      "case": "mixed-html",
+      "outcome": "complete",
+      "outlookChange": [
+        {
+          "check": "pst.0x1000",
+          "value": "Before: a < b & c > d",
+          "reason": "Outlook shows only the first text part as the body and stores this one as a file."
+        },
+        {
+          "check": "pst.0x1013",
+          "value": "absent",
+          "reason": "Outlook shows only the first text part as the body and stores this one as a file."
+        },
+        {
+          "check": "pst.visible",
+          "value": "Before: a < b & c > d",
+          "reason": "Outlook shows only the first text part as the body and stores this one as a file."
+        },
+        {
+          "check": "pst.attachments[0]",
+          "value": {
+            "name": "Untitled attachment 00065.htm",
+            "method": 1,
+            "sha256": "98d2046394d944b3ae88280122500b5d5e6623c8ad610fefbee57b1d14073ccc"
+          },
+          "reason": "Outlook shows only the first text part as the body and stores this one as a file."
+        },
+        {
+          "check": "pst.attachments[1]",
+          "value": {
+            "name": "Untitled attachment 00068.txt",
+            "method": 1,
+            "sha256": "755867689f841df41e141c61ffb7b426ba76441a338feea01b7f1909cf1c7aa0"
+          },
+          "reason": "Outlook shows only the first text part as the body and stores this one as a file."
+        },
+        {
+          "check": "mbox.parts[1].name",
+          "value": "Untitled attachment 00065.htm",
+          "reason": "Outlook shows only the first text part as the body and stores this one as a file."
+        },
+        {
+          "check": "mbox.parts[1].disposition",
+          "value": "attachment",
+          "reason": "Outlook shows only the first text part as the body and stores this one as a file."
+        },
+        {
+          "check": "mbox.parts[2].name",
+          "value": "Untitled attachment 00068.txt",
+          "reason": "Outlook shows only the first text part as the body and stores this one as a file."
+        },
+        {
+          "check": "mbox.parts[2].disposition",
+          "value": "attachment",
+          "reason": "Outlook shows only the first text part as the body and stores this one as a file."
+        },
+        {
+          "check": "pst.0x0E07",
+          "value": {
+            "mask": 61,
+            "value": 17
+          },
+          "reason": "Outlook stores a text part as a file, so the mail has an attachment."
+        }
+      ]
+    },
+    {
+      "case": "mixed-text",
+      "outcome": "complete",
+      "outlookChange": [
+        {
+          "check": "pst.0x1000",
+          "value": "First: 1,250.00 kr.",
+          "reason": "Outlook shows only the first text part as the body and stores this one as a file."
+        },
+        {
+          "check": "pst.visible",
+          "value": "First: 1,250.00 kr.",
+          "reason": "Outlook shows only the first text part as the body and stores this one as a file."
+        },
+        {
+          "check": "pst.attachments[0]",
+          "value": {
+            "name": "Untitled attachment 00074.txt",
+            "method": 1,
+            "sha256": "0726c2a2879293aa86a62e62cfe975aa15633c599196396e12ab46da10da8f58"
+          },
+          "reason": "Outlook shows only the first text part as the body and stores this one as a file."
+        },
+        {
+          "check": "mbox.parts[1].name",
+          "value": "Untitled attachment 00074.txt",
+          "reason": "Outlook shows only the first text part as the body and stores this one as a file."
+        },
+        {
+          "check": "mbox.parts[1].disposition",
+          "value": "attachment",
+          "reason": "Outlook shows only the first text part as the body and stores this one as a file."
+        },
+        {
+          "check": "mbox.parts[1].content",
+          "value": "0726c2a2879293aa86a62e62cfe975aa15633c599196396e12ab46da10da8f58",
+          "reason": "Outlook shows only the first text part as the body and stores this one as a file."
+        },
+        {
+          "check": "pst.0x0E07",
+          "value": {
+            "mask": 61,
+            "value": 17
+          },
+          "reason": "Outlook stores a text part as a file, so the mail has an attachment."
+        }
+      ]
+    },
+    {
+      "case": "multi-from",
+      "outcome": "complete-with-limitations"
+    },
+    {
+      "case": "nested-alternatives",
+      "outcome": "complete",
+      "outlookChange": [
+        {
+          "check": "pst.0x1000",
+          "value": "absent",
+          "reason": "Outlook keeps only the richest alternative it knows, the HTML."
+        },
+        {
+          "check": "pst.recoverable[0]",
+          "value": "absent",
+          "reason": "Outlook keeps only the richest alternative it knows, the HTML."
+        },
+        {
+          "check": "mbox.structure",
+          "value": "multipart/alternative(text/html)",
+          "reason": "Outlook keeps only the richest alternative it knows, the HTML."
+        },
+        {
+          "check": "mbox.containers",
+          "value": [
+            {
+              "parameters": {},
+              "disposition": [
+                "",
+                null,
+                {}
+              ],
+              "encoding": null,
+              "headers": {}
+            }
+          ],
+          "reason": "Outlook keeps only the richest alternative it knows, the HTML."
+        },
+        {
+          "check": "mbox.parts[0].content",
+          "value": "<p>HTML text</p>",
+          "reason": "Outlook keeps only the richest alternative it knows, the HTML."
+        },
+        {
+          "check": "mbox.parts[1].content",
+          "value": "absent",
+          "reason": "Outlook keeps only the richest alternative it knows, the HTML."
+        },
+        {
+          "check": "mbox.parts[2].content",
+          "value": "absent",
+          "reason": "Outlook keeps only the richest alternative it knows, the HTML."
+        }
+      ]
+    },
+    {
+      "case": "nested-forward",
+      "outcome": "complete",
+      "outlookChange": [
+        {
+          "check": "mbox.parts[1].disposition",
+          "value": "attachment",
+          "reason": "Outlook stores no disposition for an attached mail. Every part that is not shown in the body is an attachment."
+        },
+        {
+          "check": "mbox.parts[1].message.parts[1].disposition",
+          "value": "attachment",
+          "reason": "Outlook stores no disposition for an attached mail. Every part that is not shown in the body is an attachment."
+        },
+        {
+          "check": "pst.attachments[0].message.{00020329-0000-0000-C000-000000000046}:ContinuMailReadStateUnknown",
+          "value": "absent",
+          "reason": "Outlook's PST says that the attached mail was read."
+        },
+        {
+          "check": "pst.attachments[0].message.attachments[0].message.{00020329-0000-0000-C000-000000000046}:ContinuMailReadStateUnknown",
+          "value": "absent",
+          "reason": "Outlook's PST says that the attached mail was read."
+        },
+        {
+          "check": "mbox.parts[1].message.header[delivery-date]",
+          "value": [
+            "Tue, 22 Dec 2026 11:29:04 +0000"
+          ],
+          "reason": "Outlook gives a mail without Date the time of import, and shows it as the time it was received."
+        },
+        {
+          "check": "pst.attachments[0].message.0x007D[delivery-date]",
+          "value": [
+            [
+              "Delivery-Date",
+              "Tue, 22 Dec 2026 11:29:04 +0000"
+            ]
+          ],
+          "reason": "Outlook gives a mail without Date the time of import, and shows it as the time it was received."
+        },
+        {
+          "check": "pst.attachments[0].message.0x0E06",
+          "value": "134424125440000000",
+          "reason": "Outlook gives a mail without Date the time of import, and shows it as the time it was received. Whole seconds, as a mail header holds it."
+        },
+        {
+          "check": "mbox.parts[1].message.parts[1].message.header[delivery-date]",
+          "value": [
+            "Tue, 22 Dec 2026 11:29:04 +0000"
+          ],
+          "reason": "Outlook gives a mail without Date the time of import, and shows it as the time it was received."
+        },
+        {
+          "check": "pst.attachments[0].message.attachments[0].message.0x007D[delivery-date]",
+          "value": [
+            [
+              "Delivery-Date",
+              "Tue, 22 Dec 2026 11:29:04 +0000"
+            ]
+          ],
+          "reason": "Outlook gives a mail without Date the time of import, and shows it as the time it was received."
+        },
+        {
+          "check": "pst.attachments[0].message.attachments[0].message.0x0E06",
+          "value": "134424125440000000",
+          "reason": "Outlook gives a mail without Date the time of import, and shows it as the time it was received. Whole seconds, as a mail header holds it."
+        }
+      ]
+    },
+    {
+      "case": "nested-related",
+      "outcome": "complete",
+      "outlookChange": [
+        {
+          "check": "pst.0x1000",
+          "value": "absent",
+          "reason": "Outlook keeps only the richest alternative it knows, the HTML."
+        },
+        {
+          "check": "mbox.structure",
+          "value": "multipart/mixed(multipart/related(text/html, image/png), application/pdf)",
+          "reason": "Outlook keeps only the richest alternative it knows, the HTML."
+        },
+        {
+          "check": "mbox.containers",
+          "value": [
+            {
+              "parameters": {},
+              "disposition": [
+                "",
+                null,
+                {}
+              ],
+              "encoding": null,
+              "headers": {}
+            },
+            {
+              "parameters": {},
+              "disposition": [
+                "",
+                null,
+                {}
+              ],
+              "encoding": null,
+              "headers": {}
+            }
+          ],
+          "reason": "Outlook keeps only the richest alternative it knows, the HTML."
+        },
+        {
+          "check": "mbox.parts[0].content",
+          "value": "<p>Rich text <img src=\"cid:in@example.com\"></p>",
+          "reason": "Outlook keeps only the richest alternative it knows, the HTML."
+        },
+        {
+          "check": "mbox.parts[1].content",
+          "value": "fce481932ea5d07a91c7991c09fdadb4bf78f9b4cc8f927188384231f9d12679",
+          "reason": "Outlook keeps only the richest alternative it knows, the HTML."
+        },
+        {
+          "check": "mbox.parts[1].name",
+          "value": "in.png",
+          "reason": "Outlook keeps only the richest alternative it knows, the HTML."
+        },
+        {
+          "check": "mbox.parts[1].disposition",
+          "value": "inline",
+          "reason": "Outlook keeps only the richest alternative it knows, the HTML."
+        },
+        {
+          "check": "mbox.parts[1].header[content-id]",
+          "value": [
+            "<in@example.com>"
+          ],
+          "reason": "Outlook keeps only the richest alternative it knows, the HTML."
+        },
+        {
+          "check": "mbox.parts[2].content",
+          "value": "3fa4e3112ecb3402696385ad6f0c43a75dfd2eb6d95f7f1ef8d44d992bf446a8",
+          "reason": "Outlook keeps only the richest alternative it knows, the HTML."
+        },
+        {
+          "check": "mbox.parts[2].name",
+          "value": "side.pdf",
+          "reason": "Outlook keeps only the richest alternative it knows, the HTML."
+        },
+        {
+          "check": "mbox.parts[2].disposition",
+          "value": "attachment",
+          "reason": "Outlook keeps only the richest alternative it knows, the HTML."
+        },
+        {
+          "check": "mbox.parts[2].header[content-id]",
+          "value": "absent",
+          "reason": "Outlook keeps only the richest alternative it knows, the HTML."
+        },
+        {
+          "check": "mbox.parts[3].content",
+          "value": "absent",
+          "reason": "Outlook keeps only the richest alternative it knows, the HTML."
+        }
+      ]
+    },
+    {
+      "case": "no-date",
+      "outcome": "complete",
+      "outlookChange": [
+        {
+          "check": "pst.0x0E06",
+          "value": "134424125450000000",
+          "reason": "Outlook gives a mail without Date the time of import. Whole seconds, as a mail header holds it."
+        },
+        {
+          "check": "mbox.header[delivery-date]",
+          "value": [
+            "Tue, 22 Dec 2026 11:29:05 +0000"
+          ],
+          "reason": "Outlook gives a mail without Date the time of import, and shows it as the time it was received."
+        },
+        {
+          "check": "pst.0x007D[delivery-date]",
+          "value": [
+            [
+              "Delivery-Date",
+              "Tue, 22 Dec 2026 11:29:05 +0000"
+            ]
+          ],
+          "reason": "Outlook gives a mail without Date the time of import, and shows it as the time it was received."
+        }
+      ]
+    },
+    {
+      "case": "no-message-id",
+      "outcome": "complete"
+    },
+    {
+      "case": "offset-date",
+      "outcome": "complete"
+    },
+    {
+      "case": "pgp-encrypted",
+      "outcome": "complete",
+      "outlookChange": [
+        {
+          "check": "pst.attachments[0].{00020329-0000-0000-C000-000000000046}:ContinuMailMadeUpName",
+          "value": "absent",
+          "reason": "Outlook gave the file a name of its own, so the converter found one."
+        },
+        {
+          "check": "mbox.parts[0].name",
+          "value": "PGP_MIME version identification.dat",
+          "reason": "Outlook names the file after its description, which it does not keep."
+        },
+        {
+          "check": "mbox.parts[0].disposition",
+          "value": "attachment",
+          "reason": "Outlook stores no disposition. Every part that is not shown in the body is an attachment."
+        },
+        {
+          "check": "mbox.parts[0].header[content-description]",
+          "value": "absent",
+          "reason": "Outlook does not store the description of a file."
+        },
+        {
+          "check": "mbox.parts[1].disposition",
+          "value": "attachment",
+          "reason": "Outlook stores no disposition. Every part that is not shown in the body is an attachment."
+        },
+        {
+          "check": "mbox.parts[1].header[content-description]",
+          "value": "absent",
+          "reason": "Outlook does not store the description of a file."
+        }
+      ]
+    },
+    {
+      "case": "pgp-signed",
+      "outcome": "complete"
+    },
+    {
+      "case": "read-receipt",
+      "outcome": "complete",
+      "outlookChange": [
+        {
+          "check": "mbox.parts[1].content",
+          "value": "Final-Recipient: rfc822; bo@example.org\nOriginal-Message-ID: <asked@example.com>\nDisposition: manual-action/MDN-sent-manually; displayed\nX-Display-Name: Bo Example\n\n",
+          "reason": "Outlook stores no Reporting-UA. The rest is made of the properties that it stores."
+        }
+      ]
+    },
+    {
+      "case": "received-26kb",
+      "outcome": "complete"
+    },
+    {
+      "case": "received-only",
+      "outcome": "complete"
+    },
+    {
+      "case": "repeated-id-first",
+      "outcome": "complete"
+    },
+    {
+      "case": "repeated-id-second",
+      "outcome": "complete"
+    },
+    {
+      "case": "replied-forwarded",
+      "outcome": "complete",
+      "outlookChange": [
+        {
+          "check": "pst.0x1081",
+          "value": "absent",
+          "reason": "Outlook does not turn the X-Mozilla lines into read, reply, star or tag state. The lines are still in 0x007D, and we choose not to restore state from there."
+        },
+        {
+          "check": "pst.0x1080",
+          "value": -1,
+          "reason": "Outlook does not turn the X-Mozilla lines into read, reply, star or tag state. The lines are still in 0x007D, and we choose not to restore state from there."
+        },
+        {
+          "check": "mbox.state.replied",
+          "value": false,
+          "reason": "Outlook does not turn the X-Mozilla lines into read, reply, star or tag state. The lines are still in 0x007D, and we choose not to restore state from there."
+        },
+        {
+          "check": "mbox.state.forwarded",
+          "value": false,
+          "reason": "Outlook does not turn the X-Mozilla lines into read, reply, star or tag state. The lines are still in 0x007D, and we choose not to restore state from there."
+        },
+        {
+          "check": "pst.{00020329-0000-0000-C000-000000000046}:ContinuMailForwarded",
+          "value": "absent",
+          "reason": "Outlook does not turn the X-Mozilla lines into read, reply, star or tag state. The lines are still in 0x007D, and we choose not to restore state from there."
+        }
+      ]
+    },
+    {
+      "case": "replied-no-time",
+      "outcome": "complete",
+      "outlookChange": [
+        {
+          "check": "pst.0x1081",
+          "value": "absent",
+          "reason": "Outlook does not turn the X-Mozilla lines into read, reply, star or tag state. The lines are still in 0x007D, and we choose not to restore state from there."
+        },
+        {
+          "check": "pst.0x1080",
+          "value": -1,
+          "reason": "Outlook does not turn the X-Mozilla lines into read, reply, star or tag state. The lines are still in 0x007D, and we choose not to restore state from there."
+        },
+        {
+          "check": "mbox.state.replied",
+          "value": false,
+          "reason": "Outlook does not turn the X-Mozilla lines into read, reply, star or tag state. The lines are still in 0x007D, and we choose not to restore state from there."
+        }
+      ]
+    },
+    {
+      "case": "reply-to-several",
+      "outcome": "complete"
+    },
+    {
+      "case": "same-file-twice",
+      "outcome": "complete"
+    },
+    {
+      "case": "sender-differs",
+      "outcome": "complete"
+    },
+    {
+      "case": "sensitivity-private",
+      "outcome": "complete"
+    },
+    {
+      "case": "smime-in-list",
+      "outcome": "complete",
+      "outlookChange": [
+        {
+          "check": "pst.0x1000",
+          "value": "The signed amount is 1,250.00 kr.\r\nBlåbær og trailing space  \r\n",
+          "reason": "Outlook shows only the first text part as the body and stores this one as a file."
+        },
+        {
+          "check": "pst.visible",
+          "value": "The signed amount is 1,250.00 kr.\nBlåbær og trailing space  \n",
+          "reason": "Outlook shows only the first text part as the body and stores this one as a file."
+        },
+        {
+          "check": "pst.attachments[1]",
+          "value": {
+            "name": "Untitled attachment 00004.txt",
+            "method": 1,
+            "sha256": "2cfa7437fe07f00cdc43dca96c52e52e9a3b872706070901204edea3495b5b22"
+          },
+          "reason": "Outlook shows only the first text part as the body and stores this one as a file."
+        },
+        {
+          "check": "mbox.parts[2].name",
+          "value": "Untitled attachment 00004.txt",
+          "reason": "Outlook shows only the first text part as the body and stores this one as a file."
+        },
+        {
+          "check": "mbox.parts[2].disposition",
+          "value": "attachment",
+          "reason": "Outlook shows only the first text part as the body and stores this one as a file."
+        },
+        {
+          "check": "mbox.structure",
+          "value": "multipart/mixed(text/plain, application/pkcs7-signature, text/plain)",
+          "reason": "Outlook keeps the parts of a signed part in a list, and nothing of the group that was signed."
+        },
+        {
+          "check": "mbox.containers",
+          "value": [
+            {
+              "parameters": {},
+              "disposition": [
+                "",
+                null,
+                {}
+              ],
+              "encoding": null,
+              "headers": {}
+            }
+          ],
+          "reason": "Outlook keeps the parts of a signed part in a list, and nothing of the group that was signed."
+        },
+        {
+          "check": "mbox.outside-parts",
+          "value": [],
+          "reason": "Outlook keeps the parts of a signed part in a list, and nothing of the group that was signed."
+        },
+        {
+          "check": "mbox.protected[1.1]",
+          "value": "absent",
+          "reason": "Outlook keeps the parts of a signed part in a list, and nothing of the group that was signed."
+        }
+      ]
+    },
+    {
+      "case": "smime-opaque",
+      "outcome": "complete"
+    },
+    {
+      "case": "smime-signed",
+      "outcome": "complete"
+    },
+    {
+      "case": "star-and-tag-star",
+      "outcome": "complete",
+      "outlookChange": [
+        {
+          "check": "pst.0x1090",
+          "value": "absent",
+          "reason": "Outlook does not turn the X-Mozilla lines into read, reply, star or tag state. The lines are still in 0x007D, and we choose not to restore state from there."
+        },
+        {
+          "check": "pst.{00020329-0000-0000-C000-000000000046}:Keywords",
+          "value": "absent",
+          "reason": "Outlook does not turn the X-Mozilla lines into read, reply, star or tag state. The lines are still in 0x007D, and we choose not to restore state from there."
+        },
+        {
+          "check": "mbox.state.starred",
+          "value": false,
+          "reason": "Outlook does not turn the X-Mozilla lines into read, reply, star or tag state. The lines are still in 0x007D, and we choose not to restore state from there."
+        },
+        {
+          "check": "mbox.state.keywords",
+          "value": [],
+          "reason": "Outlook does not turn the X-Mozilla lines into read, reply, star or tag state. The lines are still in 0x007D, and we choose not to restore state from there."
+        }
+      ]
+    },
+    {
+      "case": "star",
+      "outcome": "complete",
+      "outlookChange": [
+        {
+          "check": "pst.0x1090",
+          "value": "absent",
+          "reason": "Outlook does not turn the X-Mozilla lines into read, reply, star or tag state. The lines are still in 0x007D, and we choose not to restore state from there."
+        },
+        {
+          "check": "mbox.state.starred",
+          "value": false,
+          "reason": "Outlook does not turn the X-Mozilla lines into read, reply, star or tag state. The lines are still in 0x007D, and we choose not to restore state from there."
+        }
+      ]
+    },
+    {
+      "case": "subject-400",
+      "outcome": "complete-with-limitations"
+    },
+    {
+      "case": "subject-emoji-252",
+      "outcome": "complete-with-limitations"
+    },
+    {
+      "case": "subject-whitespace",
+      "outcome": "complete"
+    },
+    {
+      "case": "tag-named-star",
+      "outcome": "complete",
+      "outlookChange": [
+        {
+          "check": "pst.{00020329-0000-0000-C000-000000000046}:Keywords",
+          "value": "absent",
+          "reason": "Outlook does not turn the X-Mozilla lines into read, reply, star or tag state. The lines are still in 0x007D, and we choose not to restore state from there."
+        },
+        {
+          "check": "mbox.state.keywords",
+          "value": [],
+          "reason": "Outlook does not turn the X-Mozilla lines into read, reply, star or tag state. The lines are still in 0x007D, and we choose not to restore state from there."
+        }
+      ]
+    },
+    {
+      "case": "tags-default",
+      "outcome": "complete",
+      "outlookChange": [
+        {
+          "check": "pst.{00020329-0000-0000-C000-000000000046}:Keywords",
+          "value": "absent",
+          "reason": "Outlook does not turn the X-Mozilla lines into read, reply, star or tag state. The lines are still in 0x007D, and we choose not to restore state from there."
+        },
+        {
+          "check": "mbox.state.keywords",
+          "value": [],
+          "reason": "Outlook does not turn the X-Mozilla lines into read, reply, star or tag state. The lines are still in 0x007D, and we choose not to restore state from there."
+        }
+      ]
+    },
+    {
+      "case": "text-arabic",
+      "outcome": "complete"
+    },
+    {
+      "case": "text-combining",
+      "outcome": "complete"
+    },
+    {
+      "case": "text-danish",
+      "outcome": "complete"
+    },
+    {
+      "case": "text-image-text",
+      "outcome": "complete",
+      "outlookChange": [
+        {
+          "check": "pst.0x1000",
+          "value": "Text above the picture",
+          "reason": "Outlook shows only the first text part as the body and stores this one as a file."
+        },
+        {
+          "check": "pst.visible",
+          "value": "Text above the picture",
+          "reason": "Outlook shows only the first text part as the body and stores this one as a file."
+        },
+        {
+          "check": "pst.attachments[1]",
+          "value": {
+            "name": "Untitled attachment 00054.txt",
+            "method": 1,
+            "sha256": "805f2531c1244dcc5dfceb292a4b2d86217e992b8265651b635298f5d9fd747c"
+          },
+          "reason": "Outlook shows only the first text part as the body and stores this one as a file."
+        },
+        {
+          "check": "mbox.parts[1].disposition",
+          "value": "attachment",
+          "reason": "Outlook stores the picture between the texts as an ordinary file."
+        },
+        {
+          "check": "mbox.parts[2].name",
+          "value": "Untitled attachment 00054.txt",
+          "reason": "Outlook shows only the first text part as the body and stores this one as a file."
+        },
+        {
+          "check": "mbox.parts[2].disposition",
+          "value": "attachment",
+          "reason": "Outlook shows only the first text part as the body and stores this one as a file."
+        }
+      ]
+    },
+    {
+      "case": "text-japanese",
+      "outcome": "complete"
+    },
+    {
+      "case": "truncated-attachment",
+      "outcome": "complete",
+      "outlookChange": [
+        {
+          "check": "pst.attachments[0].content",
+          "value": "ff96a7b3a8617fbc77b5890f7f5f68ff8efdb77e7eeb4b974afd1617fe5a25c9",
+          "reason": "Outlook stores the whole Base64 groups and drops the cut one."
+        },
+        {
+          "check": "mbox.parts[1].content",
+          "value": "ff96a7b3a8617fbc77b5890f7f5f68ff8efdb77e7eeb4b974afd1617fe5a25c9",
+          "reason": "Outlook stores the whole Base64 groups and drops the cut one."
+        }
+      ]
+    },
+    {
+      "case": "undisclosed",
+      "outcome": "complete"
+    },
+    {
+      "case": "unread",
+      "outcome": "complete",
+      "outlookChange": [
+        {
+          "check": "pst.0x0E07",
+          "value": {
+            "mask": 61,
+            "value": 1
+          },
+          "reason": "Outlook does not turn the X-Mozilla lines into read, reply, star or tag state. The lines are still in 0x007D, and we choose not to restore state from there."
+        },
+        {
+          "check": "mbox.state.read",
+          "value": true,
+          "reason": "Outlook does not turn the X-Mozilla lines into read, reply, star or tag state. The lines are still in 0x007D, and we choose not to restore state from there."
+        }
+      ]
+    },
+    {
+      "case": "zero-byte-attachment",
+      "outcome": "complete"
+    }
+  ]
+}

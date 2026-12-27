@@ -1,0 +1,15 @@
+X-Mozilla-Status: 0001
+X-Mozilla-Status2: 00000000
+Received: from mail.example.com by mx.example.org with ESMTPS id q50;
+	Tue, 05 Mar 2024 10:50:05 +0100
+From: Anna Example <anna@example.com>
+To: Bo Example <bo@example.org>
+Subject: Only a file
+Date: Tue, 05 Mar 2024 10:50:00 +0100
+Message-ID: <attachment-only@example.com>
+MIME-Version: 1.0
+Content-Type: application/pdf; name="only.pdf"
+Content-Disposition: attachment; filename="only.pdf"
+Content-Transfer-Encoding: base64
+
+JVBERi0xLjQgc3ludGhldGljDQoA/4AgZW5k
