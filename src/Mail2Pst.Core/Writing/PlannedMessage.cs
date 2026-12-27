@@ -12,4 +12,6 @@ public class PlannedMessage
 {
     public MailMessage Message { get; set; } = new();
     public IReadOnlyList<string> TargetFolderPath { get; set; } = System.Array.Empty<string>();
+    /// <summary>Where the mail would be if the option for junk had not moved it.</summary>
+    internal IReadOnlyList<string>? MovedFrom { get; init; }
 }

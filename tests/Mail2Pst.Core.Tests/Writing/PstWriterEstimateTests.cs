@@ -36,15 +36,15 @@ public class PstWriterEstimateTests
     }
 
     [Fact]
-    public void Subject_CountedAsUtf16_TwoBytesPerChar()
+    public void Subject_CountedThreeTimesAsUtf16()
     {
         // Two messages differing ONLY by a 5-char subject. The per-message overhead cancels in
-        // the difference, isolating the subject cost: UTF-16 → 2 bytes/char → delta == 10.
-        // Old code counted .Length (×1) → delta == 5 → FAILS.
+        // the difference, isolating the subject cost: UTF-16, and stored three times (subject, subject without
+        // its mark, topic) → 6 bytes/char → delta == 30.
         long withSubject = PstWriter.EstimateMessageSize(Msg(subject: "ABCDE"));
         long withoutSubject = PstWriter.EstimateMessageSize(Msg(subject: ""));
 
-        Assert.Equal(10, withSubject - withoutSubject);
+        Assert.Equal(30, withSubject - withoutSubject);
     }
 
     [Fact]

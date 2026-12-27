@@ -29,6 +29,59 @@ public class PstWriterAttachmentLimitTests
     }
 
     [Fact]
+    public void CombinedAttachmentLimit_SkipsBeforeReadingPayloadOrRotatingPart()
+    {
+        var dir = Directory.CreateTempSubdirectory();
+        try
+        {
+            var normal = new PlannedMessage { TargetFolderPath = new[] { "Mail" },
+                Message = new MailMessage { Subject = "ok", Source = new SourceReference() } };
+            var huge = new PlannedMessage { TargetFolderPath = new[] { "Mail" },
+                Message = new MailMessage { Subject = "large", Source = new SourceReference(),
+                    Attachments = Enumerable.Range(0, 2).Select(i => new MailAttachment
+                    {
+                        FileName = $"part{i}.bin",
+                        Content = AttachmentContent.FromLengthOnly(1L << 30)
+                    }).ToList() } };
+            var plan = new PstOutputPlan { Name = "Mail", MaxSizeBytes = 10_000_000 };
+            var report = new ConversionReport();
+            var outputs = new PstWriter().WritePlan(plan, new[] { normal, huge }, dir.FullName, report);
+            Assert.Equal(1, report.ConvertedCount);
+            Assert.Equal(1, report.SkippedCount);
+            Assert.Equal("Mail.pst", Path.GetFileName(Assert.Single(outputs)));
+        }
+        finally { dir.Delete(true); }
+    }
+
+    [Fact]
+    public void CombinedCalendarLimit_SkipsBeforeInvokingEitherWriter()
+    {
+        var dir = Directory.CreateTempSubdirectory();
+        try
+        {
+            // Reuse the same buffer to represent a two GiB aggregate without allocating it.
+            var one = new CalendarAttachment(CalendarAttachmentKind.InlineBytes, "a.bin",
+                "application/octet-stream", new byte[1024 * 1024], null, null);
+            var many = Enumerable.Repeat(one, 2048).ToArray();
+            var task = new PlannedTask { TargetFolderPath = new[] { "Tasks" },
+                Task = new TaskRecord { SourceId = "task", Attachments = many } };
+            var meeting = new PlannedAppointment { TargetFolderPath = new[] { "Calendar" },
+                Appointment = new AppointmentRecord { SourceId = "meeting", Attachments = many } };
+            var writer = new PstWriter
+            {
+                WriteTaskCore = (_, _, _) => throw new InvalidOperationException("unexpected task write"),
+                WriteAppointmentCore = (_, _, _) => throw new InvalidOperationException("unexpected appointment write")
+            };
+            var report = new ConversionReport();
+            writer.WritePlan(new PstOutputPlan { Name = "Archive" }, [], [], [], [task], [], [meeting], [],
+                dir.FullName, report);
+            Assert.Equal(1, report.TasksSkipped);
+            Assert.Equal(1, report.AppointmentsSkipped);
+        }
+        finally { dir.Delete(true); }
+    }
+
+    [Fact]
     public void IsRecoverableWriteError_True_ForAttachmentTooLarge()
     {
         var ex = new AttachmentTooLargeException("big.bin", (long)int.MaxValue + 1);

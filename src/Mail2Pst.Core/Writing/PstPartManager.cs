@@ -10,6 +10,7 @@ using Mail2Pst.Core;
 using Mail2Pst.Core.Config;
 using Mail2Pst.Core.Models;
 using Mail2Pst.Core.OutlookCategories;
+using Mail2Pst.Core.Reporting;
 using PSTFileFormat;
 
 namespace Mail2Pst.Core.Writing;
@@ -36,16 +37,20 @@ internal sealed class PstPartManager
     private readonly Action<PSTFile, PSTFolder, TaskRecord> _writeTask;
     private readonly Action<PSTFile, PSTFolder, AppointmentRecord> _writeAppointment;
     private readonly long _emptyStoreSize;
-    private readonly byte[]? _categoryListFaiXml;   // baked into each part's Calendar folder; null = skip
 
     private readonly List<string> _outputFiles = new();
     private readonly Dictionary<string, PSTFolder> _folders = new();
+    private readonly Dictionary<uint, Dictionary<string, NodeID>> _names = new();     // by the ID of the folder that they are in
+    // Every call of TopOfPersonalFolders gives a copy of its own, and one would undo the changes of the other.
+    private PSTFolder? _top;
+    private PSTFolder Top => _top ??= _file!.TopOfPersonalFolders;
     private readonly HashSet<PSTFolder> _dirtyFolders = new(ReferenceEqualityComparer.Instance);
     private PSTFile? _file;
     private string _currentPath = "";
     private int _partNumber = 1;
     private long _estimatedContentBytes;   // per-part; reset on split
     private int _messagesInCurrentPart;
+    private bool _fullAtCheckpoint;
     private int _messagesSinceCheck;
 
     public PstPartManager(string groupName, string outputDirectory,
@@ -53,8 +58,7 @@ internal sealed class PstPartManager
         Action<PSTFile, PSTFolder, MailMessage> writeMessage,
         Action<PSTFile, PSTFolder, ContactRecord> writeContact,
         Action<PSTFile, PSTFolder, TaskRecord>? writeTask = null,
-        Action<PSTFile, PSTFolder, AppointmentRecord>? writeAppointment = null,
-        byte[]? categoryListFaiXml = null)
+        Action<PSTFile, PSTFolder, AppointmentRecord>? writeAppointment = null)
     {
         _groupName = groupName;
         _outputDirectory = outputDirectory;
@@ -64,13 +68,28 @@ internal sealed class PstPartManager
         _writeContact = writeContact;
         _writeTask = writeTask ?? ((_, _, _) => { });
         _writeAppointment = writeAppointment ?? ((_, _, _) => { });
-        _categoryListFaiXml = categoryListFaiXml;
-        // From-scratch creation (PSTFile.CreateEmptyStore) seeds every part; the template
+        // From-scratch creation (PSTFile.CreateNewStore) seeds every part; the template
         // copy is retired. The initial on-disk size is the constant empty-store size.
         _emptyStoreSize = PSTFile.EmptyStoreSizeBytes;
     }
 
     public IReadOnlyList<string> OutputFiles => _outputFiles;
+    internal Action<PlannedMessage>? Seen { get; init; }
+    internal Action<PSTFile, PSTFolder, Dictionary<string, PSTFolder>, bool, bool>? WriteSearches { get; init; }
+    internal PartCategories? Categories { get; init; }
+    internal CalendarColours? CalendarColours { get; init; }
+    internal OriginalFolderNames? FolderNames { get; init; }
+    internal OutgoingViews? OutgoingViews { get; init; }
+    /// <summary>Whether reminders ring and tasks and flags are in the To-Do List when the PST is opened.</summary>
+    internal bool ToDoBar { get; init; }
+    private readonly List<ToDoBar.Item> _toDo = [];
+    private long _toDoBytes;      // of their texts, in the table of the To-Do List
+    private const int BytesInBlock = 4096;      // texts of any length fill at least half of a block
+    private static readonly PropertyID[] TextsInToDoList = [PropertyID.PidTagMessageClass, PropertyID.PidTagSubject, PropertyID.PidTagSentRepresentingName, (PropertyID)0x0E03, (PropertyID)0x0E04];
+    /// <summary>For every finished part. Null for one without a list.</summary>
+    internal List<ExpectedCategories?> ExpectedCategories { get; } = [];
+    /// <summary>For every finished part: the folders that must have the view with the recipient.</summary>
+    internal List<IReadOnlySet<uint>> ExpectedViews { get; } = [];
     public string CurrentPath => _currentPath;
     public bool CheckpointDue => _messagesSinceCheck >= _checkIntervalMessages;
 
@@ -83,7 +102,7 @@ internal sealed class PstPartManager
     public void Begin(IReadOnlyList<FolderToPrecreate> foldersToPrecreate)
     {
         ValidateFolderInventory(foldersToPrecreate);   // fail before touching the filesystem
-        EnsureOutputDoesNotExist();                    // fail before overwriting a pre-existing output PST
+        EnsureOutputDoesNotExist(_groupName, _outputDirectory);                    // fail before overwriting a pre-existing output PST
 
         _currentPath = StartNewFile(_groupName, null, _outputDirectory);
         _outputFiles.Add(_currentPath);
@@ -94,17 +113,16 @@ internal sealed class PstPartManager
         _file.BeginSavingChanges();
         foreach (FolderToPrecreate folder in foldersToPrecreate)
             GetOrCreateFolder(folder.Path, folder.Type);   // GuardLeafClass is the second line of defense
-        StampCategoryFai();
     }
 
-    // Stamp the CategoryList FAI into this part's Calendar folder (creating an empty IPF.Appointment
-    // "Calendar" folder if the store has none — a mail-only store). No-op when there is no colour plan.
-    // Called once per part, right after the part is opened and BeginSavingChanges is active.
+    // Finalize the list only after the last item of this part is known.
     private void StampCategoryFai()
     {
-        if (_categoryListFaiXml is null || _categoryListFaiXml.Length == 0) return;
+        var list = Categories?.FinishPart();
+        ExpectedCategories.Add(list?.Expected);
+        if (list is not var (xml, originals, _)) return;
         PSTFolder calendar = EnsureCalendarFolder();
-        CategoryListFaiWriter.Stamp(_file!, calendar, _categoryListFaiXml);
+        CategoryListFaiWriter.Stamp(_file!, calendar, xml, originals);
     }
 
     // Ensure a dedicated TOP-LEVEL "Calendar" (IPF.Appointment) folder to host the FAI, matching the
@@ -123,13 +141,13 @@ internal sealed class PstPartManager
     // distinguished by container class. Outlook tolerates this; we do not attempt to rename or merge.
     private PSTFolder EnsureCalendarFolder()
     {
-        PSTFolder top = _file!.TopOfPersonalFolders;
+        PSTFolder top = Top;
         PSTFolder? existing = top.FindChildFolder("Calendar");
         if (existing is not null &&
             string.Equals(existing.ContainerClass,
                 PSTFolder.GetContainerClass(FolderItemTypeName.Appointment), StringComparison.Ordinal))
             return existing;
-        return top.CreateChildFolder("Calendar", FolderItemTypeName.Appointment);
+        return Create(top, "Calendar", FolderItemTypeName.Appointment);
     }
 
     // Pre-flight: reject an empty path or the same path requested as two different item types BEFORE any
@@ -144,30 +162,26 @@ internal sealed class PstPartManager
             string key = FolderPathKey.Join(folder.Path);
             if (seen.TryGetValue(key, out FolderItemTypeName existing) && existing != folder.Type)
                 throw new ConfigValidationException(
-                    $"Folder '{string.Join("/", folder.Path)}' is requested as both {existing} and {folder.Type}.");
+                    $"Folder '{FolderPathDisplay.Join(folder.Path)}' is requested as both {existing} and {folder.Type}.");
             seen[key] = folder.Type;
         }
     }
 
-    /// <summary>Fail-fast guard: refuse to overwrite a pre-existing output PST. <see cref="Begin"/>
-    /// creates the first part with <c>PSTFile.CreateEmptyStore</c> (which truncates via
-    /// <c>FileMode.Create</c>), and a later cancel/fatal deletes the current part — so silently
-    /// overwriting a prior good PST would destroy it on an aborted re-run. We refuse instead, before
-    /// any file is created. Throws before <see cref="StartNewFile"/>, so <c>_currentPath</c> stays
-    /// empty and the fatal-cleanup <see cref="DeleteCurrentPart"/> is a no-op.
+    /// <summary>Give an early diagnostic for existing outputs. Exclusive creation and
+    /// non-replacing renames also protect files that appear after this check.
     /// Checks the single-file name (<c>Name.pst</c>) and — because a prior run may have split into
     /// <c>Name-1.pst</c>, <c>Name-2.pst</c>, … and we cannot know up front how many parts this run
     /// makes — any converter-owned split part by pattern.</summary>
-    private void EnsureOutputDoesNotExist()
+    internal static void EnsureOutputDoesNotExist(string groupName, string outputDirectory)
     {
-        string singlePath = ResolveOutputPath(_groupName, partNumber: null, _outputDirectory);
+        string singlePath = ResolveOutputPath(groupName, partNumber: null, outputDirectory);
         if (File.Exists(singlePath))
             throw new ConfigValidationException(
                 $"Output file '{singlePath}' already exists. Remove it or choose a different output " +
                 "directory, then run the conversion again.");
 
         string dir = Path.GetDirectoryName(singlePath)!;   // = the resolved full output directory
-        string? existingPart = FindExistingSplitPart(dir, _groupName);
+        string? existingPart = FindExistingSplitPart(dir, groupName);
         if (existingPart is not null)
             throw new ConfigValidationException(
                 $"An output file from a previous run ('{existingPart}') already exists. Remove it or " +
@@ -191,22 +205,44 @@ internal sealed class PstPartManager
         return null;
     }
 
-    public bool ShouldSplitBefore(long messageSize) =>
-        _maxSizeBytes.HasValue && _messagesInCurrentPart > 0 &&
-        _emptyStoreSize + _estimatedContentBytes + messageSize >= _maxSizeBytes;
+    /// <param name="path">The folder of the next item.</param>
+    /// <param name="items">How many must be in the same part.</param>
+    public bool ShouldSplitBefore(IReadOnlyList<string> path, long messageSize, int items = 1) =>
+        _messagesInCurrentPart > 0 && (HasFullTable(path, items) || _maxSizeBytes.HasValue &&
+        (_fullAtCheckpoint || _emptyStoreSize + _estimatedContentBytes + messageSize >= _maxSizeBytes));
+
+    /// <summary>So many items of this size together can be in one part.</summary>
+    internal bool Fits(long size, int items) => BlocksOfItem * (long)items < MostBlocks && (!_maxSizeBytes.HasValue || _emptyStoreSize + size < _maxSizeBytes);
+
+    /// <summary>The table of a folder cannot have more blocks. A normal mail takes about 400 bytes there, so that is more than a million mails.</summary>
+    internal int MostBlocks { get; init; } = ushort.MaxValue + 1;
+    // The most that a row can add: up to 18 texts and values of at most 3,580 bytes, two in a block, and the list of the rows.
+    private const int BlocksOfItem = 16;
+
+    private bool HasFullTable(IReadOnlyList<string> path, int items)
+    {
+        // The rows of the To-Do List come from all folders, and are written when the part ends.
+        if (_toDoBytes / BytesInBlock + BlocksOfItem * (long)items >= MostBlocks) return true;
+        bool above = FolderSegment.IsInFolderAbove(path[^1]);
+        PSTFolder? folder = above && path.Count == 1 ? Top : _folders.GetValueOrDefault(FolderPathKey.Join(above ? [.. path.SkipLast(1)] : path));
+        return folder?.GetContentsTable() is { } table && table.Heap.DataTree.DataBlockCount + BlocksOfItem * (long)items >= MostBlocks;
+    }
+    internal PSTFile Current => _file!;
 
     /// <summary>Predictive split: flushes the current part, then starts the next.</summary>
     public void FlushAndSplit()
     {
-        SaveDirtyFolders();
-        _file!.EndSavingChanges();
+        Finish(splitting: true);
         StartNextPartAfterFlush();
     }
 
     public void Write(IReadOnlyList<string> path, MailMessage message)
     {
         PSTFolder folder = GetOrCreateFolder(path, FolderItemTypeName.Note);
+        Categories?.Identify(message);
         _writeMessage(_file!, folder, message);
+        Categories?.Add(message);
+        if (message.IsFlagged || message.FollowUp is not null || message.Meeting?.Reminder is not null) ToDo(folder);
         _dirtyFolders.Add(folder);
     }
 
@@ -214,6 +250,16 @@ internal sealed class PstPartManager
     {
         PSTFolder folder = GetOrCreateFolder(path, FolderItemTypeName.Contact);
         _writeContact(_file!, folder, contact);
+        if (contact.OfOutlook.Count > 0) ToDo(folder);      // it can have a flag or a reminder of Outlook
+        Categories?.AddContact(TagIdentity.Exact(contact.Categories, contact.UserFields));
+        _dirtyFolders.Add(folder);
+    }
+
+    public void WriteGroup(IReadOnlyList<string> path, ContactGroup group, Action<PSTFile, PSTFolder, ContactGroup> write)
+    {
+        PSTFolder folder = GetOrCreateFolder(path, FolderItemTypeName.Contact);
+        write(_file!, folder, group);
+        if (group.OfOutlook.Count > 0) ToDo(folder);
         _dirtyFolders.Add(folder);
     }
 
@@ -221,6 +267,8 @@ internal sealed class PstPartManager
     {
         PSTFolder folder = GetOrCreateFolder(path, FolderItemTypeName.Task);
         _writeTask(_file!, folder, task);
+        ToDo(folder);
+        Categories?.AddCalendar(TagIdentity.Exact(task.Categories, task.UserFields));
         _dirtyFolders.Add(folder);
     }
 
@@ -228,7 +276,20 @@ internal sealed class PstPartManager
     {
         PSTFolder folder = GetOrCreateFolder(path, FolderItemTypeName.Appointment);
         _writeAppointment(_file!, folder, appt);
+        ToDo(folder);
+        Categories?.AddCalendar(TagIdentity.Exact(appt.Categories, appt.UserFields));
         _dirtyFolders.Add(folder);
+    }
+
+    // The item that was just written to this folder.
+    private void ToDo(PSTFolder folder)
+    {
+        if (!ToDoBar || folder.GetContentsTable() is not { RowCount: > 0 } table) return;
+        int row = table.RowCount - 1;
+        _toDo.Add(new(folder.NodeID.Value, table.GetRowID(row)));
+        _toDoBytes += 16 + 2 * folder.DisplayName.Length;
+        foreach (PropertyID text in TextsInToDoList)
+            if (table.FindColumnIndexByPropertyTag(text, PropertyTypeName.PtypString) is >= 0 and var column) _toDoBytes += Math.Min(HeapOnNode.MaximumAllocationLength, table.GetPropertyValue(row, column)?.Length ?? 0);
     }
 
     public void OnWritten(long messageSize)
@@ -257,38 +318,35 @@ internal sealed class PstPartManager
         _file!.EndSavingChanges();
     }
 
-    /// <summary>
-    /// PRECONDITION: Flush() was just called. Splits if the part reached the cap (returns
-    /// true), else resumes saving (returns false). POSTCONDITION (both branches): the part
-    /// is in an active BeginSavingChanges state, ready for more writes or Finish().
-    /// </summary>
-    public bool TrySplitOrResumeAfterFlush()
+    // Called after Flush. Defer rotation until ShouldSplitBefore sees another item,
+    // otherwise a full final checkpoint creates an empty trailing PST.
+    public void ResumeAfterFlush()
     {
-        long size = Math.Max(_file!.BaseStream.Length, _emptyStoreSize + _estimatedContentBytes);
-        if (_maxSizeBytes.HasValue && size >= _maxSizeBytes.Value)
-        {
-            StartNextPartAfterFlush();   // opens the next part with BeginSavingChanges active
-            return true;
-        }
+        _fullAtCheckpoint = _maxSizeBytes.HasValue && _file!.BaseStream.Length >= _maxSizeBytes.Value;
         _messagesSinceCheck = 0;
-        _file.BeginSavingChanges();
-        return false;
+        _file!.BeginSavingChanges();
     }
 
-    public void Finish()
+    public void Finish(bool splitting = false)
     {
         SaveDirtyFolders();
+        ExpectedViews.Add(OutgoingViews?.Write(_file!, _folders) ?? new HashSet<uint>());
+        StampCategoryFai();
+        WriteSearches?.Invoke(_file!, Top, _folders, _partNumber == 1, splitting);
+        if (ToDoBar) Writing.ToDoBar.Write(_file!, Top, _toDo);
         _file!.EndSavingChanges();
     }
 
-    /// <summary>Closes the current handle. Idempotent: nulls the field so a double Close() is a no-op.</summary>
+    /// <summary>Closes the current handle. Idempotent: nulls the field first, so a second Close() is a
+    /// no-op even when the first one failed (the last buffered write happens on close).</summary>
     public void Close()
     {
-        _file?.CloseFile();
+        PSTFile? file = _file;
         _file = null;
+        file?.CloseFile();
     }
 
-    public void DeleteCurrentPart() => TryDeletePart(_currentPath);
+    public bool DeleteCurrentPart() => TryDeletePart(_currentPath);
 
     /// <summary>Measurement-only [§7]: aggregate this part's durable-memory residency from live state.</summary>
     internal Mail2Pst.Core.Diagnostics.DurableMemoryReport SnapshotDurableMemory(int messagesWritten)
@@ -307,8 +365,7 @@ internal sealed class PstPartManager
     // the last-good part intact rather than half-initialised.
     private void StartNextPartAfterFlush()
     {
-        _file!.CloseFile();
-        _file = null;
+        Close();   // on failure _currentPath still names this part, so the caller removes it
 
         // The just-closed part is complete. There is no in-progress part until the next one
         // opens; clear _currentPath so an abort mid-split targets nothing (see DeleteCurrentPart).
@@ -321,7 +378,7 @@ internal sealed class PstPartManager
             string part1 = ResolveOutputPath(_groupName, 1, _outputDirectory);
             try
             {
-                TransientFileRetry.Run(() => File.Move(completedPath, part1, overwrite: true));
+                TransientFileRetry.Run(() => File.Move(completedPath, part1));
             }
             catch (IOException ex)
             {
@@ -330,7 +387,7 @@ internal sealed class PstPartManager
                 // clear, attributable message instead of a bare File.Move failure. The initial
                 // part still exists under its original name (the move failed) and is kept.
                 throw new IOException(
-                    $"Failed to rename '{completedPath}' to '{part1}' while starting split part 2.", ex);
+                    $"Failed to rename '{completedPath}' to '{part1}' while starting split part 2.", ex).Shown();
             }
             _outputFiles[0] = part1;
         }
@@ -352,12 +409,16 @@ internal sealed class PstPartManager
             _outputFiles.Add(nextPath);
             _file = nextFile;
             _folders.Clear();
+            _names.Clear();
+            _toDo.Clear();
+            _toDoBytes = 0;
+            _top = null;
             _dirtyFolders.Clear();
+            _fullAtCheckpoint = false;
             _estimatedContentBytes = 0;
             _messagesSinceCheck = 0;
             _messagesInCurrentPart = 0;
             opened = true;
-            StampCategoryFai();   // stamp the new part's Calendar folder
         }
         finally
         {
@@ -367,7 +428,8 @@ internal sealed class PstPartManager
                 // handle and delete the orphan template copy (if StartNewFile got that far) so
                 // a failed split leaves no stray blank part. _currentPath stays "" so the
                 // completed parts already on disk are preserved by the caller's fatal cleanup.
-                nextFile?.CloseFile();
+                try { nextFile?.CloseFile(); }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { /* The failure that stopped the split is already propagating. */ }
                 if (nextPath.Length > 0) TryDeletePart(nextPath);
             }
         }
@@ -376,7 +438,7 @@ internal sealed class PstPartManager
     private string StartNewFile(string groupName, int? partNumber, string outputDirectory)
     {
         string fullPath = ResolveOutputPath(groupName, partNumber, outputDirectory);
-        TransientFileRetry.Run(() => PSTFile.CreateEmptyStore(fullPath));
+        TransientFileRetry.Run(() => PSTFile.CreateNewStore(fullPath));
         return fullPath;
     }
 
@@ -397,7 +459,7 @@ internal sealed class PstPartManager
         if (path.Count == 0)
             throw new InvalidOperationException("GetOrCreateFolder requires a non-empty path.");
 
-        PSTFolder current = _file!.TopOfPersonalFolders;
+        PSTFolder current = Top;
         var prefix = new List<string>(path.Count);
         for (int i = 0; i < path.Count; i++)
         {
@@ -405,6 +467,7 @@ internal sealed class PstPartManager
             prefix.Add(segment);
             string key = FolderPathKey.Join(prefix);
             bool isLeaf = i == path.Count - 1;
+            if (isLeaf && FolderSegment.IsInFolderAbove(segment)) return current;
             // Leaf carries the requested item type; parents are containers (Note default is fine).
             FolderItemTypeName segType = isLeaf ? itemType : FolderItemTypeName.Note;
 
@@ -413,12 +476,36 @@ internal sealed class PstPartManager
                 GuardLeafClass(isLeaf, segType, cached, key);
                 current = cached; continue;
             }
-            PSTFolder? existing = current.FindChildFolder(segment);
+            // A second folder with this name is always a new one, and is never found in place of the first.
+            string name = FolderSegment.Name(segment);
+            PSTFolder? existing = FolderSegment.IsNumbered(segment) ? null : Find(current, name);
+            if (existing is not null && _folders.Any(f => FolderSegment.IsNumbered(f.Key[(f.Key.LastIndexOf('\0') + 1)..]) && f.Value.NodeID.Value == existing.NodeID.Value)) existing = null;
             if (existing != null) GuardLeafClass(isLeaf, segType, existing, key);
-            current = existing ?? current.CreateChildFolder(segment, segType);
+            current = existing ?? Create(current, name, segType);
             _folders[key] = current; // cache EVERY level, not just the leaf
+            if (isLeaf) CalendarColours?.Write(_file!, current, key);
+            FolderNames?.Write(_file!, current, key);
         }
         return current;
+    }
+
+    // The first folder with each name in a folder. To ask the table of the folder each time takes longer the more folders are in it.
+    private Dictionary<string, NodeID> NamesIn(PSTFolder folder)
+    {
+        if (_names.TryGetValue(folder.NodeID.Value, out var names)) return names;
+        _names[folder.NodeID.Value] = names = new(StringComparer.Ordinal);
+        foreach (PSTFolder child in folder.GetChildFolders()) names.TryAdd(child.DisplayName ?? "", child.NodeID);
+        return names;
+    }
+
+    private PSTFolder? Find(PSTFolder folder, string name) => NamesIn(folder).TryGetValue(name, out NodeID? id) ? _file!.GetFolder(id) : null;
+
+    private PSTFolder Create(PSTFolder folder, string name, FolderItemTypeName type)
+    {
+        var names = NamesIn(folder);
+        PSTFolder made = folder.CreateChildFolder(name, type);
+        names.TryAdd(name, made.NodeID);
+        return made;
     }
 
     // Two-way guard: a reused leaf's container class must match the requested item type
@@ -440,10 +527,11 @@ internal sealed class PstPartManager
                 $"Folder '{key}' already exists as '{folder.ContainerClass}'; cannot reuse it as '{expected}'.");
     }
 
-    private static void TryDeletePart(string path)
+    private static bool TryDeletePart(string path)
     {
-        try { if (File.Exists(path)) File.Delete(path); }
-        catch (IOException) { }
-        catch (UnauthorizedAccessException) { }
+        if (string.IsNullOrEmpty(path)) return false;
+        try { File.Delete(path); return true; }
+        catch (IOException) { return false; }
+        catch (UnauthorizedAccessException) { return false; }
     }
 }

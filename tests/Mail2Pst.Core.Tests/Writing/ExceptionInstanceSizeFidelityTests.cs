@@ -38,11 +38,9 @@ public class ExceptionInstanceSizeFidelityTests
                 DaysOfWeek = new[] { DayOfWeek.Wednesday },
                 EndKind = RecurrenceEndKind.Count,
                 Count = 6,
-                LastInstanceStartUtc = new DateTime(2026, 8, 5, 7, 0, 0, DateTimeKind.Utc),
+                LastDay = new DateTime(2026, 8, 5),
                 FirstStartUtc = new DateTime(2026, 7, 1, 7, 0, 0, DateTimeKind.Utc),
                 FirstStartLocal = new DateTime(2026, 7, 1, 7, 0, 0, DateTimeKind.Utc),
-                TimeZone = TimeZoneInfo.Utc,
-                OriginatingTimeZoneId = "UTC",
             },
             Exceptions = new[]
             {
@@ -53,8 +51,7 @@ public class ExceptionInstanceSizeFidelityTests
                         new DateTime(2026, 7, 8, 7, 0, 0, DateTimeKind.Unspecified), "UTC", false),
                     NewStartUtc = new DateTime(2026, 7, 8, 9, 0, 0, DateTimeKind.Utc),
                     NewEndUtc = new DateTime(2026, 7, 8, 9, 30, 0, DateTimeKind.Utc),
-                    Subject = "Standup MOVED",
-                    ChangeFlags = AppointmentExceptionChangeFlags.Subject | AppointmentExceptionChangeFlags.StartEnd,
+                    Subject = "Standup MOVED"
                 },
             },
         };

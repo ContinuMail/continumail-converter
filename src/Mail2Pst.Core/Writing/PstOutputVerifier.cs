@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #nullable enable
+using Mail2Pst.Core.Reporting;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -45,7 +46,7 @@ internal static class PstOutputVerifier
                     // Do NOT narrow this to IOException — that would drop the filename context
                     // for corruption failures.
                     throw new InvalidDataException(
-                        $"Failed to open output PST '{path}' for verification.", ex);
+                        $"Failed to open output PST '{path}' for verification.", ex).Shown();
                 }
             }
             finally
@@ -58,7 +59,7 @@ internal static class PstOutputVerifier
         {
             throw new InvalidDataException(
                 $"PST verification failed: expected {expectedMessageCount} message(s) across " +
-                $"{outputFiles.Count} file(s) but found {total}.");
+                $"{outputFiles.Count} file(s) but found {total}.").Shown();
         }
     }
 

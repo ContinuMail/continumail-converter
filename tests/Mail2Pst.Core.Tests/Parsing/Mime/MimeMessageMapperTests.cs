@@ -15,10 +15,92 @@ namespace Mail2Pst.Core.Tests.Parsing.Mime;
 
 public class MimeMessageMapperTests
 {
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ReleaseGate_SpillDuringDecodeTransfersOwnershipOnlyOnSuccess(bool complete)
+    {
+        string path = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString());
+        AttachmentContent? content = null;
+        using (var stream = new AttachmentBuffer(4, () => path))
+        {
+            stream.Write(new byte[] { 1, 2, 3 });
+            Assert.False(File.Exists(path));
+            stream.WriteByte(4);
+            Assert.True(File.Exists(path));
+            stream.WriteByte(5);
+            if (complete) content = stream.Complete();
+        }
+        using (content)
+        {
+            Assert.Equal(complete, File.Exists(path));
+            if (content != null) Assert.Equal(new byte[] { 1, 2, 3, 4, 5 }, content.ReadAllBytes());
+        }
+        Assert.False(File.Exists(path));
+    }
+
     private static readonly SourceReference Src = new() { SourcePath = "x.eml", Identifier = "#1" };
 
     private static MailMessage Map(MimeMessage mime, List<string>? warnings = null) =>
         new MimeMessageMapper().Map(mime, Src, warnings ?? new List<string>());
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void SpillFailure_AbortsAndCleansEarlierAttachments(bool embedded)
+    {
+        var dir = Directory.CreateTempSubdirectory();
+        try
+        {
+            string first = Path.Combine(dir.FullName, "first");
+            string collision = Path.Combine(dir.FullName, "existing");
+            File.WriteAllText(collision, "keep");
+            int attempts = 0;
+            var mapper = new MimeMessageMapper(tempFileThresholdBytes: 1)
+            {
+                NewTempPath = () => ++attempts == 1 ? first : collision
+            };
+            using var mime = new MimeMessage();
+            var body = new BodyBuilder { TextBody = "body" };
+            body.Attachments.Add("first.bin", new byte[] { 1 });
+            if (embedded)
+                body.Attachments.Add(new MessagePart
+                {
+                    Message = new MimeMessage { Body = new TextPart("plain") { Text = "nested" } },
+                    ContentDisposition = new ContentDisposition(ContentDisposition.Attachment)
+                });
+            else
+                body.Attachments.Add("second.bin", new byte[] { 2 });
+            mime.Body = body.ToMessageBody();
+
+            var warnings = new List<string>();
+            var error = Assert.Throws<AttachmentSpillException>(() => mapper.Map(mime, Src, warnings));
+            Assert.IsAssignableFrom<IOException>(error.InnerException);
+            Assert.Equal(2, attempts);
+            Assert.Empty(warnings);
+            Assert.False(File.Exists(first));
+            Assert.Equal("keep", File.ReadAllText(collision));
+        }
+        finally { dir.Delete(true); }
+    }
+
+    [Fact]
+    public void Estimate_IncludesTransportHeadersInBothScanAndWrite()
+    {
+        using var mime = new MimeMessage { Body = new TextPart("plain") { Text = "body" } };
+        var scan = new MimeMessageMapper(measureOnly: true);
+        var warnings = new List<string>();
+        long before = Core.Writing.PstWriter.EstimateMessageSize(Map(mime));
+        mime.Headers.Add("X-Trace", new string('a', 500));
+        mime.Headers.Add("X-Mozilla-Status2", "00000000");
+        var measured = scan.Map(mime, Src, warnings);
+        var mapped = Map(mime);
+
+        Assert.Null(measured.TransportHeaders);
+        long after = Core.Writing.PstWriter.EstimateMessageSize(mapped);
+        Assert.True(after >= before + 1000);
+        Assert.Equal(after, Core.Writing.PstWriter.EstimateMessageSize(measured));
+    }
 
     [Fact]
     public void Map_CoreFieldsAndBodies()
@@ -68,7 +150,7 @@ public class MimeMessageMapperTests
     {
         var builder = new BodyBuilder { HtmlBody = "<img src=\"cid:img1\">" };
         builder.Attachments.Add("doc.txt", Encoding.ASCII.GetBytes("file-bytes"), ContentType.Parse("text/plain"));
-        var img = builder.LinkedResources.Add("logo.png", new byte[] { 1, 2, 3 }, ContentType.Parse("image/png"));
+        var img = builder.LinkedResources.Add("logo.png", new byte[] { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A }, ContentType.Parse("image/png"));
         img.ContentId = "img1";
         var mime = new MimeMessage { Subject = "a" };
         mime.From.Add(new MailboxAddress("A", "a@x.com"));
@@ -104,7 +186,7 @@ public class MimeMessageMapperTests
         var bare = new MimeMessage { Subject = "n" };
         bare.From.Add(new MailboxAddress("A", "a@x.com"));
         bare.Body = new TextPart("plain") { Text = "b" };
-        Assert.True(Map(bare).IsRead);
+        Assert.False(Map(bare).IsRead);   // as in Thunderbird
     }
 
     [Fact]
@@ -152,28 +234,28 @@ public class MimeMessageMapperTests
     }
 
     [Fact]
-    public void ExtractAttachments_PartWithNoContent_RecordsWarningAndSkipsAttachment()
+    public void ExtractAttachments_PartWithNoContent_IsAnEmptyFile()
     {
         var mime = new MimeMessage();
         var multipart = new Multipart("mixed");
         multipart.Add(new TextPart("plain") { Text = "body" });
 
-        var brokenPart = new MimePart("application", "octet-stream")
+        var emptyPart = new MimePart("application", "octet-stream")
         {
-            FileName = "broken.bin",
+            FileName = "empty.bin",
             ContentDisposition = new ContentDisposition(ContentDisposition.Attachment),
         };
-        multipart.Add(brokenPart);
+        multipart.Add(emptyPart);
         mime.Body = multipart;
 
-        var warnings = new List<string>();
+        var warnings = new ForwardWarnings();
 
         List<MailAttachment> attachments = new MimeMessageMapper().ExtractAttachments(mime, warnings);
 
-        Assert.Empty(attachments);
-        Assert.Single(warnings);
-        Assert.Contains("broken.bin", warnings[0]);
-        Assert.Contains("application/octet-stream", warnings[0]);
+        // RFC 2046 5.1.1 allows a part without a body.
+        Assert.Equal("empty.bin", Assert.Single(attachments).FileName);
+        Assert.Equal(0, attachments[0].Content.Length);
+        Assert.Empty(warnings);
     }
 
     [Fact]
@@ -205,7 +287,7 @@ public class MimeMessageMapperTests
     }
 
     [Fact]
-    public void ExtractAttachments_InlineDispositionWithoutContentId_IsInlineWithNullContentId()
+    public void ExtractAttachments_InlineDispositionAlone_IsAnOrdinaryFile()
     {
         var mime = new MimeMessage();
         var multipart = new Multipart("mixed");
@@ -226,7 +308,8 @@ public class MimeMessageMapperTests
         Assert.Empty(warnings);
         Assert.Single(attachments);
         MailAttachment attachment = attachments[0];
-        Assert.True(attachment.IsInline);
+        // The text does not use the file, so hiding it would lose it for the reader.
+        Assert.False(attachment.IsInline);
         Assert.Null(attachment.ContentId);
     }
 
@@ -288,10 +371,9 @@ public class MimeMessageMapperTests
     }
 
     [Fact]
-    public void ExtractAttachments_EmbeddedMessageInMultipartReport_ProducesNoAttachments()
+    public void ExtractAttachments_EmbeddedMessageInMultipartReport_KeepsEveryPart()
     {
-        // NDR/bounce messages wrap the original message in multipart/report + message/rfc822.
-        // Gmail hides these as system messages; we must not surface them as phantom attachments.
+        // Outlook itself imports the details and the returned mail of a bounce as files.
         var original = new MimeMessage();
         original.Subject = "Original";
         original.Body = new TextPart("plain") { Text = "original body" };
@@ -315,7 +397,8 @@ public class MimeMessageMapperTests
         var warnings = new List<string>();
         List<MailAttachment> attachments = new MimeMessageMapper().ExtractAttachments(mime, warnings);
 
-        Assert.Empty(attachments);
+        Assert.Equal(["details.txt", "Original.eml"], attachments.Select(a => a.FileName));
+        Assert.All(attachments, a => Assert.True(a.NameMadeUp));
         Assert.Empty(warnings);
     }
 
@@ -391,10 +474,10 @@ public class MimeMessageMapperTests
     }
 
     [Fact]
-    public void Map_StatusMalformed_FallsThroughToReadDefault_NoFlags()
+    public void Map_StatusMalformed_IsUnread_NoFlags()
     {
         MailMessage m = MapWithStatus("zzzz");
-        Assert.True(m.IsRead); // malformed -> null -> default read
+        Assert.False(m.IsRead); // as in Thunderbird
         Assert.False(m.IsReplied);
         Assert.False(m.IsForwarded);
         Assert.False(m.IsFlagged);
@@ -414,33 +497,29 @@ public class MimeMessageMapperTests
     }
 
     [Fact]
-    public void Map_NoStatusHeader_ReadDefaultTrue_NoFlags()
+    public void Map_NoStatusHeader_IsUnread_NoFlags()
     {
         MailMessage m = MapWithStatus(null);
-        Assert.True(m.IsRead);
+        Assert.False(m.IsRead);
         Assert.False(m.IsReplied);
         Assert.False(m.IsForwarded);
         Assert.False(m.IsFlagged);
     }
 
     [Fact]
-    public void Map_GmailUnreadWithMozillaFlags_ReadFollowsGmail_FlagsFromMozilla()
+    public void Map_GmailLabelsWithMozillaStatus_StateIsMozillas()
     {
-        // Precedence split: read follows Gmail labels; replied/flagged/forwarded derive from X-Mozilla-Status.
-        MailMessage m = MapWithStatus("1006", gmailLabels: "Inbox,Unread"); // replied+marked+forwarded, read bit clear
-        Assert.False(m.IsRead);      // Gmail "Unread" wins for read
+        MailMessage m = MapWithStatus("1006", gmailLabels: "Inbox,Opened"); // replied+marked+forwarded, read bit clear
+        Assert.False(m.IsRead);
         Assert.True(m.IsReplied);
         Assert.True(m.IsFlagged);
         Assert.True(m.IsForwarded);
     }
 
     [Fact]
-    public void ExtractAttachments_EmbeddedMessageInNestedMultipartReport_ProducesNoAttachments()
+    public void ExtractAttachments_EmbeddedMessageInNestedMultipartReport_KeepsEveryPart()
     {
-        // KB-001: some NDRs nest the multipart/report below the top level (e.g. inside a
-        // multipart/mixed wrapper). The embedded message/rfc822 and the machine-readable
-        // message/delivery-status must still be suppressed, not surface as phantom
-        // attachments — the old check only looked at the top-level body.
+        // Some bounces have the report below the top level.
         var original = new MimeMessage { Subject = "Original" };
         original.Body = new TextPart("plain") { Text = "original body" };
 
@@ -463,7 +542,25 @@ public class MimeMessageMapperTests
         var warnings = new List<string>();
         List<MailAttachment> attachments = new MimeMessageMapper().ExtractAttachments(mime, warnings);
 
-        Assert.Empty(attachments);
+        Assert.Equal(["details.txt", "Original.eml"], attachments.Select(a => a.FileName));
+        Assert.All(attachments, a => Assert.True(a.NameMadeUp));
         Assert.Empty(warnings);
+    }
+
+    [Theory]
+    [InlineData("00000000", true, true)]
+    [InlineData("00400000", true, true)]
+    [InlineData("00800000", true, false)]
+    [InlineData("10800000", true, false)]
+    [InlineData("x", true, true)]
+    [InlineData("00800000", false, true)]   // Thunderbird marks every mail that it sends itself like this
+    public void ReceiptRequestThatWasAnswered_IsNotAskedAgain(string status2, bool received, bool asks)
+    {
+        using var mime = new MimeMessage { Body = new TextPart("plain") { Text = "body" } };
+        if (received) mime.Headers.Add("Received", "from a by b; Tue, 05 Mar 2024 11:48:05 +0100");
+        mime.Headers.Add("Disposition-Notification-To", "a@example.com");
+        mime.Headers.Add("X-Mozilla-Status", "0001");
+        mime.Headers.Add("X-Mozilla-Status2", status2);
+        Assert.Equal(asks, Map(mime).ReadReceiptRequested);
     }
 }

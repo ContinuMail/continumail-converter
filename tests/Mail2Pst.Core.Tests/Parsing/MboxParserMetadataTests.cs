@@ -101,10 +101,10 @@ public class MboxParserMetadataTests
     }
 
     [Fact]
-    public void Parse_XGmailLabelsNoUnread_IsReadTrue()
+    public void Parse_XGmailLabelsOfAnUnknownLanguage_IsUnreadAsInThunderbird()
     {
         var msg = ParseSingle(MboxMessage("X-Gmail-Labels: Inbox"));
-        Assert.True(msg.IsRead);
+        Assert.False(msg.IsRead);
     }
 
     [Fact]
@@ -124,11 +124,11 @@ public class MboxParserMetadataTests
     }
 
     [Fact]
-    public void Parse_GmailUnreadWinsOverMozillaStatusRead()
+    public void OwnStatus_BeatsTheLabel()
     {
-        // Gmail says unread; Mozilla says read (0001) — Gmail wins
+        // Unread when it was exported from Gmail, read later in Thunderbird.
         var msg = ParseSingle(MboxMessage("X-Gmail-Labels: Inbox,Unread\r\nX-Mozilla-Status: 0001"));
-        Assert.False(msg.IsRead);
+        Assert.True(msg.IsRead);
     }
 
     [Fact]
@@ -165,10 +165,10 @@ public class MboxParserMetadataTests
     }
 
     [Fact]
-    public void Parse_NoReadStateHeader_IsReadDefaultsTrue()
+    public void Parse_NoReadStateHeader_IsUnreadAsInThunderbird()
     {
         var msg = ParseSingle(MboxMessage());
-        Assert.True(msg.IsRead);
+        Assert.False(msg.IsRead);
     }
 
     // --- Importance tests ---
@@ -323,6 +323,7 @@ public class MboxParserMetadataTests
     public void Parse_ReceivedHeaders_ReceivedDateIsTheTopmostHop()
     {
         var msg = ParseSingle(MboxMessage(
+            "Delivery-Date: Mon, 01 Jan 2024 09:00:00 +0000\r\n" +
             "Received: from mx.example.net by mail.example.com with ESMTP id LAST;\r\n" +
             "\tMon, 01 Jan 2024 00:03:20 -0600 (CST)\r\n" +
             "Received: from origin.example.org by mx.example.net; Mon, 01 Jan 2024 06:01:00 +0000"));
