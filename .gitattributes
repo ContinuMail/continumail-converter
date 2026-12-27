@@ -5,6 +5,7 @@
 
 # Binary assets — never normalize their bytes.
 *.pst   binary
+*.bin   binary
 *.png   binary
 *.ico   binary
 *.jpg   binary
@@ -13,3 +14,9 @@
 *.webp  binary
 *.woff  binary
 *.woff2 binary
+
+# Fidelity corpus: mail is compared byte for byte, so Git must never touch its line endings.
+tools/fidelity/cases/**/input.eml -text
+fixtures/fidelity-native/**/input.* -text
+fixtures/thunderbird/**          -text
+tools/fidelity/keys/**            -text

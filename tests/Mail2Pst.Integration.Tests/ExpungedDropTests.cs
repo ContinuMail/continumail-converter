@@ -15,13 +15,13 @@ public class ExpungedDropTests
 {
     // .msf: message-id=a@h, flags=8 (expunged). One column header, one row.
     private const string MsfExpungedA =
-        "< <(a=c)> (80=ns:msg:db:row:scope:msgs:all)(96=ns:msg:db:table:kind:msgs)(88=flags)(89=message-id) >\n" +
-        "{1:^80 {(k^96:c)} [1(^88=8)(^89=a@h)] }";
+        "< <(a=c)> (80=ns:msg:db:row:scope:msgs:all)(96=ns:msg:db:table:kind:msgs)(88=flags)(89=message-id)(CE=storeToken) >\n" +
+        "{1:^80 {(k^96:c)} [1(^88=8)(^89=a@h)(^CE=0)] }";
 
     // .msf: message-id=c@h, flags=8 (expunged).
     private const string MsfExpungedC =
-        "< <(a=c)> (80=ns:msg:db:row:scope:msgs:all)(96=ns:msg:db:table:kind:msgs)(88=flags)(89=message-id) >\n" +
-        "{1:^80 {(k^96:c)} [1(^88=8)(^89=c@h)] }";
+        "< <(a=c)> (80=ns:msg:db:row:scope:msgs:all)(96=ns:msg:db:table:kind:msgs)(88=flags)(89=message-id)(CE=storeToken) >\n" +
+        "{1:^80 {(k^96:c)} [1(^88=8)(^89=c@h)(^CE=0)] }";
 
     private static string Msg(string id, string body) =>
         $"From s@e Thu Jan 01 00:00:00 2026\nMessage-ID: {id}\nSubject: t\n\n{body}\n";
@@ -68,7 +68,7 @@ public class ExpungedDropTests
             },
         };
         ConversionReport report = new ConversionRunner().Run(config, outDir);
-        return (PstReader.Read(report.OutputFiles).SelectMany(f => f.Messages).ToList(), report);
+        return (PstReader.Read(report.WrittenFiles()).SelectMany(f => f.Messages).ToList(), report);
     }
 
     [Fact]

@@ -130,6 +130,12 @@ export function statFiles(paths: string[]): Promise<FileStat[]> {
   return invoke<FileStat[]>("stat_files", { paths });
 }
 
+/** Returns the chosen PST, or null if cancelled. */
+export async function pickPst(): Promise<string | null> {
+  const result = await open({ multiple: false, filters: [{ name: "Outlook PST", extensions: ["pst"] }] });
+  return typeof result === "string" ? result : null;
+}
+
 /** Save dialog for the output .pst path, or null if cancelled. */
 export async function pickOutputPst(): Promise<string | null> {
   const result = await save({ filters: [{ name: "Outlook PST", extensions: ["pst"] }] });
@@ -165,6 +171,30 @@ export function startConvert(
   return invoke<void>("start_convert", buildStartConvertPayload(config, outputDir, expectedTotal));
 }
 
+/** Runs the engine until it exits, and gives its exit code. */
+export async function runEngine(
+  args: Record<string, unknown>,
+  on: { line: (line: string) => void; problem: (text: string) => void; started?: () => void },
+): Promise<number | null> {
+  const cleanup: UnlistenFn[] = [];
+  try {
+    cleanup.push(await listen("convert://kill-failed", () => on.problem("Unable to stop the engine. Wait for it to exit before opening the output.")));
+    cleanup.push(await listen("convert://close-blocked", () => on.problem("Wait for this to finish or use Cancel before closing ContinuMail.")));
+    cleanup.push(await listen<string>("convert://line", (event) => on.line(event.payload)));
+    let finish!: (code: number | null) => void;
+    const exited = new Promise<number | null>((resolve) => { finish = resolve; });
+    cleanup.push(await listen<number | null>("convert://exit", (event) => finish(event.payload)));
+    await invoke("start_convert", args);
+    on.started?.();
+    const code = await exited;
+    // Allow a queued last line on the separate channel to arrive.
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    return code;
+  } finally {
+    cleanup.forEach((stop) => stop());
+  }
+}
+
 export function cancelConvert(): Promise<void> {
   return invoke<void>("cancel_convert");
 }
@@ -172,6 +202,11 @@ export function cancelConvert(): Promise<void> {
 /** Force-clears a wedged scan (hard-kills the sidecar and frees the slot) so a new scan can start. */
 export function cancelScan(): Promise<void> {
   return invoke<void>("cancel_scan");
+}
+
+/** Keeps a partial result. The engine only accepts a folder that the last run returned. */
+export function acceptOutput(partial: string): Promise<string[]> {
+  return invoke<string[]>("accept_output", { partial });
 }
 
 export function openFolder(path: string): Promise<void> {

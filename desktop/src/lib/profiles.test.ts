@@ -31,10 +31,13 @@ describe("pickDefaultProfile", () => {
     expect(pickDefaultProfile([p({ path: "/a", convertible: true })], "/already")).toBeNull());
   it("single convertible -> its path", () =>
     expect(pickDefaultProfile([p({ path: "/a", convertible: true })], null)).toBe("/a"));
-  it("first isDefault convertible wins", () =>
+  it("the isDefault convertible wins", () =>
     expect(pickDefaultProfile([p({ path: "/a", convertible: true }), p({ path: "/b", isDefault: true, convertible: true })], null)).toBe("/b"));
   it("never picks a non-convertible default", () =>
     expect(pickDefaultProfile([p({ path: "/esr", isDefault: true, convertible: false }), p({ path: "/a", convertible: true })], null)).toBe("/a"));
-  it("multiple convertible defaults -> first in order", () =>
-    expect(pickDefaultProfile([p({ path: "/a", isDefault: true, convertible: true }), p({ path: "/b", isDefault: true, convertible: true })], null)).toBe("/a"));
+});
+
+it("chooses none when two installations of Thunderbird have different profiles", () => {
+  const entry = (name: string) => ({ name, path: name, isDefault: true, accounts: [], convertible: true });
+  expect(pickDefaultProfile([entry("a"), entry("b")], null)).toBeNull();
 });

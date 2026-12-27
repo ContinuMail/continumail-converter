@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <TargetFramework>net8.0</TargetFramework>
+    <TargetFramework>net10.0</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <IsPackable>false</IsPackable>
@@ -22,5 +22,9 @@
   <ItemGroup>
     <None Include="../../fixtures/**/*" CopyToOutputDirectory="PreserveNewest" LinkBase="fixtures" />
     <None Include="Contacts/fixtures/**/*" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="Calendar\thunderbird-rules.json" LogicalName="thunderbird-rules.json" />
+    <EmbeddedResource Include="Reverse\OutlookSeries.json" LogicalName="OutlookSeries.json" />
   </ItemGroup>
 </Project>

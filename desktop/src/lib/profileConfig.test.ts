@@ -136,12 +136,18 @@ describe("buildProfileConfig", () => {
   it("carries non-default junkHandling + dropExpunged in mirror AND flatten", () => {
     for (const folderMapping of ["mirror", "flatten"] as const) {
       const { config } = buildProfileConfig(
-        rows, checked, true, opts({ folderMapping, junkHandling: "Folder", dropExpunged: true }), "C:/out/G.pst", "C:/p",
+        rows, checked, true, opts({ folderMapping, junkHandling: "Folder", dropExpunged: true, keepOriginals: false, includeSavedSearches: false, includeToDoBar: false, includeAllCategories: true }), "C:/out/G.pst", "C:/p",
       );
       expect(config.outputs[0].folderMapping).toBe(folderMapping); // folderMapping stays on the output group
       expect(config).not.toHaveProperty("folderMapping");           // not duplicated at top level
       expect(config.junkHandling).toBe("Folder");                   // junk/expunged ARE top-level
       expect(config.dropExpunged).toBe(true);
+      expect(config.keepOriginals).toBe(false);
+      expect(config.includeSavedSearches).toBe(false);
+      expect(defaultOptions().includeSavedSearches).toBe(true);
+      expect(config.includeToDoBar).toBe(false);
+      expect(config.includeAllCategories).toBe(true);
+      expect(defaultOptions().includeToDoBar).toBe(true);
     }
   });
 
@@ -363,6 +369,11 @@ describe("buildProfileConfig calendars/contacts", () => {
     expect(g.contacts).toEqual([{ path: "/p/abook.sqlite", format: "thunderbird-sqlite" }]);
   });
 
+  it("puts an address book in the folder with its name", () => {
+    const g = buildProfileConfig([calRow()], calChecked, false, defaultOptions(), "C:/out/Mail.pst", "/p", [], [{ ...bk, defaultFolderPath: ["Contacts", "Friends"] }]).config.outputs[0];
+    expect(g.contacts).toEqual([{ path: "/p/abook.sqlite", format: "thunderbird-sqlite", targetFolderPath: ["Contacts", "Friends"] }]);
+  });
+
   // Effective-disable: a zero-count type never emits config even though options.* default ON.
   it("0 appointments, 7 tasks, defaults ON -> includeAppointments=false, includeTasks=true", () => {
     const cal0 = { ...cal, eventCount: 0, taskCount: 7 };
@@ -371,24 +382,31 @@ describe("buildProfileConfig calendars/contacts", () => {
     expect(g.calendars![0].includeAppointments).toBe(false);
     expect(g.calendars![0].includeTasks).toBe(true);
   });
-  it("0 appointments and 0 tasks -> calendars omitted (defaults ON)", () => {
+  it("keeps an empty calendar and an empty address book, unless empty folders are skipped", () => {
     const cal0 = { ...cal, eventCount: 0, taskCount: 0 };
-    const g = buildProfileConfig([calRow()], calChecked, false, defaultOptions(), "C:/out/Mail.pst", "/p", [cal0], [bk]).config.outputs[0];
-    expect(g.calendars).toBeUndefined();
+    const build = (skipEmpty: boolean) =>
+      buildProfileConfig([{ ...calRow(), messages: 1 }], calChecked, skipEmpty, defaultOptions(), "C:/out/Mail.pst", "/p", [cal0], [{ ...bk, contactCount: 0 }]).config.outputs[0];
+    expect(build(false).calendars).toMatchObject([{ includeAppointments: true, includeTasks: false }]);
+    expect(build(false).contacts).toHaveLength(1);
+    expect(build(true).calendars).toBeUndefined();
+    expect(build(true).contacts).toBeUndefined();
   });
-  it("0 known contacts -> contacts omitted even with toggle ON", () => {
-    const g = buildProfileConfig([calRow()], calChecked, false, defaultOptions(), "C:/out/Mail.pst", "/p", [cal], [{ ...bk, contactCount: 0 }]).config.outputs[0];
-    expect(g.contacts).toBeUndefined();
+  it("sends the folder with detached files only when one was chosen", () => {
+    const build = (detachedFilesFolder: string | null) =>
+      buildProfileConfig([calRow()], calChecked, false, { ...defaultOptions(), detachedFilesFolder }, "C:/out/Mail.pst", "/p").config;
+    expect(defaultOptions().detachedFilesFolder).toBeNull();
+    expect("detachedFilesFolder" in build(null)).toBe(false);
+    expect(build("C:/saved").detachedFilesFolder).toBe("C:/saved");
   });
   it("unknown contact count -> contacts still included", () => {
     const g = buildProfileConfig([calRow()], calChecked, false, defaultOptions(), "C:/out/Mail.pst", "/p", [cal], [{ ...bk, contactCount: null }]).config.outputs[0];
     expect(g.contacts).toHaveLength(1);
   });
-  it("mixed books -> emits unknown + non-empty, skips known-empty", () => {
+  it("mixed books -> skips only known-empty ones when empty folders are skipped", () => {
     const known = { displayName: "Personal", path: "/p/abook.sqlite", format: "thunderbird-sqlite", contactCount: 4, accountId: null };
     const empty = { displayName: "Empty", path: "/p/empty.sqlite", format: "thunderbird-sqlite", contactCount: 0, accountId: null };
     const unknown = { displayName: "Old", path: "/p/old.mab", format: "thunderbird-mab", contactCount: null, accountId: null };
-    const g = buildProfileConfig([calRow()], calChecked, false, defaultOptions(), "C:/out/Mail.pst", "/p", [cal], [known, empty, unknown]).config.outputs[0];
+    const g = buildProfileConfig([{ ...calRow(), messages: 1 }], calChecked, true, defaultOptions(), "C:/out/Mail.pst", "/p", [cal], [known, empty, unknown]).config.outputs[0];
     expect(g.contacts!.map((c) => c.path)).toEqual(["/p/abook.sqlite", "/p/old.mab"]);
   });
   it("no calendars discovered -> calendars omitted", () => {

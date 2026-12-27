@@ -1,6 +1,10 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <TargetFramework>net8.0</TargetFramework>
+    <!-- Guard.cs of the fuzzer asks Windows for its debugger. -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <!-- The fuzzer is not in the solution. Without this a build of the solution makes its Debug version, whatever is asked for. -->
+    <ShouldUnsetParentConfigurationAndPlatform>false</ShouldUnsetParentConfigurationAndPlatform>
+    <TargetFramework>net10.0</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <IsPackable>false</IsPackable>
@@ -16,9 +20,19 @@
     <ProjectReference Include="../../src/Mail2Pst.Core/Mail2Pst.Core.csproj" />
     <ProjectReference Include="..\..\src\Mail2Pst.Cli\Mail2Pst.Cli.csproj" />
     <ProjectReference Include="..\Mail2Pst.TestSupport\Mail2Pst.TestSupport.csproj" />
+    <!-- Built, not linked: an input that can end the process runs in this program and not in the test host. -->
+    <ProjectReference Include="../../tools/Mail2Pst.Fuzz/Mail2Pst.Fuzz.csproj" ReferenceOutputAssembly="false" Private="false" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- The stress and fuzz tools are outside the solution. Their checks are tested here. -->
+    <Compile Include="../../tools/Mail2Pst.Fuzz/*.cs" Exclude="../../tools/Mail2Pst.Fuzz/Program.cs" LinkBase="Harness" />
+    <Compile Include="../../tools/Mail2Pst.Soak/SyntheticCase.cs" LinkBase="Harness" />
+    <Compile Include="../../tools/Mail2Pst.Soak/Campaign.cs" LinkBase="Harness" />
   </ItemGroup>
   <ItemGroup>
     <None Include="../../fixtures/**/*" CopyToOutputDirectory="PreserveNewest" LinkBase="fixtures" />
     <None Include="xunit.runner.json" CopyToOutputDirectory="PreserveNewest" />
+    <EmbeddedResource Include="..\Mail2Pst.Core.Tests\Reverse\OutlookSeries.json" LogicalName="OutlookSeries.json" />
+    <EmbeddedResource Include="..\Mail2Pst.Core.Tests\Reverse\OutlookInvitedSeries.json" LogicalName="OutlookInvitedSeries.json" />
   </ItemGroup>
 </Project>

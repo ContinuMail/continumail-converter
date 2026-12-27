@@ -3,11 +3,16 @@
 import { useMemo, useState } from "react";
 import { Save, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { AllCategoriesOption, CheckOption, ChoiceNote, FolderMappingNote, ToDoBarOption } from "@/components/ui/check-option";
 import { HelpTip } from "@/components/ui/help-tip";
+import { DeletedMailNote, DeletedMailOption } from "@/components/ui/deleted-mail-option";
+import { DetachedFilesOption } from "@/components/ui/detached-files-option";
+import { KeepOriginalsOption } from "@/components/ui/keep-originals-option";
 import { SplitSizeControl } from "@/components/ui/split-size-control";
 import { buildProfileConfig, buildProfileConfigMulti } from "@/lib/profileConfig";
 import { effectiveRows, expectedTotalMessages } from "@/lib/review";
 import { ConvertConfigError, deriveOutputTarget, splitPath, joinOutputPstPath } from "@/lib/convert";
+import { folderStateText } from "@/lib/folderState";
 import { formatBytes } from "@/lib/format";
 import { openJunkHelp, pickOutputPst } from "@/lib/engine";
 import { groupByAccount, sanitizePstName, accountKeyForRow } from "@/lib/accounts";
@@ -72,9 +77,9 @@ export function ProfileOptionsView({
     () =>
       isMultiAccount
         ? buildAccountPreview(eff, accounts ?? [], selectedAccountKeys ?? new Set<string>(), pstNames ?? {},
-            options.folderMapping, calendars, addressBooks, options)
+            options.folderMapping, calendars, addressBooks, options, skipEmpty)
         : { entries: [], warnings: [] },
-    [isMultiAccount, eff, accounts, selectedAccountKeys, pstNames, options, calendars, addressBooks],
+    [isMultiAccount, eff, accounts, selectedAccountKeys, pstNames, options, calendars, addressBooks, skipEmpty],
   );
   const previewEntries = preview.entries;
   const routeWarnings = preview.warnings;
@@ -154,7 +159,7 @@ export function ProfileOptionsView({
       </p>
 
       <div className="mt-4 flex flex-1 gap-6 overflow-hidden">
-        <div className="flex w-64 shrink-0 flex-col gap-5">
+        <div className="flex w-68 shrink-0 flex-col gap-5 overflow-y-auto pr-4">
           <div>
             <div className="mb-1 text-sm font-medium text-foreground">Folder structure</div>
             <label className="flex items-center gap-2 text-sm text-foreground">
@@ -167,6 +172,7 @@ export function ProfileOptionsView({
                 onChange={() => onSetOptions({ folderMapping: "flatten" })} />
               Flatten into one folder
             </label>
+            <FolderMappingNote />
           </div>
 
           <div>
@@ -200,6 +206,9 @@ export function ProfileOptionsView({
                   : `${also.contacts.count.toLocaleString()}${also.contacts.unknown ? "+" : ""}`}
               </span>
             </label>
+            <ChoiceNote>
+              Each calendar, task list and address book becomes a folder in the PST. What you clear here is not in the PST.
+            </ChoiceNote>
             {isMultiAccount && !combine && (
               <p className="mt-1 text-xs text-light-gray">
                 Each list is written to its account's PST; local items go to Local Folders.
@@ -241,18 +250,27 @@ export function ProfileOptionsView({
                 onChange={() => onSetOptions({ junkHandling: "Folder" })} />
               Move to Junk Email folder
             </label>
+            <ChoiceNote>
+              For mail that Thunderbird marked as junk, in any folder. Left in place, Outlook does not show that it is junk.
+              Moving it takes it out of the folder it is in.
+            </ChoiceNote>
           </div>
 
-          <div>
-            <label className="flex items-center gap-2 text-sm text-foreground">
-              <input type="checkbox" checked={options.dropExpunged}
-                onChange={(e) => onSetOptions({ dropExpunged: e.target.checked })} />
-              Skip deleted (expunged) messages
-            </label>
-            <p className="ml-6 mt-0.5 text-xs text-light-gray">
-              Permanently leave out messages Thunderbird marked as deleted.
-            </p>
-          </div>
+          <DeletedMailOption dropExpunged={options.dropExpunged} onChange={(dropExpunged) => onSetOptions({ dropExpunged })} />
+
+          <KeepOriginalsOption checked={options.keepOriginals} onChange={(keepOriginals) => onSetOptions({ keepOriginals })} />
+
+          <CheckOption label="Keep saved searches" checked={options.includeSavedSearches} onChange={(includeSavedSearches) => onSetOptions({ includeSavedSearches })}>
+            Outlook gets a search folder where it finds the same mail. The other searches are only kept for the way back to
+            Thunderbird. The PST has the search words and folder names of all of them. A clean copy has only the search
+            folders that Outlook shows.
+          </CheckOption>
+
+          <ToDoBarOption checked={options.includeToDoBar} onChange={(includeToDoBar) => onSetOptions({ includeToDoBar })} />
+
+          <AllCategoriesOption checked={options.includeAllCategories} onChange={(includeAllCategories) => onSetOptions({ includeAllCategories })} />
+
+          <DetachedFilesOption folder={options.detachedFilesFolder} onChange={(detachedFilesFolder) => onSetOptions({ detachedFilesFolder })} />
 
           <div>
             <div className="mb-1 text-sm font-medium text-foreground">Split size</div>
@@ -277,7 +295,7 @@ export function ProfileOptionsView({
                       {entry.folders.map((f, i) => (
                         <div key={i} className="pl-3 text-foreground">
                           └ {f.displayName}
-                          <span className="ml-2 text-light-gray">{f.messages.toLocaleString()} · {formatBytes(f.bytes)}</span>
+                          <span className="ml-2 text-light-gray">{f.missing ? "mail not converted" : `${f.messages.toLocaleString()} · ${formatBytes(f.bytes)}`}</span>
                         </div>
                       ))}
                       {entry.pim.calendars.map((name, i) => (
@@ -305,10 +323,10 @@ export function ProfileOptionsView({
                     <div className="pl-3 text-foreground">└ Imported Mail
                       <span className="ml-2 text-light-gray">{totalMessages.toLocaleString()} · {formatBytes(totalBytes)}</span>
                     </div>
-                  ) : eff.map((r) => (
+                  ) : eff.filter((r) => r.type !== "search").map((r) => (
                     <div key={r.id} className="pl-3 text-foreground">
                       └ {r.displayName}
-                      <span className="ml-2 text-light-gray">{r.messages.toLocaleString()} · {formatBytes(r.bytes)}</span>
+                      <span className="ml-2 text-light-gray">{folderStateText(r) ? "mail not converted" : `${r.messages.toLocaleString()} · ${formatBytes(r.bytes)}`}</span>
                     </div>
                   ))}
                   {eff.length === 0 && <div className="pl-3 text-xs text-light-gray">No folders selected.</div>}
@@ -373,8 +391,9 @@ export function ProfileOptionsView({
 
       {startError && <p className="mt-3 text-sm text-destructive">{startError}</p>}
 
-      <div className="mt-4 flex items-center justify-end">
-        <div className="flex gap-3">
+      <div className="mt-4 flex items-center justify-between gap-3">
+        <DeletedMailNote dropExpunged={options.dropExpunged} />
+        <div className="flex shrink-0 gap-3">
           <Button variant="outline" onClick={onBack}>‹ Back</Button>
           <Button disabled={!canStart} onClick={onStartClick}>Start conversion ›</Button>
         </div>

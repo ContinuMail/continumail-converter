@@ -83,7 +83,7 @@ internal static class ScanCommand
 
         foreach (string inputPath in inputPaths)
         {
-            if (!File.Exists(inputPath))
+            if (!File.Exists(inputPath) && !Directory.Exists(Path.Combine(inputPath, "cur")))
             {
                 Console.Error.WriteLine($"Input file not found: {inputPath}");
                 return 1;

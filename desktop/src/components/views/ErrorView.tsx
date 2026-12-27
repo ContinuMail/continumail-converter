@@ -4,6 +4,7 @@
 import { TriangleAlert, FolderOpen } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { openFolder } from "@/lib/engine";
+import { FolderList, Leftovers } from "@/components/OutcomeNotes";
 import type { ConvertState } from "@/lib/useConvert";
 
 export function ErrorView({ state, onConvertAnother }: { state: ConvertState; onConvertAnother: () => void }) {
@@ -18,9 +19,13 @@ export function ErrorView({ state, onConvertAnother }: { state: ConvertState; on
           <p className="text-sm text-muted-foreground">{state.errorMessage ?? "Something went wrong."}</p>
         </div>
       </div>
+      <FolderList title="Files from this run were kept in:" folders={state.partials} />
+      <FolderList title="These files could not be checked. Do not use them:" folders={state.unverified} />
+      <FolderList title="Finished files:" folders={state.outputs} />
+      <Leftovers folders={state.leftovers} />
       <div className="mt-auto flex gap-3 pt-5">
         {state.outputDir && (
-          <Button variant="outline" onClick={() => void openFolder(state.outputDir)}>
+          <Button variant="outline" onClick={() => void openFolder(state.partials[0] ?? state.outputDir)}>
             <FolderOpen /> Open folder
           </Button>
         )}

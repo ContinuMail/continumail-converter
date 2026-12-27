@@ -20,3 +20,18 @@ tal@kmrom.com
 
 # Project's own contact (appears in README / SECURITY / source headers)
 aksel@visby.it
+
+# Deliberate near-miss content ID in MimeReconstructorTests (not an address).
+image@example.or
+
+# Made-up addresses in the history of the 0.4.0 branch, since replaced in the files.
+-parent@example.io
+-child@example.io
+bo@blabaer.example.com
+a@b.org
+
+# Content IDs that the converter itself makes for a picture without one (BodyStructureTests, test_fuzz.py). Not addresses.
+image1@generated.continumail
+image2@generated.continumail
+image3@generated.continumail
+image4@generated.continumail

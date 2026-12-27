@@ -70,7 +70,7 @@ public class ConversionRunnerTaskTests
     /// End-to-end through ConversionRunner (mapper → writer → report).
     /// </summary>
     [Fact]
-    public void Unsupported_recurring_todo_is_written_as_one_task_and_reported_converted_not_skipped()
+    public void A_repeated_task_that_needs_several_items_is_reported()
     {
         string dir = Path.Combine(Path.GetTempPath(), $"m2p-runtask-{Guid.NewGuid():N}");
         Directory.CreateDirectory(dir);
@@ -79,13 +79,8 @@ public class ConversionRunnerTaskTests
         {
             var report = RunConvertWith(dbPath, "test-cal", dir);
 
-            // One todo with an unrepresentable recurrence → must count as converted, not skipped.
-            Assert.Equal(1, report.TasksConverted);
-            Assert.Equal(0, report.TasksSkipped);
-
-            // A recurrence-degrade warning must be present (BYSETPOS or similar).
-            Assert.True(report.TaskWarningCount >= 1,
-                $"Expected at least one task warning but got {report.TaskWarningCount}");
+            Assert.Equal((2, 0), (report.TasksConverted, report.TasksSkipped));   // the first date does not fit the rule
+            Assert.Contains(report.Issues, i => i.Code == "recurrence-split");
         }
         finally
         {

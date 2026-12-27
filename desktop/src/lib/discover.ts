@@ -4,7 +4,7 @@
 import { extractJsonObjects, isRecord, EngineParseError } from "./parse";
 import type {
   DiscoverResult, DiscoveredSource, DiscoverWarning, DiscoverSkipped, DiscoverPairing,
-  Account, AddressResolution, DiscoveredCalendar, DiscoveredAddressBook,
+  Account, AccountNote, AddressResolution, DiscoveredCalendar, DiscoveredAddressBook,
 } from "./types";
 
 /** Parse the engine's single pretty-printed `discovery` object (tolerates dev-build
@@ -51,6 +51,8 @@ export function parseDiscover(stdout: string): DiscoverResult {
     };
   });
 
+  const accountNotes = (Array.isArray(obj.accountNotes) ? obj.accountNotes : []).map((n) => n as AccountNote);
+
   const calendars: DiscoveredCalendar[] = (Array.isArray(obj.calendars) ? obj.calendars : []).map((c) => {
     const cc = c as Record<string, unknown>;
     return {
@@ -74,6 +76,7 @@ export function parseDiscover(stdout: string): DiscoverResult {
       displayName: String(bb.displayName ?? ""),
       path: String(bb.path ?? ""),
       format: String(bb.format ?? ""),
+      defaultFolderPath: Array.isArray(bb.defaultFolderPath) ? bb.defaultFolderPath.map(String) : [],
       // Guard: a malformed count must become unknown (null), never NaN, or it would
       // poison alsoConvertInfo's sums.
       contactCount: rawCount == null || Number.isNaN(rawCount) ? null : rawCount,
@@ -89,6 +92,7 @@ export function parseDiscover(stdout: string): DiscoverResult {
     skipped,
     pairing,
     accounts,
+    accountNotes,
     calendars,
     addressBooks,
     schemaVersion: obj.schemaVersion as number | undefined,

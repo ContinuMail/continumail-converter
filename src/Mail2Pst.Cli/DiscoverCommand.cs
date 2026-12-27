@@ -41,8 +41,9 @@ internal static class DiscoverCommand
                 {
                     path = s.Path, type = s.Type, targetFolderPath = s.TargetFolderPath,
                     displayName = s.DisplayName, sourceBytes = s.SourceBytes, msfPath = s.MsfPath,
-                    accountId = s.AccountId,
+                    accountId = s.AccountId, state = StateString(s.State), listedMessages = s.ListedMessages,
                 }),
+                accountNotes = r.AccountNotes.Select(n => new { state = StateString(n.State), name = n.Name, accountId = n.AccountId, place = n.Place }),
                 accounts = r.Accounts.Select(a => new
                 {
                     id = a.Id, folderSegment = a.FolderSegment, accountPath = a.AccountPath, store = a.Store,
@@ -73,6 +74,7 @@ internal static class DiscoverCommand
                 addressBooks = r.AddressBooks.Select(b => new
                 {
                     displayName = b.DisplayName, path = b.Path, format = b.Format,
+                    defaultFolderPath = b.DefaultFolderPath,
                     contactCount = b.ContactCount, // int? -> JSON number or null
                     accountId = b.AccountId,
                 }),
@@ -87,6 +89,20 @@ internal static class DiscoverCommand
             return 1;
         }
     }
+
+    private static string StateString(FolderState state) => state switch
+    {
+        FolderState.Ok => "ok",
+        FolderState.Empty => "empty",
+        FolderState.IndexOnly => "index-only",
+        FolderState.NotOpened => "not-opened",
+        FolderState.NotRead => "not-read",
+        FolderState.Moved => "moved",
+        FolderState.DeliversElsewhere => "delivers-elsewhere",
+        FolderState.Unreadable => "unreadable",
+        FolderState.NoFolder => "no-folder",
+        _ => "unsupported",
+    };
 
     private static string ResolutionString(AddressResolution r) => r switch
     {

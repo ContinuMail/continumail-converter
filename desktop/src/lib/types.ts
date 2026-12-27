@@ -1,6 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Aksel Visby (ContinuMail)
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+import type { IssueCount, UnavailableMail } from "./outcome";
+
 export interface ScanTotals {
   messages: number;
   bytes: number;
@@ -19,11 +21,27 @@ export interface SourceRow {
   dateTo: string | null;
   warnings: number;
   skipped: number;
+  /** How the mail is stored. See isReadable in folderState.ts. */
+  type?: string;
+  /** Only from a profile or a folder tree. */
+  state?: FolderState;
+  listedMessages?: number | null;
+}
+
+/** Why a folder or an account shows the mail that it shows. Only "empty" means that there is none. */
+export type FolderState =
+  | "ok" | "empty" | "index-only" | "not-opened" | "not-read" | "moved" | "delivers-elsewhere" | "unreadable" | "unsupported" | "no-folder";
+
+export interface AccountNote {
+  state: FolderState;
+  name: string;
+  accountId: string | null;
+  place: string | null;
 }
 
 export interface SourceConfigEntry {
   path: string;
-  type: "mbox";
+  type: string;
   targetFolder?: string;
   targetFolderPath?: string[];
   msfPath?: string;
@@ -59,6 +77,11 @@ export interface ConversionConfig {
   profilePath?: string;
   junkHandling?: "Off" | "Category" | "Folder";
   dropExpunged?: boolean;
+  keepOriginals?: boolean;
+  includeSavedSearches?: boolean;
+  includeToDoBar?: boolean;
+  includeAllCategories?: boolean;
+  detachedFilesFolder?: string;
 }
 
 export interface FileStat {
@@ -80,8 +103,20 @@ export interface EnrichmentSummary {
 
 export type Versioned = { schemaVersion?: number };
 
+/** Terminal events carry these. `readOutcome` checks them. */
+export interface OutcomeFields {
+  outcome?: string;
+  issues?: IssueCount[];
+  partial?: string | null;
+  partials?: string[];
+  acceptablePartials?: string[];
+  unavailable?: UnavailableMail;
+  conversionErrors?: number;
+  leftovers?: string[];
+}
+
 export type ConvertEvent = (
-  | { type: "started"; input?: string; outputDirectory?: string }
+  | { type: "started"; input?: string; outputDirectory?: string; deletedMail?: "included" | "excluded" }
   | { type: "scan"; totalMessages: number }
   | {
       type: "progress";
@@ -99,7 +134,7 @@ export type ConvertEvent = (
     }
   | { type: "warning"; source: string; identifier: string; reason: string }
   | {
-      type: "done";
+      type: "done" | "incomplete";
       converted: number;
       skipped: number;
       warnings: number;
@@ -112,7 +147,7 @@ export type ConvertEvent = (
       tasksConverted?: number; tasksSkipped?: number; taskWarnings?: number;
       contactsConverted?: number; contactsSkipped?: number; contactWarnings?: number;
     }
-  | { type: "error"; stage?: string; message: string; fatal: boolean }
+  | { type: "error"; stage?: string; message: string; fatal: boolean; outputs?: string[]; unverifiedOutputs?: string[] }
   | {
       type: "cancelled";
       deleted: string[];
@@ -122,7 +157,7 @@ export type ConvertEvent = (
       warnings: number;
       elapsedMs?: number;
     }
-) & Versioned;
+) & Versioned & OutcomeFields;
 
 export type AddressResolution = "identity" | "server" | "local-folders" | "not-found";
 
@@ -144,6 +179,8 @@ export interface DiscoveredSource {
   sourceBytes: number;
   msfPath: string | null;
   accountId: string | null;
+  state?: FolderState;
+  listedMessages?: number | null;
 }
 
 export interface DiscoverWarning {
@@ -186,6 +223,7 @@ export interface DiscoveredAddressBook {
   displayName: string;
   path: string;
   format: string; // "thunderbird-sqlite" | "thunderbird-mab"
+  defaultFolderPath?: string[];
   contactCount: number | null; // null = unknown
   accountId: string | null;
 }
@@ -198,6 +236,7 @@ export interface DiscoverResult {
   skipped: DiscoverSkipped[];
   pairing: DiscoverPairing;
   accounts: Account[];
+  accountNotes?: AccountNote[];
   calendars: DiscoveredCalendar[];
   addressBooks: DiscoveredAddressBook[];
   schemaVersion?: number;

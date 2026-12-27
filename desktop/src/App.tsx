@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { useCallback, useState } from "react";
+import { Direction, PstExportView } from "@/components/views/PstExportView";
+import { CleanCopyView } from "@/components/views/CleanCopyView";
 import { Shell } from "@/components/Shell";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { SelectView } from "@/components/views/SelectView";
@@ -14,6 +16,7 @@ import type { ProfileSourceRow } from "@/lib/types";
 import { ScanErrorView } from "@/components/views/ScanErrorView";
 import { ConvertView } from "@/components/views/ConvertView";
 import { DoneView } from "@/components/views/DoneView";
+import { IncompleteView } from "@/components/views/IncompleteView";
 import { ErrorView } from "@/components/views/ErrorView";
 import { CancelledView } from "@/components/views/CancelledView";
 import { useConvert } from "@/lib/useConvert";
@@ -22,7 +25,17 @@ import { buildSteps, stepIndexForStage, stepIndexForPhase } from "@/lib/steps";
 import { isDiscoveryBackedMode } from "@/lib/inputMode";
 
 export default function App() {
-  const { state: conv, start, reset } = useConvert();
+  const [reverse, setReverse] = useState(false);
+  const [copying, setCopying] = useState(false);
+  const cleanCopy = () => setCopying(true);
+  if (copying) return <CleanCopyView back={() => setCopying(false)} />;
+  return reverse
+    ? <PstExportView back={() => setReverse(false)} cleanCopy={cleanCopy} />
+    : <ForwardView reverse={() => setReverse(true)} cleanCopy={cleanCopy} />;
+}
+
+function ForwardView({ reverse, cleanCopy }: { reverse: () => void; cleanCopy: () => void }) {
+  const { state: conv, start, reset, accepted } = useConvert();
   const flow = useScan();
   const { state: f } = flow;
   const [confirmSource, setConfirmSource] = useState(false);
@@ -48,6 +61,16 @@ export default function App() {
         {conv.phase === "done" && (
           <DoneView
             state={conv}
+            onConvertAnother={onConvertAnother}
+          />
+        )}
+        {conv.phase === "incomplete" && (
+          <IncompleteView
+            result={conv}
+            converted={conv.converted}
+            published={conv.outputs}
+            onAccepted={accepted}
+            onTryAgain={reset}
             onConvertAnother={onConvertAnother}
           />
         )}
@@ -82,6 +105,7 @@ export default function App() {
   return (
     <>
     <Shell steps={steps} currentStep={stepIndexForStage(steps, f.stage)} onStepSelect={onStepSelect}>
+      {f.stage === "select" && <Direction reverse={false} change={reverse} cleanCopy={cleanCopy} />}
       {f.stage === "select" && (
         <SelectView
           files={f.inputFiles}
@@ -105,6 +129,7 @@ export default function App() {
         <AccountsView
           rows={f.profileRows}
           accounts={f.accounts}
+          accountNotes={f.accountNotes}
           selectedAccountKeys={f.selectedAccountKeys}
           pstNames={f.pstNames}
           outputTarget={f.outputTarget}
@@ -129,6 +154,7 @@ export default function App() {
           onBack={isMultiAccount ? flow.backToAccounts : requestGoToSource}
           pairedIds={isDiscoveryBackedMode(f.inputMode) ? flow.pairedIds : undefined}
           warnings={isDiscoveryBackedMode(f.inputMode) ? f.discoverWarnings : undefined}
+          accountNotes={isDiscoveryBackedMode(f.inputMode) ? f.accountNotes : undefined}
         />
       )}
       {f.stage === "options" && (

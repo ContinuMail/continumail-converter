@@ -1,7 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "ContinuMail Converter",
-  "version": "0.3.4",
+  "version": "0.4.0",
   "identifier": "com.continumail.converter",
   "build": {
     "beforeDevCommand": "npm run dev",
@@ -28,7 +28,13 @@
     "active": true,
     "targets": ["nsis"],
     "externalBin": ["binaries/mail2pst-cli"],
-    "resources": ["resources/sample.mbox"],
+    "resources": {
+      "resources/sample.mbox": "resources/sample.mbox",
+      "../../LICENSE": "LICENSE.txt",
+      "../../NOTICE": "NOTICE.txt",
+      "../../LICENSES-THIRD-PARTY.txt": "LICENSES-THIRD-PARTY.txt",
+      "../../vendor/LICENSE-PSTFileFormat.txt": "LICENSE-PSTFileFormat.txt"
+    },
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",

@@ -75,7 +75,7 @@ public class FixtureRoundTripTests
 
             var allNames = readback.SelectMany(f => f.Messages).SelectMany(m => m.AttachmentNames).ToList();
             Assert.Contains("hello.txt", allNames);              // a real attachment
-            Assert.Contains("attached-message.eml", allNames);  // embedded message surfaces
+            Assert.Contains("Inner message", allNames);  // embedded message surfaces
             Assert.DoesNotContain("pic.png", allNames);         // inline CID image is hidden
         }
         finally { Directory.Delete(outDir, true); }
@@ -96,7 +96,7 @@ public class FixtureRoundTripTests
                 {
                     ["hello.txt"] = "QXR0YWNobWVudCBjb250ZW50IGhlcmUuCg==",
                     ["notes.txt"] = "VGhlc2UgYXJlIG15IG5vdGVzLgo=",
-                    ["pic.png"] = "UE5HREFUQTEyMw==",
+                    ["pic.png"] = "iVBORw0KGgpQTkdEQVRBMTIz",
                 };
                 for (int i = 0; i < folder.MessageCount; i++)
                 {
@@ -119,9 +119,9 @@ public class FixtureRoundTripTests
     }
 
     [Fact]
-    public void BrokenAttachment_RoundTrips_SurvivingMessage()
+    public void SecondAuthor_RoundTrips_WithAWarning()
     {
-        ConversionConfig config = MirrorConfig("mbox-with-broken-attachment.mbox");
+        ConversionConfig config = MirrorConfig("mbox-with-second-author.mbox");
         string outDir = NewOutDir();
         try
         {
@@ -132,7 +132,7 @@ public class FixtureRoundTripTests
             RoundTripComparer.AssertRoundTrip(truth, readback);
 
             Assert.Equal(1, report.ConvertedCount);           // anchor: the one message survives
-            Assert.NotEmpty(report.Warnings);                  // the broken attachment is surfaced as a warning
+            Assert.NotEmpty(report.Warnings);                  // the PST has no place for the second author
         }
         finally { Directory.Delete(outDir, true); }
     }

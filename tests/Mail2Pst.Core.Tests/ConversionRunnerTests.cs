@@ -4,6 +4,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Threading;
 using Mail2Pst.Core;
 using Mail2Pst.Core.Config;
@@ -146,7 +147,7 @@ public class ConversionRunnerTests
     }
 
     [Fact]
-    public void Run_MessageWithAttachmentWarning_WarningAppearsInReport()
+    public void Run_MessageWithWarning_WarningAppearsInReport()
     {
 
         string outputDir = Path.Combine(Path.GetTempPath(), "mail2pst-tests-" + Guid.NewGuid());
@@ -154,12 +155,11 @@ public class ConversionRunnerTests
 
         try
         {
-            // This fixture contains a single message whose attachment part has
-            // no content body, which causes MimeMessageMapper.ExtractAttachments to
-            // record a non-fatal warning while still parsing the message. The
+            // This fixture contains a single message with two authors, which causes
+            // a warning while still parsing the message. The
             // assertion below exercises the ConversionRunner seam that copies
             // each ParseResult.Warnings entry into report.Warnings.
-            string mboxPath = Path.Combine(AppContext.BaseDirectory, "fixtures", "mbox-with-broken-attachment.mbox");
+            string mboxPath = Path.Combine(AppContext.BaseDirectory, "fixtures", "mbox-with-second-author.mbox");
 
             var config = new ConversionConfig
             {
@@ -181,11 +181,9 @@ public class ConversionRunnerTests
             var runner = new ConversionRunner();
             ConversionReport report = runner.Run(config, outputDir);
 
-            // The message itself still converts successfully; only the broken
-            // attachment is dropped and surfaced as a warning.
             Assert.Equal(1, report.ConvertedCount);
             Assert.NotEmpty(report.Warnings);
-            Assert.Contains(report.Warnings, w => w.Reason.Contains("broken.bin"));
+            Assert.Contains(report.Warnings, w => w.Reason.Contains("one author"));
         }
         finally
         {
@@ -223,12 +221,44 @@ public class ConversionRunnerTests
             ConversionReport report = runner.Run(config, outputDir);
 
             Assert.Equal(0, report.ConvertedCount);
-            Assert.Single(report.Skipped);
+            Assert.Empty(report.Skipped);
+            Assert.Equal(1, report.SourcesSkipped);
+            Assert.Equal(Assert.Single(report.Issues).Code, Assert.Single(report.Warnings).Code);
+            Assert.Equal("mailbox-read-failed", Assert.Single(report.Issues).Code);
         }
         finally
         {
             Directory.Delete(outputDir, true);
         }
+    }
+
+    [Theory]
+    [InlineData(false, 1)]
+    [InlineData(true, 0)]
+    public void EmptyFoldersLeftOut_AreCounted(bool include, int count)
+    {
+        DirectoryInfo dir = Directory.CreateTempSubdirectory();
+        try
+        {
+            string mail = "From - Thu Jan 01 00:00:00 2026\nSubject: s\n\nb\n\n";
+            string Mbox(string name, string text) { string path = Path.Combine(dir.FullName, name); File.WriteAllText(path, text); return path; }
+            SourceConfig Source(string path, params string[] folder) => new() { Path = path, Type = "mbox", TargetFolderPath = [.. folder] };
+            var config = new ConversionConfig
+            {
+                Outputs =
+                [
+                    new()
+                    {
+                        Name = "Personal", MaxSizeMB = 100, FolderMapping = FolderMappingMode.Mirror, IncludeEmptyFolders = include,
+                        Sources = [Source(Mbox("a", mail), "Full"), Source(Mbox("b", ""), "Empty"), Source(Mbox("c", ""), "Parent"), Source(Mbox("d", mail), "Parent", "Child"), Source(Mbox("e", ""), "Full"), Source(Mbox("f", "no mail"), "Unread")],
+                    },
+                ],
+            };
+            ConversionReport report = new ConversionRunner().Run(config, Path.Combine(dir.FullName, "out"));
+            Assert.Contains(report.Issues, i => i.Code == "source-without-mail");
+            Assert.Equal(count, report.Issues.Where(i => i.Code == "empty-folders-omitted").Sum(i => i.Count));
+        }
+        finally { dir.Delete(true); }
     }
 
     [Fact]
@@ -268,7 +298,10 @@ public class ConversionRunnerTests
             ConversionReport report = runner.Run(config, outputDir);
 
             Assert.Equal(0, report.ConvertedCount);
-            Assert.Single(report.Skipped);
+            Assert.Empty(report.Skipped);
+            Assert.Equal(1, report.SourcesSkipped);
+            Assert.Equal(Assert.Single(report.Issues).Code, Assert.Single(report.Warnings).Code);
+            Assert.Equal("mailbox-read-failed", Assert.Single(report.Issues).Code);
         }
         finally
         {

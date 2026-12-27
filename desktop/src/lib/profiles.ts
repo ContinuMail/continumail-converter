@@ -27,5 +27,7 @@ export function pickDefaultProfile(entries: ProfileEntry[], currentProfileRoot: 
   const conv = visibleProfiles(entries);
   if (conv.length === 0) return null;
   if (conv.length === 1) return conv[0].path;
-  return conv.find((e) => e.isDefault)?.path ?? null;
+  // Two installations of Thunderbird can have a default each. Then only the user knows which one is meant.
+  const defaults = conv.filter((e) => e.isDefault);
+  return defaults.length === 1 ? defaults[0].path : null;
 }

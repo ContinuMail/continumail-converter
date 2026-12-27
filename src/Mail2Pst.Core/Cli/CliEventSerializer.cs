@@ -11,7 +11,7 @@ namespace Mail2Pst.Core.Cli;
 /// <summary>
 /// Serializes a CLI JSON-Lines event payload to a single JSON string, injecting
 /// the contract's <c>schemaVersion</c> so every emitted event is self-describing
-/// (see the CLI event contract in CLAUDE.md). Centralizing this here means no
+/// (see the CLI events in README.md). Centralizing this here means no
 /// event can omit the version, and the behaviour is unit-testable (the CLI's
 /// own WriteJsonLine is a local function in a top-level-statements file).
 /// </summary>

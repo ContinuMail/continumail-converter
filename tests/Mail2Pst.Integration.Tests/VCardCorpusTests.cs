@@ -9,12 +9,12 @@ namespace Mail2Pst.Integration.Tests;
 
 public class VCardCorpusTests
 {
-    [Fact]
+    [SkippableFact]
     public void RealAddressBook_ParsesAllCards_WithNonTrivialFieldCoverage()
     {
         // Opt-in: set MAIL2PST_ABOOK_SQLITE to a real abook.sqlite path. CI without it skips.
         string? abook = Environment.GetEnvironmentVariable("MAIL2PST_ABOOK_SQLITE");
-        if (string.IsNullOrEmpty(abook)) return;
+        Skip.If(string.IsNullOrEmpty(abook), "Set MAIL2PST_ABOOK_SQLITE to a real abook.sqlite.");
 
         var book = new AddressBook { DisplayName = "Corpus", Path = abook, Format = AddressBookFormat.ThunderbirdSqlite };
         var results = new SqliteAddressBookReader().Read(book).ToList();

@@ -9,7 +9,7 @@ same engine the CLI uses.
 
 Prerequisites: [Node.js](https://nodejs.org/) (LTS) + npm, the [Rust toolchain](https://rustup.rs/)
 with the MSVC target (`rustup target add x86_64-pc-windows-msvc`), and the
-[.NET 8 SDK](https://dotnet.microsoft.com/download) (to build the sidecar). Windows 10/11.
+[.NET 10 SDK](https://dotnet.microsoft.com/download) (to build the sidecar). Windows 10/11.
 
 ```bash
 npm install
@@ -29,8 +29,8 @@ uses no port.
   `src-tauri/resources/` are gitignored (rebuilt by the script).
 - **Frontend ↔ engine:** the React UI calls narrow Rust commands that invoke the sidecar; pure
   parsing of the CLI's JSON-Lines events lives in `src/lib/` (unit-tested, no Tauri imports).
-- **Flows:** flat `.mbox` files, and full **Thunderbird profile mode** (discovery, `.msf` flag/tag
-  enrichment, multi-account → one PST per account).
+- **Flows:** Thunderbird profile to Outlook PST (accounts, mail, calendars, contacts and tasks), mbox
+  files to Outlook PST, Outlook PST to Thunderbird, and a clean copy of a PST.
 
-See the [root README](../README.md) for the product overview, the JSON-Lines contract, and
-build-from-source details for the engine.
+See the [root README](../README.md) for the product overview and how to build the engine, and
+[COMMAND-LINE.md](../COMMAND-LINE.md) for the JSON-Lines contract.

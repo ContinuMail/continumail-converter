@@ -6,11 +6,14 @@ import { Button } from "@/components/ui/button";
 import { groupByAccount } from "@/lib/accounts";
 import { formatBytes } from "@/lib/format";
 import { pickOutputFolder } from "@/lib/engine";
-import type { ProfileSourceRow, OutputTarget, Account } from "@/lib/types";
+import { accountNoteText, folderStateText, isPlainlyEmpty } from "@/lib/folderState";
+import { AccountNotes } from "@/components/ui/account-notes";
+import type { ProfileSourceRow, OutputTarget, Account, AccountNote } from "@/lib/types";
 
 interface AccountsViewProps {
   rows: ProfileSourceRow[];
   accounts: Account[];
+  accountNotes?: AccountNote[];
   selectedAccountKeys: Set<string>;
   pstNames: Record<string, string>;
   outputTarget: OutputTarget | null;
@@ -24,6 +27,7 @@ interface AccountsViewProps {
 export function AccountsView({
   rows,
   accounts,
+  accountNotes = [],
   selectedAccountKeys,
   pstNames,
   outputTarget,
@@ -53,6 +57,7 @@ export function AccountsView({
       <p className="mt-1 text-sm text-muted-foreground">
         Select the accounts to convert. Each account produces one PST file.
       </p>
+      <AccountNotes notes={accountNotes.filter((n) => !groups.some((g) => g.key === n.accountId))} />
 
       <div className="mt-3 min-h-0 flex-1 overflow-auto flex flex-col gap-2">
         {groups.map((group) => {
@@ -60,6 +65,9 @@ export function AccountsView({
           const label = group.account?.email ?? group.account?.folderSegment ?? group.key;
           const host = group.account?.host;
           const notFound = group.account?.addressResolution === "not-found";
+          const notes = accountNotes.filter((n) => n.accountId === group.key);
+          const unread = group.rows.filter((r) => r.type !== "search" && folderStateText(r) !== null);
+          const listed = unread.reduce((n, r) => n + (r.listedMessages ?? 0), 0);
           const currentName = pstNames[group.key] ?? group.defaultPstName;
 
           return (
@@ -81,13 +89,26 @@ export function AccountsView({
                     {[
                       host,
                       `${group.folderCount} folder${group.folderCount === 1 ? "" : "s"}`,
-                      `${group.messageCount.toLocaleString()} messages`,
+                      group.messageCount === 0 && unread.length > 0 ? null : `${group.messageCount.toLocaleString()} messages`,
                       formatBytes(group.estimatedBytes),
                     ]
                       .filter(Boolean)
                       .join(" · ")}
                   </div>
-                  {notFound && (
+                  {notes.map((n, i) => <p key={i} className="mt-1 text-xs text-muted-foreground">{accountNoteText(n)}</p>)}
+                  {unread.length > 0 && (
+                    <p className="mt-1 text-xs text-muted-foreground">
+                      {unread.length === 1 ? "The mail of 1 folder" : `The mail of ${unread.length.toLocaleString()} folders`} cannot be converted
+                      {listed > 0 && `, ${listed.toLocaleString()} message${listed === 1 ? "" : "s"} by Thunderbird's own count`}. The next page says why.
+                    </p>
+                  )}
+                  {group.rows.every(isPlainlyEmpty) && notes.length === 0 && (
+                    <p className="mt-1 text-xs text-muted-foreground">
+                      No messages found in the scanned files. If you expected mail, check this account's
+                      Local Directory in Thunderbird and use Select folder tree to scan it directly.
+                    </p>
+                  )}
+                  {notFound && notes.length === 0 && (
                     <div className="mt-1 text-xs text-muted-foreground italic">
                       address not found in profile
                     </div>

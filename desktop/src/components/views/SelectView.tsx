@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Aksel Visby (ContinuMail)
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+import { folderLabel } from "@/lib/folderLabel";
 import { useState } from "react";
 import { FileText, FolderOpen, Save, Search, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -273,7 +274,7 @@ export function SelectView({
                   <div className="mt-2 flex max-h-40 flex-col gap-1 overflow-auto">
                     {folderTreeDiscovery.sources.map((source) => (
                       <div key={source.path} className="rounded border border-border bg-background px-2 py-1 text-sm text-foreground">
-                        {source.targetFolderPath.join(" / ")}
+                        {folderLabel(source.targetFolderPath)}
                       </div>
                     ))}
                   </div>

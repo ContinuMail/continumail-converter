@@ -1,5 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Aksel Visby (ContinuMail)
 // SPDX-License-Identifier: GPL-3.0-or-later
+import type { OptionsState } from "./options";
 import type { DiscoveredCalendar, DiscoveredAddressBook } from "./types";
 
 export interface AlsoConvertInfo {
@@ -9,9 +10,8 @@ export interface AlsoConvertInfo {
 }
 
 /** Counts + per-type disable flags for the "Also convert" toggles.
- * Appointments/tasks disable independently on their own count. Contacts disable
- * only when there are no address books or every KNOWN count is 0 — an unknown
- * (null) count keeps contacts enabled (a count failure must not block conversion). */
+ * Calendars and address books are kept as folders when they are empty, so events
+ * and contacts disable only when there is no calendar or address book at all. */
 export function alsoConvertInfo(
   calendars: DiscoveredCalendar[],
   addressBooks: DiscoveredAddressBook[],
@@ -21,10 +21,21 @@ export function alsoConvertInfo(
   const known = addressBooks.filter((b) => b.contactCount != null);
   const contactCount = known.reduce((n, b) => n + (b.contactCount ?? 0), 0);
   const unknown = addressBooks.some((b) => b.contactCount == null);
-  const contactsDisabled = addressBooks.length === 0 || addressBooks.every((b) => b.contactCount === 0);
   return {
-    appointments: { count: appt, disabled: appt === 0 },
+    appointments: { count: appt, disabled: calendars.length === 0 },
     tasks: { count: task, disabled: task === 0 },
-    contacts: { count: contactCount, unknown, disabled: contactsDisabled },
+    contacts: { count: contactCount, unknown, disabled: addressBooks.length === 0 },
   };
+}
+
+/** What one calendar gives. An empty one is kept as an empty folder, like an empty mail folder. Thunderbird has one
+ * list for events and tasks, so a calendar with only tasks needs no empty folder for events. */
+export function calendarParts(c: DiscoveredCalendar, options: OptionsState, skipEmpty: boolean): { appointments: boolean; tasks: boolean } {
+  const tasks = options.includeTasks && c.taskCount > 0;
+  return { tasks, appointments: options.includeAppointments && (c.eventCount > 0 || (!skipEmpty && c.taskCount === 0)) };
+}
+
+/** A book that could not be counted may hold contacts, so it always stays. */
+export function keepsBook(b: DiscoveredAddressBook, skipEmpty: boolean): boolean {
+  return b.contactCount !== 0 || !skipEmpty;
 }

@@ -2,8 +2,8 @@
 
 ## Posture: local-first
 
-ContinuMail Converter runs entirely on your machine. It **reads** your `.mbox` archives and
-**writes** `.pst` files locally. It makes **no network connections** and **uploads nothing**;
+ContinuMail Converter runs entirely on your machine. It **reads** your Thunderbird profile, mbox
+archives or Outlook PST and **writes** the converted files locally. It makes **no network connections** and **uploads nothing**;
 your originals are only ever read, never modified. The desktop app's WebView loads only
 local, bundled assets.
 

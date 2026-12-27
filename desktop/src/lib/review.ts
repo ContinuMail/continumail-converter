@@ -1,7 +1,26 @@
 // SPDX-FileCopyrightText: 2026 Aksel Visby (ContinuMail)
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+import { isPlainlyEmpty } from "./folderState";
 import type { SourceRow } from "./types";
+
+/** Thunderbird stores children under a sibling <folder>.sbd directory.
+ * Count all scanned descendants for display only, independent of selection. */
+export function subfolderMessageCounts(rows: SourceRow[]): Map<string, number> {
+  const counts = new Map<string, number>();
+  // A folder without a mail file has the path of its index. The names can differ in upper and lower case.
+  const byPath = new Map(rows.map(row => [row.type === "index" ? row.path.replace(/\.msf$/i, "") : row.path, row.id]));
+  const byLowerPath = new Map([...byPath].map(([path, id]) => [path.toLowerCase(), id]));
+  for (const row of rows) {
+    if (!row.messages) continue;
+    for (const match of row.path.matchAll(/\.sbd[\\/]/gi)) {
+      const parent = row.path.slice(0, match.index);
+      const id = byPath.get(parent) ?? byLowerPath.get(parent.toLowerCase());
+      if (id !== undefined) counts.set(id, (counts.get(id) ?? 0) + row.messages);
+    }
+  }
+  return counts;
+}
 
 export interface ReviewTotals {
   messages: number;
@@ -20,7 +39,7 @@ export function effectiveRows(
   skipEmpty: boolean,
 ): SourceRow[] {
   return sources.filter(
-    (r) => checkedIds.has(r.id) && !(skipEmpty && r.messages === 0),
+    (r) => checkedIds.has(r.id) && !(skipEmpty && isPlainlyEmpty(r)),
   );
 }
 

@@ -24,14 +24,13 @@ public sealed class PstValidatorException : Exception
 
 public static class PstValidatorRunner
 {
-    /// <summary>Path to the built pst-validate exe, or null when the gate is not configured.</summary>
-    public static string? ValidatorPath =>
-        Environment.GetEnvironmentVariable("MAIL2PST_PST_VALIDATOR") is { Length: > 0 } p ? p : null;
+    /// <summary>Path to the built pst-validate exe, or null when the gate is not configured. The tests in Python have the other name for it.</summary>
+    public static string? ValidatorPath => new[] { "MAIL2PST_PST_VALIDATOR", "MAIL2PST_VALIDATOR" }.Select(Environment.GetEnvironmentVariable).FirstOrDefault(p => !string.IsNullOrEmpty(p));
 
     public static ValidatorResult Run(string pstPath, TimeSpan timeout)
     {
         string exe = ValidatorPath
-            ?? throw new InvalidOperationException("MAIL2PST_PST_VALIDATOR is not set.");
+            ?? throw new InvalidOperationException("MAIL2PST_PST_VALIDATOR or MAIL2PST_VALIDATOR is not set.");
 
         using var proc = new Process
         {
