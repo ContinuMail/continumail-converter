@@ -1,17 +1,26 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>Exe</OutputType>
-    <TargetFramework>net8.0</TargetFramework>
+    <TargetFramework>net10.0</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <RootNamespace>Mail2Pst.Cli</RootNamespace>
-    <Version>0.3.4</Version>
+    <Version>0.4.0</Version>
     <!-- Server GC: measured win on the parallel byte-range scan (4.5 GB gmail corpus:
          ~19s -> ~13.5s wall-clock, ~30% faster). Peak working set rises 163 -> 314 MB,
          still size-independent and modest. See docs/pst-engine-benchmarks.md. -->
     <ServerGarbageCollection>true</ServerGarbageCollection>
     <ConcurrentGarbageCollection>true</ConcurrentGarbageCollection>
+    <!-- Runs last seconds. Profiling the code to compile it a second time cost 1.6 of 5.5 s on a small export
+         and gained nothing on 20,891 mails. -->
+    <TieredPGO>false</TieredPGO>
+    <!-- For the same reason the published programs are compiled before they run, which saves about a tenth of an export. -->
+    <PublishReadyToRun Condition="'$(RuntimeIdentifier)' != ''">true</PublishReadyToRun>
   </PropertyGroup>
+  <ItemGroup>
+    <!-- Mail bodies are often over 85 kB. As large objects, each few of them would cost a full garbage collection. -->
+    <RuntimeHostConfigurationOption Include="System.GC.LOHThreshold" Value="2097152" />
+  </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../Mail2Pst.Core/Mail2Pst.Core.csproj" />
   </ItemGroup>

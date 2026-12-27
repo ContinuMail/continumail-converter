@@ -1,7 +1,7 @@
 [package]
 name = "desktop"
-version = "0.3.4"
-description = "ContinuMail Converter — convert mbox mail archives to Outlook PST"
+version = "0.4.0"
+description = "ContinuMail Converter: email, calendars, contacts and tasks between Outlook and Thunderbird"
 authors = ["Aksel Visby <aksel@visby.it>"]
 edition = "2021"
 

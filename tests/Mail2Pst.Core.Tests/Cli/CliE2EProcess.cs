@@ -24,7 +24,7 @@ internal static class CliE2EProcess
     internal static string CliDllPath()
     {
         string config = AppContext.BaseDirectory.Replace('\\', '/').Contains("/bin/Release/") ? "Release" : "Debug";
-        string dll = Path.Combine(RepoRoot(), "src", "Mail2Pst.Cli", "bin", config, "net8.0", "Mail2Pst.Cli.dll");
+        string dll = Path.Combine(RepoRoot(), "src", "Mail2Pst.Cli", "bin", config, "net10.0", "Mail2Pst.Cli.dll");
         Assert.True(File.Exists(dll), $"CLI build output not found at {dll}");
         return dll;
     }

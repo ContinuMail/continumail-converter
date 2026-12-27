@@ -27,4 +27,5 @@ public sealed record ProgressEvent(
 public sealed record WarningEvent(
     string Source,
     string Identifier,
-    string Reason) : ConversionProgressEvent;
+    string Reason,
+    string Code = "unclassified") : ConversionProgressEvent;

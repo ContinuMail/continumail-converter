@@ -54,6 +54,7 @@ public class ConversionRunnerAppointmentTests
             var report = new ConversionRunner().Run(config, dir, skipAppointments: true);
 
             Assert.Equal(0, report.AppointmentsConverted);
+            Assert.Contains(report.Issues, i => i.Code == "appointments-excluded" && i.Origin == Mail2Pst.Core.Reporting.IssueOrigin.Notice);
 
             int warnCount = report.Warnings.Count(w =>
                 w.Reason.Contains("appointments disabled by --no-appointments", StringComparison.Ordinal));
@@ -70,7 +71,7 @@ public class ConversionRunnerAppointmentTests
     /// and does not throw.
     /// </summary>
     [Fact]
-    public void Run_NonExistentStorePath_RecordsWarningAndDoesNotThrow()
+    public void Run_NonExistentStorePath_CountsSharedStoreOnce()
     {
         string dir = Path.Combine(Path.GetTempPath(), $"m2p-runappt-{Guid.NewGuid():N}");
         Directory.CreateDirectory(dir);
@@ -91,7 +92,8 @@ public class ConversionRunnerAppointmentTests
                                 StorePath = Path.Combine(dir, "missing.sqlite"), // does not exist
                                 CalId = "cal-guid-1",
                                 IncludeAppointments = true,
-                                IncludeTasks = false,
+                                IncludeTasks = true,
+                                TaskFolderPath = new[] { "Tasks", "MyTasks" },
                                 AppointmentFolderPath = new[] { "Calendars", "MyCalendar" },
                             },
                         },
@@ -102,7 +104,10 @@ public class ConversionRunnerAppointmentTests
             var report = new ConversionRunner().Run(config, dir);
 
             Assert.Equal(0, report.AppointmentsConverted);
-            Assert.True(report.AppointmentWarningCount > 0);
+            Assert.Empty(report.Skipped);
+            Assert.Equal(1, report.SourcesSkipped);
+            Assert.Equal(Assert.Single(report.Issues).Code, Assert.Single(report.Warnings).Code);
+            Assert.Equal("calendar-store-read-failed", Assert.Single(report.Issues).Code);
         }
         finally
         {
@@ -110,12 +115,9 @@ public class ConversionRunnerAppointmentTests
         }
     }
 
-    /// <summary>
-    /// A degraded recurrence (BYSETPOS — cannot be mapped to RecurrenceSpec) must still count
-    /// as a converted appointment, not a skipped one.  Degrade = single occurrence + warning.
-    /// </summary>
+    /// <summary>The first date does not fit the rule, so the event becomes a series and one appointment.</summary>
     [Fact]
-    public void Degraded_recurrence_counts_converted_not_skipped()
+    public void An_event_that_needs_two_items_is_reported()
     {
         string dir = Path.Combine(Path.GetTempPath(), $"m2p-runappt-{Guid.NewGuid():N}");
         Directory.CreateDirectory(dir);
@@ -124,20 +126,44 @@ public class ConversionRunnerAppointmentTests
         {
             var report = RunConvertWith(dbPath, "test-cal", dir);
 
-            // One event in the store → must be counted as converted.
-            Assert.Equal(1, report.AppointmentsConverted);
-
-            // Degraded is not skipped.
-            Assert.Equal(0, report.AppointmentsSkipped);
-
-            // A warning about BYSETPOS must be present.
-            Assert.Contains(report.Warnings, w =>
-                w.Reason.Contains("BYSETPOS", StringComparison.OrdinalIgnoreCase));
+            Assert.Equal((2, 0), (report.AppointmentsConverted, report.AppointmentsSkipped));
+            Assert.Contains(report.Issues, i => i.Code == "recurrence-split");
         }
         finally
         {
             Directory.Delete(dir, true);
             if (File.Exists(dbPath)) File.Delete(dbPath);
+        }
+    }
+
+    /// <summary>The message of the warning has a title in it, so it stays out of the report. The number must not stay out with it.</summary>
+    [Fact]
+    public void Number_of_dates_with_another_reminder_is_in_the_report()
+    {
+        string dir = Directory.CreateTempSubdirectory().FullName, dbPath = MakeCalStore();
+        try
+        {
+            using (var conn = new SqliteConnection($"Data Source={dbPath}"))
+            {
+                conn.Open();
+                using var cmd = conn.CreateCommand();
+                cmd.CommandText = $"UPDATE cal_events SET event_start={MicrosFor(2026, 3, 1, 8)}, event_end={MicrosFor(2026, 3, 1, 9)}, event_start_tz='Europe/Copenhagen', event_end_tz='Europe/Copenhagen';" +
+                    "UPDATE cal_recurrence SET icalString='RRULE:FREQ=DAILY';" +
+                    "INSERT INTO cal_alarms (cal_id,item_id,icalString) VALUES ('test-cal','bysetpos-01@example.com','BEGIN:VALARM' || char(13,10) || 'ACTION:DISPLAY' || char(13,10) || 'TRIGGER:-P2W' || char(13,10) || 'END:VALARM');";
+                cmd.ExecuteNonQuery();
+            }
+            ConversionReport report = RunConvertWith(dbPath, "test-cal", dir);
+            int far = Assert.Single(report.Issues, i => i.Code == "reminder-clock-change" && i.Origin == IssueOrigin.Destination).Count;
+            Assert.DoesNotContain(report.Issues, i => i.Code == "reminder-clock-change" && i.Origin == IssueOrigin.Converter);     // none in the next 20 years
+            Assert.Equal(46 * 28, far);            // four weeks in each year from 2040 to 2085
+            Assert.Contains($"reminder-clock-change (destination): {far}", report.ToSummary());
+            Assert.DoesNotContain("Last Monday", report.ToSummary() + report.ToJson());
+        }
+        finally
+        {
+            Directory.Delete(dir, true);
+            SqliteConnection.ClearAllPools();
+            File.Delete(dbPath);
         }
     }
 

@@ -16,7 +16,7 @@ public class ConvertCommandColourPlanTests
     private static string CreateMinimalMbox(string dir)
     {
         string mbox = Path.Combine(dir, "in.mbox");
-        File.WriteAllText(mbox, "From s@e Thu Jan 01 00:00:00 2026\nMessage-ID: <a@h>\nSubject: t\n\nbody\n");
+        File.WriteAllText(mbox, "From s@e Thu Jan 01 00:00:00 2026\nMessage-ID: <a@h>\nSubject: t\nX-Mozilla-Keys: $label1\n\nbody\n");
         return mbox;
     }
 

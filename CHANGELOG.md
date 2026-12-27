@@ -6,6 +6,64 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.4.0] — 2026-12-27
+
+This is what a user of 0.3.4 notices. Every single change is in [CHANGELOG-0.4.0-details.md](CHANGELOG-0.4.0-details.md).
+
+### Added
+- Export a PST to Thunderbird, in the Windows app and with `export`: mail, contacts, contact groups, appointments and tasks. The result is a folder that Thunderbird imports as an account of its own. Based on [#80](https://github.com/ContinuMail/continumail-converter/pull/80).
+- Preview the folders of a PST with their counts, and export only the ones you choose.
+- Give a mail back byte for byte when it was not changed in Outlook. The PST keeps the original form for this (`--no-originals` leaves it out). Not for a mail file with only CR line ends and for header fields of more than 16 MB: the report names them.
+- Open every PST and every exported mailbox, address book and calendar again and compare it with its source. A result with a difference that is not explained is held back. `accept` or the app releases a result in which only damaged mail, mail that was not downloaded, or notes and journal entries of Outlook are missing.
+- Convert Maildir folders, saved searches, calendars that are `.ics` files, newsgroups that are stored on this computer, and address books with their own file names.
+- Report mail that Thunderbird has not downloaded, and keep the rest as a partial conversion when you want it.
+- Put detached attachments back into their mail with `--detached-files-from`.
+- Make a copy of a PST to give away with `clean-copy`. It has no hidden originals and no remains of deleted and edited text. The Deleted Items folder, Bcc receivers, internet headers and user-defined fields stay in it.
+- Choose in the app whether to include deleted mail, original forms, saved searches, reminders, unused categories and contact values in notes. Each choice says what it costs.
+
+### Changed
+- Run on .NET 10. The packaged programs still need no installed .NET.
+- Include empty folders in both directions. They can be left out.
+- A Thunderbird star becomes an Outlook flag, no longer a yellow category "Star".
+- Attached mail is a message of Outlook, no longer an `.eml` file.
+- Reminders ring and tasks are in the To-Do List of an opened PST without further settings (`--no-todo-bar` turns it off).
+
+### Fixed: mail to Outlook
+- Keep mail that the index of Thunderbird does not list, mail behind a damaged or very large one, and mail with thousands of recipients.
+- Read text, subjects and names in the character set that they are really in, also Chinese, Japanese and Korean, and report what is not certain.
+- Show the text parts of a mail in their order, with the pictures at their place. What Outlook has no form for is a file of the mail.
+- Convert signed and encrypted mail, meeting invitations, delivery reports and read receipts as what they are.
+- Keep read state, stars, tags with their colours, replied and forwarded marks, priorities, receipts and expiry dates.
+- Show the recipient in the lists of Sent and Drafts.
+- Read the labels of Google Takeout in more than 40 languages.
+- Keep people without an address, groups of addresses, several authors and the sender beside the author.
+
+### Fixed: contacts, calendars and tasks to Outlook
+- Keep the values of a contact: in the field that Outlook has for it, else in a user-defined field. Keep large photos, certificates, and mailing lists as contact groups. A photo in a format that Outlook does not show, such as WebP, is kept and reported.
+- Show repeated appointments and tasks on the same dates as Thunderbird, with their changed and deleted dates and the right time after a clock change. What Outlook has no pattern for becomes several items. The report names those, and the dates or reminders that it cannot have right.
+- Remind at the same time as Thunderbird, for the next 20 years where a clock change matters, and not again for reminders that were closed.
+- Keep the people of a meeting, their answers, and whose meeting it is.
+- Keep what Outlook has no field for in user-defined fields.
+
+### Fixed: PST to Thunderbird
+- Export attached mail, linked files, objects inside formatted text, S/MIME mail in its signed form, and people of Exchange with their internet address where the PST has it.
+- Keep the formatting of mail in Outlook's own format (RTF).
+- Keep the exact name of every folder.
+- Leave out only the unreadable part of a damaged PST, and say what it was.
+
+### Fixed: program
+- Remove unfinished files after an error, a full disk or a cancelled conversion.
+- Closing the app no longer breaks off a running conversion. Cancel it first.
+- Use less memory for large attachments and large mailboxes, and take less time for many folders and saved searches.
+- Go on in a second PST when a folder has more mail than a PST folder can hold, usually more than a million.
+- Leave out only the mail that is damaged, also when it contains itself. Say that a PST is damaged where the program stopped or did not end.
+
+### Known limitations
+- Notes and journal entries are not exported. A PST that has any gives a result that is not complete. You can keep it when nothing else is missing.
+- A repeated task without an end from another time zone can become several tasks in Outlook, and can end after 60 years.
+- Thunderbird opens the exported calendars in the export folder. Keep that folder in its place.
+- See [CONVERSION-FIDELITY.md](CONVERSION-FIDELITY.md) for everything that Outlook or Thunderbird cannot show. The report names what applies to your files.
+
 ## [0.3.4] — 2026-12-17
 
 ### Added

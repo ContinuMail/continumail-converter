@@ -32,6 +32,13 @@ describe("buildAccountPreview", () => {
     expect(out[0].folders[0]).toEqual({ displayName: "Inbox", messages: 10, bytes: 1000 });
   });
 
+  it("marks a folder whose mail is not here, and leaves out a saved search", () => {
+    const missing = { ...row("a/Old", "a", ["a", "Old"], 0, 0), type: "index", state: "index-only" as const, listedMessages: 9 };
+    const search = { ...row("a/Unread", "a", ["a", "Unread"], 0, 0), type: "search", state: "unsupported" as const };
+    const { entries: out } = buildAccountPreview([missing, search], accounts, all, {}, "mirror");
+    expect(out[0].folders).toEqual([{ displayName: "Old", messages: 0, bytes: 0, missing: true }]);
+  });
+
   it("flatten aggregates each account into one Imported Mail row", () => {
     const { entries: out } = buildAccountPreview(rows, accounts, all, {}, "flatten");
     expect(out[0].folders).toEqual([{ displayName: "Imported Mail", messages: 15, bytes: 1500 }]);

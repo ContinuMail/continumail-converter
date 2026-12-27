@@ -14,7 +14,7 @@ namespace Mail2Pst.Cli;
 /// assembly even for explicit-config mode where synthesis was never attempted.
 /// <paramref name="NoAppointments"/> reflects the <c>--no-appointments</c> flag; the runner uses this
 /// to skip appointment assembly even for explicit-config mode.</summary>
-internal sealed record ConvertResolution(ConversionConfig? Config, string? OutputDir, string? InputLabel, string? Error, int ExpectedTotal = -1, bool NoTasks = false, bool NoAppointments = false);
+internal sealed record ConvertResolution(ConversionConfig? Config, string? OutputDir, string? InputLabel, string? Error, int ExpectedTotal = -1, bool NoTasks = false, bool NoAppointments = false, bool NoContacts = false, DiscoveryResult? Discovery = null);
 
 /// <summary>
 /// Resolves `convert` arguments into a ConversionConfig (or an error), supporting --config (existing),
@@ -26,11 +26,11 @@ internal static class ConvertInput
 {
     // Flags that require a value token immediately after them.
     private static readonly System.Collections.Generic.HashSet<string> ValuedFlags =
-        new(StringComparer.Ordinal) { "--config", "--profile", "--output", "--expected-total" };
+        new(StringComparer.Ordinal) { "--config", "--profile", "--output", "--expected-total", "--detached-files-from" };
 
     // Flags that are standalone (no value token consumed).
     private static readonly System.Collections.Generic.HashSet<string> ValuelessFlags =
-        new(StringComparer.Ordinal) { "--no-contacts", "--no-tasks", "--no-appointments" };
+        new(StringComparer.Ordinal) { "--no-contacts", "--no-tasks", "--no-appointments", "--no-saved-searches", "--no-todo-bar", "--no-originals", "--no-deleted-mail" };
 
     internal static ConvertResolution Resolve(string[] args)
     {
@@ -58,6 +58,11 @@ internal static class ConvertInput
             return new(null, null, null, "Missing --output <dir>.");
         if (configPath is null && profileDir is null)
             return new(null, null, null, "Provide --config <config.json> or --profile <dir>.");
+
+        // Never without this: the address of a detached file is a line in a mail, and anybody can send one.
+        string? detachedFrom = CliArgs.Flag(args, "--detached-files-from");
+        if (detachedFrom is not null && !Directory.Exists(detachedFrom))
+            return new(null, null, null, $"Folder with detached files not found: {detachedFrom}");
 
         if (profileDir is not null)
         {
@@ -91,7 +96,9 @@ internal static class ConvertInput
                 DiscoveryResult discovery = MailProfileDiscovery.Discover(profileDir);
                 ConversionConfig config = ConfigFromDiscovery.Build(discovery, template,
                     includeContacts: !noContacts, includeTasks: !noTasks, includeAppointments: !noAppointments);
-                return new(config, outputDir, profileDir, null, expectedTotal, NoTasks: noTasks, NoAppointments: noAppointments);
+                TakeOptions(args, detachedFrom, config);
+                if (MissingFolder(config) is { } missing) return new(null, null, null, missing);
+                return new(config, outputDir, profileDir, null, expectedTotal, NoTasks: noTasks, NoAppointments: noAppointments, NoContacts: noContacts, Discovery: discovery);
             }
             catch (Exception ex)
             {
@@ -113,12 +120,24 @@ internal static class ConvertInput
             ConversionConfig config = ConfigLoader.Load(configPath!);
             if (noContactsExplicit)
                 foreach (OutputGroupConfig o in config.Outputs) o.Contacts.Clear();
+            TakeOptions(args, detachedFrom, config);
+            if (MissingFolder(config) is { } missing) return new(null, null, null, missing);
             return new(config, outputDir, configPath, null, expectedTotal, NoTasks: noTasksExplicit, NoAppointments: noAppointmentsExplicit);
         }
         catch (Exception ex)
         {
             return new(null, null, null, $"Failed to load config: {ex.Message}");
         }
+    }
+
+    // An option counts more than the config file. Without it the file counts.
+    private static void TakeOptions(string[] args, string? detachedFrom, ConversionConfig config)
+    {
+        if (CliArgs.HasFlag(args, "--no-saved-searches")) config.IncludeSavedSearches = false;
+        if (CliArgs.HasFlag(args, "--no-todo-bar")) config.IncludeToDoBar = false;
+        if (CliArgs.HasFlag(args, "--no-originals")) config.KeepOriginals = false;
+        if (CliArgs.HasFlag(args, "--no-deleted-mail")) config.DropExpunged = true;
+        config.DetachedFilesFolder = detachedFrom ?? config.DetachedFilesFolder;
     }
 
     // Every arg must be either:
@@ -142,4 +161,7 @@ internal static class ConvertInput
         }
         return null;
     }
+
+    private static string? MissingFolder(ConversionConfig config) =>
+        string.IsNullOrWhiteSpace(config.DetachedFilesFolder) || Directory.Exists(config.DetachedFilesFolder) ? null : $"Folder with detached files not found: {config.DetachedFilesFolder}";
 }

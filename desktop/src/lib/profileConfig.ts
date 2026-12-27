@@ -1,56 +1,48 @@
 // SPDX-FileCopyrightText: 2026 Aksel Visby (ContinuMail)
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+import { isReadable } from "./folderState";
+import { folderLabel } from "./folderLabel";
 import type {
   DiscoveredSource, ProfileSourceRow, ConversionConfig, SourceConfigEntry, OutputTarget, OutputGroupConfig,
   DiscoveredCalendar, DiscoveredAddressBook, CalendarSourceConfigTS, ContactSourceConfigTS, Account,
 } from "./types";
 import type { ScanResult } from "./parse";
-import type { OptionsState } from "./options";
+import { mailConfig, type OptionsState } from "./options";
 import { effectiveRows } from "./review";
 import { deriveOutputTarget, ConvertConfigError } from "./convert";
 import { sanitizePstName, dedupePstNames } from "./accounts";
-import { alsoConvertInfo } from "./alsoConvert";
+import { calendarParts, keepsBook } from "./alsoConvert";
 import { routeAlsoConvert, SYNTHETIC_LOCAL_FOLDERS_KEY } from "./routeAlsoConvert";
 
 /** Build the calendars[]/contacts[] arrays for the PRIMARY output group from the
- * discovered data + toggles. Applies the SAME disable logic the UI uses, so a
- * zero-count type (which the UI shows disabled/unchecked) never emits config even
- * though options.* defaults ON. Both include flags are always set explicitly; an
- * array is omitted entirely (undefined) when its type is effectively off OR the
- * discovered list is empty. */
+ * discovered data + toggles. An array is omitted when it would be empty. */
 export function buildAlsoConvert(
   calendars: DiscoveredCalendar[],
   addressBooks: DiscoveredAddressBook[],
   options: OptionsState,
+  skipEmpty = false,
 ): { calendars?: CalendarSourceConfigTS[]; contacts?: ContactSourceConfigTS[] } {
-  const info = alsoConvertInfo(calendars, addressBooks);
-  // "Effective" = the user's toggle AND the type is not UI-disabled (zero count).
-  const effAppointments = options.includeAppointments && !info.appointments.disabled;
-  const effTasks = options.includeTasks && !info.tasks.disabled;
-  const effContacts = options.includeContacts && !info.contacts.disabled;
-
-  const out: { calendars?: CalendarSourceConfigTS[]; contacts?: ContactSourceConfigTS[] } = {};
-  if ((effAppointments || effTasks) && calendars.length > 0) {
-    out.calendars = calendars.map((c) => {
-      const entry: CalendarSourceConfigTS = {
-        storePath: c.storePath, calId: c.calId,
-        includeAppointments: effAppointments,
-        includeTasks: effTasks,
-      };
-      if (c.defaultCalendarFolderPath.length > 0) entry.appointmentFolderPath = c.defaultCalendarFolderPath;
-      if (c.defaultTaskFolderPath.length > 0) entry.taskFolderPath = c.defaultTaskFolderPath;
-      return entry;
-    });
-  }
-  if (effContacts) {
-    // Skip books we KNOW are empty; keep unknown-count books (they may hold contacts).
-    const booksToInclude = addressBooks.filter((b) => b.contactCount == null || b.contactCount > 0);
-    if (booksToInclude.length > 0) {
-      out.contacts = booksToInclude.map((b) => ({ path: b.path, format: b.format }));
-    }
-  }
-  return out;
+  const entries = calendars.flatMap((c) => {
+    const parts = calendarParts(c, options, skipEmpty);
+    if (!parts.appointments && !parts.tasks) return [];
+    const entry: CalendarSourceConfigTS = {
+      storePath: c.storePath, calId: c.calId,
+      includeAppointments: parts.appointments,
+      includeTasks: parts.tasks,
+    };
+    if (c.defaultCalendarFolderPath.length > 0) entry.appointmentFolderPath = c.defaultCalendarFolderPath;
+    if (c.defaultTaskFolderPath.length > 0) entry.taskFolderPath = c.defaultTaskFolderPath;
+    return [entry];
+  });
+  const books = options.includeContacts ? addressBooks.filter((b) => keepsBook(b, skipEmpty)) : [];
+  return {
+    ...(entries.length > 0 ? { calendars: entries } : {}),
+    ...(books.length > 0 ? { contacts: books.map((b) => ({
+      path: b.path, format: b.format,
+      ...(b.defaultFolderPath?.length ? { targetFolderPath: b.defaultFolderPath } : {}),
+    })) } : {}),
+  };
 }
 
 /** Merge discovery sources with scan counts. Identity = discovered `path`; the
@@ -61,13 +53,21 @@ export function mergeProfileSources(
   const byPath = new Map(scan.sources.map((s) => [s.path, s]));
   return discovered.map((d) => {
     const s = byPath.get(d.path);
-    const displayName = d.targetFolderPath.join(" / ");
+    const displayName = folderLabel(d.targetFolderPath);
+    const found = { type: d.type, state: d.state, listedMessages: d.listedMessages };
+    if (!isReadable(d.type)) {
+      // There is nothing to scan. The run makes the folder and reports what is missing.
+      return {
+        id: d.path, path: d.path, displayName, messages: 0, bytes: 0, sourceBytes: 0, dateFrom: null, dateTo: null, warnings: 0, skipped: 0,
+        targetFolderPath: d.targetFolderPath, msfPath: null, accountId: d.accountId, ...found,
+      };
+    }
     // Skip-empty is enabled by default. Never silently discard an unverified folder.
     if (!s) {
       throw new Error(`Missing scan result for “${displayName}”. Close Thunderbird and scan again.`);
     }
     if (s.messages === 0 && (s.sourceBytes > 0 || d.sourceBytes > 0)) {
-      throw new Error(`No messages detected in “${displayName}”, but the file contained data. Check the folder in Thunderbird and try scanning its mbox file directly.`);
+      throw new Error(`No messages detected in “${displayName}”, but the file contained data. Check the folder in Thunderbird and try scanning ${d.type === "mbox" ? "its mbox file directly" : "it again"}.`);
     }
     return {
       id: d.path,
@@ -83,6 +83,7 @@ export function mergeProfileSources(
       targetFolderPath: d.targetFolderPath,
       msfPath: d.msfPath,
       accountId: d.accountId,
+      ...found,
     };
   });
 }
@@ -111,7 +112,7 @@ export function buildProfileConfig(
   }
 
   const sources: SourceConfigEntry[] = eff.map((r) => {
-    const entry: SourceConfigEntry = { path: r.path, type: "mbox" };
+    const entry: SourceConfigEntry = { path: r.path, type: r.type ?? "mbox" };
     if (folderMapping === "mirror") entry.targetFolderPath = r.targetFolderPath;
     if (r.msfPath != null) entry.msfPath = r.msfPath;
     return entry;
@@ -123,14 +124,14 @@ export function buildProfileConfig(
     config: {
       profilePath: profileRoot,
       junkHandling: options.junkHandling,
-      dropExpunged: options.dropExpunged,
+      ...mailConfig(options),
       outputs: [{
         name: pstName,
         maxSizeMB: options.maxSizeMB,
         folderMapping,
         includeEmptyFolders: !skipEmpty,
         sources,
-        ...buildAlsoConvert(calendars, addressBooks, options),
+        ...buildAlsoConvert(calendars, addressBooks, options, skipEmpty),
       }],
     },
   };
@@ -184,9 +185,10 @@ export function buildProfileConfigMulti({
     if (eff.length === 0) continue; // drop group with no effective sources
 
     const sources: SourceConfigEntry[] = eff.map((r) => {
-      const entry: SourceConfigEntry = { path: r.path, type: "mbox" };
+      const entry: SourceConfigEntry = { path: r.path, type: r.type ?? "mbox" };
       if (folderMapping === "mirror") {
-        const stripped = r.targetFolderPath.slice(1);
+        // An account that could not be read at all has no folder below it.
+        const stripped = r.type === "unreadable" && r.targetFolderPath.length === 1 ? r.targetFolderPath : r.targetFolderPath.slice(1);
         if (stripped.length === 0) {
           throw new ConvertConfigError(
             `Discovered source ${r.path} has no folder below its account.`,
@@ -220,7 +222,7 @@ export function buildProfileConfigMulti({
   const isLocalFolders = (key: string): boolean =>
     accts.find((a) => a.id === key)?.addressResolution === "local-folders";
   const routeGroups = keptKeys.map((key) => ({ key, accountId: key, isLocalFolders: isLocalFolders(key) }));
-  const routed = routeAlsoConvert(cals, books, routeGroups, options);
+  const routed = routeAlsoConvert(cals, books, routeGroups, options, skipEmpty);
 
   keptKeys.forEach((key, i) => {
     const pim = routed.perGroup.get(key);
@@ -247,7 +249,7 @@ export function buildProfileConfigMulti({
     config: {
       profilePath: profileRoot,
       junkHandling: options.junkHandling,
-      dropExpunged: options.dropExpunged,
+      ...mailConfig(options),
       outputs: outputGroups,
     },
   };

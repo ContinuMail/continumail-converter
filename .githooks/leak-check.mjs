@@ -96,20 +96,55 @@ function loadAllowlist() {
   return set;
 }
 
-function gitLines(args) {
-  return execFileSync('git', args, { encoding: 'utf8' }).split('\n').filter(Boolean);
+const EMPTY_TREE = '4b825dc642cb6eb9a060e54bf8d69288fbee4904';
+
+function git(args, input) {
+  return execFileSync('git', args, { input, maxBuffer: Infinity });
 }
 
-// Read a git blob as UTF-8 (so Danish/non-ASCII content like Æ Ø Å decodes correctly — those
-// letters aren't valid email/path chars, so the ASCII PII patterns are unaffected); return null
-// for missing/binary (NUL byte) content.
-function readBlob(ref) {
-  try {
-    const out = execFileSync('git', ['show', ref], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
-    return isBinaryText(out) ? null : out;
-  } catch {
-    return null;
+// Reads `git diff --raw -z` and `git diff-tree --stdin --raw -z`: a commit id, then for each file
+// ":<modes> <blobs> <status>" and its path. A merge has one mode and blob per parent before the new one.
+function parseRaw(buffer) {
+  const tokens = buffer.toString('utf8').split('\0');
+  const files = [];
+  let commit = '';
+  for (let i = 0; i < tokens.length; i++) {
+    const token = tokens[i].trim();
+    if (!token) continue;
+    if (!token.startsWith(':')) { commit = token; continue; }
+    const parents = token.match(/^:+/)[0].length;
+    const fields = token.slice(parents).split(' ');
+    const mode = fields[parents], blob = fields[2 * parents + 1], path = tokens[++i];
+    if (mode !== '000000') files.push({ commit, path, blob: mode === '160000' ? null : blob });
   }
+  return files;
+}
+
+// Every file version that a commit in the range adds or changes. A leak stays in the history when a later
+// commit removes it, so comparing only both ends is not enough.
+function changedInCommits(revisions) {
+  const commits = git(['rev-list', '--reverse', ...revisions]);
+  if (!commits.length) return [];
+  return parseRaw(git(['diff-tree', '--stdin', '--root', '-r', '-c', '--raw', '-z', '--no-renames', '--no-abbrev'], commits));
+}
+
+// The text of each blob, as UTF-8 (so Danish/non-ASCII content like Æ Ø Å decodes correctly — those letters
+// aren't valid email/path chars, so the ASCII PII patterns are unaffected); null for binary content.
+// Throws when git cannot supply a blob: what was not read must not count as clean.
+function readBlobs(ids) {
+  const texts = new Map();
+  if (!ids.length) return texts;
+  const out = git(['cat-file', '--batch'], ids.join('\n') + '\n');
+  let at = 0;
+  for (const id of ids) {
+    const end = out.indexOf(10, at);
+    const [name, type, size] = out.toString('latin1', at, end).split(' ');
+    if (name !== id || type !== 'blob') throw new Error(`cannot read blob ${id}`);
+    const bytes = out.subarray(end + 1, end + 1 + Number(size));
+    texts.set(id, bytes.includes(0) ? null : bytes.toString('utf8'));
+    at = end + 2 + Number(size);
+  }
+  return texts;
 }
 
 function main(argv) {
@@ -117,21 +152,27 @@ function main(argv) {
     console.error(`leak-check: OVERRIDE ACTIVE (${OVERRIDE_TOKEN}) — scan skipped. This may leak PII.`);
     return 0;
   }
-  const i = argv.indexOf('--range');
-  let paths, contentRef;
-  if (i >= 0) {
-    const range = argv[i + 1];
-    paths = gitLines(['diff', '--name-only', '--diff-filter=ACM', range]);
-    const tip = range.includes('..') ? range.split('..').pop() : 'HEAD';
-    contentRef = (p) => `${tip}:${p}`;
+  // --range <from>..<to>: every commit in it. --not-on <remote> <commit>: every commit the remote lacks.
+  let files;
+  if (argv.length === 0) {
+    files = parseRaw(git(['diff', '--cached', '--raw', '-z', '--no-renames', '--no-abbrev']));
+  } else if (argv[0] === '--range' && argv[1]) {
+    const [from, to] = argv[1].split('..');
+    files = changedInCommits(from === EMPTY_TREE ? [to || 'HEAD'] : [argv[1]]);
+  } else if (argv[0] === '--not-on' && argv[2]) {
+    files = changedInCommits([argv[2], '--not', `--remotes=${argv[1]}`]);
   } else {
-    paths = gitLines(['diff', '--cached', '--name-only', '--diff-filter=ACM']);
-    contentRef = (p) => `:${p}`;
+    console.error('usage: leak-check.mjs [--range <from>..<to> | --not-on <remote> <commit>]');
+    return 2;
   }
   const allowlist = loadAllowlist();
   // Don't read known-binary blobs (forbidden-path check still applies via scanFiles on path alone).
-  const files = paths.map((p) => ({ path: p, content: BINARY_EXT.test(p) ? null : readBlob(contentRef(p)) }));
-  const violations = scanFiles(files, allowlist);
+  const readable = files.filter((f) => f.blob && !BINARY_EXT.test(f.path));
+  const texts = readBlobs([...new Set(readable.map((f) => f.blob))]);
+  const wanted = new Set(readable);
+  const violations = files.flatMap((f) =>
+    scanFiles([{ path: f.path, content: wanted.has(f) ? texts.get(f.blob) : null }], allowlist)
+      .map((v) => (f.commit ? `${v} (commit ${f.commit.slice(0, 9)})` : v)));
   if (violations.length) {
     console.error('leak-check FAILED — refusing to proceed:');
     for (const v of violations) console.error('  - ' + v);

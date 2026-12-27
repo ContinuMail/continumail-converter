@@ -19,6 +19,8 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: '20'
+      - name: Test the leak check itself
+        run: node --test .githooks/leak-check.test.mjs
       - name: Run leak-check over the pushed/PR range
         run: |
           if [ "${{ github.event_name }}" = "pull_request" ]; then

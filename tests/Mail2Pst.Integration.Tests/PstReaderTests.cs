@@ -30,7 +30,7 @@ public class PstReaderTests
             },
         };
         var report = new ConversionRunner().Run(config, outDir);
-        return (report.OutputFiles, outDir);
+        return (report.WrittenFiles(), outDir);
     }
 
     [Fact]
@@ -97,13 +97,13 @@ public class PstReaderTests
             };
             var report = new ConversionRunner().Run(config, outDir);
 
-            var allNames = PstReader.Read(report.OutputFiles)
+            var allNames = PstReader.Read(report.WrittenFiles())
                 .SelectMany(f => f.Messages).SelectMany(m => m.AttachmentNames).ToList();
 
             // Anchors below are real fixture values; if one fails, open
             // fixtures/mbox-with-attachments.mbox and fix to the actual value — do not weaken the test.
-            // The forwarded message surfaces as attached-message.eml; the inline CID image is hidden.
-            Assert.Contains("attached-message.eml", allNames);
+            // The forwarded message surfaces under its subject; the inline CID image is hidden.
+            Assert.Contains("Inner message", allNames);
             Assert.DoesNotContain(allNames, n => n.EndsWith(".png", StringComparison.OrdinalIgnoreCase));
             // A known real attachment filename from the fixture:
             Assert.Contains("hello.txt", allNames);

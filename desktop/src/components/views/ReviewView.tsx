@@ -4,9 +4,11 @@
 import { useMemo } from "react";
 import { TriangleAlert } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { calculateReviewTotals, nextSort, type SortField, type SortDir, type SortableField } from "@/lib/review";
+import { subfolderMessageCounts, calculateReviewTotals, nextSort, type SortField, type SortDir, type SortableField } from "@/lib/review";
 import { formatBytes, formatDateRange } from "@/lib/format";
-import type { DiscoverWarning, SourceRow } from "@/lib/types";
+import { folderStateText, isPlainlyEmpty, shownCount, warningsWithoutARow } from "@/lib/folderState";
+import { AccountNotes } from "@/components/ui/account-notes";
+import type { AccountNote, DiscoverWarning, SourceRow } from "@/lib/types";
 
 interface ReviewViewProps {
   sources: SourceRow[];
@@ -21,16 +23,20 @@ interface ReviewViewProps {
   onBack: () => void;
   pairedIds?: Set<string>;
   warnings?: DiscoverWarning[];
+  accountNotes?: AccountNote[];
 }
 
 export function ReviewView({
   sources, checkedIds, skipEmpty, sortBy, sortDir, onSortChange,
-  onToggle, onSkipEmptyChange, onContinue, onBack, pairedIds, warnings,
+  onToggle, onSkipEmptyChange, onContinue, onBack, pairedIds, warnings: allWarnings = [], accountNotes = [],
 }: ReviewViewProps) {
   const totals = useMemo(
     () => calculateReviewTotals(sources, checkedIds, skipEmpty),
     [sources, checkedIds, skipEmpty],
   );
+  const nested = useMemo(() => pairedIds ? subfolderMessageCounts(sources) : new Map<string, number>(),
+    [pairedIds, sources]);
+  const warnings = useMemo(() => warningsWithoutARow(allWarnings, sources, accountNotes), [allWarnings, sources, accountNotes]);
   const canContinue = totals.folders > 0;
 
   const onHeaderClick = (clicked: SortableField) => {
@@ -55,15 +61,23 @@ export function ReviewView({
         Click a column header to sort. Sorting changes this view only — it doesn't affect the converted file.
       </p>
 
-      {warnings && warnings.length > 0 && (
+      {pairedIds && sources.length > 0 && sources.every(isPlainlyEmpty) && accountNotes.length === 0 && (
+        <p role="status" className="mt-2 text-sm text-muted-foreground">
+          All scanned mailbox files are empty. If Thunderbird shows mail, check the account's Local
+          Directory and use Select folder tree to scan it directly.
+        </p>
+      )}
+
+      <AccountNotes notes={accountNotes} />
+
+      {warnings.length > 0 && (
         <div className="mt-2 flex items-start gap-2 rounded-lg border border-border bg-card px-3 py-2 text-xs text-muted-foreground">
           <TriangleAlert className="mt-0.5 size-4 shrink-0 text-primary" />
-          <div>
+          <div className="max-h-28 overflow-auto break-words">
             {warnings.length} discovery warning{warnings.length === 1 ? "" : "s"}
             <ul className="mt-1 list-disc pl-4">
-              {warnings.slice(0, 5).map((w, i) => <li key={i}>{w.message}</li>)}
+              {warnings.map((w, i) => <li key={i}>{w.message}</li>)}
             </ul>
-            {warnings.length > 5 && <div className="mt-0.5">…and {warnings.length - 5} more.</div>}
           </div>
         </div>
       )}
@@ -97,8 +111,10 @@ export function ReviewView({
           </thead>
           <tbody>
             {sources.map((s) => {
-              const isEmpty = s.messages === 0;
-              const hiddenBySkip = isEmpty && skipEmpty;
+              const isEmpty = isPlainlyEmpty(s);
+              const why = folderStateText(s);
+              const descendants = nested.get(s.id) ?? 0;
+              const hiddenBySkip = isEmpty && skipEmpty && !descendants;
               return (
                 <tr key={s.id} className={hiddenBySkip ? "text-light-gray/60 line-through" : "text-foreground"}>
                   <td className="px-3 py-1.5">
@@ -111,18 +127,24 @@ export function ReviewView({
                   </td>
                   <td className="px-2 py-1.5">
                     {s.displayName}
-                    {isEmpty && (
+                    {descendants > 0 && (
+                      <span className="ml-2 text-xs text-muted-foreground">
+                        {descendants.toLocaleString()} in subfolders
+                      </span>
+                    )}
+                    {isEmpty && !descendants && (
                       <span className="ml-2 rounded bg-muted px-1.5 py-0.5 text-[10px] uppercase text-muted-foreground">empty</span>
                     )}
-                    {pairedIds && (
+                    {pairedIds && !why && (
                       pairedIds.has(s.id)
                         ? <span className="ml-2 rounded bg-data-present/15 px-1.5 py-0.5 text-[10px] uppercase text-data-present">✓ .msf</span>
                         : <span className="ml-2 rounded bg-muted px-1.5 py-0.5 text-[10px] uppercase text-muted-foreground">no .msf</span>
                     )}
+                    {why && <p className="mt-0.5 max-w-prose text-xs text-muted-foreground">{why}</p>}
                   </td>
-                  <td className="px-2 py-1.5 text-right">{s.messages.toLocaleString()}</td>
+                  <td className="px-2 py-1.5 text-right">{shownCount(s)}{descendants > 0 ? " here" : ""}</td>
                   <td className="px-2 py-1.5">{formatDateRange(s.dateFrom, s.dateTo)}</td>
-                  <td className="px-3 py-1.5 text-right">{formatBytes(s.bytes)}</td>
+                  <td className="px-3 py-1.5 text-right">{why ? "–" : formatBytes(s.bytes)}</td>
                 </tr>
               );
             })}
@@ -135,7 +157,10 @@ export function ReviewView({
           <input type="checkbox" checked={skipEmpty} onChange={(e) => onSkipEmptyChange(e.target.checked)} />
           Skip empty folders
         </label>
-        <p className="ml-6 text-xs text-light-gray">Empty folders are skipped if checked.</p>
+        <p className="ml-6 text-xs text-light-gray">
+          Leaves out folders without mail, and empty calendars and address books. Otherwise they are in the PST too, without content.
+          {nested.size > 0 && " Counts are per folder. Subfolders are selected separately and keep their own messages."}
+        </p>
       </div>
 
       {!canContinue && (

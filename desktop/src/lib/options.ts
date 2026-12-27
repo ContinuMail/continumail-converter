@@ -19,9 +19,30 @@ export interface OptionsState {
   flattenFolderName: string;
   junkHandling: "Off" | "Category" | "Folder";
   dropExpunged: boolean;
+  /** The original form of each mail, for the way back. It stays in the PST. */
+  keepOriginals: boolean;
+  includeSavedSearches: boolean;
+  /** Reminders ring, and tasks and flags are in the To-Do List, when Outlook opens the PST. */
+  includeToDoBar: boolean;
+  /** Every PST lists the tags and categories of all of them, also unused ones. */
+  includeAllCategories: boolean;
+  /** Files that were detached into this folder go back into their mail. Null: nothing outside the mail is read. */
+  detachedFilesFolder: string | null;
   includeAppointments: boolean;
   includeTasks: boolean;
   includeContacts: boolean;
+}
+
+/** The choices that hold for all mail, at the top of the config. */
+export function mailConfig(options: OptionsState): Pick<ConversionConfig, "dropExpunged" | "keepOriginals" | "includeSavedSearches" | "includeToDoBar" | "includeAllCategories" | "detachedFilesFolder"> {
+  return {
+    dropExpunged: options.dropExpunged,
+    keepOriginals: options.keepOriginals,
+    includeSavedSearches: options.includeSavedSearches,
+    includeToDoBar: options.includeToDoBar,
+    includeAllCategories: options.includeAllCategories,
+    ...(options.detachedFilesFolder ? { detachedFilesFolder: options.detachedFilesFolder } : {}),
+  };
 }
 
 /** Fresh default options (factory, so callers never share a mutable object). */
@@ -34,6 +55,11 @@ export function defaultOptions(): OptionsState {
     flattenFolderName: FLATTEN_DEFAULT_NAME,
     junkHandling: "Off",
     dropExpunged: false,
+    keepOriginals: true,
+    includeSavedSearches: true,
+    includeToDoBar: true,
+    includeAllCategories: false,
+    detachedFilesFolder: null,
     includeAppointments: true,
     includeTasks: true,
     includeContacts: true,
@@ -68,9 +94,6 @@ export function validateFolderName(name: string): string | null {
     return "Folder name can't contain control characters.";
   }
   if (name !== trimmed) return "Folder name can't start or end with a space.";
-  if (/^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\..*)?$/i.test(trimmed)) {
-    return "Folder name is reserved on Windows.";
-  }
   return null;
 }
 
@@ -214,6 +237,7 @@ export function buildConfigFromOptions(
         includeEmptyFolders: !skipEmpty,
         sources: configSources,
       }],
+      ...mailConfig(options),
     },
   };
 }

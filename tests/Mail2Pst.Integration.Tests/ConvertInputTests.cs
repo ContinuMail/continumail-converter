@@ -30,6 +30,47 @@ public class ConvertInputTests
     }
 
     [Fact]
+    public void DetachedFilesFolderInTheConfig_MustExist()
+    {
+        string dir = Directory.CreateTempSubdirectory().FullName, config = Path.Combine(dir, "c.json");
+        try
+        {
+            foreach (string folder in new[] { dir, Path.Combine(dir, "gone") })
+            {
+                File.WriteAllText(config, $$"""{"outputs":[{"name":"A","sources":[]}],"detachedFilesFolder":{{System.Text.Json.JsonSerializer.Serialize(folder)}}}""");
+                ConvertResolution r = ConvertInput.Resolve(["--config", config, "--output", "out"]);
+                Assert.Equal(folder == dir ? null : $"Folder with detached files not found: {folder}", r.Error);
+            }
+        }
+        finally { Directory.Delete(dir, true); }
+    }
+
+    /// <summary>An option of the command line counts more than the config file. Without it the file counts, and without both the default.</summary>
+    [Theory]
+    [InlineData("--no-todo-bar", "includeToDoBar", true)]
+    [InlineData("--no-saved-searches", "includeSavedSearches", true)]
+    [InlineData("--no-originals", "keepOriginals", true)]
+    [InlineData("--no-deleted-mail", "dropExpunged", false)]
+    public void OptionOfTheCommandLine_CountsMoreThanTheConfig(string flag, string name, bool usual)
+    {
+        string profile = MakeProfile(), file = Path.Combine(profile, "c.json");
+        try
+        {
+            foreach (string[] input in new[] { new[] { "--config", file }, ["--profile", profile, "--config", file], ["--profile", profile] })
+                foreach (bool? config in new bool?[] { null, true, false })
+                    foreach (bool given in new[] { false, true })
+                    {
+                        File.WriteAllText(file, "{\"outputs\":[{\"name\":\"A\",\"sources\":[]}]" + (config is { } on ? $",\"{name}\":{(on ? "true" : "false")}" : "") + "}");
+                        ConvertResolution r = ConvertInput.Resolve([.. input, "--output", "out", .. given ? new[] { flag } : []]);
+                        Assert.Null(r.Error);
+                        bool expected = given ? !usual : input.Length == 2 && input[0] == "--profile" ? usual : config ?? usual;
+                        Assert.Equal(expected, typeof(ConversionConfig).GetProperty(name, System.Reflection.BindingFlags.IgnoreCase | System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public)!.GetValue(r.Config));
+                    }
+        }
+        finally { Directory.Delete(profile, true); }
+    }
+
+    [Fact]
     public void Resolve_NeitherConfigNorProfile_Error()
     {
         ConvertResolution r = ConvertInput.Resolve(new[] { "--output", "out" });

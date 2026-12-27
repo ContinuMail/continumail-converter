@@ -1,6 +1,6 @@
 # How baked-in category colours work
 
-ContinuMail bakes your Outlook **category colours** directly into every converted PST, so they travel with
+ContinuMail bakes your Outlook **category colours** directly into every converted PST that has coloured categories, so they travel with
 the file — no Outlook automation, no COM, no add-in, no separate "apply" step.
 
 ## The mechanism
@@ -11,23 +11,20 @@ small XML document (`PidTagRoamingXmlStream`, per MS-OXOCFG).
 
 At convert time, ContinuMail builds that list from your sources — Thunderbird mail **tags** plus **calendar
 and task categories** (each with the colour Thunderbird shows: your profile's colour override if set,
-otherwise Thunderbird's own computed default) — and writes it, as that exact hidden configuration message,
+otherwise Thunderbird's own computed default, as the nearest of Outlook's 25 colours) — and writes it, as that exact hidden configuration message,
 into a top-level `Calendar` folder of the converted PST. Every categorized item already carries its category
 *names*; this baked list is what turns those names into *colours*.
 
-## Where colours appear (and where they don't)
+## Where colours appear
 
-Classic Outlook reads the master category list from your **primary / default store only**, then caches it.
-So:
+Outlook uses the list of a PST when the PST says which folder is its calendar (`PidTagIpmAppointmentEntryId` of the top
+folder, MS-OXOSFLD 2.2.3). ContinuMail writes that, so the colours show in every PST that you open, not only in the
+default data file. PSTs made before 0.4.0 lack it. See **[Viewing category colours](VIEWING-CATEGORY-COLOURS.md)**.
 
-- **Open the converted PST as your primary/default store** → the baked list is used → categories render in
-  colour. See **[Viewing category colours](VIEWING-CATEGORY-COLOURS.md)** for the exact steps.
-- **Attach the converted PST as a *secondary* data file** → categorized items show their **names but not
-  their colours** (Outlook ignores a secondary store's own list). This is an Outlook behaviour, not a
-  conversion defect.
-
-Because the list is read from whichever store is primary, **every** converted PST carries the **full union**
-of all categories across the conversion — so whichever one you make primary, everything colours.
+By default each PST, including each split part, carries colour definitions for its own items.
+To put the combined list in every PST, choose **List all tags in every PST** in the app, or set
+`"includeAllCategories": true` at the top level of the CLI JSON configuration. This also shares unused profile tags and category names from other
+outputs. Use that option only if every recipient should see the entire list.
 
 ## Scope
 

@@ -17,10 +17,11 @@ describe("alsoConvertInfo", () => {
     expect(i.tasks.count).toBe(7);
     expect(i.contacts.count).toBe(7);
   });
-  it("disables appointments independently of tasks", () => {
-    const i = alsoConvertInfo([cal(0, 7)], []);
-    expect(i.appointments.disabled).toBe(true);
-    expect(i.tasks.disabled).toBe(false);
+  it("offers calendars that are empty, because they are kept as folders", () => {
+    const i = alsoConvertInfo([cal(0, 0)], []);
+    expect(i.appointments.disabled).toBe(false);
+    expect(i.tasks.disabled).toBe(true);
+    expect(alsoConvertInfo([], []).appointments.disabled).toBe(true);
   });
   it("keeps contacts enabled when a count is unknown", () => {
     const i = alsoConvertInfo([], [book(null)]);
@@ -28,9 +29,9 @@ describe("alsoConvertInfo", () => {
     expect(i.contacts.unknown).toBe(true);
     expect(i.contacts.count).toBe(0);
   });
-  it("disables contacts only when no books or all known-zero", () => {
+  it("disables contacts only when there are no books", () => {
     expect(alsoConvertInfo([], []).contacts.disabled).toBe(true);
-    expect(alsoConvertInfo([], [book(0), book(0)]).contacts.disabled).toBe(true);
+    expect(alsoConvertInfo([], [book(0), book(0)]).contacts.disabled).toBe(false);
     expect(alsoConvertInfo([], [book(0), book(null)]).contacts.disabled).toBe(false);
   });
 });

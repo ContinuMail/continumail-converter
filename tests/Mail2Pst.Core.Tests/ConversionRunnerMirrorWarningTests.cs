@@ -24,8 +24,8 @@ public class ConversionRunnerMirrorWarningTests
         const string Msg = "From a@b Mon Jan  1 00:00:00 2020\r\nSubject: x\r\n\r\nbody\r\n";
         string dir = Path.Combine(Path.GetTempPath(), $"m2p-mirror-{Guid.NewGuid():N}");
         Directory.CreateDirectory(dir);
-        string v1 = Path.Combine(dir, "Project.v1");
-        string v2 = Path.Combine(dir, "Project.v2");
+        string v1 = Path.Combine(dir, "Project.mbox");
+        string v2 = Path.Combine(dir, "Project.mbx");
         File.WriteAllText(v1, Msg, new UTF8Encoding(false));
         File.WriteAllText(v2, Msg, new UTF8Encoding(false));
         try

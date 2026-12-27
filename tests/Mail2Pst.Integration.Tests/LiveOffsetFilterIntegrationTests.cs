@@ -29,7 +29,7 @@ public class LiveOffsetFilterIntegrationTests
     }
 
     [Fact]
-    public void UncompactedFolder_DeadCopiesDropped_LiveKeptWithMetadata()
+    public void UncompactedFolder_UnlistedCopiesAreKept()
     {
         // 2 dead copies (low offsets) + 2 live copies (high offsets); .msf lists only the live two.
         string dead = Msg("<a@h>", "x") + Msg("<b@h>", "y");
@@ -50,11 +50,12 @@ public class LiveOffsetFilterIntegrationTests
                     Sources = { new SourceConfig { Path = mbox, Type = "mbox", MsfPath = msf } } } },
             };
             ConversionReport report = new ConversionRunner().Run(config, outDir);
-            var read = PstReader.Read(report.OutputFiles).SelectMany(f => f.Messages).ToList();
+            var read = PstReader.Read(report.WrittenFiles()).SelectMany(f => f.Messages).ToList();
 
-            Assert.Equal(2, read.Count);                                   // dead copies dropped
-            Assert.Equal(2, report.EnrichmentSummary.OrphanedCopiesDropped);
-            Assert.True(read.Single(m => m.MessageId == "<a@h>").IsFlagged); // live metadata intact
+            // Nothing in the file says that the first two are deleted, so equal mail stays.
+            Assert.Equal(4, read.Count);
+            Assert.Equal(2, report.IssueSummary.Single(i => i.Code == "unindexed-mail-kept").Count);
+            Assert.All(read.Where(m => m.MessageId == "<a@h>"), m => Assert.True(m.IsFlagged));
         }
         finally { File.Delete(mbox); File.Delete(msf); Directory.Delete(outDir, true); }
     }
@@ -75,7 +76,7 @@ public class LiveOffsetFilterIntegrationTests
                     Sources = { new SourceConfig { Path = mbox, Type = "mbox", MsfPath = msf } } } },
             };
             ConversionReport report = new ConversionRunner().Run(config, outDir);
-            var read = PstReader.Read(report.OutputFiles).SelectMany(f => f.Messages).ToList();
+            var read = PstReader.Read(report.WrittenFiles()).SelectMany(f => f.Messages).ToList();
             Assert.Equal(2, read.Count);                                       // kept all
             Assert.Equal(0, report.EnrichmentSummary.OrphanedCopiesDropped);
             Assert.Equal(1, report.EnrichmentSummary.LiveOffsetFilterDisabledSources);

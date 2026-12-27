@@ -1,7 +1,7 @@
 # Leak-check pre-commit / pre-push hook
 
 This repository ships a mandatory leak guard (`.githooks/`) that scans **staged** content (and,
-on push, the commit range leaving your machine) and blocks the operation if it finds:
+on push, every commit leaving your machine, also when a later commit removes the content) and blocks the operation if it finds:
 
 - a forbidden private path (`docs/`, `reviews/`, `.claude-memory/`, `.superpowers/`, `.worktrees/`,
   `testdata/`, `CLAUDE.md`, `todo.md`);

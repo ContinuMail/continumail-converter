@@ -46,9 +46,12 @@ describe("routeAlsoConvert", () => {
     expect(r.warnings[0]).toMatch(/isn't part of this split|Local Folders/i);
   });
 
-  it("respects effective-enable: zero-count calendar emits nothing", () => {
-    const r = routeAlsoConvert([cal("/acc/gmail", 0, 0)], [], [G("/acc/gmail")], opts);
-    expect(r.perGroup.get("/acc/gmail")).toBeUndefined();
+  it("keeps an empty calendar and book, unless empty folders are skipped", () => {
+    const route = (skipEmpty: boolean) =>
+      routeAlsoConvert([cal("/acc/gmail", 0, 0)], [book("/acc/gmail", 0)], [G("/acc/gmail")], opts, skipEmpty).perGroup.get("/acc/gmail");
+    expect(route(false)!.calendars).toMatchObject([{ includeAppointments: true, includeTasks: false }]);
+    expect(route(false)!.contacts).toHaveLength(1);
+    expect(route(true)).toBeUndefined();
   });
 
   it("appointments off, tasks on -> includeAppointments=false, includeTasks=true", () => {

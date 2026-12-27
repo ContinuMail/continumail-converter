@@ -12,16 +12,14 @@ using Xunit;
 namespace Mail2Pst.Integration.Tests;
 
 /// <summary>
-/// Guards subject sanitization + truncation (2026-07-07 scanpst root-cause, real-corpus
+/// Guards subject sanitization (2026-07-07 scanpst root-cause, real-corpus
 /// follow-ups). Two invariants scanpst enforces on the written subject family
 /// (PidTagSubject / PidTagConversationTopic / PidTagNormalizedSubject):
 ///  - No raw control characters: PidTagSubject legitimately BEGINS with the MS-PST
 ///    subject-prefix marker 0x01 0x01 (added by the vendored Subject setter), so control
 ///    bytes coming from a mangled source header corrupt the prefix decoding.
-///  - MAPI length cap: a subject long enough to push the contents-table row cell past the
-///    heap allocation limit spills the cell to a subnode, which scanpst rejects as
-///    "row doesn't match sub-object" (seen in the wild: a 2,700-char LinkedIn subject).
-///    Outlook truncates subjects to 255 chars (including the 2-char prefix) — so must we.
+///  - A subject over 2,048 bytes must share its blocks with the row of the folder, or scanpst says
+///    "row doesn't match sub-object" (seen in the wild: a 2,700-char LinkedIn subject). See PstWriterSubjectTests.
 /// </summary>
 public class SubjectSanitizationTests
 {
@@ -42,18 +40,14 @@ public class SubjectSanitizationTests
     }
 
     [Fact]
-    public void OverlongSubject_IsTruncatedToMapiLimit()
+    public void LongSubject_IsKeptInFull()
     {
         string longSubject = string.Concat(Enumerable.Repeat("Sesquipedalian subject segment. ", 90)); // ~2880 chars
         (string? raw, string? topic, string? normalized) = WriteAndReadSubjects(Msg(longSubject));
 
-        Assert.NotNull(raw);
-        Assert.True(raw!.Length <= 255,
-            $"PidTagSubject length {raw.Length} exceeds the 255-char MAPI cap (incl. 2-char prefix) — " +
-            "the contents-table row cell spills to a subnode and scanpst reports 'row doesn't match sub-object'");
-        Assert.Equal(SubjectPrefixMarker + longSubject[..253], raw);
-        Assert.Equal(longSubject[..253], topic);
-        Assert.Equal(longSubject[..253], normalized);
+        Assert.Equal(SubjectPrefixMarker + longSubject, raw);
+        Assert.Equal(longSubject, topic);
+        Assert.Equal(longSubject, normalized);
     }
 
     private static MailMessage Msg(string subject) => new()

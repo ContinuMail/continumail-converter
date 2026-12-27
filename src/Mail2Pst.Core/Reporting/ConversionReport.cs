@@ -12,9 +12,14 @@ using Mail2Pst.Core.Msf;
 
 namespace Mail2Pst.Core.Reporting;
 
-public class ConversionReport
+/// <param name="Messages">Exactly as many as the indexes of mail servers list and the files do not have.</param>
+/// <param name="FoldersUnknown">Folders that Thunderbird never opened, or whose index is gone. Nobody knows how much mail they have.</param>
+/// <param name="AccountsUnknown">Accounts that have no folder on this computer. The same holds for them.</param>
+/// <param name="LostLocally">Mail that a local folder lists and its file does not have. No server can give it, and it is not in Messages.</param>
+public sealed record UnavailableMail(int Messages, int FoldersUnknown, int AccountsUnknown, int LostLocally = 0);
+
+public class ConversionReport : FidelityReport
 {
-    private readonly object _lock = new();
     private int _convertedCount;
     private int _contactsConverted;
     private int _contactsSkipped;
@@ -58,70 +63,119 @@ public class ConversionReport
 
     // Cheap, lock-protected counts for the hot path (progress ticks) that don't
     // need to copy the whole list.
-    public int SkippedCount { get { lock (_lock) return _skipped.Count; } }
-    public int WarningCount { get { lock (_lock) return _warnings.Count; } }
+    public int SkippedCount { get { lock (ReportLock) return _skipped.Count; } }
+    public int WarningCount { get { lock (ReportLock) return _warnings.Count; } }
 
     // Snapshots: each access returns an immutable copy taken under the lock, so
     // callers can safely enumerate while the producer/consumer threads keep
     // recording. Never hand out the live backing list.
-    public IReadOnlyList<SkippedMessage> Skipped { get { lock (_lock) return _skipped.ToArray(); } }
-    public IReadOnlyList<SkippedMessage> Warnings { get { lock (_lock) return _warnings.ToArray(); } }
-    public IReadOnlyList<string> OutputFiles { get { lock (_lock) return _outputFiles.ToArray(); } }
-    public IReadOnlyList<string> CalendarCategoryNames { get { lock (_lock) return _calendarCategoryNames.ToArray(); } }
+    public IReadOnlyList<SkippedMessage> Skipped { get { lock (ReportLock) return _skipped.ToArray(); } }
+    public IReadOnlyList<SkippedMessage> Warnings { get { lock (ReportLock) return _warnings.ToArray(); } }
+    public IReadOnlyList<string> OutputFiles { get { lock (ReportLock) return _outputFiles.ToArray(); } }
+    public IReadOnlyList<string> CalendarCategoryNames { get { lock (ReportLock) return _calendarCategoryNames.ToArray(); } }
+
+    /// <summary>Tags of the exports that the mail files came from. The first table that names a key counts.</summary>
+    internal List<Reverse.TagEntry> ExportedTags { get; } = [];
+    internal HashSet<OutlookCategories.CategoryCandidate> UsedColours { get; } = [];
+    /// <summary>The used colours of the output that is being written.</summary>
+    internal HashSet<OutlookCategories.CategoryCandidate> OutputColours { get; } = [];
+    /// <summary>Names in the output that is being written that Outlook cannot hold as one category.</summary>
+    internal HashSet<string> UnsupportedCategories { get; } = new(StringComparer.Ordinal);
+    /// <summary>Exact names that Outlook got with another comma or semicolon.</summary>
+    internal HashSet<string> ChangedCategories { get; } = new(StringComparer.Ordinal);
+    /// <summary>Names of the coloured tags in the settings and tables. The ones that no item uses are in no PST.</summary>
+    internal HashSet<string> DefinedColours { get; } = new(StringComparer.OrdinalIgnoreCase);
 
     public void AddOutputFiles(IEnumerable<string> files)
     {
-        lock (_lock) _outputFiles.AddRange(files);
+        lock (ReportLock) _outputFiles.AddRange(files);
+    }
+
+    // The writer lists the parts it completed. They only count as outputs once they are published.
+    internal void RemoveOutputFilesIn(string directory)
+    {
+        lock (ReportLock) _outputFiles.RemoveAll(f => string.Equals(System.IO.Path.GetDirectoryName(f), directory, StringComparison.OrdinalIgnoreCase));
     }
 
     public bool Cancelled => _cancelled;
 
-    public IReadOnlyList<string> DeletedFiles { get { lock (_lock) return _deletedFiles.ToArray(); } }
+    public IReadOnlyList<string> DeletedFiles { get { lock (ReportLock) return _deletedFiles.ToArray(); } }
 
     public void MarkCancelled() => _cancelled = true;
 
     public void RecordDeletedFile(string path)
     {
-        lock (_lock) _deletedFiles.Add(path);
+        lock (ReportLock) _deletedFiles.Add(path);
+    }
+
+    private int _sourcesSkipped;
+    public int SourcesSkipped => Volatile.Read(ref _sourcesSkipped);
+
+    // A failed source may contain any number of items. Count the source once.
+    public void RecordSourceSkipped(string path, string reason, string code)
+    {
+        lock (ReportLock)
+        {
+            _sourcesSkipped++;
+            RecordWarning(new SourceReference { SourcePath = path, Identifier = "(source)" }, reason, code);
+        }
     }
 
     public void RecordConverted() => Interlocked.Increment(ref _convertedCount);
 
     public void RecordContactConverted() => Interlocked.Increment(ref _contactsConverted);
 
-    public void RecordContactSkipped(string source, string error)
+    public void RecordContactSkipped(string source, string error) =>
+        RecordContactSkipped(source, error, "unclassified");
+
+    public void RecordContactSkipped(string source, string error, string code, IssueOrigin origin = IssueOrigin.Converter)
     {
         Interlocked.Increment(ref _contactsSkipped);
-        AddWarning($"Contact skipped [{source}]: {error}");
+        AddWarning($"Contact skipped [{source}]: {error}", code, origin);
     }
 
-    public void RecordContactWarning(string message)
+    public void RecordContactWarning(string message) =>
+        RecordContactWarning(message, "unclassified");
+
+    public void RecordContactWarning(string message, string code, IssueOrigin origin = IssueOrigin.Converter)
     {
         Interlocked.Increment(ref _contactWarningCount);
-        AddWarning(message);
+        AddWarning(message, code, origin);
     }
 
     public void RecordAppointmentConverted() => Interlocked.Increment(ref _appointmentsConverted);
-    public void RecordAppointmentSkipped(string source, string error)
+    public void RecordAppointmentSkipped(string source, string error) =>
+        RecordAppointmentSkipped(source, error, "unclassified");
+
+    public void RecordAppointmentSkipped(string source, string error, string code, IssueOrigin origin = IssueOrigin.Converter)
     {
         Interlocked.Increment(ref _appointmentsSkipped);
-        AddWarning($"Appointment skipped [{source}]: {error}");
+        AddWarning($"Appointment skipped [{source}]: {error}", code, origin);
     }
-    public void RecordAppointmentWarning(string message)
+    public void RecordAppointmentWarning(string message) =>
+        RecordAppointmentWarning(message, "unclassified");
+
+    public void RecordAppointmentWarning(string message, string code, IssueOrigin origin = IssueOrigin.Converter, int count = 1)
     {
         Interlocked.Increment(ref _appointmentWarningCount);
-        AddWarning(message);
+        AddWarning(message, code, origin, count);
     }
     public void RecordTaskConverted() => Interlocked.Increment(ref _tasksConverted);
-    public void RecordTaskSkipped(string source, string error)
+    public void RecordTaskSkipped(string source, string error) =>
+        RecordTaskSkipped(source, error, "unclassified");
+
+    public void RecordTaskSkipped(string source, string error, string code, IssueOrigin origin = IssueOrigin.Converter)
     {
         Interlocked.Increment(ref _tasksSkipped);
-        AddWarning($"Task skipped [{source}]: {error}");
+        AddWarning($"Task skipped [{source}]: {error}", code, origin);
     }
-    public void RecordTaskWarning(string message)
+    public void RecordTaskWarning(string message) =>
+        RecordTaskWarning(message, "unclassified");
+
+    public void RecordTaskWarning(string message, string code, IssueOrigin origin = IssueOrigin.Converter)
     {
         Interlocked.Increment(ref _taskWarningCount);
-        AddWarning(message);
+        AddWarning(message, code, origin);
     }
 
     /// <summary>Records category names written to appointments/tasks (global for the whole conversion;
@@ -130,7 +184,7 @@ public class ConversionReport
     public void RecordCalendarCategories(IEnumerable<string> names)
     {
         if (names is null) return;
-        lock (_lock)
+        lock (ReportLock)
         {
             foreach (string n in names)
             {
@@ -140,27 +194,57 @@ public class ConversionReport
         }
     }
 
-    private void AddWarning(string message)
+    /// <summary>The address book or calendar being read. Empty outside that phase, which is single-threaded.</summary>
+    internal string CurrentStore { get; set; } = "";
+
+    private void AddWarning(string message, string code, IssueOrigin origin, int count = 1)
     {
-        var entry = new SkippedMessage { SourcePath = string.Empty, Identifier = string.Empty, Reason = message };
-        lock (_lock) _warnings.Add(entry);
+        var entry = new SkippedMessage { Code = code, SourcePath = CurrentStore, Identifier = string.Empty, Reason = message };
+        lock (ReportLock)
+        {
+            _warnings.Add(entry);
+            RecordIssue(new(code, origin, "", message) { Count = count }, CurrentStore);
+        }
     }
 
-    public void RecordSkipped(SourceReference source, string reason)
+    public void RecordSkipped(SourceReference source, string reason) =>
+        RecordSkipped(source, reason, "unclassified");
+
+    public void RecordSkipped(SourceReference source, string reason, string code, IssueOrigin origin = IssueOrigin.Converter)
     {
-        var entry = new SkippedMessage { SourcePath = source.SourcePath, Identifier = source.Identifier, Reason = reason };
-        lock (_lock) _skipped.Add(entry);
+        var entry = new SkippedMessage { Code = code, SourcePath = source.SourcePath, Identifier = source.Identifier, Reason = reason };
+        lock (ReportLock)
+        {
+            _skipped.Add(entry);
+            RecordIssue(new(code, origin, source.Identifier, reason), source.SourcePath);
+        }
     }
 
-    public void RecordWarning(SourceReference source, string reason)
+    public void RecordWarning(SourceReference source, string reason) =>
+        RecordWarning(source, reason, "unclassified");
+
+    public void RecordWarning(SourceReference source, string reason, string code, IssueOrigin origin = IssueOrigin.Converter)
     {
-        var entry = new SkippedMessage { SourcePath = source.SourcePath, Identifier = source.Identifier, Reason = reason };
-        lock (_lock) _warnings.Add(entry);
+        var entry = new SkippedMessage { Code = code, SourcePath = source.SourcePath, Identifier = source.Identifier, Reason = reason };
+        lock (ReportLock)
+        {
+            _warnings.Add(entry);
+            RecordIssue(new(code, origin, source.Identifier, reason), source.SourcePath);
+        }
+    }
+
+    /// <summary>Mails that no source says are read or unread. They arrive as read.</summary>
+    internal int MailWithoutReadState { get; set; }
+
+    /// <summary>One line for all the mails of a source that something applies to. It is not a warning.</summary>
+    internal void RecordCount(string sourcePath, string code, IssueOrigin origin, int count)
+    {
+        if (count > 0) RecordIssue(new(code, origin, "", code) { Count = count }, sourcePath);
     }
 
     public void RecordEnrichmentSource(bool attempted, bool enriched, bool degraded)
     {
-        lock (_lock)
+        lock (ReportLock)
         {
             if (attempted) _srcAttempted++;
             if (enriched) _srcEnriched++;
@@ -170,7 +254,7 @@ public class ConversionReport
 
     public void RecordEnrichmentCounts(MsfEnrichmentResult result)
     {
-        lock (_lock)
+        lock (ReportLock)
         {
             _enrMatched += result.Matched;
             _enrMissing += result.SkippedMissingId;
@@ -189,7 +273,7 @@ public class ConversionReport
     {
         get
         {
-            lock (_lock)
+            lock (ReportLock)
                 return new MsfEnrichmentSummary(
                     _enrMatched, _enrMissing, _enrDup, _enrNoMatch, _enrExpunged,
                     _enrDropped,
@@ -198,12 +282,57 @@ public class ConversionReport
         }
     }
 
+    internal const string MailNotHere = "mail-not-on-this-computer", FolderNotOpened = "folder-not-opened", FolderListMissing = "folder-list-missing", AccountNotHere = "profile-account-not-on-this-computer";
+
+    /// <summary>What Thunderbird knows of and this computer does not have.</summary>
+    public UnavailableMail Unavailable
+    {
+        get
+        {
+            var found = Issues;
+            int Of(string code) => found.Where(i => i.Code == code && i.Origin == IssueOrigin.Unavailable).Sum(i => i.Count);
+            int lost = Volatile.Read(ref _lostLocally);
+            return new(Of(MailNotHere) - lost, Of(FolderNotOpened) + Of(FolderListMissing), Of(AccountNotHere), lost);
+        }
+    }
+
+    private int _lostLocally;
+
+    internal void RecordMissingMail(string path, int count, bool canDownload)
+    {
+        if (count <= 0) return;
+        RecordCount(path, MailNotHere, Parsing.FolderWithoutMail.OriginOfMissing(path), count);
+        if (!canDownload) Interlocked.Add(ref _lostLocally, count);
+    }
+
+    private string UnavailableText()
+    {
+        UnavailableMail missing = Unavailable;
+        var text = new StringBuilder();
+        if (missing.LostLocally > 0)
+            text.AppendLine($"Messages missing from local folders: {missing.LostLocally}").AppendLine("Thunderbird lists them, but their mail file does not have them. They cannot be downloaded again. Look for the folder in a backup.");
+        if (missing with { LostLocally = 0 } == new UnavailableMail(0, 0, 0)) return text.ToString();
+        if (missing.Messages > 0) text.AppendLine($"Messages not on this computer: {missing.Messages}");
+        if (missing.FoldersUnknown > 0) text.AppendLine($"Folders of a mail server with an unknown amount of mail: {missing.FoldersUnknown}");
+        if (missing.AccountsUnknown > 0) text.AppendLine($"Accounts without mail on this computer, so their content is unknown: {missing.AccountsUnknown}");
+        return text.AppendLine("To get this mail, open Account Settings > Synchronization & Storage in Thunderbird and keep the messages of the account on this computer, of any age and size. " +
+            "Open each folder that is missing, choose File > Offline > Download/Sync Now, wait until it is finished, close Thunderbird and convert again.").ToString();
+    }
+
     public string ToJson()
     {
+        string outcome;
+        ReportIssue[] issues;
+        ReportSource[] sources;
+        ReportPartial[] partials;
         // Single consistent snapshot under the lock, then serialize outside it.
         SkippedMessage[] skipped, warnings;
-        lock (_lock)
+        lock (ReportLock)
         {
+            outcome = OutcomeName;
+            issues = SerializedIssues();
+            sources = SerializedSources();
+            partials = SerializedPartials();
             skipped = _skipped.ToArray();
             warnings = _warnings.ToArray();
         }
@@ -215,6 +344,13 @@ public class ConversionReport
         };
         return JsonSerializer.Serialize(new
         {
+            outcome,
+            issues,
+            sources,
+            partials,
+            unavailable = Unavailable,
+            conversionErrors = ConversionErrors,
+            sourcesSkipped = SourcesSkipped,
             converted = ConvertedCount,
             contactsConverted = ContactsConverted,
             contactsSkipped = ContactsSkipped,
@@ -225,22 +361,30 @@ public class ConversionReport
             tasksConverted = TasksConverted,
             tasksSkipped = TasksSkipped,
             taskWarnings = TaskWarningCount,
-            skipped = skipped.Select(s => new { source = s.SourcePath, identifier = s.Identifier, reason = s.Reason }),
-            warnings = warnings.Select(w => new { source = w.SourcePath, identifier = w.Identifier, reason = w.Reason }),
+            skipped = skipped.Select(s => new { source = SourceId(s.SourcePath), identifier = SafeReference(s.Identifier), reason = s.Code }),
+            warnings = warnings.Select(w => new { source = SourceId(w.SourcePath), identifier = SafeReference(w.Identifier), reason = w.Code }),
             enrichment = EnrichmentSummary,
         }, options);
     }
 
     public string ToSummary()
     {
+        string outcome, issueText;
         SkippedMessage[] skipped, warnings;
-        lock (_lock)
+        lock (ReportLock)
         {
+            outcome = OutcomeName;
+            issueText = IssueText();
             skipped = _skipped.ToArray();
             warnings = _warnings.ToArray();
         }
 
         var builder = new StringBuilder();
+        builder.AppendLine($"Outcome: {outcome}");
+        builder.Append(issueText);
+        builder.Append(UnavailableText());
+        builder.AppendLine($"Conversion errors: {ConversionErrors}");
+        builder.AppendLine($"Sources skipped: {SourcesSkipped}");
         builder.AppendLine($"Converted: {ConvertedCount}");
         builder.AppendLine($"Appointments: {AppointmentsConverted}");
         builder.AppendLine($"Tasks: {TasksConverted}");
@@ -248,14 +392,14 @@ public class ConversionReport
 
         foreach (SkippedMessage skip in skipped)
         {
-            builder.AppendLine($"  SKIP {skip.SourcePath} [{skip.Identifier}]: {skip.Reason}");
+            builder.AppendLine($"  SKIP [{SafeReference(skip.Identifier)}]: {skip.Code}");
         }
 
         builder.AppendLine($"Warnings: {warnings.Length}");
 
         foreach (SkippedMessage warning in warnings)
         {
-            builder.AppendLine($"  WARN {warning.SourcePath} [{warning.Identifier}]: {warning.Reason}");
+            builder.AppendLine($"  WARN [{SafeReference(warning.Identifier)}]: {warning.Code}");
         }
 
         MsfEnrichmentSummary enr = EnrichmentSummary;

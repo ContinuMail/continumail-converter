@@ -38,12 +38,12 @@ describe("validateFolderName", () => {
     expect(validateFolderName(".Inbox")).toBeNull();
     expect(validateFolderName("Inbox.")).toBeNull();
   });
-  it("rejects reserved Windows device names (with or without an extension)", () => {
-    expect(validateFolderName("CON")).toMatch(/reserved/i);
-    expect(validateFolderName("com1")).toMatch(/reserved/i);
-    expect(validateFolderName("LPT9")).toMatch(/reserved/i);
-    expect(validateFolderName("CON.txt")).toMatch(/reserved/i);
-    expect(validateFolderName("NUL.anything")).toMatch(/reserved/i);
+  it("accepts names that Windows reserves for files", () => {
+    expect(validateFolderName("CON")).toBeNull();
+    expect(validateFolderName("com1")).toBeNull();
+    expect(validateFolderName("LPT9")).toBeNull();
+    expect(validateFolderName("CON.txt")).toBeNull();
+    expect(validateFolderName("NUL.anything")).toBeNull();
   });
 });
 
@@ -199,6 +199,22 @@ describe("buildConfigFromOptions", () => {
     ]);
   });
 
+  it("carries the choice about deleted mail", () => {
+    for (const dropExpunged of [false, true])
+      expect(buildConfigFromOptions(srcs, allIds, true, { ...defaultOptions(), dropExpunged }, "D:\\out\\P.pst").config.dropExpunged).toBe(dropExpunged);
+  });
+
+  it("carries the choice about the original form", () => {
+    for (const keepOriginals of [false, true])
+      expect(buildConfigFromOptions(srcs, allIds, true, { ...defaultOptions(), keepOriginals }, "D:\\out\\P.pst").config.keepOriginals).toBe(keepOriginals);
+  });
+
+  it("carries the choice about reminders and about the list of tags", () => {
+    for (const on of [false, true])
+      expect(buildConfigFromOptions(srcs, allIds, true, { ...defaultOptions(), includeToDoBar: on, includeAllCategories: on }, "D:\\out\\P.pst").config)
+        .toMatchObject({ includeToDoBar: on, includeAllCategories: on });
+  });
+
   it("throws when no effective rows", () => {
     expect(() => buildConfigFromOptions(srcs, new Set<string>(), false, defaultOptions(), "D:\\out\\P.pst"))
       .toThrow(/at least one folder/);
@@ -255,8 +271,8 @@ describe("validateFolderName parity table (mirror of FolderNameValidatorTests.cs
   // Keep these two arrays identical (case-for-case) to the C# parity table in
   // tests/Mail2Pst.Core.Tests/Config/FolderNameValidatorTests.cs. The engine validator
   // (src/Mail2Pst.Core/Config/FolderNameValidator.cs) must agree on every case.
-  const valid = ["Imported Mail", "Work", "2024 Archive", "a.b", "Folder.name.with.dots", "café", ".hidden", "trailing."];
-  const invalid = ["", "   ", "a/b", "a\\b", "tab\there", " leading", "trailing ", "CON", "con.txt", "COM1", "LPT9.log"];
+  const valid = ["Imported Mail", "Work", "2024 Archive", "a.b", "Folder.name.with.dots", "café", ".hidden", "trailing.", "CON", "con.txt", "COM1", "LPT9.log"];
+  const invalid = ["", "   ", "a/b", "a\\b", "tab\there", " leading", "trailing "];
 
   it.each(valid)("accepts %j", (name) => {
     expect(validateFolderName(name)).toBeNull();
@@ -267,6 +283,17 @@ describe("validateFolderName parity table (mirror of FolderNameValidatorTests.cs
 });
 
 describe("defaultOptions enrichment defaults", () => {
+  it("keeps the original form of each mail unless it is turned off", () => {
+    expect(defaultOptions().keepOriginals).toBe(true);
+  });
+
+  it("keeps as much as possible by default", () => {
+    expect(defaultOptions()).toMatchObject({
+      folderMapping: "mirror", dropExpunged: false, keepOriginals: true, includeSavedSearches: true, includeToDoBar: true, includeAllCategories: false,
+      detachedFilesFolder: null, includeAppointments: true, includeTasks: true, includeContacts: true,
+    });
+  });
+
   it("defaults junkHandling to Off and dropExpunged to false", () => {
     const o = defaultOptions();
     expect(o.junkHandling).toBe("Off");

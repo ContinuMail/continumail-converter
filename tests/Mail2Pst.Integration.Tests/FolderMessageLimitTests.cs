@@ -10,6 +10,7 @@ using Xunit;
 
 namespace Mail2Pst.Integration.Tests;
 
+[Trait("Category", "IndependentValidation")]
 public class FolderMessageLimitTests
 {
     private const int GeneratedCount = 65_600;           // > 65,535

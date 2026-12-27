@@ -34,7 +34,7 @@ public class DurableMemoryCollectorTests : IDisposable
         _file.BeginSavingChanges();
 
         // API: use TopOfPersonalFolders (not GetRootFolder — that's the internal root node).
-        // CreateChildFolder(name, FolderItemTypeName) is the correct overload (per CLAUDE.md gotcha).
+        // CreateChildFolder(name, FolderItemTypeName) is the correct overload.
         PSTFolder folder = _file.TopOfPersonalFolders.CreateChildFolder("M", FolderItemTypeName.Note);
 
         for (int i = 0; i < 50; i++)

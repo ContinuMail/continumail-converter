@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Aksel Visby (ContinuMail)
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+import { accountNoteText, isReadable } from "./folderState";
 import { useCallback, useMemo, useRef, useState } from "react";
 import { scan as runScan, discoverProfile } from "./engine";
 import { mergeProfileSources } from "./profileConfig";
@@ -8,7 +9,7 @@ import { checkSchemaVersion } from "./schema";
 import { defaultOptions, type OptionsState, FLATTEN_SOURCE_ID } from "./options";
 import { sortSources, type SortField, type SortDir } from "./review";
 import { groupByAccount, accountKeyForRow } from "./accounts";
-import type { FileStat, SourceRow, ProfileSourceRow, DiscoverWarning, DiscoverResult, OutputTarget, Account, DiscoveredCalendar, DiscoveredAddressBook } from "./types";
+import type { FileStat, SourceRow, ProfileSourceRow, DiscoverWarning, DiscoverResult, OutputTarget, Account, AccountNote, DiscoveredCalendar, DiscoveredAddressBook } from "./types";
 import type { ScanResult } from "./parse";
 import { isDiscoveryBackedMode } from "./inputMode";
 import type { InputMode } from "./inputMode";
@@ -77,6 +78,7 @@ export interface PreConvertState {
   sourceError: string | null; // parent-owned discover-time error, shown on the Source screen
   // Account selection (multi-account profile mode)
   accounts: Account[];
+  accountNotes: AccountNote[];
   selectedAccountKeys: Set<string>;
   pstNames: Record<string, string>; // per-account edited PST name, keyed by account key
   calendars: DiscoveredCalendar[];
@@ -91,7 +93,7 @@ export function initialState(): PreConvertState {
     scan: null,
     errorMessage: null,
     checkedIds: new Set(),
-    skipEmpty: true,
+    skipEmpty: false,
     options: defaultOptions(),
     scanProgress: null,
     scanFileCount: 0,
@@ -106,6 +108,7 @@ export function initialState(): PreConvertState {
     discoverWarnings: [],
     sourceError: null,
     accounts: [],
+    accountNotes: [],
     selectedAccountKeys: new Set(),
     pstNames: {},
     calendars: [],
@@ -133,6 +136,7 @@ export function selectDiscoveryRootState(
     discoverWarnings: [],
     sourceError: null,
     accounts: [],
+    accountNotes: [],
     selectedAccountKeys: new Set(),
     pstNames: {},
     calendars: [],
@@ -155,6 +159,18 @@ export function selectFolderTreeRootState(
   };
 }
 
+/** For a profile that has folders, but no file with mail. */
+const nothingScanned: ScanResult = { kind: "scan", totals: { messages: 0, bytes: 0, sourceBytes: 0, sources: 0 }, sources: [] };
+
+function noMailboxMessage(discovery: DiscoverResult): string {
+  const notes = (discovery.accountNotes ?? []).map(accountNoteText);
+  if (notes.length > 0) return "No mail folders found. " + notes.join(" ");
+  const codes = ["custom-mail-location", "unreadable", "orphan-msf", "not-mbox"];
+  const hint = codes.map(code => discovery.warnings.find(w => w.code === code)).find(Boolean);
+  return "No mail folders found. " + (hint?.message ??
+    "Check the account's Local Directory in Thunderbird and select the folder containing the mail files.");
+}
+
 /** Apply an async folder-tree result only when it still belongs to the active root. */
 export function applyFolderTreeDiscovery(
   state: PreConvertState,
@@ -167,7 +183,7 @@ export function applyFolderTreeDiscovery(
     ...state,
     folderTreeDiscovery: discovery,
     folderTreeDiscovering: false,
-    sourceError: discovery.sources.length === 0 ? "No mail folders found in that location." : null,
+    sourceError: discovery.sources.length === 0 ? noMailboxMessage(discovery) : null,
   };
 }
 
@@ -263,16 +279,16 @@ export function useScan() {
         }
       }
       if (disc.sources.length === 0) {
-        setState((s) => ({ ...s, stage: "select", sourceError: "No mail folders found in that location.", scanProgress: null }));
+        setState((s) => ({ ...s, stage: "select", sourceError: noMailboxMessage(disc), scanProgress: null }));
         return;
       }
 
       // Discovery done: the source count is now known — surface it on the Scanning view.
-      setState((s) => (s.stage === "scanning" ? { ...s, scanFileCount: disc.sources.length } : s));
+      setState((s) => (s.stage === "scanning" ? { ...s, scanFileCount: disc.sources.filter((d) => isReadable(d.type)).length } : s));
 
       try {
-        const paths = disc.sources.map((d) => d.path);
-        const result = await runScan(paths, (p) =>
+        const paths = disc.sources.filter((d) => isReadable(d.type)).map((d) => d.path);
+        const result = paths.length === 0 ? nothingScanned : await runScan(paths, (p) =>
           setState((s) => (s.stage === "scanning" ? { ...s, scanProgress: p } : s)),
         );
         const schemaMsg = checkSchemaVersion(result.schemaVersion);
@@ -286,12 +302,13 @@ export function useScan() {
           profileRows,
           discoverWarnings: disc.warnings,
           checkedIds: new Set(profileRows.map((r) => r.id)),
-          skipEmpty: true,
+          skipEmpty: false,
           options: defaultOptions(),
           scanProgress: null,
           sortBy: "messages",
           sortDir: "desc",
           accounts: disc.accounts,
+          accountNotes: disc.accountNotes ?? [],
           selectedAccountKeys,
           pstNames,
           calendars: disc.calendars,
@@ -327,7 +344,7 @@ export function useScan() {
         profileRows: [],
         discoverWarnings: [],
         checkedIds: new Set(result.sources.map((x) => x.id)),
-        skipEmpty: true,
+        skipEmpty: false,
         options: defaultOptions(),
         scanProgress: null,
         sortBy: "messages",

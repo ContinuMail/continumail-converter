@@ -54,7 +54,7 @@ public class JunkFolderRoutingTests
         };
         var runner = new ConversionRunner();
         ConversionReport report = runner.Run(config, outDir);
-        return (PstReader.Read(report.OutputFiles), report);
+        return (PstReader.Read(report.WrittenFiles()), report);
     }
 
     [Fact]

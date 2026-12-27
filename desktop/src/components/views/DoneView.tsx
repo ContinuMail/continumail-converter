@@ -5,6 +5,8 @@ import { Check, Package, FolderOpen, TriangleAlert } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { openFolder } from "@/lib/engine";
 import { splitPath } from "@/lib/convert";
+import { doneHeading } from "@/lib/outcome";
+import { IssueList, Leftovers } from "@/components/OutcomeNotes";
 import type { ConvertState } from "@/lib/useConvert";
 import { formatElapsed } from "@/lib/progressStats";
 import { shouldShowEnrichment, formatEnrichmentLine } from "@/lib/doneEnrichment";
@@ -30,11 +32,12 @@ export function DoneView({ state, onConvertAnother }: { state: ConvertState; onC
           <Check className="size-6 text-primary-foreground" />
         </div>
         <div>
-          <h1 className="text-xl font-semibold text-foreground">Conversion complete</h1>
+          <h1 className="text-xl font-semibold text-foreground">{doneHeading(state.outcome)}</h1>
           <p className="text-sm text-muted-foreground">{doneSubtitle(state, elapsed)}</p>
         </div>
       </div>
 
+      <IssueList issues={state.issues} />
       <div className="mt-5 flex items-center justify-between rounded-[11px] border border-border bg-card px-4 py-3">
         <div className="flex items-center gap-3">
           <Package className="size-5 text-primary" />
@@ -86,6 +89,7 @@ export function DoneView({ state, onConvertAnother }: { state: ConvertState; onC
 
       <div className="mt-4 rounded-[10px] border border-dashed border-border bg-card px-3.5 py-3 text-xs text-muted-foreground">
         Keep your original .mbox files until you've opened the PST in Outlook and confirmed everything looks right.
+        Before you give a PST to someone else, choose “Make a clean copy of a PST” on the first page.
       </div>
 
       {state.warningList.length > 0 && (
@@ -107,6 +111,8 @@ export function DoneView({ state, onConvertAnother }: { state: ConvertState; onC
           </div>
         </div>
       )}
+
+      <Leftovers folders={state.leftovers} />
 
       <div className="mt-auto pt-5">
         <Button variant="outline" onClick={onConvertAnother}>

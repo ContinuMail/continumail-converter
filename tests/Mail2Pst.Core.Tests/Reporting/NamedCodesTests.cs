@@ -1,0 +1,158 @@
+// SPDX-FileCopyrightText: 2026 Aksel Visby (ContinuMail)
+// SPDX-License-Identifier: GPL-3.0-or-later
+#nullable enable
+using System;
+using System.IO;
+using System.Linq;
+using System.Text;
+using Mail2Pst.Core.Config;
+using Mail2Pst.Core.Mapping;
+using Mail2Pst.Core.Models;
+using Mail2Pst.Core.Reporting;
+using Mail2Pst.Core.Reverse;
+using Mail2Pst.Core.Writing;
+using Microsoft.Data.Sqlite;
+using PSTFileFormat;
+using Xunit;
+
+namespace Mail2Pst.Core.Tests.Reporting;
+
+/// <summary>Codes that the documents name and that no other test asks for. Each comes out of a whole run, with a source that causes it.</summary>
+public sealed class NamedCodesTests : IDisposable
+{
+    private readonly string _dir = Directory.CreateTempSubdirectory("m2p-codes-").FullName;
+    public void Dispose() { SqliteConnection.ClearAllPools(); Directory.Delete(_dir, true); }
+
+    private static string[] Codes(ConversionReport report) => report.Issues.Select(i => i.Code).Order().ToArray();
+    private static string[] Codes(ExportReport report) => report.Issues.Select(i => i.Code).Order().ToArray();
+
+    // ---- Mail to Outlook ----
+
+    private const string Head = "From: Bo Example <bo@example.org>\nTo: Anna Example <anna@example.com>\nSubject: x\nDate: Tue, 05 Mar 2024 10:41:00 +0100\nMIME-Version: 1.0\n";
+
+    private ConversionReport Import(string mail, string status = "0001")
+    {
+        string source = Path.Combine(_dir, "Inbox"), target = Path.Combine(_dir, Guid.NewGuid().ToString("N"));
+        File.WriteAllText(source, $"From - Mon Jan 01 00:00:00 2024\nX-Mozilla-Status: {status}\n" + mail);
+        return new ConversionRunner().Run(new ConversionConfig { Outputs = { new OutputGroupConfig { Name = "A", Sources = { new SourceConfig { Path = source, Type = "mbox" } } } } }, target);
+    }
+
+    private static string Nested(int depth) => depth == 0 ? "Subject: inmost\n\nText\n" : $"Subject: {depth}\nMIME-Version: 1.0\nContent-Type: message/rfc822\n\n{Nested(depth - 1)}";
+
+    [Fact]
+    public void Mail_inside_too_many_others_is_a_file()
+    {
+        Assert.DoesNotContain("attached-email-fallback", Codes(Import(Head + "Content-Type: message/rfc822\n\n" + Nested(15))));
+        Assert.Contains("attached-email-fallback", Codes(Import(Head + "Content-Type: message/rfc822\n\n" + Nested(16))));
+    }
+
+    [Fact]
+    public void A_field_with_an_address_that_cannot_be_read_is_named() =>
+        Assert.Contains("address-list-partial", Codes(Import(Head.Replace("<anna@example.com>", "<anna@example.com>; Broken <<cleo@example.net; Dan <dan@example.net>") + "\nText\n")));
+
+    [Fact]
+    public void Text_with_too_many_tabs_is_named()
+    {
+        string Mail(int lines) => Head + "Content-Type: multipart/mixed; boundary=\"b\"\n\n--b\nContent-Type: text/html\n\n<p>Text</p>\n--b\nContent-Type: text/plain\n\n"
+            + string.Concat(Enumerable.Repeat("a\tb\n", lines)) + "\n--b--\n";
+        Assert.DoesNotContain("text-tabs-omitted", Codes(Import(Mail(100_000))));
+        Assert.Contains("text-tabs-omitted", Codes(Import(Mail(120_000))));
+    }
+
+    [Fact]
+    public void Mail_without_its_original_bytes_is_named()
+    {
+        string cur = Directory.CreateDirectory(Path.Combine(_dir, "Maildir", "cur")).FullName;
+        File.WriteAllText(Path.Combine(cur, "1.eml"), (Head + "\nText\n").Replace('\n', '\r'));     // no mail program ends a line like this
+        Assert.Contains("original-not-kept", Codes(new ConversionRunner().Run(new ConversionConfig { Outputs = { new OutputGroupConfig { Name = "A", Sources = { new SourceConfig { Path = Path.Combine(_dir, "Maildir"), Type = "maildir" } } } } }, Path.Combine(_dir, "pst"))));
+    }
+
+    [Fact]
+    public void Mail_that_was_answered_and_forwarded_is_named() => Assert.Contains("forwarded-mark-hidden", Codes(Import(Head + "\nText\n", status: "1003")));
+
+    // ---- Contacts and calendars to Outlook ----
+
+    private ConversionReport Store(string name, string sql, Func<string, OutputGroupConfig> output)
+    {
+        string path = Path.Combine(_dir, name);
+        using (var store = new SqliteConnection($"Data Source={path}"))
+        {
+            store.Open();
+            using var command = store.CreateCommand();
+            command.CommandText = sql;
+            command.ExecuteNonQuery();
+        }
+        SqliteConnection.ClearAllPools();
+        return new ConversionRunner().Run(new ConversionConfig { Outputs = { output(path) } }, Path.Combine(_dir, "pst"));
+    }
+
+    [Fact]
+    public void An_empty_contact_is_named()
+    {
+        ConversionReport report = Store("abook.sqlite", "CREATE TABLE properties(card TEXT,name TEXT,value TEXT); INSERT INTO properties VALUES('a','DisplayName','Anna'),('b','PopularityIndex','0');",
+            path => new() { Name = "A", Contacts = [new() { Path = path, Format = "thunderbird-sqlite" }] });
+        Assert.Equal(1, report.ContactsConverted);
+        Assert.Contains("contact-read-failed", Codes(report));
+    }
+
+    private const string Tables = """
+        CREATE TABLE cal_events (cal_id TEXT,id TEXT,time_created INTEGER,last_modified INTEGER,title TEXT,priority INTEGER,privacy TEXT,ical_status TEXT,flags INTEGER,event_start INTEGER,event_end INTEGER,event_stamp INTEGER,event_start_tz TEXT,event_end_tz TEXT,recurrence_id INTEGER,recurrence_id_tz TEXT,alarm_last_ack INTEGER,offline_journal INTEGER);
+        CREATE TABLE cal_todos (cal_id TEXT,id TEXT,time_created INTEGER,last_modified INTEGER,title TEXT,priority INTEGER,privacy TEXT,ical_status TEXT,flags INTEGER,todo_entry INTEGER,todo_due INTEGER,todo_completed INTEGER,todo_complete INTEGER,todo_entry_tz TEXT,todo_due_tz TEXT,todo_completed_tz TEXT,recurrence_id INTEGER,recurrence_id_tz TEXT,alarm_last_ack INTEGER,todo_stamp INTEGER,offline_journal INTEGER);
+        CREATE TABLE cal_recurrence (item_id TEXT,cal_id TEXT,icalString TEXT);
+        CREATE TABLE cal_attendees (item_id TEXT,recurrence_id INTEGER,recurrence_id_tz TEXT,cal_id TEXT,icalString TEXT);
+        CREATE TABLE cal_alarms (cal_id TEXT,item_id TEXT,recurrence_id INTEGER,recurrence_id_tz TEXT,icalString TEXT);
+        CREATE TABLE cal_attachments (item_id TEXT,cal_id TEXT,recurrence_id INTEGER,recurrence_id_tz TEXT,icalString TEXT);
+        CREATE TABLE cal_relations (cal_id TEXT,item_id TEXT,recurrence_id INTEGER,recurrence_id_tz TEXT,icalString TEXT);
+        CREATE TABLE cal_properties (item_id TEXT,key TEXT,value BLOB,recurrence_id INTEGER,recurrence_id_tz TEXT,cal_id TEXT);
+        CREATE TABLE cal_parameters (cal_id TEXT,item_id TEXT,recurrence_id INTEGER,recurrence_id_tz TEXT,key1 TEXT,key2 TEXT,value TEXT);
+        """;
+
+    /// <param name="start">Null when the store has none.</param>
+    [Theory]
+    [InlineData("event-start-substituted", false, null, 8, null)]
+    [InlineData("recurrence-parse-failed", false, "2026-03-02T09:00", 0, "RRULE:FREQ=NEVER")]
+    [InlineData("series-dates-unchecked", false, "2020-02-29T00:00", 8, "RRULE:FREQ=YEARLY;INTERVAL=4")]
+    [InlineData("recurrence-cut-short", false, "2026-03-02T09:00", 0, "RRULE:FREQ=MONTHLY;INTERVAL=5;BYMONTH=1,2,4,5,7,8,10,11;BYMONTHDAY=4,5,8,16,21,22,23")]
+    [InlineData("recurrence-cut-short", true, "2026-03-02T09:00", 0, "RRULE:FREQ=MONTHLY;INTERVAL=5;BYMONTH=1,2,4,5,7,8,10,11;BYMONTHDAY=4,5,8,16,21,22,23")]
+    [InlineData("recurrence-end-added", true, "2026-03-02T09:00", 0, "RRULE:FREQ=HOURLY")]      // the hours that are another day here in summer no longer end early
+    [InlineData("item-value-missing", false, "2026-03-02T09:00", 0, "BEGIN:VALARM\r\nTRIGGER:-PT99999999999H\r\nEND:VALARM")]     // no program can read this time
+    public void An_item_of_a_calendar_is_named(string code, bool task, string? start, int flags, string? line)
+    {
+        string at = start is null ? "NULL" : ((DateTime.Parse(start, System.Globalization.CultureInfo.InvariantCulture) - DateTime.UnixEpoch).Ticks / 10).ToString();
+        string[] codes = Codes(Store("local.sqlite", Tables + (task
+            ? $"INSERT INTO cal_todos (cal_id,id,title,flags,todo_entry,todo_due,todo_entry_tz,todo_due_tz) VALUES ('c','e','E',{flags},{at},{at},'UTC','UTC');"
+            : $"INSERT INTO cal_events (cal_id,id,title,flags,event_start,event_end,event_start_tz,event_end_tz) VALUES ('c','e','E',{flags},{at},{at}{(start is null ? "" : "+3600000000")},'UTC','UTC');")
+            + (line is null ? "" : $"INSERT INTO {(line[0] == 'B' ? "cal_alarms" : "cal_recurrence")} (item_id,cal_id,icalString) VALUES ('e','c','{line}');"),
+            path => new() { Name = "A", Calendars = [new() { StorePath = path, CalId = "c", IncludeAppointments = !task, IncludeTasks = task, AppointmentFolderPath = ["Calendar"], TaskFolderPath = ["Tasks"] }] }));
+        Assert.True(codes.Contains(code), string.Join(" ", codes));
+    }
+
+    // ---- Mail back to Thunderbird ----
+
+    private ExportReport Export(MailMessage mail, Action<PSTFile, Note>? change = null)
+    {
+        string pst = Assert.Single(new PstWriter().WritePlan(new PstOutputPlan { Name = "A" }, [new PlannedMessage { TargetFolderPath = ["Inbox"], Message = mail }], _dir, new ConversionReport()));
+        if (change is not null)
+        {
+            var file = new PSTFile(pst, FileAccess.ReadWrite);
+            try
+            {
+                file.BeginSavingChanges();
+                Note note = Note.GetNote(file, file.TopOfPersonalFolders.FindChildFolder("Inbox").GetMessage(0).NodeID);
+                change(file, note);
+                note.SaveChanges();
+                file.EndSavingChanges();
+            }
+            finally { file.CloseFile(); }
+        }
+        return new PstExportRunner().Run(pst, Path.Combine(_dir, "out"), false);
+    }
+
+    [Fact]
+    public void An_attached_mail_that_is_none_stays_a_file()
+    {
+        var mail = new MailMessage { Subject = "x", TextBody = "Text" };
+        mail.Attachments.Add(new MailAttachment { FileName = "a.eml", MimeType = "message/rfc822", Content = AttachmentContent.FromBytes("no field at all"u8.ToArray()) });
+        Assert.Contains("attached-email-fallback", Codes(Export(mail)));
+    }
+}

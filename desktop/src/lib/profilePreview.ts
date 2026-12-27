@@ -1,12 +1,14 @@
 // SPDX-FileCopyrightText: 2026 Aksel Visby (ContinuMail)
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+import { folderLabel } from "./folderLabel";
+import { folderStateText } from "./folderState";
 import { groupByAccount, sanitizePstName, dedupePstNames } from "./accounts";
 import { routeAlsoConvert, SYNTHETIC_LOCAL_FOLDERS_KEY } from "./routeAlsoConvert";
 import type { Account, ProfileSourceRow, DiscoveredCalendar, DiscoveredAddressBook } from "./types";
 import type { OptionsState } from "./options";
 
-export interface AccountPreviewFolder { displayName: string; messages: number; bytes: number }
+export interface AccountPreviewFolder { displayName: string; messages: number; bytes: number; /** Its mail cannot be converted. */ missing?: true }
 export interface AccountPreviewPim { calendars: string[]; contacts: string[] }
 export interface AccountPreviewEntry {
   key: string;
@@ -35,6 +37,7 @@ export function buildAccountPreview(
   calendars: DiscoveredCalendar[] = [],
   addressBooks: DiscoveredAddressBook[] = [],
   options?: OptionsState,
+  skipEmpty = false,
 ): AccountPreviewResult {
   const groups = groupByAccount(effRows, accounts).filter(
     (g) => selectedKeys.has(g.key) && g.rows.length > 0,
@@ -49,10 +52,10 @@ export function buildAccountPreview(
             messages: g.rows.reduce((n, r) => n + (r.messages ?? 0), 0),
             bytes: g.rows.reduce((n, r) => n + (r.bytes ?? 0), 0),
           }]
-        : g.rows.map((r) => {
+        : g.rows.filter((r) => r.type !== "search").map((r) => {
             const stripped = r.targetFolderPath.slice(1);
-            const displayName = stripped.length > 0 ? stripped.join(" / ") : r.displayName;
-            return { displayName, messages: r.messages, bytes: r.bytes };
+            const displayName = stripped.length > 0 ? folderLabel(stripped) : r.displayName;
+            return { displayName, messages: r.messages, bytes: r.bytes, ...(folderStateText(r) ? { missing: true as const } : {}) };
           });
     return { key: g.key, pstName, folders, pim: { calendars: [], contacts: [] } };
   });
@@ -64,7 +67,7 @@ export function buildAccountPreview(
   if (options) {
     const isLF = (key: string) => accounts.find((a) => a.id === key)?.addressResolution === "local-folders";
     const routeGroups = groups.map((g) => ({ key: g.key, accountId: g.key, isLocalFolders: isLF(g.key) }));
-    const routed = routeAlsoConvert(calendars, addressBooks, routeGroups, options);
+    const routed = routeAlsoConvert(calendars, addressBooks, routeGroups, options, skipEmpty);
     warnings = routed.warnings;
 
     // Friendly labels: map the routed config entries back to the ORIGINAL discovered items

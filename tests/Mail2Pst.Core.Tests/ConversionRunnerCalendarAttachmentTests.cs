@@ -52,6 +52,7 @@ public class ConversionRunnerCalendarAttachmentTests
             var report = RunConvertWith(dbPath, "test-cal", dir);
 
             Assert.Equal(1, report.AppointmentsConverted);
+            Assert.Contains(report.Issues, i => i.Code == "calendar-remote-link" && i.Origin == Mail2Pst.Core.Reporting.IssueOrigin.Destination);
             Assert.True(report.AppointmentWarningCount >= 1,
                 $"Expected at least one appointment warning but got {report.AppointmentWarningCount}");
             Assert.Contains(report.Warnings, w =>
@@ -232,7 +233,7 @@ public class ConversionRunnerCalendarAttachmentTests
         // Remote URL attachment.
         X("INSERT INTO cal_attachments (item_id,cal_id,recurrence_id,recurrence_id_tz,icalString) " +
           "VALUES ('remoteatt-01@example.com','test-cal',NULL,NULL," +
-          "'ATTACH;FILENAME=doc.pdf:https://drive.example.com/doc.pdf');");
+          "'ATTACH;FILENAME=doc.pdf:http://drive.example.com/doc.pdf');");
 
         return path;
     }

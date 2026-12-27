@@ -4,6 +4,10 @@
 import { useMemo, useState } from "react";
 import { Pencil } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { AllCategoriesOption, FolderMappingNote, ToDoBarOption } from "@/components/ui/check-option";
+import { DeletedMailNote, DeletedMailOption } from "@/components/ui/deleted-mail-option";
+import { DetachedFilesOption } from "@/components/ui/detached-files-option";
+import { KeepOriginalsOption } from "@/components/ui/keep-originals-option";
 import { SplitSizeControl } from "@/components/ui/split-size-control";
 import { deriveOutputTarget, ConvertConfigError } from "@/lib/convert";
 import { formatBytes } from "@/lib/format";
@@ -81,7 +85,7 @@ export function OptionsView({
 
       <div className="mt-4 flex flex-1 gap-6 overflow-hidden">
         {/* left: controls */}
-        <div className="flex w-64 shrink-0 flex-col gap-5">
+        <div className="flex w-68 shrink-0 flex-col gap-5 overflow-y-auto pr-4">
           <div>
             <div className="mb-1 text-sm font-medium text-foreground">Folder mapping</div>
             <label className="flex items-center gap-2 text-sm text-foreground">
@@ -94,7 +98,18 @@ export function OptionsView({
                 onChange={() => onSetOptions({ folderMapping: "flatten" })} />
               Flatten — everything in one folder
             </label>
+            <FolderMappingNote />
           </div>
+
+          <DeletedMailOption dropExpunged={options.dropExpunged} onChange={(dropExpunged) => onSetOptions({ dropExpunged })} />
+
+          <KeepOriginalsOption checked={options.keepOriginals} onChange={(keepOriginals) => onSetOptions({ keepOriginals })} />
+
+          <ToDoBarOption checked={options.includeToDoBar} onChange={(includeToDoBar) => onSetOptions({ includeToDoBar })} />
+
+          <AllCategoriesOption checked={options.includeAllCategories} onChange={(includeAllCategories) => onSetOptions({ includeAllCategories })} />
+
+          <DetachedFilesOption folder={options.detachedFilesFolder} onChange={(detachedFilesFolder) => onSetOptions({ detachedFilesFolder })} />
 
           <div>
             <div className="mb-1 text-sm font-medium text-foreground">Split size</div>
@@ -164,8 +179,9 @@ export function OptionsView({
 
       {startError && <p className="mt-3 text-sm text-destructive">{startError}</p>}
 
-      <div className="mt-4 flex items-center justify-end">
-        <div className="flex gap-3">
+      <div className="mt-4 flex items-center justify-between gap-3">
+        <DeletedMailNote dropExpunged={options.dropExpunged} />
+        <div className="flex shrink-0 gap-3">
           <Button variant="outline" onClick={onBack}>‹ Back</Button>
           <Button disabled={!canStart} onClick={onStartClick}>Start conversion ›</Button>
         </div>

@@ -4,7 +4,7 @@ import type {
   DiscoveredCalendar, DiscoveredAddressBook, CalendarSourceConfigTS, ContactSourceConfigTS,
 } from "./types";
 import type { OptionsState } from "./options";
-import { alsoConvertInfo } from "./alsoConvert";
+import { calendarParts, keepsBook } from "./alsoConvert";
 
 export const SYNTHETIC_LOCAL_FOLDERS_KEY = "__synthetic_local_folders__";
 
@@ -17,20 +17,15 @@ export interface RouteResult {
 }
 
 /** Split-mode routing: each calendar/book → its account group; local/fallback → Local Folders
- * (existing group, else the synthetic key). Applies the same effective-enable logic as
- * alsoConvertInfo (zero-count type omitted; unknown contact count kept). Single source of truth
+ * (existing group, else the synthetic key). Empty calendars and books are kept unless skipEmpty. Single source of truth
  * for both buildProfileConfigMulti and the Preview. */
 export function routeAlsoConvert(
   calendars: DiscoveredCalendar[],
   addressBooks: DiscoveredAddressBook[],
   groups: RouteGroup[],
   options: OptionsState,
+  skipEmpty = false,
 ): RouteResult {
-  const info = alsoConvertInfo(calendars, addressBooks);
-  const effAppointments = options.includeAppointments && !info.appointments.disabled;
-  const effTasks = options.includeTasks && !info.tasks.disabled;
-  const effContacts = options.includeContacts && !info.contacts.disabled;
-
   const perGroup = new Map<string, RoutedPim>();
   const warnings: string[] = [];
   let needsLocalFoldersGroup = false;
@@ -60,11 +55,9 @@ export function routeAlsoConvert(
     return SYNTHETIC_LOCAL_FOLDERS_KEY;                                  // local/fallback → synthetic LF
   };
 
-  if (effAppointments || effTasks) {
+  {
     for (const c of calendars) {
-      // A zero-appt calendar with tasks still routes; a wholly-empty calendar contributes nothing.
-      const wantsAppt = effAppointments && c.eventCount > 0;
-      const wantsTask = effTasks && c.taskCount > 0;
+      const { appointments: wantsAppt, tasks: wantsTask } = calendarParts(c, options, skipEmpty);
       if (!wantsAppt && !wantsTask) continue;
       const entry: CalendarSourceConfigTS = {
         storePath: c.storePath, calId: c.calId,
@@ -78,9 +71,9 @@ export function routeAlsoConvert(
     }
   }
 
-  if (effContacts) {
+  if (options.includeContacts) {
     for (const b of addressBooks) {
-      if (!(b.contactCount == null || b.contactCount > 0)) continue;      // skip known-empty
+      if (!keepsBook(b, skipEmpty)) continue;
       const key = targetKey(b.accountId, `Address book "${b.displayName}"`);
       (bucket(key).contacts ??= []).push({ path: b.path, format: b.format });
     }

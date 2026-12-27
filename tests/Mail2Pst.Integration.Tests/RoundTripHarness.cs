@@ -26,7 +26,7 @@ public static class RoundTripHarness
     public static (IReadOnlyList<string> outputs, ConversionReport report) Convert(ConversionConfig config, string outDir)
     {
         var report = new ConversionRunner().Run(config, outDir);
-        return (report.OutputFiles, report);
+        return (report.WrittenFiles(), report);
     }
 
     /// <summary>
