@@ -1,0 +1,6 @@
+<Project>
+  <!-- Without this a release build names the folder on the computer that built it, in the programs and in crash reports. -->
+  <PropertyGroup Condition="'$(Configuration)' == 'Release'">
+    <PathMap>$(MSBuildThisFileDirectory)=/_/</PathMap>
+  </PropertyGroup>
+</Project>
