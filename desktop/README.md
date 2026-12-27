@@ -33,4 +33,4 @@ uses no port.
   files to Outlook PST, Outlook PST to Thunderbird, and a clean copy of a PST.
 
 See the [root README](../README.md) for the product overview and how to build the engine, and
-[COMMAND-LINE.md](../COMMAND-LINE.md) for the JSON-Lines contract.
+[COMMAND-LINE.md](../documentation/COMMAND-LINE.md) for the JSON-Lines contract.

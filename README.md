@@ -2,7 +2,7 @@
 
 **A free, open-source converter for email, calendars, contacts and tasks between Outlook and Thunderbird.** It converts Outlook PST files, Thunderbird profiles and mbox archives on your own computer. Nothing is uploaded, and Outlook is not needed for the conversion.
 
-[Download](https://github.com/ContinuMail/continumail-converter/releases/latest) · [Website](https://www.continumail.com/) · [Command line](COMMAND-LINE.md) · [What is kept](CONVERSION-FIDELITY.md) · [Changes](CHANGELOG.md)
+[Download](https://github.com/ContinuMail/continumail-converter/releases/latest) · [Website](https://www.continumail.com/) · [Command line](documentation/COMMAND-LINE.md) · [What is kept](documentation/CONVERSION-FIDELITY.md) · [Changes](CHANGELOG.md)
 
 ![The options page of ContinuMail Converter: calendar events, tasks and contacts are selected beside the mail folders of a Thunderbird account](media/app-options.png)
 
@@ -23,9 +23,9 @@ The PST must be a Unicode PST, the format of Outlook 2003 and later. Outlook to 
 - **Your folders, and how your mail is marked.** Folder structure, read and replied marks, stars and tags come along. Tags become Outlook categories, with the nearest colour that Outlook has.
 - **Every result is checked.** The converter opens each finished file again and compares it with the source.
 - **It says what is missing.** The report lists what was changed or left out. An incomplete result is held back and never called complete.
-- **A way back.** Mail that nobody changed in Outlook comes back from the PST byte for byte. This is on by default and [can be turned off](COMMAND-LINE.md#what-the-pst-keeps-and-a-copy-to-give-away).
+- **A way back.** Mail that nobody changed in Outlook comes back from the PST byte for byte. This is on by default and [can be turned off](documentation/COMMAND-LINE.md#what-the-pst-keeps-and-a-copy-to-give-away).
 
-[Conversion fidelity](CONVERSION-FIDELITY.md) has the full list of what is kept, changed and left out.
+[Conversion fidelity](documentation/CONVERSION-FIDELITY.md) has the full list of what is kept, changed and left out. The [fidelity standard](documentation/FIDELITY-STANDARD.md) has the rules behind it.
 
 ## Installation
 
@@ -66,7 +66,7 @@ The Windows installer runs per user and includes the CLI. The CLI binaries inclu
 4. Choose a destination outside your Thunderbird profile and start the export. Read the report.
 5. In Thunderbird, choose **Tools > Import**, **Import from a Thunderbird profile** and **Choose a profile folder**, and select the output folder. Your own accounts and mail are not changed.
 
-Calendars need one more step. See [contacts, calendars and tasks](COMMAND-LINE.md#exported-contacts-and-calendars), also for how to undo an import.
+Calendars need one more step. See [contacts, calendars and tasks](documentation/COMMAND-LINE.md#exported-contacts-and-calendars), also for how to undo an import.
 
 ## Command line
 
@@ -75,7 +75,7 @@ mail2pst-cli convert --profile "profiles/example.default" --output "out/profile"
 mail2pst-cli export --input "archives/Personal.pst" --output "out/thunderbird"
 ```
 
-The first command makes a PST of a Thunderbird profile. The second makes a Thunderbird profile of a PST. [Command line](COMMAND-LINE.md) describes all commands, options, exit codes and reports.
+The first command makes a PST of a Thunderbird profile. The second makes a Thunderbird profile of a PST. [Command line](documentation/COMMAND-LINE.md) describes all commands, options, exit codes and reports.
 
 ## Check the result
 
@@ -84,9 +84,9 @@ Open the destination in classic Outlook or in a separate Thunderbird test profil
 - **Counts.** An mbox can contain obsolete copies of messages. Profile conversion can use the Thunderbird index to exclude them. Raw scan counts can therefore differ from the number written. Check the report for skipped items.
 - **One file per message (Maildir).** Keep the `.msf` index beside the folder. Thunderbird writes flags and tags only there, and never into the message files. Without the index the result says so (`folder-index-missing`). Files in `new` and files that the index does not list are converted, although Thunderbird does not show them (`unindexed-mail-kept`). Files that are not where a message belongs, such as unfinished ones in `tmp`, are not converted. They are counted (`maildir-file-not-read`), and the run is then incomplete.
 - **Message state.** Profile conversion uses `.msf` indexes for flags, tags and junk status. Standalone mbox files may retain some flags in `X-Mozilla-Status` headers. Thunderbird tags map to Outlook categories and stars map to a plain follow-up flag, which does not appear in the To-Do list. The same flag becomes a star on the way back. When a PST is exported, a `Star` category currently comes back as a tag named `Star`, not as a star.
-- **Category colours.** Classic Outlook shows them in every PST that you open, each as the nearest of its 25 colours. See [viewing category colours](VIEWING-CATEGORY-COLOURS.md) and [how colours are stored](HOW-CATEGORY-COLOURS-WORK.md).
+- **Category colours.** Classic Outlook shows them in every PST that you open, each as the nearest of its 25 colours. See [viewing category colours](documentation/VIEWING-CATEGORY-COLOURS.md) and [how colours are stored](documentation/HOW-CATEGORY-COLOURS-WORK.md).
 - **Message content.** Malformed MIME can result in missing attachments or skipped messages. Plain text generated from HTML is approximate.
-- **Large folders.** In tests with 65,536 messages in one folder, ScanPST reported an index count error for both converter output and an Outlook-created control. An independent reader verified all rows in both files. See [test methods and results](TESTING.md).
+- **Large folders.** In tests with 65,536 messages in one folder, ScanPST reported an index count error for both converter output and an Outlook-created control. An independent reader verified all rows in both files. See [test methods and results](documentation/TESTING.md).
 
 ## Build and test
 

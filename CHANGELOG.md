@@ -8,7 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [0.4.0] — 2026-12-27
 
-This is what a user of 0.3.4 notices. Every single change is in [CHANGELOG-0.4.0-details.md](CHANGELOG-0.4.0-details.md).
+This is what a user of 0.3.4 notices. Every single change is in [CHANGELOG-0.4.0-details.md](documentation/CHANGELOG-0.4.0-details.md).
 
 ### Added
 - Export a PST to Thunderbird, in the Windows app and with `export`: mail, contacts, contact groups, appointments and tasks. The result is a folder that Thunderbird imports as an account of its own. Based on [#80](https://github.com/ContinuMail/continumail-converter/pull/80).
@@ -62,7 +62,7 @@ This is what a user of 0.3.4 notices. Every single change is in [CHANGELOG-0.4.0
 - Notes and journal entries are not exported. A PST that has any gives a result that is not complete. You can keep it when nothing else is missing.
 - A repeated task without an end from another time zone can become several tasks in Outlook, and can end after 60 years.
 - Thunderbird opens the exported calendars in the export folder. Keep that folder in its place.
-- See [CONVERSION-FIDELITY.md](CONVERSION-FIDELITY.md) for everything that Outlook or Thunderbird cannot show. The report names what applies to your files.
+- See [CONVERSION-FIDELITY.md](documentation/CONVERSION-FIDELITY.md) for everything that Outlook or Thunderbird cannot show. The report names what applies to your files.
 
 ## [0.3.4] — 2026-12-17
 

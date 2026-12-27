@@ -1,5 +1,5 @@
 {
-  "_comment": "Manual mutation-testing gate for the Thunderbird calendar/tasks code. NOT run in CI (slow). Run: `dotnet-stryker` from this directory. See TESTING.md.",
+  "_comment": "Manual mutation-testing gate for the Thunderbird calendar/tasks code. NOT run in CI (slow). Run: `dotnet-stryker` from this directory. See documentation/TESTING.md.",
   "stryker-config": {
     "project": "Mail2Pst.Core.csproj",
     "mutate": [
