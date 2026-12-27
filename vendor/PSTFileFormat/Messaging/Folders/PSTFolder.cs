@@ -17,6 +17,7 @@ namespace PSTFileFormat
     {
         private Nullable<int> m_contentCount; // We use it to update the parent hierarchy table in a single update
         private Nullable<int> m_unreadCount; // Parallel to m_contentCount; maintained by AddMessage
+        private TableContext m_associatedContentsTable; // ContinuMail addition
         private NamedTableContext m_contentsTable; // We use it for buffering purposes
 
         public PSTFolder(PSTNode node) : base(node)
@@ -49,6 +50,7 @@ namespace PSTFileFormat
                 message.Delete();
             }
             base.Delete();
+            this.File.HierarchyTables.Remove(NodeID.Value);
             GetHierarchyTableNode().Delete();
             GetContentsTableNode().Delete();
             GetAssociatedContentsTableNode().Delete();
@@ -86,8 +88,21 @@ namespace PSTFileFormat
 
         public TableContext GetHierarchyTable()
         {
+            // ContinuMail modification: while a file is written, every folder in this one changes the same table.
+            // To read it again for each of them takes longer the more folders there are.
+            TableContext table;
+            if (this.File.IsSavingChanges && this.File.HierarchyTables.TryGetValue(NodeID.Value, out table))
+            {
+                return table;
+            }
+
             PSTNode node = GetHierarchyTableNode();
-            return node.TableContext;
+            table = node.TableContext;
+            if (this.File.IsSavingChanges && table != null)
+            {
+                this.File.HierarchyTables[NodeID.Value] = table;
+            }
+            return table;
         }
 
         public NamedTableContext GetContentsTable()
@@ -102,8 +117,13 @@ namespace PSTFileFormat
 
         public TableContext GetAssociatedContentsTable()
         {
-            PSTNode node = GetAssociatedContentsTableNode();
-            return node.TableContext;
+            // ContinuMail modification: in a file that is only read, the table is read once and not again for each hidden item.
+            TableContext table = m_associatedContentsTable ?? GetAssociatedContentsTableNode().TableContext;
+            if (!this.File.BaseStream.CanWrite)
+            {
+                m_associatedContentsTable = table;
+            }
+            return table;
         }
 
         public List<PSTFolder> GetChildFolders()
@@ -417,6 +437,11 @@ namespace PSTFileFormat
             associatedTable.AddPropertyColumnIfNotExist(PropertyID.PidTagLtpRowId, PropertyTypeName.PtypInteger32);
             associatedTable.AddPropertyColumnIfNotExist(PropertyID.PidTagLtpRowVer, PropertyTypeName.PtypInteger32);
 
+            if (TableContextHelper.MoveLongValuesToSubnodes(message.PC, associatedTable))
+            {
+                message.SaveChanges();
+            }
+
             int rowIndex = associatedTable.AddRow(message.NodeID.Value);
             TableContextHelper.CopyProperties(message.PC, associatedTable, rowIndex);
             associatedTable.SetInt32Property(rowIndex, PropertyID.PidTagLtpRowId, (int)message.NodeID.Value);
@@ -512,6 +537,13 @@ namespace PSTFileFormat
         /// </summary>
         public void UpdateMessage(MessageObject message, TableContext contentsTable, int rowIndex)
         {
+            // ContinuMail modification: the row and the message share the blocks of a long value.
+            if (TableContextHelper.MoveLongValuesToSubnodes(message.PC, contentsTable))
+            {
+                message.SaveChanges();
+            }
+
+            bool opened = contentsTable.OpenRow(rowIndex);   // ContinuMail modification
             TableContextHelper.CopyProperties(message.PC, contentsTable, rowIndex);
             // Note: Outlook 2003 simply iterates over all of the table columns:
             
@@ -519,6 +551,7 @@ namespace PSTFileFormat
             contentsTable.SetInt32Property(rowIndex, PropertyID.PidTagLtpRowId, (int)message.NodeID.Value);
             // UNDOCUMENTED - Outlook uses dwUnique for PidTagLtpRowVer
             contentsTable.SetInt32Property(rowIndex, PropertyID.PidTagLtpRowVer, (int)File.Header.AllocateNextUniqueID());
+            if (opened) contentsTable.CloseRow();
         }
 
         public string DisplayName

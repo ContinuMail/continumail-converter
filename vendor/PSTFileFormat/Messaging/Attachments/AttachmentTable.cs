@@ -41,7 +41,7 @@ namespace PSTFileFormat
             }
         }
 
-        private void AddAttachmentTableColumns(PSTFile file)
+        internal void AddAttachmentTableColumns(PSTFile file)
         {
             this.AddPropertyColumnIfNotExist(PropertyID.PidTagDisplayName, PropertyTypeName.PtypString);
             this.AddPropertyColumnIfNotExist(PropertyID.PidTagAttachExtension, PropertyTypeName.PtypString);
@@ -66,11 +66,13 @@ namespace PSTFileFormat
 
         private void UpdateAttachment(PSTFile file, AttachmentObject attachment, int rowIndex)
         {
+            bool opened = this.OpenRow(rowIndex);   // ContinuMail modification
             TableContextHelper.CopyProperties(attachment.PC, this, rowIndex);
 
             this.SetInt32Property(rowIndex, PropertyID.PidTagLtpRowId, (int)attachment.SubnodeID.Value);
             // UNDOCUMENTED - Outlook uses dwUnique for PidTagLtpRowVer
             this.SetInt32Property(rowIndex, PropertyID.PidTagLtpRowVer, (int)file.Header.AllocateNextUniqueID());
+            if (opened) this.CloseRow();
         }
     }
 }

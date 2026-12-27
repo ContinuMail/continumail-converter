@@ -9,6 +9,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Runtime.InteropServices;
 using System.Text;
 
 namespace PSTFileFormat
@@ -72,10 +73,7 @@ namespace PSTFileFormat
             }
 
             targetPage.AllocateSpace(targetPageStartOffset, allocationLength);
-            targetPage.WriteAllocationMapPage(file, targetPageIndex);
             RefreshFreeSpaceIndex(file, targetPageIndex);
-
-            UpdateFMap(file, targetPage, targetPageIndex);
 
             file.Header.root.cbAMapFree -= (uint)allocationLength;
 
@@ -92,15 +90,52 @@ namespace PSTFileFormat
         private static int FindFirstPageWithSpace(PSTFile file, int allocationLength, bool pageAligned)
         {
             List<int> maxFree = pageAligned ? file.AMapMaxFreeAligned : file.AMapMaxFreeGeneral;
-            for (int index = 0; index < maxFree.Count; index++)
-            {
-                if (maxFree[index] >= allocationLength)
-                {
-                    return index;
-                }
-            }
+            // ContinuMail modification: a PST of 50 GB has 200,000 of these pages. First the group is searched, then the page in it.
+            int group = CollectionsMarshal.AsSpan(pageAligned ? file.AMapGroupFreeAligned : file.AMapGroupFreeGeneral).IndexOfAnyInRange(allocationLength, int.MaxValue);
+            return group < 0 ? -1 : group * PSTFile.AMapGroup + Group(maxFree, group).IndexOfAnyInRange(allocationLength, int.MaxValue);
+        }
 
-            return -1;
+        private static ReadOnlySpan<int> Group(List<int> values, int group)
+        {
+            int start = group * PSTFile.AMapGroup;
+            return CollectionsMarshal.AsSpan(values).Slice(start, Math.Min(PSTFile.AMapGroup, values.Count - start));
+        }
+
+        private static void SetFree(PSTFile file, int pageIndex, AllocationMapPage page)
+        {
+            SetFree(file.AMapGroupFreeGeneral, file.AMapMaxFreeGeneral, pageIndex, page.GetMaxContiguousSpace());
+            SetFree(file.AMapGroupFreeAligned, file.AMapMaxFreeAligned, pageIndex, page.GetMaxAlignedContiguousSpace());
+        }
+
+        private static void SetFree(List<int> groups, List<int> values, int pageIndex, int value)
+        {
+            int group = pageIndex / PSTFile.AMapGroup, old = -1;
+            if (pageIndex == values.Count)
+            {
+                values.Add(value);
+            }
+            else
+            {
+                old = values[pageIndex];
+                values[pageIndex] = value;
+            }
+            if (group == groups.Count)
+            {
+                groups.Add(value);
+            }
+            else if (value >= groups[group])
+            {
+                groups[group] = value;
+            }
+            else if (old == groups[group])      // it may have been the only one with so much
+            {
+                int most = 0;
+                foreach (int other in Group(values, group))
+                {
+                    most = Math.Max(most, other);
+                }
+                groups[group] = most;
+            }
         }
 
         /// <summary>
@@ -110,8 +145,43 @@ namespace PSTFileFormat
         private static void RefreshFreeSpaceIndex(PSTFile file, int pageIndex)
         {
             AllocationMapPage page = file.AMapCache[pageIndex];
-            file.AMapMaxFreeGeneral[pageIndex] = page.GetMaxContiguousSpace();
-            file.AMapMaxFreeAligned[pageIndex] = page.GetMaxAlignedContiguousSpace();
+            SetFree(file, pageIndex, page);
+            file.AMapChanged.Add(pageIndex);
+        }
+
+        // ContinuMail modification: a changed page is written once, before the header says that the pages are valid, and not
+        // for every block. Until then the header says that they are not, and Outlook would make them again.
+        private static void WriteChangedPages(PSTFile file)
+        {
+            FreeMapPage fmap = null;
+            int fmapPageIndex = -1;
+            foreach (int pageIndex in file.AMapChanged)
+            {
+                AllocationMapPage page = file.AMapCache[pageIndex];
+                page.WriteAllocationMapPage(file, pageIndex);
+                file.AMapFree[pageIndex] = page.GetFreeByteCount();
+                if (file.AMapFree[pageIndex] == 0)
+                {
+                    file.AMapCache[pageIndex] = AllocationMapPage.Full;
+                }
+
+                byte fMax = (byte)Math.Min(255, file.AMapMaxFreeGeneral[pageIndex] / 64);
+                int index = FreeMapPage.GetFreeMapPageIndex(pageIndex);
+                if (index < 0)
+                {
+                    file.Header.rgbFM[FreeMapPage.GetFreeMapEntryIndex(pageIndex)] = fMax;
+                    continue;
+                }
+                if (index != fmapPageIndex)
+                {
+                    fmap?.WriteFreeMapPage(file, fmapPageIndex);
+                    fmap = FreeMapPage.ReadFreeMapPage(file, index);
+                    fmapPageIndex = index;
+                }
+                fmap.rgbFMapBits[FreeMapPage.GetFreeMapEntryIndex(pageIndex)] = fMax;
+            }
+            fmap?.WriteFreeMapPage(file, fmapPageIndex);
+            file.AMapChanged.Clear();
         }
 
         /// <summary>
@@ -127,33 +197,32 @@ namespace PSTFileFormat
                 file.AMapCache = new Dictionary<int, AllocationMapPage>();
                 file.AMapMaxFreeGeneral = new List<int>();
                 file.AMapMaxFreeAligned = new List<int>();
+                file.AMapGroupFreeGeneral = new List<int>();
+                file.AMapGroupFreeAligned = new List<int>();
+                file.AMapFree = new List<int>();
+                file.AMapChanged = new SortedSet<int>();
             }
 
             int numberOfPages = file.Header.root.NumberOfAllocationMapPages;
+            // ContinuMail fix (2026-12-27): the header of a damaged file can name millions of maps that are not there.
+            if (file.AMapCache.Count < numberOfPages &&
+                AllocationMapPage.FirstPageOffset + (numberOfPages - 1L) * AllocationMapPage.MapppedLength + Page.Length > file.BaseStream.Length)
+            {
+                throw new System.IO.InvalidDataException("The last allocation map is outside the file");
+            }
             for (int index = file.AMapCache.Count; index < numberOfPages; index++)
             {
                 AllocationMapPage page = AllocationMapPage.ReadAllocationMapPage(file, index);
-                file.AMapCache[index] = page;
-                file.AMapMaxFreeGeneral.Add(page.GetMaxContiguousSpace());
-                file.AMapMaxFreeAligned.Add(page.GetMaxAlignedContiguousSpace());
-            }
-        }
-
-        private static void UpdateFMap(PSTFile file, AllocationMapPage targetPage, int targetPageIndex)
-        {
-            byte fMax = (byte)Math.Min(255, targetPage.GetMaxContiguousSpace() / 64);
-            int fmapPageIndex = FreeMapPage.GetFreeMapPageIndex(targetPageIndex);
-            int fmapPageEntryIndex = FreeMapPage.GetFreeMapEntryIndex(targetPageIndex);
-
-            if (fmapPageIndex >= 0)
-            {
-                FreeMapPage fmap = FreeMapPage.ReadFreeMapPage(file, fmapPageIndex);
-                fmap.rgbFMapBits[fmapPageEntryIndex] = fMax;
-                fmap.WriteFreeMapPage(file, fmapPageIndex);
-            }
-            else
-            {
-                file.Header.rgbFM[fmapPageEntryIndex] = fMax;
+                // ContinuMail fix (2026-12-27): the first eight bits are the map itself and always set ([MS-PST] 2.2.2.7.2.1).
+                // AllocateSpace cannot use that place, and looked for another one without end.
+                if (page.rgbAMapBits[0] != 0xFF)
+                {
+                    throw new System.IO.InvalidDataException("An allocation map says that its own page is free");
+                }
+                int free = page.GetFreeByteCount();
+                file.AMapCache[index] = free == 0 ? AllocationMapPage.Full : page;
+                file.AMapFree.Add(free);
+                SetFree(file, index, page);
             }
         }
 
@@ -176,12 +245,13 @@ namespace PSTFileFormat
         private static AllocationMapPage GrowPST(PSTFile file, int newPageIndex)
         {
             // The PST file MUST grow at integer multiples of the number of bytes mapped by an AMap
-            ulong oldLength = (ulong)file.BaseStream.Length;
+            // ContinuMail fix (2026-12-27): from the number of the map, not from the length of the file. A file with more bytes behind it
+            // got its maps in places where no reader looks ([MS-PST] 2.2.2.7.2).
+            ulong oldLength = (ulong)AllocationMapPage.FirstPageOffset + (ulong)newPageIndex * AllocationMapPage.MapppedLength;
             ulong newLength = oldLength + AllocationMapPage.MapppedLength;
-            file.BaseStream.Seek(0, SeekOrigin.End);
             AllocationMapPage amap = new AllocationMapPage();
             int freeSpaceInAMap = AllocationMapPage.MapppedLength - 512;
-            byte[] buffer = new byte[AllocationMapPage.MapppedLength];
+            byte[] buffer = new byte[3 * Page.Length];
             if (newPageIndex % 8 == 0)
             {
                 // We need to write a PMap for backward compatibility
@@ -224,19 +294,26 @@ namespace PSTFileFormat
                 }
             }
             Array.Copy(amap.GetBytes(oldLength), 0, buffer, 0, AllocationMapPage.Length);
+            // ContinuMail modification: the file gets its new length, and only the pages above are written. The rest reads as
+            // zeros. Writing them made every byte of the file be written twice.
+            if (file.BaseStream.Length < (long)newLength)
+            {
+                file.BaseStream.SetLength((long)newLength);
+            }
+            file.BaseStream.Seek((long)oldLength, SeekOrigin.Begin);
             file.BaseStream.Write(buffer, 0, buffer.Length);
             file.Header.root.ibFileEOF = newLength;
             file.Header.root.ibAMapLast = oldLength;
             file.Header.root.cbAMapFree += (ulong)freeSpaceInAMap;
             // ContinuMail: mark the newly-grown AMap's header free-map entry as present/free
             // (rgbFM[i]=0xFF for every AMap that exists), matching a scanpst-perfected store.
-            // UpdateFMap refines it on first allocation; FMap pages cover indices >= 128.
+            // WriteChangedPages refines it after the first allocation; FMap pages cover indices >= 128.
             if (newPageIndex < 128) { file.Header.rgbFM[newPageIndex] = 0xFF; }
             file.Header.WriteToStream(file.BaseStream, file.WriterCompatibilityMode);
 
             file.AMapCache[newPageIndex] = amap;
-            file.AMapMaxFreeGeneral.Add(amap.GetMaxContiguousSpace());
-            file.AMapMaxFreeAligned.Add(amap.GetMaxAlignedContiguousSpace());
+            file.AMapFree.Add(freeSpaceInAMap);
+            SetFree(file, newPageIndex, amap);
 
             return amap;
         }
@@ -265,6 +342,10 @@ namespace PSTFileFormat
             }
 
             AllocationMapPage page = file.AMapCache[pageIndex];
+            if (page == AllocationMapPage.Full)
+            {
+                file.AMapCache[pageIndex] = page = AllocationMapPage.NewFull();
+            }
             int pageStartOffset = (int)((offset - AllocationMapPage.FirstPageOffset) % AllocationMapPage.MapppedLength);
             if (pageStartOffset < AllocationMapPage.Length)
             {
@@ -272,8 +353,6 @@ namespace PSTFileFormat
             }
             page.FreeAllocatedSpace(pageStartOffset, allocationLength);
 
-            page.WriteAllocationMapPage(file, pageIndex);
-            UpdateFMap(file, page, pageIndex);
             RefreshFreeSpaceIndex(file, pageIndex);
 
             file.Header.root.cbAMapFree += (uint)allocationLength;
@@ -293,10 +372,11 @@ namespace PSTFileFormat
             // store performs, which scanpst flags as "Computed cbAMapFree of X, but header has Y".
             // Recomputing from the true bitmaps makes the header exact regardless of per-op drift.
             EnsureAMapCache(file);
+            WriteChangedPages(file);
             ulong totalFree = 0;
-            foreach (AllocationMapPage page in file.AMapCache.Values)
+            foreach (int free in file.AMapFree)
             {
-                totalFree += (ulong)page.GetFreeByteCount();
+                totalFree += (ulong)free;
             }
             file.Header.root.cbAMapFree = totalFree;
 

@@ -241,7 +241,13 @@ namespace PSTFileFormat
 
         public void SetStartAndDuration(DateTime startDTUtc, int duration, TimeZoneInfo timezone)
         {
-            SetStartDTUtc(startDTUtc, timezone);
+            SetStartOnTheClock(TimeZoneInfo.ConvertTimeFromUtc(startDTUtc, timezone), duration);
+        }
+
+        // [ContinuMail 2026] whole days begin at 00:00 and have 1440 minutes, also when the clock changes
+        public void SetStartOnTheClock(DateTime start, int duration)
+        {
+            StartDTZone = start;
             DateTime startDate = DateTimeUtils.GetDayStart(StartDTZone);
             TimeSpan ts = StartDTZone - startDate;
             StartTimeOffset = (uint)ts.TotalMinutes;
@@ -250,7 +256,7 @@ namespace PSTFileFormat
 
         public DateTime GetStartDTUtc(TimeZoneInfo timezone)
         {
-            return TimeZoneInfo.ConvertTimeToUtc(StartDTZone, timezone);
+            return TimeZoneInfoUtils.SafeConvertToUtc(StartDTZone, timezone); // [ContinuMail 2026] was ConvertTimeToUtc
         }
 
         public void SetStartDTUtc(DateTime startDTUtc, TimeZoneInfo timezone)
@@ -385,7 +391,7 @@ namespace PSTFileFormat
         // http://msdn.microsoft.com/en-us/library/ee203303%28v=exchg.80%29
         /// <param name="period">In recurrence type units or recurrence frequency unit</param>
         /// <param name="startDTZone">Note: The date component of startDTZone may be different than the date of startDTUtc</param>
-        public static int CalculateFirstDateTimeInDays(RecurrenceFrequency recurrenceFrequency, PatternType patternType, int period, DateTime startDTZone)
+        public static int CalculateFirstDateTimeInDays(RecurrenceFrequency recurrenceFrequency, PatternType patternType, int period, DateTime startDTZone, DayOfWeek firstDayOfWeek = DayOfWeek.Sunday)
         {
             DateTime minimumDate = new DateTime(1601, 1, 1);
             switch (recurrenceFrequency)
@@ -397,7 +403,7 @@ namespace PSTFileFormat
                     }
                 case RecurrenceFrequency.Weekly:
                     {
-                        int daysSince1601 = (int)(DateTimeUtils.GetWeekStart(startDTZone) - minimumDate).TotalDays;
+                        int daysSince1601 = (int)(startDTZone.Date.AddDays(-(((int)startDTZone.DayOfWeek - (int)firstDayOfWeek + 7) % 7)) - minimumDate).TotalDays; // [ContinuMail 2026] any first day of the week
                         int periodInDays = period * 7;
                         return daysSince1601 % periodInDays;
                     }

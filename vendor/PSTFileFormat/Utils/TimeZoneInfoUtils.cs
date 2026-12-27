@@ -25,9 +25,8 @@ namespace Utilities
             // time can be invalid when setting the clock one hour forward
             if (sourceTimeZone.IsInvalidTime(dateTime))
             {
-                TimeZoneInfo.AdjustmentRule rule = AdjustmentRuleUtils.GetAdjustmentRuleForTime(sourceTimeZone.GetAdjustmentRules(), dateTime.Date);
-                // rule cannot be null for invalid time
-                return TimeZoneInfo.ConvertTimeToUtc(dateTime.Add(rule.DaylightDelta), sourceTimeZone);
+                // [ContinuMail 2026] the offset before the change: a change of the base offset has no daylight delta
+                return DateTime.SpecifyKind(dateTime - sourceTimeZone.GetUtcOffset(dateTime.AddHours(-3)), DateTimeKind.Utc);
             }
             else
             {

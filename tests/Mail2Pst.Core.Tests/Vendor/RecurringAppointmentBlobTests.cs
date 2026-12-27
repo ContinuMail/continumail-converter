@@ -8,7 +8,7 @@ namespace Mail2Pst.Core.Tests.Vendor;
 
 // PR7a Task 0 — byte-gate the vendored recurrence serializer (RecurringAppointment +
 // AppointmentRecurrencePatternStructure) against the real Outlook PidLidAppointmentRecur blobs
-// captured in docs/research/2026-07-01-pr7a-recurrence-ground-truth.md. Clean (no deletion/
+// captured from Outlook 16. Clean (no deletion/
 // exception) cases assert the FULL blob; the deletion/exception cases parse and assert semantic
 // fields (byte equality there is brittle — exact ExceptionInfo/ExtendedException layout). All
 // blobs were re-dumped read-only from the Outlook-authored GT store (SE Asia Standard Time).
@@ -186,11 +186,13 @@ public class RecurringAppointmentBlobTests
                 ex.SetOriginalStartDTUtc(origStartUtc, tz);
                 ex.SetStartAndDuration(origStartUtc.AddHours(6), 30, tz);
                 ex.HasModifiedSubject = true; ex.Subject = "GT weekly MODIFIED";
+                ex.Flags |= OverrideFlags.ModifiedIsReminderSet; ex.IsReminderSet = true;
                 a.ExceptionList.Add(ex);
                 a.DeletedInstanceDates.Add(DateTime.SpecifyKind(
                     TimeZoneInfo.ConvertTimeFromUtc(origStartUtc, tz).Date, DateTimeKind.Unspecified));
             });
             var s = AppointmentRecurrencePatternStructure.GetRecurrencePatternStructure(blob);
+            Assert.True(s.ExceptionList[0].IsReminderSet);
             Assert.Equal(0x0B, blob[4]); Assert.Equal(0x20, blob[5]);   // Weekly
             Assert.Single(s.ExceptionList);
             Assert.Single(s.ModifiedInstanceDates);

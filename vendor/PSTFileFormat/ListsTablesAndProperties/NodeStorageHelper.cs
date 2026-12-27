@@ -49,6 +49,47 @@ namespace PSTFileFormat
             }
         }
 
+        /// <summary>
+        /// ContinuMail addition: scanpst.exe compares a value of a table row over 2,048 bytes with the one in the object
+        /// by block number. A longer value is therefore kept in a subnode, whose blocks the row and the object share.
+        /// </summary>
+        public const int MaximumUnsharedLength = 2040;
+
+        /// <summary>
+        /// ContinuMail addition: moves a value that is too long for a row from the heap to a subnode.
+        /// Returns null if it stays where it is.
+        /// </summary>
+        internal static HeapOrNodeID MoveLongValueToSubnode(PSTFile file, HeapOnNode heap, ref SubnodeBTree subnodeBTree, HeapOrNodeID heapOrNodeID)
+        {
+            if (heapOrNodeID.IsEmpty || !heapOrNodeID.IsHeapID)
+            {
+                return null;
+            }
+            byte[] value = heap.GetHeapItem(heapOrNodeID.HeapID);
+            if (value.Length <= MaximumUnsharedLength)
+            {
+                return null;
+            }
+            heap.RemoveItemFromHeap(heapOrNodeID.HeapID);
+            return StoreInNewSubnode(file, ref subnodeBTree, value);
+        }
+
+        private static HeapOrNodeID StoreInNewSubnode(PSTFile file, ref SubnodeBTree subnodeBTree, byte[] propertyBytes)
+        {
+            if (subnodeBTree == null)
+            {
+                subnodeBTree = new SubnodeBTree(file);
+            }
+            DataTree dataTree = new DataTree(file);
+            dataTree.AppendData(propertyBytes);
+            dataTree.SaveChanges();
+
+            NodeID subnodeID = file.Header.AllocateNextNodeID(NodeTypeName.NID_TYPE_LTP);
+            subnodeBTree.InsertSubnodeEntry(subnodeID, dataTree, null);
+
+            return new HeapOrNodeID(subnodeID);
+        }
+
         public static void RemoveExternalProperty(HeapOnNode heap, SubnodeBTree subnodeBTree, HeapOrNodeID heapOrNodeID)
         {
             if (!heapOrNodeID.IsEmpty)
@@ -60,7 +101,10 @@ namespace PSTFileFormat
                 else
                 {
                     DataTree dataTree = subnodeBTree.GetSubnode(heapOrNodeID.NodeID).DataTree;
-                    dataTree.Delete();
+                    if (dataTree != null) // ContinuMail modification: a value of no bytes has no data
+                    {
+                        dataTree.Delete();
+                    }
                     subnodeBTree.DeleteSubnodeEntry(heapOrNodeID.NodeID);
                 }
             }
@@ -144,19 +188,13 @@ namespace PSTFileFormat
                         heap.RemoveItemFromHeap(heapOrNodeID.HeapID);
                     }
 
-                    if (subnodeBTree == null)
-                    {
-                        subnodeBTree = new SubnodeBTree(file);
-                    }
-                    DataTree dataTree = new DataTree(file);
-                    dataTree.AppendData(propertyBytes);
-                    dataTree.SaveChanges();
-
-                    NodeID subnodeID = file.Header.AllocateNextNodeID(NodeTypeName.NID_TYPE_LTP);
-                    subnodeBTree.InsertSubnodeEntry(subnodeID, dataTree, null);
-
-                    return new HeapOrNodeID(subnodeID);
+                    return StoreInNewSubnode(file, ref subnodeBTree, propertyBytes);
                 }
+            }
+            else if (propertyBytes.Length <= MaximumUnsharedLength) // ContinuMail modification: a short value goes back to the heap
+            {
+                RemoveExternalProperty(heap, subnodeBTree, heapOrNodeID);
+                return new HeapOrNodeID(heap.AddItemToHeap(propertyBytes));
             }
             else // old data is stored in a subnode
             {

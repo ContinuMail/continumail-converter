@@ -18,7 +18,7 @@ namespace PSTFileFormat
     /// </summary>
     public class Note : MessageObject
     {
-        protected Note(PSTNode node) : base(node)
+        protected internal Note(PSTNode node) : base(node)
         {
         }
 
@@ -48,7 +48,20 @@ namespace PSTFileFormat
 
         public static Note CreateNewNote(PSTFile file, NodeID parentNodeID, Guid searchKey)
         {
-            MessageObject message = CreateNewMessage(file, FolderItemTypeName.Note, parentNodeID, searchKey);
+            return StartNote(CreateNewMessage(file, FolderItemTypeName.Note, parentNodeID, searchKey));
+        }
+
+        /// <summary>[ContinuMail 2026] A mail inside another one. Save it, and then the attachment with <see cref="AttachmentObject.StoreMessage"/>.</summary>
+        public static Note CreateAttachedNote(PSTFile file, AttachmentObject attachment)
+        {
+            attachment.CreateSubnodeBTreeIfNotExist();
+            Note note = StartNote(CreateAttachedMessage(file, FolderItemTypeName.Note, attachment.SubnodeBTree));
+            note.Holder = attachment.SubnodeBTree;
+            return note;
+        }
+
+        private static Note StartNote(MessageObject message)
+        {
             Note note = new Note(message);
             note.MessageFlags = MessageFlags.MSGFLAG_READ;
             note.InternetCodepage = 1255;

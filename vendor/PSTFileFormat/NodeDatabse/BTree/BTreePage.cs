@@ -68,9 +68,16 @@ namespace PSTFileFormat
         public static BTreePage ReadFromStream(Stream stream, BlockRef blockRef)
         {
             long offset = (long)blockRef.ib;
+            // ContinuMail modification: seeking or reading outside the file can throw IOException,
+            // which would make a damaged file look like a failing disk.
+            if (offset < 0 || offset > stream.Length)
+            {
+                throw new System.IO.InvalidDataException("Invalid page offset");
+            }
             stream.Seek(offset, SeekOrigin.Begin);
             byte[] buffer = new byte[Length];
-            stream.Read(buffer, 0, Length);
+            // ContinuMail modification: a read may return fewer bytes than asked for. A file that ends early still gives zeros.
+            stream.ReadAtLeast(buffer, buffer.Length, throwOnEndOfStream: false);
             PageTypeName ptype = (PageTypeName)buffer[PageTrailer.OffsetFromPageStart + 0];
             BTreePage page;
             byte cLevel = buffer[491];

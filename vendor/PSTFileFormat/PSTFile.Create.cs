@@ -52,6 +52,30 @@ namespace PSTFileFormat
             // Phase A: lay the raw scaffold so the file opens.
             WriteRawScaffold(path, writerCompatibilityMode);
 
+            PopulateDefaultStore(path, writerCompatibilityMode);
+        }
+
+        /// <summary>Reserve a new output exclusively, leaving any existing file untouched.</summary>
+        public static void CreateNewStore(string path)
+        {
+            const WriterCompatibilityMode mode = WriterCompatibilityMode.Outlook2007RTM;
+            var stream = new FileStream(path, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None);
+            try
+            {
+                using (stream)
+                    WriteRawScaffold(stream, mode);
+                PopulateDefaultStore(path, mode);
+            }
+            catch
+            {
+                // Only clean up after the exclusive create succeeded.
+                try { File.Delete(path); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+                throw;
+            }
+        }
+
+        private static void PopulateDefaultStore(string path, WriterCompatibilityMode writerCompatibilityMode)
+        {
             // Phase B: open and populate the default store (template TCs, folders, store node).
             PSTFile file = new PSTFile(path, System.IO.FileAccess.ReadWrite, writerCompatibilityMode);
             try
@@ -69,6 +93,12 @@ namespace PSTFileFormat
         /// NBT/BBT roots) so that <c>new PSTFile(path)</c> opens. Exposed for testing/diagnostics.
         /// </summary>
         public static void WriteRawScaffold(string path, WriterCompatibilityMode writerCompatibilityMode)
+        {
+            using (FileStream stream = new FileStream(path, FileMode.Create, FileAccess.ReadWrite))
+                WriteRawScaffold(stream, writerCompatibilityMode);
+        }
+
+        private static void WriteRawScaffold(FileStream stream, WriterCompatibilityMode writerCompatibilityMode)
         {
             const int pageLength = Page.Length;                 // 512
             const long amapOffset = AllocationMapPage.FirstPageOffset; // 0x4400
@@ -113,22 +143,19 @@ namespace PSTFileFormat
             BlockID dlistBid = header.AllocateNextPageBlockID();
             DensityListPage dlist = DensityListPage.CreateEmpty(dlistBid);
 
-            using (FileStream stream = new FileStream(path, FileMode.Create, FileAccess.ReadWrite))
-            {
-                // Grow the file to one full AMap span up front (zero-filled), exactly like
-                // GrowPST. Pages are then written over the zeroed regions; the tail is free.
-                stream.SetLength(EmptyStoreSizeBytes);
+            // Grow the file to one full AMap span up front (zero-filled), exactly like
+            // GrowPST. Pages are then written over the zeroed regions; the tail is free.
+            stream.SetLength(EmptyStoreSizeBytes);
 
-                WritePage(stream, DensityListPage.FirstPageOffset, dlist.GetBytes(DensityListPage.FirstPageOffset));
-                WritePage(stream, amapOffset, amap.GetBytes((ulong)amapOffset));
-                WritePage(stream, pmapOffset, PMapPage.GetFilledPMapPage().GetBytes((ulong)pmapOffset));
-                WritePage(stream, ScaffoldNbtRootOffset, nbtRoot.GetBytes((ulong)ScaffoldNbtRootOffset));
-                WritePage(stream, ScaffoldBbtRootOffset, bbtRoot.GetBytes((ulong)ScaffoldBbtRootOffset));
+            WritePage(stream, DensityListPage.FirstPageOffset, dlist.GetBytes(DensityListPage.FirstPageOffset));
+            WritePage(stream, amapOffset, amap.GetBytes((ulong)amapOffset));
+            WritePage(stream, pmapOffset, PMapPage.GetFilledPMapPage().GetBytes((ulong)pmapOffset));
+            WritePage(stream, ScaffoldNbtRootOffset, nbtRoot.GetBytes((ulong)ScaffoldNbtRootOffset));
+            WritePage(stream, ScaffoldBbtRootOffset, bbtRoot.GetBytes((ulong)ScaffoldBbtRootOffset));
 
-                // Header last, once every root field is final (also writes both CRCs).
-                header.WriteToStream(stream, writerCompatibilityMode);
-                stream.Flush();
-            }
+            // Header last, once every root field is final (also writes both CRCs).
+            header.WriteToStream(stream, writerCompatibilityMode);
+            stream.Flush();
         }
 
         private static void WritePage(Stream stream, long offset, byte[] pageBytes)

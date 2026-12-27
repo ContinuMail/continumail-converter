@@ -22,9 +22,12 @@ namespace PSTFileFormat
         {
         }
 
+        /// <summary>[ContinuMail 2026] The time of the last change in the source. Without it, saving writes the time of now.</summary>
+        public DateTime? SourceModified { get; set; }
+
         public override void SaveChanges()
         {
-            PC.SetDateTimeProperty(PropertyID.PidTagLastModificationTime, DateTime.UtcNow);
+            PC.SetDateTimeProperty(PropertyID.PidTagLastModificationTime, SourceModified ?? DateTime.UtcNow);
 
             if (File.WriterCompatibilityMode >= WriterCompatibilityMode.Outlook2010RTM)
             {
@@ -56,6 +59,12 @@ namespace PSTFileFormat
                 PC.RemoveProperty(PropertyID.MessageTotalAttachmentSize);
             }
 
+            SetMessageSize();
+            base.SaveChanges();
+        }
+
+        private void SetMessageSize()
+        {
             // The length must include the message size as well, so we add it as placeholder
             PC.SetInt32Property(PropertyID.PidTagMessageSize, 0);
             // ContinuMail modification: always compute PidTagMessageSize as the on-disk size
@@ -77,10 +86,26 @@ namespace PSTFileFormat
             if (this.SubnodeBTree != null)
             {
                 // We should only call this method after all subnode changes has been saves
-                messageSize += this.SubnodeBTree.GetDataLengthOfAllSubnodes();
+                messageSize = checked(messageSize + this.SubnodeBTree.GetDataLengthOfAllSubnodes());
             }
             PC.SetInt32Property(PropertyID.PidTagMessageSize, messageSize);
-            
+        }
+
+        /// <summary>
+        /// [ContinuMail 2026] Saves a message that has less than before. Only its sizes are written, not the time of the change.
+        /// The table of its folder has the size too.
+        /// </summary>
+        public void SaveSmaller()
+        {
+            if (m_attachmentTable != null)
+            {
+                m_attachmentTable.SaveChanges(SubnodeBTree, new NodeID((uint)InternalNodeName.NID_ATTACHMENT_TABLE));
+            }
+            if (PC.GetRecordByPropertyID(PropertyID.MessageTotalAttachmentSize) != null)
+            {
+                PC.SetInt32Property(PropertyID.MessageTotalAttachmentSize, GetTotalSizeOfAllAttachments());
+            }
+            SetMessageSize();
             base.SaveChanges();
         }
 
@@ -147,7 +172,7 @@ namespace PSTFileFormat
             StringBuilder builder = new StringBuilder();
             foreach (MessageRecipient recipient in recipients)
             {
-                if (recipient.RecipientType != recipientType)
+                if (recipient.RecipientType != recipientType || (recipient.MoreFlags & RecipientFlags.ExceptionalDeleted) != 0)
                 {
                     continue;
                 }
@@ -182,6 +207,13 @@ namespace PSTFileFormat
             {
                 flags |= MessageFlags.MSGFLAG_HASATTACH;
                 this.MessageFlags = flags;
+            }
+
+            // ContinuMail modification: the row and the attachment share the blocks of a long value.
+            AttachmentTable.AddAttachmentTableColumns(this.File);
+            if (TableContextHelper.MoveLongValuesToSubnodes(attachment.PC, AttachmentTable))
+            {
+                attachment.SaveChanges(this.SubnodeBTree);
             }
 
             AttachmentTable.AddAttachment(this.File, attachment);
@@ -268,7 +300,7 @@ namespace PSTFileFormat
 
         public int GetTotalSizeOfAllAttachments()
         {
-            int result = 0;
+            long result = 0;
             for (int index = 0; index < this.AttachmentCount; index++)
             {
                 AttachmentObject attachment = GetAttachmentObject(index);
@@ -278,7 +310,7 @@ namespace PSTFileFormat
                     result += attachmentSize.Value;
                 }
             }
-            return result;
+            return checked((int)result);
         }
 
         public int AttachmentCount
@@ -333,9 +365,15 @@ namespace PSTFileFormat
             return CreateNewMessage(file, folderItemType, parentNodeID, searchKey, NodeTypeName.NID_TYPE_NORMAL_MESSAGE);
         }
 
+        /// <summary>[ContinuMail 2026] A message in the subnodes of an attachment.</summary>
+        internal static MessageObject CreateAttachedMessage(PSTFile file, FolderItemTypeName folderItemType, SubnodeBTree holder)
+        {
+            return CreateNewMessage(file, folderItemType, null, Guid.NewGuid(), NodeTypeName.NID_TYPE_NORMAL_MESSAGE, holder);
+        }
+
         // ContinuMail modification: nodeType parameter extracted so associated (FAI) messages can be
         // allocated with NID_TYPE_ASSOC_MESSAGE (behavior unchanged for normal messages).
-        private static MessageObject CreateNewMessage(PSTFile file, FolderItemTypeName folderItemType, NodeID parentNodeID, Guid searchKey, NodeTypeName nodeType)
+        private protected static MessageObject CreateNewMessage(PSTFile file, FolderItemTypeName folderItemType, NodeID parentNodeID, Guid searchKey, NodeTypeName nodeType, SubnodeBTree holder = null, NodeID own = null)
         {
             // [MS-PST] The following properties must be present in any valid Message object PC:
             PropertyContext pc = PropertyContext.CreateNewPropertyContext(file);
@@ -345,8 +383,11 @@ namespace PSTFileFormat
             pc.SetInt32Property(PropertyID.PidTagMessageStatus, 0);
             pc.SetDateTimeProperty(PropertyID.PidTagCreationTime, DateTime.UtcNow);
             pc.SetDateTimeProperty(PropertyID.PidTagLastModificationTime, DateTime.UtcNow);
-            pc.SetDateTimeProperty(PropertyID.PidTagClientSubmitTime, DateTime.UtcNow);
-            pc.SetDateTimeProperty(PropertyID.PidTagMessageDeliveryTime, DateTime.UtcNow);
+            if (nodeType != NodeTypeName.NID_TYPE_ASSOC_MESSAGE)   // nobody sends a hidden item, and Outlook 16 stores neither time in its own
+            {
+                pc.SetDateTimeProperty(PropertyID.PidTagClientSubmitTime, DateTime.UtcNow);
+                pc.SetDateTimeProperty(PropertyID.PidTagMessageDeliveryTime, DateTime.UtcNow);
+            }
             byte[] conversationIndex = ConversationIndexHeader.GenerateNewConversationIndex().GetBytes();
             pc.SetBytesProperty(PropertyID.PidTagConversationIndex, conversationIndex);
 
@@ -355,8 +396,9 @@ namespace PSTFileFormat
             
             pc.SaveChanges();
 
-            NodeID pcNodeID = file.Header.AllocateNextNodeID(nodeType);
-            file.NodeBTree.InsertNodeEntry(pcNodeID, pc.DataTree, pc.SubnodeBTree, parentNodeID);
+            NodeID pcNodeID = own ?? file.Header.AllocateNextNodeID(nodeType);
+            if (holder != null) holder.InsertSubnodeEntry(pcNodeID, pc.DataTree, pc.SubnodeBTree);
+            else file.NodeBTree.InsertNodeEntry(pcNodeID, pc.DataTree, pc.SubnodeBTree, parentNodeID);
 
             // NOTE: According to [MS-PST], A Recipient Table MUST exist for any Message object,
             //       However, in practice even outlook itself does not always create it.
@@ -407,9 +449,7 @@ namespace PSTFileFormat
                 data = temp;
             }
 
-            System.Security.Cryptography.MD5CryptoServiceProvider md5Provider = new System.Security.Cryptography.MD5CryptoServiceProvider();
-            byte[] hash = md5Provider.ComputeHash(data);
-            return hash;
+            return System.Security.Cryptography.MD5.HashData(data);
         }
     }
 }

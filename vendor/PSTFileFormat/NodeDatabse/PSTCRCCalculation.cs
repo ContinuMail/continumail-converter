@@ -8,6 +8,9 @@
  */
 using System;
 using System.Collections.Generic;
+using System.Runtime.InteropServices;
+using System.Runtime.Intrinsics;
+using System.Runtime.Intrinsics.X86;
 using System.Text;
 using Utilities;
 
@@ -312,8 +315,56 @@ namespace PSTFileFormat
 
         public static uint ComputeCRC(byte[] pv, int cbLength)
         { 
+            // ContinuMail modification: use the carry-less multiplication of the processor when it has one.
+            if (Pclmulqdq.IsSupported && cbLength >= 128)
+            {
+                return ComputeCRCByFolding(new ReadOnlySpan<byte>(pv, 0, cbLength));
+            }
+            return ComputeCRCFromTables(pv, cbLength);
+        }
+
+        internal static uint ComputeCRCFromTables(byte[] pv, int cbLength)
+        {
             // Seed CRC is 0 for PST related calculations
             return ComputeCRC(0, pv, cbLength);
+        }
+
+        // "Fast CRC Computation for Generic Polynomials Using PCLMULQDQ Instruction" (Intel, 2009), with the constants
+        // for the bit-reflected polynomial. The data is folded into 16 bytes with the same checksum. The tables do the rest.
+        private static uint ComputeCRCByFolding(ReadOnlySpan<byte> data)
+        {
+            ReadOnlySpan<Vector128<byte>> blocks = MemoryMarshal.Cast<byte, Vector128<byte>>(data);
+            Vector128<ulong> by64 = Vector128.Create(0x154442bd4UL, 0x1c6e41596UL), by16 = Vector128.Create(0x1751997d0UL, 0x0ccaa009eUL);
+            Vector128<ulong> a = blocks[0].AsUInt64(), b = blocks[1].AsUInt64(), c = blocks[2].AsUInt64(), d = blocks[3].AsUInt64();
+            int at = 4;
+            for (; at + 4 <= blocks.Length; at += 4)
+            {
+                a = Fold(a, by64, blocks[at]);
+                b = Fold(b, by64, blocks[at + 1]);
+                c = Fold(c, by64, blocks[at + 2]);
+                d = Fold(d, by64, blocks[at + 3]);
+            }
+            a = Fold(Fold(Fold(a, by16, b.AsByte()), by16, c.AsByte()), by16, d.AsByte());
+            for (; at < blocks.Length; at++)
+            {
+                a = Fold(a, by16, blocks[at]);
+            }
+
+            ReadOnlySpan<byte> rest = data.Slice(at * 16);
+            Span<byte> last = stackalloc byte[32];
+            MemoryMarshal.Write(last, in a);
+            rest.CopyTo(last.Slice(16));
+            uint crc = 0;
+            foreach (byte value in last.Slice(0, 16 + rest.Length))
+            {
+                crc = CrcTableOffset32[(crc ^ value) & 0xFF] ^ (crc >> 8);
+            }
+            return crc;
+        }
+
+        private static Vector128<ulong> Fold(Vector128<ulong> value, Vector128<ulong> by, Vector128<byte> next)
+        {
+            return Pclmulqdq.CarrylessMultiply(value, by, 0x00) ^ Pclmulqdq.CarrylessMultiply(value, by, 0x11) ^ next.AsUInt64();
         }
 
         private static uint ComputeCRC(uint dwCRC, byte[] pv, int cbLength)

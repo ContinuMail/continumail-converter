@@ -60,11 +60,8 @@ namespace PSTFileFormat
         public override Block Clone()
         {
             XBlock result = (XBlock)MemberwiseClone();
-            result.rgbid = new List<BlockID>();
-            foreach (BlockID blockID in rgbid)
-            {
-                result.rgbid.Add(blockID.Clone());
-            }
+            // ContinuMail modification: an ID in a list never changes, it is replaced. So the list is copied and not each ID.
+            result.rgbid = new List<BlockID>(rgbid);
             return result;
         }
 

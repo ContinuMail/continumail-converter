@@ -20,10 +20,17 @@ namespace PSTFileFormat
         private DataTree m_dataTree;
 
         private Dictionary<int, HeapOnNodeBlockData> m_buffer = new Dictionary<int,HeapOnNodeBlockData>();
+        // The order is the order in which the blocks get their numbers in the file.
         private List<int> m_blocksToUpdate = new List<int>();
+        private HashSet<int> m_isToUpdate = new HashSet<int>(); // ContinuMail addition: the same blocks
+
+        // ContinuMail addition: a table with 100,000 rows has about 5,000 blocks, and their items took twice the space of the blocks.
+        // A block that is not to be updated can be read again.
+        internal const int MostBlocksInMemory = 64;
 
         // Test-only: number of candidate-block evaluations during allocation (must stay ~O(items)).
         internal long ScanIterationsForTest { get; private set; }
+        internal int MostBlocks = ushort.MaxValue + 1;
 
         // Free-space index for O(log n) best-fit allocation regardless of item-size mix.
         // m_freeSpaceIndex holds (availableSpace, blockIndex) for every NOT-provably-full block;
@@ -76,6 +83,10 @@ namespace PSTFileFormat
         {
             if (!m_buffer.ContainsKey(blockIndex))
             {
+                if (m_buffer.Count >= MostBlocksInMemory && !DataTree.File.BaseStream.CanWrite)
+                {
+                    m_buffer.Clear();
+                }
                 HeapOnNodeBlockData blockData = GetBlockDataUnbuffered(blockIndex);
                 m_buffer.Add(blockIndex, blockData);
                 return blockData;
@@ -89,7 +100,7 @@ namespace PSTFileFormat
         private void UpdateBuffer(int blockIndex, HeapOnNodeBlockData blockData)
         {
             m_buffer[blockIndex] = blockData;
-            if (!m_blocksToUpdate.Contains(blockIndex))
+            if (m_isToUpdate.Add(blockIndex))
             {
                 m_blocksToUpdate.Add(blockIndex);
             }
@@ -97,10 +108,11 @@ namespace PSTFileFormat
 
         private HeapOnNodeBlockData GetBlockDataUnbuffered(int blockIndex)
         {
-            DataBlock block = DataTree.GetDataBlock(blockIndex);
+            // ContinuMail modification: the items are copied out below, so a file that is only read needs no other copy.
+            byte[] data = DataTree.File.BaseStream.CanWrite ? DataTree.GetDataBlock(blockIndex).Data : DataTree.ReadDataBlockWithoutCaching(blockIndex);
             if (blockIndex == 0)
             {
-                HeapOnNodeFirstBlockData heapFirstBlock = new HeapOnNodeFirstBlockData(block.Data);
+                HeapOnNodeFirstBlockData heapFirstBlock = new HeapOnNodeFirstBlockData(data);
                 return heapFirstBlock;
             }
             else
@@ -109,12 +121,12 @@ namespace PSTFileFormat
                 // (that is, data block 8, data block 136, data block 264, and so on).
                 if (blockIndex % 128 == 8)
                 {
-                    HeapOnNodeBitmapBlockData bitmapBlock = new HeapOnNodeBitmapBlockData(block.Data);
+                    HeapOnNodeBitmapBlockData bitmapBlock = new HeapOnNodeBitmapBlockData(data);
                     return bitmapBlock;
                 }
                 else
                 {
-                    HeapOnNodePageBlockData pageBlock = new HeapOnNodePageBlockData(block.Data);
+                    HeapOnNodePageBlockData pageBlock = new HeapOnNodePageBlockData(data);
                     return pageBlock;
                 }
             }
@@ -190,6 +202,11 @@ namespace PSTFileFormat
             // block is created — this implementation places items in bitmap blocks). Then index it.
             ScanIterationsForTest++; // the "no indexed block fits" decision
             int newBlockIndex = m_dataTree.DataBlockCount;
+            // ContinuMail fix (2026-12-27): hidBlockIndex has 16 bits ([MS-PST] 2.3.1.1). The next item would be found in another block.
+            if (newBlockIndex >= MostBlocks)
+            {
+                throw new InvalidOperationException("A table in the PST is full: it has " + MostBlocks + " blocks, the most that a PST can have.");
+            }
             HeapOnNodeBlockData newBlockData;
             if (newBlockIndex % 128 == 8)
             {
@@ -278,6 +295,18 @@ namespace PSTFileFormat
             }
 
             m_blocksToUpdate.Clear();
+            m_isToUpdate.Clear();
+            if (m_buffer.Count > MostBlocksInMemory)
+            {
+                // The first block and those with a map are needed each time.
+                foreach (int blockIndex in m_buffer.Keys)
+                {
+                    if (blockIndex != 0 && blockIndex % 128 != 8)
+                    {
+                        m_buffer.Remove(blockIndex);
+                    }
+                }
+            }
         }
 
         /// <summary>
@@ -310,7 +339,7 @@ namespace PSTFileFormat
             HeapOnNodeHeader header = this.HeapHeader;
             for (int blockIndex = 0; blockIndex < blocksToProcess; blockIndex++)
             {
-                if (m_blocksToUpdate.Contains(blockIndex))
+                if (m_isToUpdate.Contains(blockIndex))
                 {
                     HeapOnNodeBlockData blockData = GetBlockData(blockIndex);
                     byte fillLevel = HeapOnNodeHelper.GetBlockFillLevel(blockData);
@@ -324,16 +353,21 @@ namespace PSTFileFormat
                 int blocksLeft = m_dataTree.DataBlockCount - blockIndex;
                 blocksToProcess = Math.Min(blocksLeft, 128);
                 HeapOnNodeBitmapHeader bitmapHeader = GetBitmapHeader(blockIndex);
+                bool changed = false; // ContinuMail modification: a map that stays the same is not written again
                 for (int blockOffset = 0; blockOffset < blocksToProcess; blockOffset++)
                 {
-                    if (m_blocksToUpdate.Contains(blockIndex + blockOffset))
+                    if (m_isToUpdate.Contains(blockIndex + blockOffset))
                     {
                         HeapOnNodeBlockData blockData = GetBlockData(blockIndex + blockOffset);
                         byte fillLevel = HeapOnNodeHelper.GetBlockFillLevel(blockData);
+                        changed |= bitmapHeader.rgbFillLevel[blockOffset] != fillLevel;
                         bitmapHeader.rgbFillLevel[blockOffset] = fillLevel;
                     }
                 }
-                UpdateBitmapHeader(blockIndex, bitmapHeader);
+                if (changed)
+                {
+                    UpdateBitmapHeader(blockIndex, bitmapHeader);
+                }
 
                 blocksLeft -= blocksToProcess;
             }

@@ -7,7 +7,9 @@ Foundation, either version 3 of the License, or (at your option) any later
 version (GPL-3.0-or-later). See the LICENSE file for the full text.
 
 It includes the following third-party components under their own licenses
-(all compatible with GPL-3.0; the combined work is distributed under the GPL):
+(all compatible with GPL-3.0; the combined work is distributed under the GPL).
+LICENSES-THIRD-PARTY.txt lists every package in the released programs, also those
+of the app (npm and Rust), with the full license texts:
 
 -------------------------------------------------------------------------------
 PSTFileFormat
@@ -54,36 +56,56 @@ Mork reader (src/Mail2Pst.Core/Mork/)
 Microsoft .NET runtime & libraries (bundled in the self-contained CLI binaries)
   Copyright (c) .NET Foundation and Contributors
   The cross-platform command-line release binaries are published self-contained and
-  bundle the .NET 8 runtime plus Microsoft-provided libraries (including
-  System.Text.Encoding.CodePages), licensed under the MIT License.
+  bundle the .NET 10 runtime plus Microsoft-provided libraries (including
+  System.Text.Encoding.CodePages and Microsoft.Win32.Registry), licensed under the MIT License.
   License text: https://github.com/dotnet/runtime/blob/main/LICENSE.TXT
 -------------------------------------------------------------------------------
-Microsoft.Data.Sqlite / Microsoft.Data.Sqlite.Core (10.0.10)
+Microsoft.Data.Sqlite / Microsoft.Data.Sqlite.Core (10.0.15)
   Copyright (c) .NET Foundation and Contributors
   Licensed under the MIT License.
   License text: https://github.com/dotnet/efcore/blob/main/LICENSE.txt
   Used to read Thunderbird SQLite address books (contacts import).
 -------------------------------------------------------------------------------
-Microsoft.Win32.Registry (5.0.0)
-  Copyright (c) .NET Foundation and Contributors
-  Licensed under the MIT License.
-  License text: https://github.com/dotnet/runtime/blob/main/LICENSE.TXT
-  Used by the vendored PSTFileFormat time-zone helpers (calendar import) to read
-  Windows time-zone rules; registry calls are Windows-only at runtime.
--------------------------------------------------------------------------------
 SQLitePCLRaw.core / SQLitePCLRaw.bundle_e_sqlite3 /
-SQLitePCLRaw.lib.e_sqlite3 / SQLitePCLRaw.provider.e_sqlite3 (2.1.12)
-  Copyright (c) Zumero Systems LLC (Eric Sink)
+SQLitePCLRaw.config.e_sqlite3 / SQLitePCLRaw.provider.e_sqlite3 (3.0.5)
+  Copyright (c) SourceGear, LLC
   Licensed under the Apache License, Version 2.0.
   License text: https://www.apache.org/licenses/LICENSE-2.0
   Source: https://github.com/ericsink/SQLitePCL.raw
 
-  SQLitePCLRaw.lib.e_sqlite3 bundles the SQLite amalgamation
+  The package SQLite (3.53.4) of SourceGear bundles the SQLite amalgamation
   (https://www.sqlite.org), which is dedicated to the public domain
   by its authors and contributors. The SQLitePCLRaw packaging itself
   is licensed Apache-2.0 as above.
 -------------------------------------------------------------------------------
-Ical.Net (5.2.3)
+BouncyCastle.Cryptography (2.7.0) / System.Security.Cryptography.Pkcs (10.0.16)
+  Copyright (c) The Legion of the Bouncy Castle Inc. / .NET Foundation and Contributors
+  Licensed under the MIT License.
+  Used by MimeKit for signed and encrypted mail.
+-------------------------------------------------------------------------------
+Unicode CLDR (windowsZones.xml)
+  Copyright (c) Unicode, Inc.
+  Licensed under the Unicode License v3 (Unicode-3.0).
+  License text: https://www.unicode.org/license.txt
+  Names of time zones in the development tools under tools/fidelity.
+-------------------------------------------------------------------------------
+WHATWG Encoding Standard
+  https://encoding.spec.whatwg.org/
+  src/Mail2Pst.Core/Text/WebEncodings.txt lists where .NET reads a byte differently.
+  The values were read from Thunderbird by this project.
+-------------------------------------------------------------------------------
+Microsoft Outlook (interoperability data)
+  src/Mail2Pst.Core/Writing/RecipientView.bin and RecipientView.xml hold the settings
+  of a list view with a recipient column, in the form that Outlook stores for it.
+-------------------------------------------------------------------------------
+Got Your Back (labellang.py)
+  Copyright (c) Jay Lee and contributors
+  Licensed under the Apache License, Version 2.0.
+  License text: https://www.apache.org/licenses/LICENSE-2.0
+  Source: https://github.com/GAM-team/got-your-back
+  Names of Gmail's own labels in other languages (GmailLabels.cs, changed).
+-------------------------------------------------------------------------------
+Ical.Net (5.2.4)
   Copyright (c) Rian Stockbower and contributors
   Licensed under the MIT License.
   License text: https://github.com/ical-org/ical.net/blob/main/license.md
@@ -93,17 +115,10 @@ Ical.Net (5.2.3)
   NodaTime (3.2.2) — Copyright (c) The Noda Time Authors — Apache License 2.0
   License text: https://www.apache.org/licenses/LICENSE-2.0
 -------------------------------------------------------------------------------
-FolkerKinzel.VCards (8.2.0) and its transitive dependencies:
-  FolkerKinzel.DataUrls (2.0.7), FolkerKinzel.Helpers (1.1.2),
-  FolkerKinzel.MimeTypes (5.6.0), FolkerKinzel.Strings (9.5.0)
-  Copyright (c) Frank Puck (FolkerKinzel)
-  Licensed under the MIT License.
-  License text: https://github.com/FolkerKinzel/VCards/blob/master/LICENSE
-  Used to parse vCard blobs stored in Thunderbird SQLite address books (contacts import).
--------------------------------------------------------------------------------
 
 The developer/test-only tool tools/pst-validate depends on the "outlook-pst" crate by Microsoft,
-licensed MIT. The tool's own source is GPL-3.0-or-later (ContinuMail project code). It is used
+licensed MIT. It is vendored, with local modifications, under tools/pst-validate/vendor/outlook-pst/
+(see tools/pst-validate/vendor/outlook-pst-MODIFICATIONS.md). The tool's own source is GPL-3.0-or-later (ContinuMail project code). It is used
 solely to independently validate converter output during testing, is not linked into the engine,
 CLI, or desktop app, and is NOT shipped in ContinuMail Converter release artifacts.
 

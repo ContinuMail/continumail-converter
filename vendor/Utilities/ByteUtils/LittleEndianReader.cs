@@ -51,49 +51,49 @@ namespace Utilities
         public static short ReadInt16(Stream stream)
         {
             byte[] buffer = new byte[2];
-            stream.Read(buffer, 0, 2);
+            stream.ReadExactly(buffer);
             return LittleEndianConverter.ToInt16(buffer, 0);
         }
 
         public static ushort ReadUInt16(Stream stream)
         {
             byte[] buffer = new byte[2];
-            stream.Read(buffer, 0, 2);
+            stream.ReadExactly(buffer);
             return LittleEndianConverter.ToUInt16(buffer, 0);
         }
 
         public static int ReadInt32(Stream stream)
         {
             byte[] buffer = new byte[4];
-            stream.Read(buffer, 0, 4);
+            stream.ReadExactly(buffer);
             return LittleEndianConverter.ToInt32(buffer, 0);
         }
 
         public static uint ReadUInt32(Stream stream)
         {
             byte[] buffer = new byte[4];
-            stream.Read(buffer, 0, 4);
+            stream.ReadExactly(buffer);
             return LittleEndianConverter.ToUInt32(buffer, 0);
         }
 
         public static long ReadInt64(Stream stream)
         {
             byte[] buffer = new byte[8];
-            stream.Read(buffer, 0, 8);
+            stream.ReadExactly(buffer);
             return LittleEndianConverter.ToInt64(buffer, 0);
         }
 
         public static ulong ReadUInt64(Stream stream)
         {
             byte[] buffer = new byte[8];
-            stream.Read(buffer, 0, 8);
+            stream.ReadExactly(buffer);
             return LittleEndianConverter.ToUInt64(buffer, 0);
         }
 
         public static Guid ReadGuidBytes(Stream stream)
         {
             byte[] buffer = new byte[16];
-            stream.Read(buffer, 0, 16);
+            stream.ReadExactly(buffer);
             return LittleEndianConverter.ToGuid(buffer, 0);
         }
     }

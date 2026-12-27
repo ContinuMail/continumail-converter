@@ -27,12 +27,20 @@ namespace PSTFileFormat
             m_nodeID = node.NodeID;
         }
 
+        /// <summary>[ContinuMail 2026] The subnodes that a message attached to another one belongs to. It is not in the node database.</summary>
+        internal SubnodeBTree Holder { get; set; }
+
         /// <summary>
         /// The Node BTree will be updated to point to the new data tree and subnode BTree
         /// </summary>
         public override void SaveChanges()
         {
             base.SaveChanges();
+            if (Holder != null)
+            {
+                Holder.UpdateSubnodeEntry(m_nodeID, DataTree, SubnodeBTree);
+                return;
+            }
 
             NodeBTreeEntry entry = File.FindNodeEntryByNodeID(m_nodeID.Value);
             ulong dataTreeRootBlockID = 0;

@@ -31,8 +31,32 @@ namespace PSTFileFormat
             m_rootBlock = rootBlock;
         }
 
+        /// <summary>[ContinuMail 2026] Has to be called before a tree is changed that another node may use.</summary>
+        internal void Unshare()
+        {
+            if (m_rootBlock is SubnodeIntermediateBlock root && CountBelowIfShared(root, root.rgentries.ConvertAll(e => e.bid)))
+            {
+                UpdateBlock(m_rootBlock);
+            }
+            foreach (SubnodeLeafBlock leaf in GetLeafBlocks())
+            {
+                List<BlockID> below = new List<BlockID>();
+                foreach (SubnodeLeafEntry entry in leaf.rgentries)
+                {
+                    below.Add(entry.bidData);
+                    below.Add(entry.bidSub);
+                }
+                if (CountBelowIfShared(leaf, below))
+                {
+                    UpdateBlockAndReferences(leaf);
+                }
+            }
+        }
+
         public void Delete()
         {
+            // ContinuMail fix (2026-12-27): in a damaged file a node can lie in itself. A stack overflow cannot be caught.
+            System.Runtime.CompilerServices.RuntimeHelpers.EnsureSufficientExecutionStack();
             List<SubnodeLeafBlock> leaves = GetLeafBlocks();
             foreach (SubnodeLeafBlock leaf in leaves)
             {
@@ -228,9 +252,11 @@ namespace PSTFileFormat
             }
             else
             {
-                // Instead of splitting, it might be better to move entries around so blocks will remain packed
-                SubnodeLeafBlock newLeafBlock = leafBlock.Split();
-                if (newLeafBlock.BlockKey < entry.nid.Value)
+                // ContinuMail modification: IDs only grow, so most entries come at the end. A full block then stays
+                // full, or the tree has room for half as many entries (510 blocks of 340).
+                bool atEnd = entry.nid.Value > leafBlock.rgentries[leafBlock.rgentries.Count - 1].nid.Value;
+                SubnodeLeafBlock newLeafBlock = atEnd ? new SubnodeLeafBlock() : leafBlock.Split();
+                if (atEnd || newLeafBlock.BlockKey < entry.nid.Value)
                 {
                     newLeafBlock.InsertSorted(entry);
                 }
@@ -311,6 +337,11 @@ namespace PSTFileFormat
                     }
                     else
                     {
+                        if (index == 0 && m_rootBlock is SubnodeIntermediateBlock) // ContinuMail modification: the parent has the first key
+                        {
+                            UpdateIntermediateEntry((SubnodeIntermediateBlock)m_rootBlock, leafBlock.BlockID, leafBlock.BlockKey);
+                            UpdateBlock(m_rootBlock);
+                        }
                         UpdateBlockAndReferences(leafBlock);
                     }
                 }
@@ -368,21 +399,23 @@ namespace PSTFileFormat
 
         public int GetDataLengthOfAllSubnodes()
         {
+            // ContinuMail fix (2026-12-27): in a damaged file a node can lie in itself. A stack overflow cannot be caught.
+            System.Runtime.CompilerServices.RuntimeHelpers.EnsureSufficientExecutionStack();
             List<SubnodeLeafBlock> leaves = GetLeafBlocks();
-            int result = 0;
+            long result = 0;
             foreach (SubnodeLeafBlock leaf in leaves)
             {
                 foreach (SubnodeLeafEntry entry in leaf.rgentries)
                 {
                     Subnode subnode = Subnode.GetSubnode(this.File, entry);
-                    result += subnode.DataTree.TotalDataLength;
+                    result += subnode.DataTree?.TotalDataLength ?? 0;   // ContinuMail modification: a value of no bytes has no data
                     if (subnode.SubnodeBTree != null)
                     {
                         result += subnode.SubnodeBTree.GetDataLengthOfAllSubnodes();
                     }
                 }
             }
-            return result;
+            return checked((int)result);
         }
 
         // We simply use a unique node ID

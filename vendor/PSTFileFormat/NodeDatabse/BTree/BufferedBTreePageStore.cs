@@ -28,6 +28,20 @@ namespace PSTFileFormat
         private HashSet<ulong> m_pagesToWrite = new HashSet<ulong>();
         private List<ulong> m_offsetsToFree = new List<ulong>();
 
+        // ContinuMail modification: the buffer never let a page go, which took gigabytes of memory for a PST of 50 GB.
+        // A page takes 1.3 to 2.3 KB in memory. More of them save a reader at most two or three
+        // reads of 512 bytes for each mail, and only in a small PST. They save the writer nothing.
+        // A page of a file that is open for reading never changes, and after SaveChanges every page is in the file.
+        internal int MostPages = 1024;
+
+        private void LimitBuffer()
+        {
+            if (m_pageBuffer.Count >= MostPages && m_pagesToWrite.Count == 0 && m_offsetsToFree.Count == 0)
+            {
+                m_pageBuffer.Clear();
+            }
+        }
+
         public BufferedBTreePageStore(PSTFile file)
         {
             m_file = file;
@@ -44,6 +58,10 @@ namespace PSTFileFormat
             else
             {
                 BTreePage page = BTreePage.ReadFromStream(m_file.BaseStream, blockRef);
+                if (!m_file.BaseStream.CanWrite)
+                {
+                    LimitBuffer();
+                }
                 m_pageBuffer.Add(blockRef.bid.Value, page);
                 return page;
             }
@@ -116,13 +134,11 @@ namespace PSTFileFormat
 
         public void SaveChanges()
         {
+            // ContinuMail modification: only the changed pages are looked at, not the whole buffer. They are sorted below.
             List<BTreePage> pages = new List<BTreePage>();
-            foreach (BTreePage page in m_pageBuffer.Values)
+            foreach (ulong blockID in m_pagesToWrite)
             {
-                if (m_pagesToWrite.Contains(page.BlockID.Value))
-                {
-                    pages.Add(page);
-                }
+                pages.Add(m_pageBuffer[blockID]);
             }
             SortByCLevel(pages, false);
 
@@ -166,6 +182,7 @@ namespace PSTFileFormat
 
             m_pagesToWrite.Clear();
             m_offsetsToFree.Clear();
+            LimitBuffer();
         }
 
         public void SortByCLevel(List<BTreePage> pages, bool descendingOrder)
@@ -207,7 +224,8 @@ namespace PSTFileFormat
             }
             else
             {
-                return 0;
+                // ContinuMail modification: always the same order, whatever the buffer holds.
+                return x.BlockID.Value.CompareTo(y.BlockID.Value);
             }
         }
     }

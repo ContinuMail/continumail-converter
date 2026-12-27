@@ -17,6 +17,17 @@ namespace PSTFileFormat
     {
         private SubnodeBTree m_subnodeBTree;
 
+        // ContinuMail addition: the last long text that was read. Several readers ask for the header fields of one mail, which are often 30 KB.
+        private const int LongText = 1000;
+        private PropertyID m_longTextID;
+        private string m_longText;
+
+        // ContinuMail: reads PtypString8, whose code page the caller must know. Without it such a value is an error.
+        public Func<byte[], string> DecodeString8 { get; set; }
+
+        /// <summary>What GetStringProperty makes of a text that is stored; null for the text itself</summary>
+        public Func<PropertyID, string, string> Restore { get; set; }
+
         public PropertyContext(HeapOnNode heap, SubnodeBTree subnodeBTree) : base(heap)
         {
             m_subnodeBTree = subnodeBTree;
@@ -59,8 +70,61 @@ namespace PSTFileFormat
             }
         }
 
+        // ContinuMail modification: read a large property without holding it in memory.
+        /// <summary>
+        /// The bytes of an external record. Those that have blocks of their own are read from the file
+        /// when needed, so the file must stay open.
+        /// </summary>
+        public System.IO.Stream OpenExternalRecordData(PropertyContextRecord record)
+        {
+            if (record.IsExternal && !record.HeapOrNodeID.IsEmpty && !record.HeapOrNodeID.IsHeapID)
+            {
+                Subnode subnode = m_subnodeBTree.GetSubnode(record.HeapOrNodeID.NodeID);
+                if (subnode != null && subnode.DataTree != null)
+                {
+                    return subnode.DataTree.OpenRead();
+                }
+            }
+            return new System.IO.MemoryStream(GetExternalRecordData(record));
+        }
+
+        /// <summary>
+        /// ContinuMail addition: see <see cref="NodeStorageHelper.MaximumUnsharedLength"/>.
+        /// Returns true if the value was moved, the caller must then save the object.
+        /// </summary>
+        internal bool MoveLongValueToSubnode(PropertyID propertyID, PropertyTypeName propertyType)
+        {
+            m_longText = null;
+            PropertyContextRecord record = GetRecordByPropertyID(propertyID);
+            if (record == null || record.wPropType != propertyType || !record.IsExternal)
+            {
+                return false;
+            }
+            HeapOrNodeID moved = NodeStorageHelper.MoveLongValueToSubnode(this.File, this.Heap, ref m_subnodeBTree, record.HeapOrNodeID);
+            if (moved == null)
+            {
+                return false;
+            }
+            record.HeapOrNodeID = moved;
+            UpdateRecord(record);
+            return true;
+        }
+
+        /// <summary>ContinuMail addition: the blocks of a value over the length above, null for any other.</summary>
+        internal DataTree GetSharedValue(PropertyID propertyID, PropertyTypeName propertyType)
+        {
+            PropertyContextRecord record = GetRecordByPropertyID(propertyID);
+            if (record == null || record.wPropType != propertyType || !record.IsExternal || record.HeapOrNodeID.IsHeapID)
+            {
+                return null;
+            }
+            Subnode subnode = m_subnodeBTree.GetSubnode(record.HeapOrNodeID.NodeID);
+            return subnode != null && subnode.DataTree != null && subnode.DataTree.TotalDataLength > NodeStorageHelper.MaximumUnsharedLength ? subnode.DataTree : null;
+        }
+
         public void RemoveProperty(PropertyID propertyID)
         {
+            m_longText = null;
             PropertyContextRecord oldRecord = GetRecordByPropertyID(propertyID);
             if (oldRecord != null)
             {
@@ -292,9 +356,22 @@ namespace PSTFileFormat
             {
                 if (record.wPropType == PropertyTypeName.PtypString)
                 {
-                    byte[] stringBytes = GetExternalRecordData(record);
-                    string result = Encoding.Unicode.GetString(stringBytes);
-                    return result;
+                    string result = m_longTextID == propertyID ? m_longText : null;
+                    if (result == null)
+                    {
+                        byte[] stringBytes = GetExternalRecordData(record);
+                        result = Encoding.Unicode.GetString(stringBytes);
+                        if (result.Length >= LongText)
+                        {
+                            m_longTextID = propertyID;
+                            m_longText = result;
+                        }
+                    }
+                    return Restore == null ? result : Restore(propertyID, result);
+                }
+                else if (record.wPropType == PropertyTypeName.PtypString8 && DecodeString8 != null)
+                {
+                    return DecodeString8(GetExternalRecordData(record));
                 }
                 else
                 {
@@ -312,7 +389,8 @@ namespace PSTFileFormat
             PropertyContextRecord record = GetRecordByPropertyID(propertyID);
             if (record != null)
             {
-                if (record.wPropType == PropertyTypeName.PtypBinary)
+                // ContinuMail modification: a PtypGuid too, which CopyGuidProperty asks for.
+                if (record.wPropType == PropertyTypeName.PtypBinary || record.wPropType == PropertyTypeName.PtypGuid)
                 {
                     return GetExternalRecordData(record);
                 }
@@ -375,6 +453,7 @@ namespace PSTFileFormat
         #region Set Property
         public void SetInternalProperty(PropertyID propertyID, PropertyTypeName propertyType, uint propertyValue)
         {
+            m_longText = null;
             PropertyContextRecord oldRecord = GetRecordByPropertyID(propertyID);
             if (oldRecord == null)
             {
@@ -393,6 +472,7 @@ namespace PSTFileFormat
 
         public void SetExternalProperty(PropertyID propertyID, PropertyTypeName propertyType, byte[] propertyBytes)
         {
+            m_longText = null;
             PropertyContextRecord record = GetRecordByPropertyID(propertyID);
             if (record != null)
             {
@@ -437,6 +517,7 @@ namespace PSTFileFormat
         /// </summary>
         public void SetExternalProperty(PropertyID propertyID, PropertyTypeName propertyType, System.IO.Stream stream, long length, System.Threading.CancellationToken cancellationToken)
         {
+            m_longText = null;
             PropertyContextRecord record = GetRecordByPropertyID(propertyID);
             if (record != null)
             {
@@ -517,7 +598,7 @@ namespace PSTFileFormat
             return buf;
         }
 
-        public static System.Collections.Generic.List<string> DeserializeMultiString(byte[] buffer)
+        public static System.Collections.Generic.List<string> DeserializeMultiString(byte[] buffer, Func<byte[], string> decode = null)
         {
             if (buffer.Length < 4)
                 throw new System.IO.InvalidDataException("MV-Unicode buffer too short to contain count.");
@@ -540,7 +621,7 @@ namespace PSTFileFormat
             {
                 int start = offsets[i];
                 int end = (i + 1 < count) ? offsets[i + 1] : buffer.Length;
-                result.Add(System.Text.Encoding.Unicode.GetString(buffer, start, end - start));
+                result.Add(decode != null ? decode(buffer.AsSpan(start, end - start).ToArray()) : System.Text.Encoding.Unicode.GetString(buffer, start, end - start));
             }
             return result;
         }
@@ -549,20 +630,7 @@ namespace PSTFileFormat
 
         public List<PropertyContextRecord> GetAllProperties()
         {
-            List<PropertyContextRecord> result = new List<PropertyContextRecord>();
-            if (BTreeHeader.bIdxLevels == 0)
-            {
-                byte[] leafBytes = GetHeapItem(BTreeHeader.hidRoot);
-                int offset = 0;
-
-                while (offset < leafBytes.Length)
-                {
-                    PropertyContextRecord record = new PropertyContextRecord(leafBytes, offset);
-                    result.Add(record);
-                    offset += record.RecordLength;
-                }
-            }
-            return result;
+            return GetAll(); // [ContinuMail 2026] it gave nothing for more than one leaf, about 440 properties
         }
 
         public int GetTotalLengthOfAllProperties()

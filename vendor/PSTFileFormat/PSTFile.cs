@@ -28,6 +28,9 @@ namespace PSTFileFormat
         private PropertyNameToIDMap m_map;
         private bool m_isSavingChanges = false;
 
+        /// <summary>ContinuMail addition: see <see cref="PSTFolder.GetHierarchyTable"/>. By the ID of the folder, only while changes are saved.</summary>
+        internal Dictionary<uint, TableContext> HierarchyTables = new Dictionary<uint, TableContext>();
+
         /// <summary>
         /// In-memory AMap page cache used by AllocationHelper to avoid re-reading and
         /// re-scanning AMap pages from disk on every allocation/free. Populated lazily
@@ -39,6 +42,13 @@ namespace PSTFileFormat
         internal Dictionary<int, AllocationMapPage> AMapCache;
         internal List<int> AMapMaxFreeGeneral;
         internal List<int> AMapMaxFreeAligned;
+        // ContinuMail modification: the largest value of each AMapGroup entries of the two lists above.
+        internal const int AMapGroup = 512;
+        internal List<int> AMapGroupFreeGeneral;
+        internal List<int> AMapGroupFreeAligned;
+        // ContinuMail modification: the free bytes of each page, as last counted, and the pages changed since they were written.
+        internal List<int> AMapFree;
+        internal SortedSet<int> AMapChanged;
 
         /// <summary>Measurement-only [§7]. AMap cache residency (one AllocationMapPage per ~254 KB of file,
         /// pinned by the #34/free-space design) + the AMapMaxFree* index list lengths. Read-only.</summary>
@@ -65,7 +75,16 @@ namespace PSTFileFormat
         public PSTFile(string path, FileAccess fileAccess, WriterCompatibilityMode writerCompatibilityMode)
         {
             m_stream = new FileStream(path, FileMode.Open, fileAccess);
-            m_header = PSTHeader.ReadFromStream(m_stream, writerCompatibilityMode);
+            // ContinuMail fix (2026-12-27): nobody can close a file whose constructor failed.
+            try
+            {
+                m_header = PSTHeader.ReadFromStream(m_stream, writerCompatibilityMode);
+            }
+            catch
+            {
+                m_stream.Dispose();
+                throw;
+            }
             m_writerCompatibilityMode = writerCompatibilityMode;
         }
 
@@ -163,6 +182,7 @@ namespace PSTFileFormat
         public void EndSavingChanges()
         {
             CommitChanges();
+            HierarchyTables.Clear();
 
             AllocationHelper.ValidateAllocationMap(this);
             m_isSavingChanges = false;

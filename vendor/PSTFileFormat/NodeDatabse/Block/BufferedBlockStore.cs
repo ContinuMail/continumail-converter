@@ -58,6 +58,26 @@ namespace PSTFileFormat
             }
         }
 
+        // ContinuMail modification: the block in the buffer itself. The caller must not change it.
+        protected Block PeekBlock(BlockID blockID)
+        {
+            Block block;
+            if (!m_blockBuffer.TryGetValue(blockID.Value, out block))
+            {
+                block = m_file.FindBlockByBlockID(blockID.Value);
+                m_blockBuffer.Add(blockID.Value, block);
+            }
+            return block;
+        }
+
+        // ContinuMail modification: for callers that only read. The block may be the one in the buffer,
+        // so they must not change it. A block that is not in the buffer is not added.
+        protected Block GetBlockForReading(ulong blockID)
+        {
+            Block block;
+            return m_blockBuffer.TryGetValue(blockID, out block) ? block : m_file.FindBlockByBlockID(blockID);
+        }
+
         protected bool IsBlockPendingWrite(Block block)
         {
             return IsBlockPendingWrite(block.BlockID);
@@ -93,6 +113,28 @@ namespace PSTFileFormat
                 m_blockBuffer.Add(block.BlockID.Value, block);
                 m_blocksToWrite.Add(block.BlockID.Value);
             }
+        }
+
+        /// <summary>
+        /// [ContinuMail 2026] Outlook lets a copy of an item use the same blocks, and counts what points to each. A block that is
+        /// shared is never changed: the changed one takes its place here, and both then point to what is below. So that is counted
+        /// before anything below is changed or deleted.
+        /// </summary>
+        /// <returns>True when the caller has to replace the block (<see cref="UpdateBlock"/>).</returns>
+        protected bool CountBelowIfShared(Block block, IEnumerable<BlockID> below)
+        {
+            if (IsBlockPendingWrite(block) || !(m_file.FindBlockEntryByBlockID(block.BlockID.LookupValue) is BlockBTreeEntry entry) || entry.cRef <= 2)
+            {
+                return false;
+            }
+            foreach (BlockID blockID in below)
+            {
+                if (blockID.Value != 0)
+                {
+                    m_file.BlockBTree.IncrementBlockEntryReferenceCount(blockID);
+                }
+            }
+            return true;
         }
 
         /// <param name="block">will be assigned a new BlockID</param>
@@ -163,7 +205,21 @@ namespace PSTFileFormat
             
             m_blocksToWrite.Clear();
             m_blocksToFree.Clear();
+
+            // ContinuMail modification: every block is in the file now. The contents table of a large folder is not kept in memory.
+            if (m_blockBuffer.Count > MostBlocksAfterSaving)
+            {
+                foreach (KeyValuePair<ulong, Block> entry in m_blockBuffer)
+                {
+                    if (entry.Value is DataBlock)
+                    {
+                        m_blockBuffer.Remove(entry.Key);
+                    }
+                }
+            }
         }
+
+        private const int MostBlocksAfterSaving = 64;
 
         /// <summary>
         /// Streaming-flush primitive [R2:M1]: persist the given leaf blocks (write bytes + insert the

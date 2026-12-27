@@ -20,9 +20,27 @@ namespace PSTFileFormat
         private TableContextInfo m_tcInfo;
         private List<TableContextRowID> m_rowIndex = new List<TableContextRowID>();
 
+        // ContinuMail addition: the row of each ID, made when the first one is looked up.
+        private Dictionary<uint, int> m_rowOfID;
+
         private int m_rowsPerBlock;
 
+        /// <summary>
+        /// [ContinuMail 2026] Outlook 16 has 1,008 bytes of rows in the heap and 1,260 in a node. When it deletes a row from
+        /// a larger table in the heap, it moves the rows to a node and leaves the deleted one there.
+        /// </summary>
+        private const int MostRowBytesInHeap = 1008;
+
         private Subnode m_subnodeRows; // for buffering purposes
+
+        // ContinuMail addition: the row whose cells are being set, see OpenRow.
+        private int m_openRow = -1;
+        private byte[] m_openRowBytes;
+        private bool m_openRowChanged;
+
+        // ContinuMail addition: the last block of rows of a file that is only read.
+        private int m_lastRowsIndex = -1;
+        private byte[] m_lastRows;
 
         public TableContext(HeapOnNode heap, SubnodeBTree subnodeBTree)
         {
@@ -61,6 +79,7 @@ namespace PSTFileFormat
         /// </summary>
         public void SaveChanges()
         {
+            CloseRow();
             if (m_subnodeRows != null)
             {
                 m_subnodeRows.SaveChanges();
@@ -76,14 +95,26 @@ namespace PSTFileFormat
 
         public int GetRowIndex(uint rowID)
         {
-            foreach (TableContextRowID entry in m_rowIndex)
+            // ContinuMail modification: not through all rows for each ID. If a damaged table has an ID twice, the first one counts.
+            if (m_rowOfID == null)
             {
-                if (entry.dwRowID == rowID)
+                m_rowOfID = new Dictionary<uint, int>(m_rowIndex.Count);
+                foreach (TableContextRowID entry in m_rowIndex)
                 {
-                    return (int)entry.dwRowIndex;
+                    m_rowOfID.TryAdd(entry.dwRowID, (int)entry.dwRowIndex);
                 }
             }
-            return -1;
+            return m_rowOfID.TryGetValue(rowID, out int rowIndex) ? rowIndex : -1;
+        }
+
+        // Has to be called before the row index changes in another way than at its end.
+        private bool HasRowOfID()
+        {
+            if (m_rowOfID != null && m_rowOfID.Count != m_rowIndex.Count)
+            {
+                m_rowOfID = null;   // an ID is there twice
+            }
+            return m_rowOfID != null;
         }
 
         public uint GetRowID(int rowIndex)
@@ -170,6 +201,7 @@ namespace PSTFileFormat
         /// </summary>
         public void AddPropertyColumn(PropertyID propertyID, PropertyTypeName propertyType)
         {
+            CloseRow();
             TableColumnDescriptor newColumnDescriptor = new TableColumnDescriptor();
             newColumnDescriptor.PropertyID = propertyID;
             newColumnDescriptor.PropertyType = propertyType;
@@ -249,8 +281,45 @@ namespace PSTFileFormat
         #endregion
 
         #region Row Related
+        /// <summary>
+        /// ContinuMail addition: until <see cref="CloseRow"/> the cells of this row are set in memory. Each cell on its own
+        /// copies the whole block of rows several times. After an exception SaveChanges closes it.
+        /// </summary>
+        /// <returns>False if the row was open already. The caller that got true closes it.</returns>
+        internal bool OpenRow(int rowIndex)
+        {
+            if (m_openRow == rowIndex)
+            {
+                return false;
+            }
+            CloseRow();
+            m_openRowBytes = GetRowBytes(rowIndex);
+            m_openRowChanged = false;
+            m_openRow = rowIndex;
+            return true;
+        }
+
+        internal void CloseRow()
+        {
+            if (m_openRow >= 0)
+            {
+                int rowIndex = m_openRow;
+                m_openRow = -1;
+                if (m_openRowChanged)
+                {
+                    SetRowBytes(rowIndex, m_openRowBytes);
+                }
+                m_openRowBytes = null;
+            }
+        }
+
         public byte[] GetRowBytes(int rowIndex)
         {
+            if (rowIndex == m_openRow && rowIndex >= 0)
+            {
+                return (byte[])m_openRowBytes.Clone();
+            }
+
             int rowLength = RowLength;
             byte[] result = new byte[rowLength];
 
@@ -276,10 +345,20 @@ namespace PSTFileFormat
                 }
                 int blockIndex = (int)(rowIndex / m_rowsPerBlock);
                 int inBlockRowIndex = (int)(rowIndex % m_rowsPerBlock);
-                DataBlock block = m_subnodeRows.DataTree.GetDataBlock(blockIndex);
+                // ContinuMail modification: a file that is only read needs no copy of the block for each cell, and keeps one block.
+                byte[] rows = m_lastRows;
+                if (File.BaseStream.CanWrite)
+                {
+                    rows = m_subnodeRows.DataTree.GetDataBlock(blockIndex).Data;
+                }
+                else if (blockIndex != m_lastRowsIndex)
+                {
+                    rows = m_lastRows = m_subnodeRows.DataTree.ReadDataBlockWithoutCaching(blockIndex);
+                    m_lastRowsIndex = blockIndex;
+                }
                 int offset = inBlockRowIndex * rowLength;
 
-                Array.Copy(block.Data, offset, result, 0, rowLength);
+                Array.Copy(rows, offset, result, 0, rowLength);
                 return result;
             }
         }
@@ -292,6 +371,12 @@ namespace PSTFileFormat
             }
 
             int rowLength = this.RowLength;
+            if (rowIndex == m_openRow && rowIndex >= 0)
+            {
+                Array.Copy(rowBytes, m_openRowBytes, rowLength);
+                m_openRowChanged = true;
+                return;
+            }
 
             if (m_tcInfo.hnidRows.IsHeapID)
             {
@@ -324,6 +409,7 @@ namespace PSTFileFormat
 
         public void DeleteRow(int rowIndex)
         {
+            CloseRow();
             if (rowIndex < RowCount)
             {
                 // free heap items that belong to this row
@@ -515,6 +601,7 @@ namespace PSTFileFormat
         /// <returns>Row index</returns>
         public int AddRow(uint rowID, byte[] newRowBytes)
         {
+            CloseRow();
             int rowIndex = m_rowIndex.Count;
 
             if (m_tcInfo.hnidRows.IsEmpty)
@@ -525,7 +612,7 @@ namespace PSTFileFormat
             else if (m_tcInfo.hnidRows.IsHeapID)
             {
                 byte[] oldRows = m_heap.GetHeapItem(m_tcInfo.hnidRows.HeapID);
-                if (oldRows.Length + RowLength <= HeapOnNode.MaximumAllocationLength)
+                if (oldRows.Length + RowLength <= MostRowBytesInHeap)
                 {
                     byte[] newRows = new byte[oldRows.Length + RowLength];
                     Array.Copy(oldRows, newRows, oldRows.Length);
@@ -581,6 +668,7 @@ namespace PSTFileFormat
         {
             // Add the row to the list
             m_rowIndex.Add(rowID);
+            m_rowOfID?.TryAdd(rowID.dwRowID, (int)rowID.dwRowIndex);
             // add the row to the BTH
             BTreeOnHeap<TableContextRowID> bTreeOnHeap = new BTreeOnHeap<TableContextRowID>(m_heap, m_tcInfo.hidRowIndex);
             bTreeOnHeap.AddRecord(rowID);
@@ -596,6 +684,11 @@ namespace PSTFileFormat
 
             m_rowIndex[rowIndex1] = record2;
             m_rowIndex[rowIndex2] = record1;
+            if (HasRowOfID())
+            {
+                m_rowOfID[record1.dwRowID] = (int)record1.dwRowIndex;
+                m_rowOfID[record2.dwRowID] = (int)record2.dwRowIndex;
+            }
             
             BTreeOnHeap<TableContextRowID> bTreeOnHeap = new BTreeOnHeap<TableContextRowID>(m_heap, m_tcInfo.hidRowIndex);
             bTreeOnHeap.UpdateRecord(record1);
@@ -605,6 +698,10 @@ namespace PSTFileFormat
         private void DeleteLastRowFromRowIndex()
         {
             uint rowID = m_rowIndex[m_rowIndex.Count - 1].dwRowID;
+            if (HasRowOfID())
+            {
+                m_rowOfID.Remove(rowID);
+            }
             m_rowIndex.RemoveAt(m_rowIndex.Count - 1);
 
             BTreeOnHeap<TableContextRowID> bTreeOnHeap = new BTreeOnHeap<TableContextRowID>(m_heap, m_tcInfo.hidRowIndex);
@@ -914,6 +1011,34 @@ namespace PSTFileFormat
         }
         #endregion
 
+        /// <summary>ContinuMail addition: the row uses the blocks of the object, see <see cref="NodeStorageHelper.MaximumUnsharedLength"/>.</summary>
+        internal void ShareValue(int rowIndex, int columnIndex, DataTree value)
+        {
+            byte[] cellBytes = GetInternalCellBytes(rowIndex, columnIndex);
+            if (cellBytes != null)
+            {
+                HeapOrNodeID old = new HeapOrNodeID(cellBytes);
+                if (!old.IsHeapID)
+                {
+                    DataTree oldValue = m_subnodeBTree.GetSubnode(old.NodeID).DataTree;
+                    if (oldValue != null && oldValue.RootBlock.BlockID.LookupValue == value.RootBlock.BlockID.LookupValue)
+                    {
+                        return;
+                    }
+                }
+                NodeStorageHelper.RemoveExternalProperty(m_heap, m_subnodeBTree, old);
+            }
+
+            if (m_subnodeBTree == null)
+            {
+                m_subnodeBTree = new SubnodeBTree(this.File);
+            }
+            NodeID subnodeID = this.File.Header.AllocateNextNodeID(NodeTypeName.NID_TYPE_LTP);
+            m_subnodeBTree.InsertSubnodeEntry(subnodeID, value, null);
+            this.File.BlockBTree.IncrementBlockEntryReferenceCount(value.RootBlock.BlockID);
+            SetInternalCellBytes(rowIndex, columnIndex, LittleEndianConverter.GetBytes(new HeapOrNodeID(subnodeID).Value));
+        }
+
         private void RemoveExternalProperty(int rowIndex, int columnIndex)
         {
             byte[] cellBytes = GetInternalCellBytes(rowIndex, columnIndex);
@@ -1086,6 +1211,18 @@ namespace PSTFileFormat
         /// <summary>
         /// All rows have the same length
         /// </summary>
+        /// <summary>[ContinuMail 2026] False when the rows have a node of their own.</summary>
+        /// <summary>[ContinuMail 2026] The subnode with the rows, or 0 when they are in the heap.</summary>
+        public uint RowsNode => m_tcInfo.hnidRows.IsEmpty || m_tcInfo.hnidRows.IsHeapID ? 0 : m_tcInfo.hnidRows.NodeID.Value;
+
+        public bool AreRowsInHeap
+        {
+            get
+            {
+                return m_tcInfo.hnidRows.IsHeapID && !m_tcInfo.hnidRows.IsEmpty;
+            }
+        }
+
         public int RowLength
         {
             get

@@ -25,7 +25,7 @@ public class PSTFileAMapResidencyTests : IDisposable
         tree.SaveChanges();
 
         var (pageCount, bytes, g, a) = _file.AMapResidencyForTest();
-        Assert.True(pageCount >= 0);
+        Assert.True(pageCount > 0);
         Assert.Equal(pageCount * 512L, bytes);
         Assert.True(g >= 0 && a >= 0);
     }

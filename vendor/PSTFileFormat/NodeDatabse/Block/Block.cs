@@ -52,13 +52,24 @@ namespace PSTFileFormat
             return length;
         }
 
+        // ContinuMail modification: most blocks have the full size. No block keeps this buffer.
+        [ThreadStatic]
+        private static byte[] s_fullBlock;
+
         public static Block ReadFromStream(Stream stream, BlockRef blockRef, int dataLength, bCryptMethodName bCryptMethod)
         {
             long offset = (long)blockRef.ib;
             int totalLength = GetTotalBlockLength(dataLength);
+            // ContinuMail modification: seeking or reading outside the file can throw IOException,
+            // which would make a damaged file look like a failing disk.
+            if (offset < 0 || offset > stream.Length)
+            {
+                throw new System.IO.InvalidDataException("Invalid block offset");
+            }
             stream.Seek(offset, SeekOrigin.Begin);
-            byte[] buffer = new byte[totalLength];
-            stream.Read(buffer, 0, totalLength);
+            byte[] buffer = totalLength == MaximumLength ? s_fullBlock ??= new byte[MaximumLength] : new byte[totalLength];
+            int bytesRead = stream.ReadAtLeast(buffer, totalLength, throwOnEndOfStream: false);
+            Array.Clear(buffer, bytesRead, totalLength - bytesRead);
 
             BlockTrailer trailer = BlockTrailer.ReadFromEndOfBuffer(buffer);
             Block block;

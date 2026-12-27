@@ -53,6 +53,15 @@ namespace PSTFileFormat
             // this will call one of the following:
             // PropertyContextRecord(byte[] buffer, int offset)
             // TableContextRowID(byte[] buffer, int offset)
+            // ContinuMail modification: not through reflection. This runs for every property of every message.
+            if (typeof(T) == typeof(PropertyContextRecord))
+            {
+                return (T)(BTreeOnHeapDataRecord)new PropertyContextRecord(leafBytes, offset);
+            }
+            if (typeof(T) == typeof(TableContextRowID))
+            {
+                return (T)(BTreeOnHeapDataRecord)new TableContextRowID(leafBytes, offset);
+            }
             T record = (T)Activator.CreateInstance(typeof(T), leafBytes, offset);
             return record;
         }

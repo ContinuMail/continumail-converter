@@ -92,4 +92,29 @@ public class BufferedBlockStoreResidencyTests : IDisposable
         var noRoot = tree.BlockBufferResidencyForTest(null);
         Assert.True(noRoot.evictable > 0);
     }
+
+    // The contents table of a folder stays open for the whole conversion. Its blocks were all kept.
+    [Fact]
+    public void AfterSaving_ALargeTreeKeepsNoDataBlocks_AndCanBeChangedAgain()
+    {
+        var file = NewStore();
+        var tree = new DataTree(file);
+        var expected = new System.Collections.Generic.List<byte>();
+        var random = new Random(4);
+        for (int round = 0; round < 4; round++)
+        {
+            byte[] more = new byte[300 * 8176 + 100 * round];      // in the end over 1,021 blocks, so with two levels of lists
+            random.NextBytes(more);
+            tree.AppendData(more);
+            expected.AddRange(more);
+            byte[] first = tree.GetDataBlock(3).Data;              // a block that was let go is changed
+            first[round] ^= 1;
+            tree.UpdateDataBlock(3, first);
+            expected[3 * 8176 + round] ^= 1;
+            tree.SaveChanges();
+            Assert.True(tree.BufferedBlockCountForTest <= 3, $"{tree.BufferedBlockCountForTest}");
+        }
+        Assert.True(tree.DataBlockCount > 1021);
+        Assert.Equal(expected.ToArray(), tree.GetData());
+    }
 }

@@ -19,6 +19,7 @@ namespace PSTFileFormat
         public bool IsOrganizer;
         public RecipientType RecipientType = RecipientType.To; // default preserves prior behavior
         public int ResponseStatus = 0; // PidTagRecipientTrackStatus; 0 = none/unknown (default, backward-compat)
+        public RecipientFlags MoreFlags; // of one date of a series, MS-OXOCAL 2.2.4.10.1
 
         public MessageRecipient()
         {

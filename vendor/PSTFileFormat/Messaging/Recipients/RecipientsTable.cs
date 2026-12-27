@@ -38,7 +38,7 @@ namespace PSTFileFormat
 
         public void AddRecipient(PSTFile file, MessageRecipient recipient)
         {
-            AddRecipient(file, recipient.DisplayName, recipient.EmailAddress, recipient.IsOrganizer, recipient.RecipientType, recipient.ResponseStatus);
+            AddRecipient(file, recipient.DisplayName, recipient.EmailAddress, recipient.IsOrganizer, recipient.RecipientType, recipient.ResponseStatus, recipient.MoreFlags);
         }
 
         public void AddRecipient(PSTFile file, string displayName, string emailAddress, bool isOrganizer)
@@ -51,12 +51,13 @@ namespace PSTFileFormat
             AddRecipient(file, displayName, emailAddress, isOrganizer, recipientType, 0);
         }
 
-        public void AddRecipient(PSTFile file, string displayName, string emailAddress, bool isOrganizer, RecipientType recipientType, int responseStatus)
+        public void AddRecipient(PSTFile file, string displayName, string emailAddress, bool isOrganizer, RecipientType recipientType, int responseStatus, RecipientFlags moreFlags = 0)
         {
             // http://social.msdn.microsoft.com/Forums/en-US/os_binaryfile/thread/a5f9c653-40f5-4638-85d3-00c54607d984/
             // dwRowID must be > 0:
             uint rowID = (uint)RowCount + 1; // good enough for now
             int rowIndex = AddRow(rowID);
+            bool opened = this.OpenRow(rowIndex);   // ContinuMail modification
             SetStringProperty(rowIndex, PropertyID.PidTagDisplayName, displayName);
             SetStringProperty(rowIndex, PropertyID.PidTagAddressType, "SMTP");
             SetStringProperty(rowIndex, PropertyID.PidTagEmailAddress, emailAddress);
@@ -67,7 +68,7 @@ namespace PSTFileFormat
 
             SetStringProperty(rowIndex, PropertyID.PidTagRecipientDisplayName, displayName);
 
-            int recipientFlags = (int)RecipientFlags.SendableAttendee;
+            int recipientFlags = (int)(RecipientFlags.SendableAttendee | moreFlags);
             if (isOrganizer)
             {
                 recipientFlags |= (int)RecipientFlags.MeetingOrganizer;
@@ -81,6 +82,7 @@ namespace PSTFileFormat
 
             SetInt32Property(rowIndex, PropertyID.PidTagLtpRowId, (int)rowID);
             SetInt32Property(rowIndex, PropertyID.PidTagLtpRowVer, (int)file.Header.AllocateNextUniqueID());
+            if (opened) this.CloseRow();
         }
     }
 }
