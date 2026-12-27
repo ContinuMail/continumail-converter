@@ -72,8 +72,8 @@ public class MboxParserMetadataTests
     [Fact]
     public void Parse_ReferencesWithTwoIds_PopulatesReferences()
     {
-        var msg = ParseSingle(MboxMessage("References: <a@x.com> <b@x.com>"));
-        Assert.Equal("<a@x.com> <b@x.com>", msg.References);
+        var msg = ParseSingle(MboxMessage("References: <a@example.com> <b@example.com>"));
+        Assert.Equal("<a@example.com> <b@example.com>", msg.References);
     }
 
     [Fact]

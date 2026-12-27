@@ -90,12 +90,12 @@ public class PstWriterMetadataTests
     public void Write_ReferencesSet_PidTagInternetReferencesWritten()
     {
         var message = MinimalMessage();
-        message.References = "<a@x.com> <b@x.com>";
+        message.References = "<a@example.com> <b@example.com>";
 
         var (note, pst, tempDir) = WriteAndReadNote(message);
         try
         {
-            Assert.Equal("<a@x.com> <b@x.com>", note.PC.GetStringProperty((PropertyID)0x1039));
+            Assert.Equal("<a@example.com> <b@example.com>", note.PC.GetStringProperty((PropertyID)0x1039));
         }
         finally { pst.CloseFile(); Directory.Delete(tempDir, true); }
     }

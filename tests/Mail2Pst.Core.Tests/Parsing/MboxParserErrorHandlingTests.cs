@@ -26,13 +26,13 @@ public class MboxParserErrorHandlingTests
         // MimeKit rejects with FormatException. That is an EXPECTED parse error:
         // it must be recorded as a per-message skip, not abort the whole run.
         string mbox =
-            "From a@b.com Mon Jan 01 00:00:00 2024\r\n" +
+            "From a@example.com Mon Jan 01 00:00:00 2024\r\n" +
             "From: alice@example.com\r\n" +
             "Subject: Good\r\n" +
             "\r\n" +
             "hello\r\n" +
             "\r\n" +
-            "From a@b.com Mon Jan 01 00:00:01 2024\r\n" +
+            "From a@example.com Mon Jan 01 00:00:01 2024\r\n" +
             "ThisLineHasNoColon\r\n" +
             "NeitherDoesThisOne\r\n" +
             "\r\n" +
@@ -54,7 +54,7 @@ public class MboxParserErrorHandlingTests
     [Fact]
     public void Parse_BadLinesBeforeTheFields_CountOnlyForTheirMail()
     {
-        const string mark = "From a@b.com Mon Jan 01 00:00:00 2024\r\n";
+        const string mark = "From a@example.com Mon Jan 01 00:00:00 2024\r\n";
         string path = WriteTempMbox(mark + "one\r\ntwo\r\nFrom: a@example.com\r\nSubject: 1\r\n\r\nthree\r\nfour\r\nSubject: text\r\n\r\n" +
             mark + "one\r\ntwo\r\nNote: this is text\r\n\r\nmore\r\n\r\n" + mark + "one\r\ntwo\r\n\r\nSubject: text\r\n\r\n" + mark + "Subject: 4\r\n\r\nlast\r\n");
         try
@@ -80,7 +80,7 @@ public class MboxParserErrorHandlingTests
     public void Parse_UnexpectedExceptionDuringParse_Propagates()
     {
         string path = WriteTempMbox(
-            "From a@b.com Mon Jan 01 00:00:00 2024\r\n" +
+            "From a@example.com Mon Jan 01 00:00:00 2024\r\n" +
             "From: alice@example.com\r\n" +
             "\r\n" +
             "hello\r\n");

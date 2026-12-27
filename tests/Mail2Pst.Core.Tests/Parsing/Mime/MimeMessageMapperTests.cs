@@ -131,18 +131,18 @@ public class MimeMessageMapperTests
     public void Map_ThreadingHeaders_NormalizedWithAngleBrackets()
     {
         var mime = new MimeMessage { Subject = "t" };
-        mime.From.Add(new MailboxAddress("A", "a@x.com"));
-        mime.MessageId = "msg-1@x.com";
-        mime.InReplyTo = "parent@x.com";
-        mime.References.Add("r1@x.com");
-        mime.References.Add("r2@x.com");
+        mime.From.Add(new MailboxAddress("A", "a@example.com"));
+        mime.MessageId = "msg-1@example.com";
+        mime.InReplyTo = "parent@example.com";
+        mime.References.Add("r1@example.com");
+        mime.References.Add("r2@example.com");
         mime.Body = new TextPart("plain") { Text = "b" };
 
         MailMessage m = Map(mime);
 
-        Assert.Equal("<msg-1@x.com>", m.MessageId);
-        Assert.Equal("<parent@x.com>", m.InReplyTo);
-        Assert.Equal("<r1@x.com> <r2@x.com>", m.References);
+        Assert.Equal("<msg-1@example.com>", m.MessageId);
+        Assert.Equal("<parent@example.com>", m.InReplyTo);
+        Assert.Equal("<r1@example.com> <r2@example.com>", m.References);
     }
 
     [Fact]
@@ -153,7 +153,7 @@ public class MimeMessageMapperTests
         var img = builder.LinkedResources.Add("logo.png", new byte[] { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A }, ContentType.Parse("image/png"));
         img.ContentId = "img1";
         var mime = new MimeMessage { Subject = "a" };
-        mime.From.Add(new MailboxAddress("A", "a@x.com"));
+        mime.From.Add(new MailboxAddress("A", "a@example.com"));
         mime.Body = builder.ToMessageBody();
 
         MailMessage m = Map(mime);
@@ -172,19 +172,19 @@ public class MimeMessageMapperTests
     public void Map_ReadState_MozillaStatusGmailLabelsAndDefault()
     {
         var read = new MimeMessage { Subject = "r" };
-        read.From.Add(new MailboxAddress("A", "a@x.com"));
+        read.From.Add(new MailboxAddress("A", "a@example.com"));
         read.Headers.Add("X-Mozilla-Status", "0001");
         read.Body = new TextPart("plain") { Text = "b" };
         Assert.True(Map(read).IsRead);
 
         var unread = new MimeMessage { Subject = "u" };
-        unread.From.Add(new MailboxAddress("A", "a@x.com"));
+        unread.From.Add(new MailboxAddress("A", "a@example.com"));
         unread.Headers.Add("X-Gmail-Labels", "Inbox,Unread");
         unread.Body = new TextPart("plain") { Text = "b" };
         Assert.False(Map(unread).IsRead);
 
         var bare = new MimeMessage { Subject = "n" };
-        bare.From.Add(new MailboxAddress("A", "a@x.com"));
+        bare.From.Add(new MailboxAddress("A", "a@example.com"));
         bare.Body = new TextPart("plain") { Text = "b" };
         Assert.False(Map(bare).IsRead);   // as in Thunderbird
     }
@@ -193,7 +193,7 @@ public class MimeMessageMapperTests
     public void Map_Importance_FromXPriority()
     {
         var mime = new MimeMessage { Subject = "p" };
-        mime.From.Add(new MailboxAddress("A", "a@x.com"));
+        mime.From.Add(new MailboxAddress("A", "a@example.com"));
         mime.Headers.Add("X-Priority", "1");
         mime.Body = new TextPart("plain") { Text = "b" };
 
@@ -204,7 +204,7 @@ public class MimeMessageMapperTests
     public void Map_MissingDate_IsNull()
     {
         var mime = new MimeMessage { Subject = "d" };
-        mime.From.Add(new MailboxAddress("A", "a@x.com"));
+        mime.From.Add(new MailboxAddress("A", "a@example.com"));
         mime.Body = new TextPart("plain") { Text = "b" };
         while (mime.Headers.Contains(HeaderId.Date)) mime.Headers.Remove(HeaderId.Date);
 
@@ -218,7 +218,7 @@ public class MimeMessageMapperTests
         byte[] big = Enumerable.Range(0, 2048).Select(i => (byte)(i % 251)).ToArray();
         builder.Attachments.Add("big.bin", big, ContentType.Parse("application/octet-stream"));
         var mime = new MimeMessage { Subject = "s" };
-        mime.From.Add(new MailboxAddress("A", "a@x.com"));
+        mime.From.Add(new MailboxAddress("A", "a@example.com"));
         mime.Body = builder.ToMessageBody();
 
         var mapper = new MimeMessageMapper(tempFileThresholdBytes: 1024); // < 2048
@@ -405,7 +405,7 @@ public class MimeMessageMapperTests
     private static MailMessage MapWithStatus(string? mozillaStatus, string? gmailLabels = null)
     {
         var mime = new MimeMessage { Subject = "s" };
-        mime.From.Add(new MailboxAddress("A", "a@x.com"));
+        mime.From.Add(new MailboxAddress("A", "a@example.com"));
         if (mozillaStatus is not null) mime.Headers.Add("X-Mozilla-Status", mozillaStatus);
         if (gmailLabels is not null) mime.Headers.Add("X-Gmail-Labels", gmailLabels);
         mime.Body = new TextPart("plain") { Text = "b" };
@@ -488,7 +488,7 @@ public class MimeMessageMapperTests
     {
         // Malformed X-Mozilla-Status -> null -> the legacy "Status:" fallback still applies.
         var mime = new MimeMessage { Subject = "s" };
-        mime.From.Add(new MailboxAddress("A", "a@x.com"));
+        mime.From.Add(new MailboxAddress("A", "a@example.com"));
         mime.Headers.Add("X-Mozilla-Status", "zzzz");
         mime.Headers.Add("Status", "O"); // 'O' (old/seen-but-not-read), no 'R' -> not read
         mime.Body = new TextPart("plain") { Text = "b" };

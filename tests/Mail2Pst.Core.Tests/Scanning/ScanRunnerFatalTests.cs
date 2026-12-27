@@ -35,7 +35,7 @@ public class ScanRunnerFatalTests
     {
         string path = Path.Combine(Path.GetTempPath(), "m2p-fatal-" + Guid.NewGuid() + ".mbox");
         File.WriteAllText(path,
-            "From a@b.com Mon Jan 01 00:00:00 2024\r\nSubject: s\r\n\r\n" + body + "\r\n");
+            "From a@example.com Mon Jan 01 00:00:00 2024\r\nSubject: s\r\n\r\n" + body + "\r\n");
         return path;
     }
 

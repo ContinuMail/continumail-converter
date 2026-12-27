@@ -7,10 +7,8 @@
 @example.org
 @example.test
 
-# Synthetic placeholder domains used throughout the unit-test suite (not real recipients).
-# (Migrating these tests to @example.* would let us drop these two — minor future cleanup.)
-@x.com
-@b.com
+# Name of a server in the made-up profile fixtures/thunderbird-maildir/profile.zip
+maria@maria.example.com
 
 # Legitimate third-party references that may appear in tracked files
 noreply@github.com
@@ -23,12 +21,6 @@ aksel@visby.it
 
 # Deliberate near-miss content ID in MimeReconstructorTests (not an address).
 image@example.or
-
-# Made-up addresses in the history of the 0.4.0 branch, since replaced in the files.
--parent@example.io
--child@example.io
-bo@blabaer.example.com
-a@b.org
 
 # Content IDs that the converter itself makes for a picture without one (BodyStructureTests, test_fuzz.py). Not addresses.
 image1@generated.continumail

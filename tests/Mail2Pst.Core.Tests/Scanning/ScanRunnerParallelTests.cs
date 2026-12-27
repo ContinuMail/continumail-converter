@@ -54,19 +54,19 @@ public class ScanRunnerParallelTests
     {
         // msg1 valid, msg2 MALFORMED (colon-less header lines -> MimeKit FormatException -> skip), msg3 valid.
         string mbox =
-            "From a@b.com Mon Jan 01 00:00:00 2024\r\n" +
+            "From a@example.com Mon Jan 01 00:00:00 2024\r\n" +
             "From: alice@example.com\r\n" +
             "Subject: Good1\r\n" +
             "\r\n" +
             "hello one\r\n" +
             "\r\n" +
-            "From a@b.com Mon Jan 01 00:00:01 2024\r\n" +
+            "From a@example.com Mon Jan 01 00:00:01 2024\r\n" +
             "ThisLineHasNoColon\r\n" +
             "NeitherDoesThisOne\r\n" +
             "\r\n" +
             "garbage\r\n" +
             "\r\n" +
-            "From a@b.com Mon Jan 01 00:00:02 2024\r\n" +
+            "From a@example.com Mon Jan 01 00:00:02 2024\r\n" +
             "From: alice@example.com\r\n" +
             "Subject: Good3\r\n" +
             "\r\n" +
