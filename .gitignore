@@ -2,47 +2,28 @@ bin/
 obj/
 *.user
 test_output.pst
-.worktrees/
 bench-output/
 takeout-bench.json
-testdata/
-
-# Rust validator (tools/pst-validate) build output — dev tool, never shipped or committed
-/tools/pst-validate/target/
-
-# Local test configs with machine-specific paths — never commit
-fixtures/full-mail-config.json
-fixtures/takeout-test-config.json
-
-# Visual-companion brainstorm artifacts (local only)
-.superpowers/
-
-# Root session-handoff scratch note (local-only)
-/SESSION-HANDOFF.md
-
-# Local manual-test output (PSTs / reports) — never commit
-_manualtest/
-
-# Private dev artifacts — single public-primary repo model (2026-06-18). Kept local on disk,
-# Stryker.NET mutation-testing output (regenerable; the run is driven by the committed
-# tests/Mail2Pst.Core.Tests/stryker-config.json — see documentation/TESTING.md).
 StrykerOutput/
+__pycache__/
+/tools/pst-validate/target/
+/tools/fidelity/out/
 
-# OneDrive-synced, NEVER committed. The .githooks/ leak-check enforces this mechanically.
+# Local development files and generated reports
 docs/
 reviews/
+testdata/
+.claude/
 .claude-memory/
 .rules/
+.superpowers/
+.worktrees/
+_manualtest/
+graphify-out/
+/publish-smoke/
+.graphifyignore
 CLAUDE.md
 todo.md
-/publish-smoke/
-
-# Graphify knowledge-graph output (dev tool; graph.json/report embed repo content incl.
-# private-dir excerpts if misconfigured — never commit) + its local ignore config
-graphify-out/
-.graphifyignore
-.claude/
-
-# Fidelity corpus: results of the last run (tools/fidelity/run.py) and Python caches
-/tools/fidelity/out/
-__pycache__/
+/SESSION-HANDOFF.md
+fixtures/full-mail-config.json
+fixtures/takeout-test-config.json

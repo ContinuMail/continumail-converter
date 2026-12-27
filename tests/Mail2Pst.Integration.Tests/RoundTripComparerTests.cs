@@ -11,10 +11,10 @@ namespace Mail2Pst.Integration.Tests;
 public class RoundTripComparerTests
 {
     private static MailMessage Msg(string id, string subject) =>
-        new() { MessageId = id, Subject = subject, TextBody = "body", From = new MailAddress { Email = "a@b.com" } };
+        new() { MessageId = id, Subject = subject, TextBody = "body", From = new MailAddress { Email = "a@example.com" } };
 
     private static ReadBackMessage Read(string id, string subject) =>
-        new(subject, "a@b.com", Array.Empty<ReadRecipient>(), null, Array.Empty<string>(), true, id, false, false, false, false, Array.Empty<string>());
+        new(subject, "a@example.com", Array.Empty<ReadRecipient>(), null, Array.Empty<string>(), true, id, false, false, false, false, Array.Empty<string>());
 
     [Fact]
     public void AssertRoundTrip_MetadataMismatch_Throws()

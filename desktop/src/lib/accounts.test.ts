@@ -38,7 +38,7 @@ describe("groupByAccount", () => {
 
 describe("sanitizePstName", () => {
   it("strips illegal filename + control chars, keeps @ and .", () => {
-    expect(sanitizePstName('a/b:c*?"<>|@x.com')).toBe("abc@x.com");
+    expect(sanitizePstName('a/b:c*?"<>|@example.com')).toBe("abc@example.com");
   });
   it("trims whitespace and leading/trailing periods", () => {
     expect(sanitizePstName("  ...Mail...  ")).toBe("Mail");

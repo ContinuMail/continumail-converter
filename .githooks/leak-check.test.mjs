@@ -3,7 +3,9 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { scanFiles, isBinaryText } from './leak-check.mjs';
+import { scanFiles, partsOf, isForbiddenPath, PST_DECODE } from './leak-check.mjs';
+import { deflateRawSync, gzipSync } from 'node:zlib';
+import { readFileSync } from 'node:fs';
 
 const NONE = new Set();
 
@@ -77,10 +79,6 @@ test('a real .dk email is flagged (2-letter TLD is caught)', () => {
   assert.ok(v.some((m) => /email/.test(m)));
 });
 
-test('isBinaryText: spaces in text are NOT binary', () => {
-  assert.equal(isBinaryText('From a@b.com with spaces'), false);
-});
-
 test('asset/version filename (128x128@2x.png) is NOT treated as an email', () => {
   const content = '"icons/128x128@2x.png", "deps": "lodash@4.17.21"';
   assert.deepEqual(scanFiles([{ path: 'desktop/src-tauri/tauri.conf.json', content }], NONE), []);
@@ -91,13 +89,92 @@ test('a real .com email is still flagged (asset-TLD skip does not over-broaden)'
     .some((m) => /email/.test(m)));
 });
 
-test('LEAK_CHECK.md is content-exempt (documents the patterns it would otherwise trip)', () => {
-  const content = '- home path like C:/Users/bob and an address a@gmail.com';
-  assert.deepEqual(scanFiles([{ path: 'LEAK_CHECK.md', content }], NONE), []);
+test('only the hook folder is exempt, not a file elsewhere with the same name', () => {
+  assert.equal(scanFiles([{ path: '.githooks/LEAK_CHECK.md', content: 'a@gmail.com' }], NONE).length, 0);
+  assert.equal(scanFiles([{ path: 'LEAK_CHECK.md', content: 'a@gmail.com' }], NONE).length, 1);
 });
 
-test('isBinaryText: a NUL byte marks content binary', () => {
-  assert.equal(isBinaryText('abc\u0000def'), true);
+test('a finding names the line', () => {
+  assert.match(scanFiles([{ path: 'src/x.cs', content: 'one\ntwo\nreal@gmail.com' }], NONE)[0], /src\/x\.cs:3$/);
+});
+
+test('every private entry of .gitignore is a forbidden path', () => {
+  const text = readFileSync(new URL('../.gitignore', import.meta.url), 'utf8').replaceAll('\r', '');
+  const block = text.split('# Local development files and generated reports\n')[1].split('\n\n')[0].split('\n').filter(Boolean);
+  assert.ok(block.length > 10);
+  for (const line of block) {
+    const entry = line.replace(/^\//, '');
+    assert.ok(isForbiddenPath(entry.endsWith('/') ? entry + 'x.md' : entry), entry);
+  }
+});
+
+// ── Files that are not plain text ──
+const found = (name, bytes, allow = NONE) => partsOf(name, bytes).flatMap((p) => p.problem ? [p.problem] : scanFiles([p], allow));
+const utf16 = (s) => Buffer.from(s, 'utf16le');
+const noise = Buffer.from([0, 1, 2, 0, 255, 0]);
+function zip(name, text, { method = 8, flags = 0 } = {}) {
+  const n = Buffer.from(name), raw = Buffer.from(text), data = method === 8 ? deflateRawSync(raw) : raw;
+  const local = Buffer.alloc(30), central = Buffer.alloc(46), end = Buffer.alloc(22);
+  local.writeUInt32LE(0x04034b50, 0); local.writeUInt16LE(method, 8); local.writeUInt16LE(n.length, 26);
+  central.writeUInt32LE(0x02014b50, 0); central.writeUInt16LE(flags, 8); central.writeUInt16LE(method, 10);
+  central.writeUInt32LE(data.length, 20); central.writeUInt32LE(raw.length, 24); central.writeUInt16LE(n.length, 28);
+  end.writeUInt32LE(0x06054b50, 0); end.writeUInt16LE(1, 8); end.writeUInt16LE(1, 10);
+  end.writeUInt32LE(46 + n.length, 12); end.writeUInt32LE(30 + n.length + data.length, 16);
+  return Buffer.concat([local, n, data, central, n, end]);
+}
+function pst(content) {
+  const encode = []; PST_DECODE.forEach((plain, coded) => { encode[plain] = coded; });
+  return Buffer.concat([Buffer.from('!BDN'), noise, Buffer.from(content.map((b) => encode[b]))]);
+}
+
+test('a source file with a zero byte is read', () => {
+  assert.equal(found('src/x.cs', Buffer.from('var a = "\0";\nreal@gmail.com')).length, 1);
+});
+
+test('an address in a binary file is found, as bytes and as UTF-16', () => {
+  assert.equal(found('a.bin', Buffer.concat([noise, Buffer.from('real.person@gmail.com'), noise])).length, 1);
+  assert.equal(found('a.bin', Buffer.concat([noise, utf16('real.person@gmail.com'), noise])).length, 1);
+});
+
+test('a long run of one letter does not stop the check', () => {
+  const start = Date.now();
+  assert.equal(found('a.pst', Buffer.concat([noise, Buffer.alloc(3e6, 71), Buffer.from(' real.person@gmail.com')])).length, 1);
+  assert.ok(Date.now() - start < 10000);
+});
+
+test('a home folder in a binary file is found', () => {
+  assert.equal(found('a.bin', Buffer.concat([noise, utf16('C:\\Users\\bob\\mail'), noise])).length, 1);
+});
+
+test('an address in the encoded text of a PST is found', () => {
+  assert.equal(found('fixtures/a.pst', pst(utf16('real.person@gmail.com'))).length, 1);
+  assert.equal(found('fixtures/a.pst', pst(utf16('real.person@example.com')), new Set(['@example.com'])).length, 0);
+});
+
+test('in a PST an allowed address may touch the next value, another one is still found', () => {
+  const allow = new Set(['@example.com']);
+  assert.equal(found('a.pst', pst(utf16('SMTPanna@example.comSubject')), allow).length, 0);
+  assert.equal(found('a.pst', pst(utf16('SMTPanna@gmail.comSubject')), allow).length, 1);
+});
+
+test('the PST that Outlook made is really read', () => {
+  const text = partsOf('x.pst', readFileSync(new URL('../fixtures/fidelity-native/outlook-eml/input.pst', import.meta.url))).map((p) => p.content).join('\n');
+  assert.ok(text.match(/@example\.(com|net|org)/g).length > 50);
+});
+
+test('an address in a file of a ZIP is found, with the name of the file', () => {
+  for (const method of [0, 8]) assert.match(found('fixtures/a.zip', zip('Mail/Inbox', 'x real.person@gmail.com', { method }))[0], /a\.zip > Mail\/Inbox/);
+  assert.equal(found('a.zip', zip('inner.zip', zip('b.txt', 'real.person@gmail.com'), { method: 0 })).length, 1);
+});
+
+test('an address in a gzip file is found', () => {
+  assert.equal(found('a.gz', gzipSync('x real.person@gmail.com')).length, 1);
+});
+
+test('an archive that cannot be read is not called clean', () => {
+  assert.match(found('a.zip', zip('b.txt', 'x', { flags: 1 }))[0], /cannot look into/);
+  assert.match(found('a.zip', Buffer.from('PK\x03\x04 damaged \0'))[0], /cannot look into/);
+  assert.match(found('a.7z', Buffer.from([0x37, 0x7a, 0xbc, 0xaf, 0x27, 0x1c, 0, 4]))[0], /cannot look into/);
 });
 
 // ── The git side, run against a throwaway repository ──
@@ -202,4 +279,28 @@ test('pre-push: a new branch is scanned from the first commit the remote lacks',
   r.put('old.txt', 'gone'); assert.equal(push(r.commit('clean')), 0);
   r.put('s.txt', LEAK); r.commit('first'); r.put('t.txt', 'clean');
   assert.equal(push(r.commit('second')), 1);
+});
+
+test('range: a leak in a binary file is found', (t) => {
+  const r = repo(t);
+  r.put('a.png', Buffer.concat([noise, Buffer.from(LEAK), noise])); r.commit('add');
+  assert.equal(r.check('--range', `${r.base}..HEAD`).status, 1);
+});
+
+test('on GitHub the output does not repeat the address, here it does', (t) => {
+  const r = repo(t);
+  r.put('s.txt', LEAK); r.put(`${LEAK}.txt`, 'x ' + LEAK); r.commit('add');
+  const run = (CI) => { r.env.CI = CI; return r.check('--range', `${r.base}..HEAD`); };
+  const there = run('true'), here = run('');
+  assert.equal(there.status, 1);
+  assert.match(there.stderr, /s\.txt:1/);
+  assert.doesNotMatch(there.stdout + there.stderr, /private\.person/);
+  assert.match(here.stderr, /private\.person/);
+});
+
+test('tree: every file of a commit is read, also those that did not change', (t) => {
+  const r = repo(t);
+  assert.equal(r.check('--tree', 'HEAD').status, 0);
+  r.put('s.txt', LEAK); r.commit('add'); r.put('b.txt', 'b'); r.commit('other');
+  assert.equal(r.check('--tree', 'HEAD').status, 1);
 });

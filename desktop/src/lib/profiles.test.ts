@@ -7,16 +7,16 @@ const p = (o: Partial<ProfileEntry>): ProfileEntry =>
 
 describe("labels", () => {
   it("one account -> single label", () =>
-    expect(profileAccountLabels(p({ accounts: ["a@x.com"] }))).toEqual(["a@x.com"]));
+    expect(profileAccountLabels(p({ accounts: ["a@example.com"] }))).toEqual(["a@example.com"]));
   it("multiple accounts -> one label each, no collapsing", () =>
-    expect(profileAccountLabels(p({ accounts: ["a@x.com", "b@example.com"] }))).toEqual(["a@x.com", "b@example.com"]));
+    expect(profileAccountLabels(p({ accounts: ["a@example.com", "b@example.com"] }))).toEqual(["a@example.com", "b@example.com"]));
   it("falls back to raw name when no accounts resolved", () =>
     expect(profileAccountLabels(p({ name: "work", accounts: [] }))).toEqual(["work"]));
   it("subtext is name · path", () => expect(profileSubtext(p({ name: "work", path: "/p/w" }))).toBe("work · /p/w"));
 });
 
 describe("filter + note", () => {
-  const list = [p({ name: "a", path: "/a", accounts: ["a@x.com"], convertible: true }),
+  const list = [p({ name: "a", path: "/a", accounts: ["a@example.com"], convertible: true }),
                 p({ name: "default-esr", path: "/esr", convertible: false })];
   it("visible = convertible only", () => expect(visibleProfiles(list).map((x) => x.name)).toEqual(["a"]));
   it("hidden = non-convertible", () => expect(hiddenProfiles(list).map((x) => x.name)).toEqual(["default-esr"]));

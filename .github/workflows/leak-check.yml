@@ -32,3 +32,5 @@ jobs:
           fi
           echo "leak-check range: $RANGE"
           node .githooks/leak-check.mjs --range "$RANGE"
+      - name: Run leak-check over all files
+        run: node .githooks/leak-check.mjs --tree HEAD
