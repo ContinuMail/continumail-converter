@@ -54,6 +54,15 @@ Contributors who prefer may instead complete and return the signed signature blo
 - Follow the existing code style and add tests where the project has them
   (`dotnet test Mail2Pst.sln` for the engine, `cd desktop && npm test` for the GUI).
 - Do not add dependencies under licenses incompatible with GPL-3.0.
+- [Testing](documentation/TESTING.md) says how to run every check.
+
+## Keep private data out
+
+- Turn on the [check for private data](.githooks/LEAK_CHECK.md) in your clone: `git config core.hooksPath .githooks`
+- Use made-up messages and addresses at `example.com`, `example.net` or `example.org`.
+- Remove personal paths, addresses and message content from screenshots and logs before you post them.
+- Never attach a real mailbox, PST file or Thunderbird profile to an issue or a pull request.
+- Your commits show your name and address to everyone. GitHub can give you an [address that hides yours](https://docs.github.com/en/account-and-profile/setting-up-and-managing-your-personal-account-on-github/managing-email-preferences/setting-your-commit-email-address).
 
 ## Trademarks
 

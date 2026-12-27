@@ -68,7 +68,9 @@ Every fault that they find gets a test of its own.
 
 ### On GitHub
 
-Each change runs the .NET tests and a packaged command-line program on Windows, Linux and macOS, the fidelity corpus and the independent reader, the tests of the app, and a check that no private data gets in. Changes to documents alone skip most of it.
+Each change runs the .NET tests and a packaged command-line program on Windows, Linux and macOS, the fidelity corpus, the tests of the app, and the independent PST validation. A change to documents alone skips only the independent PST validation. A separate [check](../.githooks/LEAK_CHECK.md) looks for common signs of private data in every commit.
+
+A red macOS job does not always mean a failed test. GitHub sometimes has no Mac free and cancels the job before a test has run. The log of the job says so.
 
 ## Before a release (by hand)
 
@@ -76,7 +78,8 @@ Each change runs the .NET tests and a packaged command-line program on Windows, 
 2. Open the PST in classic Outlook. Look at folders, texts, pictures, attachments, dates, people, categories, appointments, series, reminders and tasks, and at the photo of a contact.
 3. Import an export into a new Thunderbird profile. Look at the same things there.
 4. Install the app on a clean Windows, install it over the last release, and remove it.
-5. Do the checks below that the release touches.
+5. Build the files for the release with `tools/build-release.ps1`. It stops when one of them contains a folder name of the computer that built it.
+6. Do the checks below that the release touches.
 
 ## Classic Outlook metadata check on Windows
 
