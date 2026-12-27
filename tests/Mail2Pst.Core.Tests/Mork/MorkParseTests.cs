@@ -99,7 +99,7 @@ public class MorkParseTests
     [Fact]
     public void Parse_ColumnDict_MarkerPrecededByCharsetCell_StillRecognisedAsColumnDict()
     {
-        // Regression for I-1: a column dict where the charset cell (f=iso-8859-1)
+        // Regression: a column dict where the charset cell (f=iso-8859-1)
         // appears BEFORE the <(a=c)> marker. The dict must still be classified as a
         // column dict so that scope/kind/column atom defs are placed in the column map.
         // Format: < (f=iso-8859-1) <(a=c)> (80=…scope…)(96=…kind…)(88=flags) >
@@ -118,7 +118,7 @@ public class MorkParseTests
     [Fact]
     public void Parse_ColumnDict_MarkerPrecededByHexIdAtom_StillRecognisedAsColumnDict()
     {
-        // Regression for the Kimi review: a column dict where a hex-id atom definition
+        // Regression: a column dict where a hex-id atom definition
         // (80=…scope…) appears BEFORE the <(a=c)> marker. The old "stop at first hex-id"
         // heuristic in PeekIsColumnMarker returned false here, routing 80/96/88 into the
         // VALUE map, so resolving the table scope ^80 in the COLUMN map threw.
@@ -137,7 +137,7 @@ public class MorkParseTests
     [Fact]
     public void Parse_SameTableIdDifferentScopes_KeptDistinct()
     {
-        // Regression for the real-profile BUG-1: Thunderbird reuses a small table id across
+        // Regression, seen in a real profile: Thunderbird reuses a small table id across
         // DIFFERENT scopes — the msgs table {1:^80} and the dbfolderinfo table {1:^9F} both use
         // id "1". Mork identity is (id, scope), so they are DISTINCT tables. The dbfolderinfo
         // statement appears LATER in the file; if the assembler keys tables by id alone it

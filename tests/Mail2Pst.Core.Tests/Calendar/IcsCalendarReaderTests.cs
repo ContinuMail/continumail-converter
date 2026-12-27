@@ -49,7 +49,7 @@ public class IcsCalendarReaderTests
         Assert.Equal((Micros(2027, 3, 10, start), zone, Micros(2027, 3, 10, end)), (row.EventStart!.Value, row.EventStartTz, row.EventEnd!.Value));
     }
 
-    /// <summary>Thunderbird 162 counts on from a time that no clock has (odd.py), and shows the whole file.</summary>
+    /// <summary>Thunderbird 162 counts on from a time that no clock has, and shows the whole file.</summary>
     [Theory]
     [InlineData("20260105T240000Z", "2026-01-06T00:00:00", "UTC")]
     [InlineData("20260105T095960Z", "2026-01-05T10:00:00", "UTC")]

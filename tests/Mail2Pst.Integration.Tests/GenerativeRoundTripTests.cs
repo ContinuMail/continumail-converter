@@ -128,15 +128,14 @@ public class GenerativeRoundTripTests
             };
             var (_, report) = RoundTripHarness.Convert(config, outDir);
 
-            // EMPIRICALLY PINNED (Slice 3b Task 2, 2026-07-10): 2 complete messages + 1 truncated tail
+            // EMPIRICALLY PINNED (2026-07-10): 2 complete messages + 1 truncated tail
             // were written; the PRODUCTION convert path parsed all 3 (MimeKit's entity parser accepts
             // the truncated fragment as a malformed-but-parseable final message) — ConvertedCount == 3,
             // Skipped.Count == 0, no skip recorded. Per-message mid-body truncation is therefore NOT a
             // reliable convert-level skip signal; the reliable skip paths remain oversized-message
-            // (parser-level, Slice-1 coverage) and whole-source IOException. Per the Slice 3b Task 2
-            // brief's verify gate, this PARSED outcome means the adjusted-truth corruption case (Step 4)
-            // is deliberately NOT wired into the generative oracle for this shape — the generative clean
-            // round-trip (Task 1) remains the delivered oracle.
+            // (parser-level, see MboxParserOversizedTests) and whole-source IOException. So a truncated
+            // tail is deliberately NOT part of the generated profiles: with their counts adjusted for a
+            // skip that does not happen they would be wrong. Those profiles have complete messages only.
             Assert.Equal(3, report.ConvertedCount);
             Assert.Empty(report.Skipped);
         }
@@ -145,7 +144,7 @@ public class GenerativeRoundTripTests
 
     // Pure unit test of GenerativeTruth's adjusted-truth arithmetic (written - skips). No conversion or
     // Rust reader — runs in normal CI. Covers GeneratedProfileCounts.FromAttempted + the non-empty
-    // perSourcePathSkips path, which the PARSED verify-gate outcome otherwise leaves unexercised.
+    // perSourcePathSkips path, which no conversion here exercises, because the truncated message is parsed.
     [Fact]
     public void GenerativeTruth_BuildExpected_SubtractsExpectedSkips()
     {
@@ -178,7 +177,7 @@ public class GenerativeRoundTripTests
 
     // Aggregate per-folder counts from the INDEPENDENT reader across all output parts, then assert
     // every expected path matches exactly and no unexpected folder appears (except known zero-count
-    // store folders). Extracted here so the corruption case (Task 2) reuses the exact comparison.
+    // store folders).
     private static void AssertIndependentCountsMatch(
         IReadOnlyList<string> outputs, Dictionary<string, int> expected)
     {

@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Aksel Visby (ContinuMail)
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// ACCESSOR NOTES (proven during spike, 2026-06-17):
+// ACCESSOR NOTES (checked 2026-06-17 by the test below):
 //
 // READ-ONLY accessors (properties that are getter+setter or getter-only on MessageObject):
 //   note.Subject                   — OK (getter on MessageObject.Properties.cs via PidTagSubject)
@@ -91,7 +91,7 @@ public class ReadBackSpikeTests
                         string? mid = note.PC.GetStringProperty(PropertyID.PidTagInternetMessageId);
                         if (!string.IsNullOrEmpty(mid)) sawMessageId = true;
 
-                        // recipients (the gating unknown)
+                        // recipients
                         // NOTE: GetRecipient() populates EmailAddress and DisplayName from the recipients TC,
                         // but does NOT read PidTagRecipientType — RecipientType is always the struct default (To).
                         // Read the actual type via note.RecipientsTable.GetInt32Property(r, PidTagRecipientType).

@@ -179,7 +179,7 @@ public sealed class MorkTokenizer
 
     // -------------------------------------------------------------------------
     // Group marker: @$${<hexid>{@  (GroupStart)  or  @$$}<hexid>}@  (GroupCommit)
-    // Grammar (from Task-0 spike):
+    // Grammar (from real .msf files):
     //   GroupStart  = @$${  <hexid>  {@
     //   GroupCommit = @$$}  <hexid>  }@
     //   GroupAbort  = @$$}~~}@   (or @$$!  <hexid>  !@, not seen in the wild)

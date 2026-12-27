@@ -80,7 +80,7 @@ public sealed record ParsedAttachment(
 }
 
 // ---------------------------------------------------------------------------
-// ICalTextParser — first slice: ParseRecurrence.
+// ICalTextParser: recurrence rules, attendees, alarms and attachments.
 // ---------------------------------------------------------------------------
 
 public static class ICalTextParser

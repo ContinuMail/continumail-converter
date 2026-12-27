@@ -20,7 +20,7 @@ namespace Mail2Pst.Core.Writing;
 /// for series masters).
 /// </summary>
 /// <remarks>
-/// MAPI recipe ground-truthed from a real Outlook appointment export (Task 0, 2026-06-30).
+/// The properties are taken from an appointment that Outlook itself exported (2026-06-30).
 /// Key decisions:
 /// <list type="bullet">
 ///   <item>Timezone via <c>SetOriginalTimeZone(tz)</c> — only when a resolved zone is available;
@@ -29,7 +29,8 @@ namespace Mail2Pst.Core.Writing;
 ///         never hits the Win32 system-TZ fallback.</item>
 ///   <item>Reminder uses a MINUTES-BEFORE DELTA (<c>PidLidReminderDelta</c>) + derived signal time —
 ///         unlike tasks, which use an absolute reminder instant.</item>
-///   <item><c>PidLidMeetingStatus</c> is intentionally NOT set: absent in the Task 0 dump for plain appointments.</item>
+///   <item>A plain appointment gets no meeting status, as in Outlook's export. <c>PidLidAppointmentStateFlags</c> is only
+///         written for a meeting (at least one attendee) or a cancelled event.</item>
 ///   <item>Common fields (body, categories, reminder, attendees) run for BOTH single and recurring paths.</item>
 /// </list>
 /// The caller must call <see cref="PSTFile.BeginSavingChanges"/> before this method
@@ -87,7 +88,7 @@ public sealed class AppointmentWriter
         appt.BusyStatus = (BusyStatus)busy;
 
         // PidLidPrivate (PSETID_Common 0x8506): coupled to Sensitivity==2 only.
-        // Confidential (3) intentionally does NOT set it — matches Outlook ground truth (Task 0 dump).
+        // Confidential (3) intentionally does NOT set it — matches Outlook's own export.
         appt.IsPrivate = sensitivity == 2;
 
         // Static-tag props (same pattern as TaskWriter)
@@ -137,12 +138,12 @@ public sealed class AppointmentWriter
     internal static void NeverSent(PropertyContext pc) { foreach (PropertyID id in SendingTimes) pc.RemoveProperty(id); }
 
     // -----------------------------------------------------------------------
-    // Recurrence helpers (Task 3)
+    // Recurrence helpers
     // -----------------------------------------------------------------------
 
     /// <summary>
     /// Resolves the Windows timezone for blob writing from <see cref="AppointmentRecord.OriginatingTimeZoneId"/>.
-    /// Deterministic and silent — the mapper (Task 2) already warned on unmappable zones.
+    /// Deterministic and silent — the mapper already warned on unmappable zones.
     ///
     /// Resolution order:
     /// <list type="number">
@@ -151,7 +152,7 @@ public sealed class AppointmentWriter
     ///   <item>Id equals "UTC" (case-insensitive) → <see cref="TimeZoneInfo.Utc"/>.</item>
     ///   <item>IANA id → <see cref="TimeZoneInfo.TryConvertIanaIdToWindowsId"/> → <see cref="TimeZoneInfo.FindSystemTimeZoneById"/>.</item>
     ///   <item>Already-Windows id → <see cref="TimeZoneInfo.FindSystemTimeZoneById"/>.</item>
-    ///   <item>Any failure → <see cref="TimeZoneInfo.Utc"/> (last-resort safety guard, no warning).</item>
+    ///   <item>Any failure → <see cref="AppointmentRecord.TimeZone"/>, the zone that the mapper found, else <see cref="TimeZoneInfo.Utc"/> (no warning).</item>
     /// </list>
     /// </summary>
     internal static TimeZoneInfo? ResolveWindowsZone(AppointmentRecord a)
@@ -196,8 +197,8 @@ public sealed class AppointmentWriter
 
     /// <summary>
     /// Applies the recurrence pattern to the series master.
-    /// Field mapping is ground-truthed against the Task 0 vendor blob tests
-    /// (<see cref="Vendor.RecurringAppointmentBlobTests"/>).
+    /// The field mapping is that of the blobs from Outlook 16 in the test class
+    /// <c>RecurringAppointmentBlobTests</c>.
     /// </summary>
     private static void ApplyRecurrence(RecurringAppointment ra, RecurrenceSpec s, int durationMinutes)
     {
@@ -261,14 +262,14 @@ public sealed class AppointmentWriter
     }
 
     // -----------------------------------------------------------------------
-    // Deletion helpers (Task 4)
+    // Deletion helpers
     // -----------------------------------------------------------------------
 
     /// <summary>
     /// Populates <see cref="RecurringAppointment.DeletedInstanceDates"/> from
     /// <see cref="AppointmentRecord.DeletedOccurrences"/> (EXDATE lines).
-    /// De-duplicates via <paramref name="deletedDates"/>: Task 5 passes the same set to
-    /// <c>ApplyExceptions</c> so an EXDATE and an override on the same day don't create two entries.
+    /// De-duplicates via <paramref name="deletedDates"/>: the caller passes the same set to
+    /// <c>ApplyExceptions</c>, so an EXDATE and an override on the same day don't create two entries.
     /// </summary>
     private static void ApplyDeletions(RecurringAppointment ra, AppointmentRecord a,
         out HashSet<DateTime> deletedDates)
@@ -282,7 +283,7 @@ public sealed class AppointmentWriter
     /// Adds a single zone-local day-start to <see cref="RecurringAppointment.DeletedInstanceDates"/>,
     /// guarded by <paramref name="seen"/> to prevent duplicates.
     /// The date is stored with <see cref="DateTimeKind.Unspecified"/> so the vendored serializer
-    /// writes it verbatim as a zone-local wall-clock value (confirmed Task 0).
+    /// writes it verbatim as a zone-local wall-clock value, as Outlook stores it.
     /// </summary>
     private static void AddDeletedDate(RecurringAppointment ra, HashSet<DateTime> seen, DateTime localDate)
     {
@@ -291,7 +292,7 @@ public sealed class AppointmentWriter
     }
 
     // -----------------------------------------------------------------------
-    // Exception helpers (Task 5)
+    // Exception helpers
     // -----------------------------------------------------------------------
 
     /// <summary>
@@ -303,8 +304,10 @@ public sealed class AppointmentWriter
     ///     (count-equality invariant:
     ///     <c>ExceptionList.Count == ModifiedInstanceDates.Count</c>;
     ///     <c>ModifiedInstanceDates.Count ≤ DeletedInstanceDates.Count</c>).
-    /// PR7a encodes Subject / StartEnd / Location / BusyStatus changes only; other changed fields
-    /// are warned at MAP time (Task 2 <c>ToException</c>) and silently ignored here.
+    /// The blob gets the changed subject, times, location, busy status, reminder, all-day flag, meeting state and
+    /// "has files", and a flag for a changed text. The attachment also gets the text, importance, people and files
+    /// (<c>WriteChanges</c>). A changed date that Outlook cannot keep in the series is not in
+    /// <see cref="AppointmentRecord.Exceptions"/>: <c>CalendarEventMapper</c> makes it an appointment of its own and warns.
     /// </summary>
     /// <param name="zone">With the rules of every year. Outlook reads the clock time of a changed date by the rule of the year of that date, and not by the one that is stored with the series.</param>
     private static void ApplyExceptions(PSTFile file, RecurringAppointment ra, AppointmentRecord master,
@@ -520,7 +523,7 @@ public sealed class AppointmentWriter
     /// <param name="series">The people of the series. Outlook adds them to those of a date, with the answer to the series, unless a row says otherwise.</param>
     private static List<MessageRecipient> Recipients(AppointmentAttendee? organizer, IReadOnlyList<AppointmentAttendee> attendees, IReadOnlyList<AppointmentAttendee>? series = null)
     {
-        // Recipient rows — Task 0 CONFIRMED the organizer is a MeetingOrganizer-flagged To row
+        // Recipient rows — in Outlook's own export the organizer is a MeetingOrganizer-flagged To row
         // (isOrganizer:true sets RecipientFlags.MeetingOrganizer) AND attendees are To/Cc/Bcc.
         // AddRecipients also builds PidTagDisplayTo/Cc/Bcc automatically.
         var recipients = new List<MessageRecipient>();

@@ -8,7 +8,7 @@ using Xunit.Abstractions;
 namespace Mail2Pst.Core.Tests.Writing;
 
 /// <summary>
-/// PR6 Task 2 gate: proves that MessageRecipient.ResponseStatus round-trips through
+/// Proves that MessageRecipient.ResponseStatus round-trips through
 /// AddRecipient → GetRecipient (PidTagRecipientTrackStatus), and that PidLidResponseStatus
 /// resolves in the named-property map.
 /// </summary>

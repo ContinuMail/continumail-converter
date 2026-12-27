@@ -54,7 +54,7 @@ public class CategoryListFaiWriterTests
     /// (0x08), not NID_TYPE_NORMAL_MESSAGE (0x04). With the wrong type it reports
     /// "Associated Contents Table has a bad RowID", ejects the FAI, and orphan-recovers it as a
     /// NORMAL message ("Message flags shouldn't have MSGFLAG_ASSOCIATED") — RepairRequired
-    /// (2026-07-07 scanpst root-cause, real-corpus follow-up).
+    /// (observed 2026-07-07).
     /// </summary>
     [Fact]
     public void Stamp_fai_node_has_assoc_message_nid_type()
@@ -107,9 +107,9 @@ public class CategoryListFaiWriterTests
         finally { if (File.Exists(path)) File.Delete(path); }
     }
 
-    // Owner kill-gate artifact: writes a never-default PST containing ONE mail item categorized
+    // Makes a file to look at in Outlook: a never-default PST containing ONE mail item categorized
     // "Meeting" plus a baked CategoryList FAI (Meeting = yellow, OlCategoryColor 5 -> xml color 4).
-    // Skipped by default; run explicitly to regenerate the artifact for the manual render gate.
+    // Skipped by default; run explicitly to make the file again.
     [Fact(Skip = "Owner kill-gate artifact generator; run manually")]
     public void GENERATE_gate_pst()
     {

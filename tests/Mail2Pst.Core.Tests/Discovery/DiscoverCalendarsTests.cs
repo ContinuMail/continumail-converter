@@ -151,7 +151,7 @@ public class DiscoverCalendarsTests
     }
 
     /// <summary>
-    /// Pre-merge review #9: a calendar whose Thunderbird name contains a folder-invalid character
+    /// A calendar whose Thunderbird name contains a folder-invalid character
     /// (e.g. "Home / Work") must still yield a VALID synthesized folder path. Before the fix the raw
     /// name flowed into ["Calendars", name] and ConfigValidator hard-failed, aborting the ENTIRE
     /// conversion (mail + all other calendars). DisplayName keeps the real name; the folder leaf is sanitized.

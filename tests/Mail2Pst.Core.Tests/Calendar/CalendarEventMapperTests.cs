@@ -703,7 +703,7 @@ public class CalendarEventMapperTests
     }
 
     // -----------------------------------------------------------------------
-    // Recurrence (PR7a Task 2)
+    // Recurrence
     // -----------------------------------------------------------------------
 
     [Fact]
@@ -924,7 +924,7 @@ public class CalendarEventMapperTests
     }
 
     // -----------------------------------------------------------------------
-    // I1: bare FREQ=WEEKLY with no BYDAY must default to DTSTART weekday (RFC 5545)
+    // Bare FREQ=WEEKLY with no BYDAY must default to DTSTART weekday (RFC 5545)
     // -----------------------------------------------------------------------
 
     [Fact]
@@ -1003,7 +1003,7 @@ public class CalendarEventMapperTests
     }
 
     // -----------------------------------------------------------------------
-    // Yearly recurrence — offset-range guard (finding 1 follow-up tests)
+    // Yearly recurrence — offset-range guard
     // -----------------------------------------------------------------------
 
     [Fact]
@@ -1042,7 +1042,7 @@ public class CalendarEventMapperTests
     }
 
     // -----------------------------------------------------------------------
-    // Mapper-level timezone integration (finding 2)
+    // Mapper-level timezone integration
     // -----------------------------------------------------------------------
 
     [Fact]

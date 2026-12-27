@@ -36,7 +36,7 @@ public sealed class MsfEnrichmentResult
 
 /// <summary>
 /// Joins .msf rows to MailMessages by place in the file, else by normalized Message-ID, and applies the
-/// .msf's authoritative flags, junk, and tags. Pure; no I/O or file pairing (SP4b wires that).
+/// .msf's authoritative flags, junk, and tags. Pure; no I/O or file pairing (discovery pairs the files, the conversion reads them).
 /// </summary>
 public static class MsfEnricher
 {

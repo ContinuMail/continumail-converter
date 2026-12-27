@@ -480,7 +480,7 @@ internal sealed class BodyMapper(Func<MimeEntity, MailAttachment?> addFile, Func
     }
 
     // The files that Outlook shows as a picture in the text. It takes the first that fits, by the ID in any letters or by
-    // the location as it is written (inline-picture-not-shown.md). Any other file must stay in the list of files.
+    // the location as it is written. Any other file must stay in the list of files.
     // AnySpelling: all that the text means, also when Outlook does not find or draw them.
     private HashSet<MailAttachment> Shown(IEnumerable<string> html, bool anySpelling)
     {

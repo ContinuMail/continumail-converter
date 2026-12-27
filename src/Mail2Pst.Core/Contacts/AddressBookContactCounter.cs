@@ -17,7 +17,7 @@ public static class AddressBookContactCounter
             return book.Format switch
             {
                 "thunderbird-sqlite" => CountSqlite(book.Path),
-                _ => null, // .mab count deferred — shown as unknown, still convertible
+                _ => null, // .mab is not counted — shown as unknown, still convertible
             };
         }
         catch

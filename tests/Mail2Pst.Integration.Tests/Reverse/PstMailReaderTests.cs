@@ -164,7 +164,7 @@ public class PstMailReaderTests
         finally { Directory.Delete(dir, true); }
     }
 
-    // A star is a native flag, so the categories hold only the real tags. This also covers M2 (In-Reply-To / References recovery).
+    // A star is a native flag, so the categories hold only the real tags. This also covers the recovery of In-Reply-To / References.
     [Fact]
     public void Read_MessageWithCategoriesFlagAndThreading_RecoversAll()
     {

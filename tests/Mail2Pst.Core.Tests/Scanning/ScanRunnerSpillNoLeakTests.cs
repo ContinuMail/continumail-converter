@@ -20,10 +20,10 @@ namespace Mail2Pst.Core.Tests.Scanning;
 [CollectionDefinition("ScanNoLeakSerial", DisableParallelization = true)]
 public class ScanNoLeakSerialCollection { }
 
-// Memory-safety regression for the parallel byte-range scan (Plan 2): a scan that
+// Memory-safety regression for the parallel byte-range scan: a scan that
 // spills (large messages) must leave NO `mail2pst-raw-*` temp files behind — every
 // per-message spill buffer is disposed (the `using` in ScanRange/Parse) — and the
-// spill must not alter results. Codifies the Task-8 manual check as an automated guard.
+// spill must not alter results.
 [Collection("ScanNoLeakSerial")]
 public class ScanRunnerSpillNoLeakTests
 {

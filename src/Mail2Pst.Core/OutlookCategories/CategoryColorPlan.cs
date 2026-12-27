@@ -11,7 +11,7 @@ namespace Mail2Pst.Core.OutlookCategories;
 /// <summary>
 /// Builds the colour-import candidate list from a profile's prefs.js tag names + colours, optionally
 /// merged with calendar category colours. Candidate set = the five built-in $labelN keys plus every key
-/// seen in names/colours. Name resolution matches the E4 resolver (prefs name -> built-in $labelN default
+/// seen in names/colours. Name resolution follows PrefsJsTagResolver (prefs name -> built-in $labelN default
 /// -> key). Colour = prefs .color -> built-in default for $labelN -> none. Names are validated against
 /// Outlook rules. Merge precedence: a coloured mail tag wins; an uncoloured mail tag is upgraded in place
 /// (list position kept) by a coloured calendar category of the same name; a calendar-only name is

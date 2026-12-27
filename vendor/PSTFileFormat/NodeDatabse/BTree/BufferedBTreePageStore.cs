@@ -202,7 +202,7 @@ namespace PSTFileFormat
             }
         }
 
-        /// <summary>Measurement-only [§7]. Page-buffer residency: every BTree page is a fixed Page.Length (512 B).
+        /// <summary>Measurement-only. Page-buffer residency: every BTree page is a fixed Page.Length (512 B).
         /// Read-only: never evicts. All of this is "pinned" in the durable-memory report.</summary>
         internal (int count, long bytes, long pending) PageBufferResidencyForTest()
         {

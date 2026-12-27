@@ -289,7 +289,7 @@ public class MsfMessageReaderTests
     [Fact]
     public void Read_MessageId_Verbatim_NoAngleBracketNormalization()
     {
-        // Bare id (no angle brackets) is preserved exactly — SP3 owns normalization for joining.
+        // Bare id (no angle brackets) is preserved exactly — MsfJoinIndex normalizes it for joining.
         MsfMessage m = Assert.Single(
             MsfMessageReader.Read(MsgsDoc(Row("1", ("message-id", "abc@host")))).Messages);
         Assert.Equal("abc@host", m.MessageId);
@@ -336,7 +336,7 @@ public class MsfMessageReaderTests
     public void Read_NoReconciliation_ConflictingSignals_AllPreservedIndependently()
     {
         // flags has LabelsMask bits set AND legacy label=3 AND $label1 keyword AND NonJunk AND junkscore=100.
-        // SP2 must keep them all, independently — no cross-derivation, no suppression.
+        // The reader must keep them all, independently — no cross-derivation, no suppression.
         MsfMessage m = Assert.Single(MsfMessageReader.Read(MsgsDoc(Row("1",
             ("flags", "2000000"),                 // a bit inside LabelsMask (0x0E000000)
             ("label", "3"),
@@ -389,9 +389,9 @@ public class MsfMessageReaderTests
     [Fact]
     public void Read_ParseStringSmoke_InterpretsMsgsTableCells()
     {
-        // End-to-end through the real SP1 parser (production consumes MorkReader output).
+        // End-to-end through the real Mork parser (production consumes MorkReader output).
         // NOTE: in Mork, '$' starts a $XX hex escape, so a LITERAL '$' in a value is encoded $24
-        // ('$' == 0x24). Thus on-disk keywords "$label1 work" are written "$24label1 work"; SP2 sees
+        // ('$' == 0x24). Thus on-disk keywords "$label1 work" are written "$24label1 work"; the reader sees
         // the decoded "$label1 work". (A raw "$label1" in Mork source would throw MorkFormatException
         // "Malformed $XX hex escape" — that is why the direct-construction tests above bypass parsing.)
         const string columnDict =

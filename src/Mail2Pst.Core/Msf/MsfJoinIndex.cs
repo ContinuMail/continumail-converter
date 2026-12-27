@@ -39,7 +39,7 @@ internal sealed class MsfJoinIndex
         {
             string? key = MessageIdNormalizer.NormalizeForJoin(m.MessageId);
             if (key is null || onlyByPlace?.Invoke(m) == true) continue;
-            // On a duplicate, drop the first-seen entry too so _byId and _dup stay consistent (SP3 rule).
+            // On a duplicate, drop the first-seen entry too so _byId and _dup stay consistent.
             if (!byId.TryAdd(key, m)) { byId.Remove(key); dup.Add(key); }
         }
         var index = new MsfJoinIndex(byId, dup);

@@ -34,7 +34,7 @@ internal static class ConvertInput
 
     internal static ConvertResolution Resolve(string[] args)
     {
-        // Reject unknown options and stray positional arguments (spec §5.1) before interpreting flags.
+        // Reject unknown options and stray positional arguments before interpreting flags.
         string? argError = ValidateKnownArgs(args);
         if (argError is not null)
             return new(null, null, null, argError);

@@ -9,9 +9,9 @@ using Xunit;
 
 namespace Mail2Pst.Core.Tests.PSTFileFormat;
 
-// Gating spike for Phase-2 attachment streaming (spec §8). Fail-closed: any tripped assertion
-// means Target A needs a different design. Operates at the DataTree level inside one
-// BeginSavingChanges() window; the round-trip test (Task 4) closes the loop via reopen.
+// What streaming a large attachment needs from DataTree: leaves can be written and evicted in batches
+// while the spine stays in memory. Operates at the DataTree level inside one BeginSavingChanges()
+// window; StreamAppend_RoundTrips_AcrossSpineTransitions closes the loop via reopen.
 public class DataTreeStreamingSpikeTests : IDisposable
 {
     private readonly string _path = Path.Combine(Path.GetTempPath(), $"m2p-spike-{Guid.NewGuid():N}.pst");
@@ -132,7 +132,7 @@ public class DataTreeStreamingSpikeTests : IDisposable
     }
 
     [Fact]
-    public void NaiveSaveChanges_ReallocatesSpine_DemonstratingWhyFlushIsMandatory()  // [A2] fail-closed contrast
+    public void NaiveSaveChanges_ReallocatesSpine_DemonstratingWhyFlushIsMandatory()  // the contrast to the test above
     {
         var file = NewStore();
         var tree = new DataTree(file);
@@ -171,7 +171,7 @@ public class DataTreeStreamingSpikeTests : IDisposable
     }
 
     [Fact]
-    public void ReadDataLeafWithoutCaching_ReturnsBytes_WithoutRepopulatingBuffer()  // [A12]
+    public void ReadDataLeafWithoutCaching_ReturnsBytes_WithoutRepopulatingBuffer()
     {
         var file = NewStore();
         var tree = new DataTree(file);
@@ -192,7 +192,7 @@ public class DataTreeStreamingSpikeTests : IDisposable
 
     [Theory]
     [InlineData(20_000)]        // DataBlock -> XBlock
-    [InlineData(8_347_696)]     // exactly 1021 * 8176 — boundary at the XBlock -> XXBlock transition [R3:NEW-02]
+    [InlineData(8_347_696)]     // exactly 1021 * 8176 — boundary at the XBlock -> XXBlock transition
     [InlineData(9_000_000)]     // XXBlock, non-8176-aligned tail
     public void StreamAppend_RoundTrips_AcrossSpineTransitions(int length)
     {
@@ -207,14 +207,14 @@ public class DataTreeStreamingSpikeTests : IDisposable
             {
                 tree.AppendData(src, payload.Length);
             }
-            Assert.Equal(0, tree.PendingWriteCountForTest);    // [C1] spine + all leaves flushed, nothing pending [R3]
+            Assert.Equal(0, tree.PendingWriteCountForTest);    // spine + all leaves flushed, nothing pending
             rootBid = tree.RootBlock.BlockID.Value;
             file.EndSavingChanges();
             file.CloseFile();
             _file = null;
         }
 
-        // --- read phase (reopen) --- PSTFile has no IDisposable; close via try/finally [R3:F2]
+        // --- read phase (reopen) --- PSTFile has no IDisposable; close via try/finally
         var file2 = new global::PSTFileFormat.PSTFile(_path, FileAccess.Read, WriterCompatibilityMode.Outlook2007RTM);
         try
         {
@@ -228,11 +228,10 @@ public class DataTreeStreamingSpikeTests : IDisposable
         }
     }
 
-    // Extended in Task 6 to three sizes (9 / 18 / 36 MB) to prove the post-drain residency is
-    // constant across sizes — not just a single-point check. The existing 9 MB case is kept
-    // so the Theory is a strict superset of the former Fact.
+    // Three sizes (9 / 18 / 36 MB) prove that the post-drain residency is constant across sizes —
+    // not just a single-point check.
     [Theory]
-    [InlineData(9_000_000)]    // ~1100 leaves — XXBlock territory (original single-Fact coverage)
+    [InlineData(9_000_000)]    // ~1100 leaves — XXBlock territory
     [InlineData(18_000_000)]   // ~2200 leaves — 2× size: buffer must stay constant, not scale with size
     [InlineData(36_000_000)]   // ~4400 leaves — 4× size: confirms O(1) post-drain residency at scale
     public void StreamAppend_KeepsBufferBounded_IndependentOfAttachmentSize(int length)  // peak-memory intent
@@ -245,14 +244,14 @@ public class DataTreeStreamingSpikeTests : IDisposable
         }
         // After AppendData's final drain only tail + preceding + spine (~5) remain resident,
         // independent of attachment size. (Mid-stream PEAK is ~one 8 MB batch of leaves — the
-        // bounded "+ batch" term in spec §1; this end-state check proves the drain reclaims it
-        // across all three sizes.) [R3:F1]
+        // batch size in DataTree.AppendData; this end-state check proves the drain reclaims it
+        // across all three sizes.)
         Assert.True(tree.BufferedBlockCountForTest < 16,
             $"buffer not bounded after drain: {tree.BufferedBlockCountForTest} resident blocks (length={length})");
     }
 
     [Fact]
-    public void Streaming_DoesNotReallocateSpine_AcrossManyBatches()  // [A2]
+    public void Streaming_DoesNotReallocateSpine_AcrossManyBatches()
     {
         var file = NewStore();
         var tree = new DataTree(file);
@@ -260,7 +259,7 @@ public class DataTreeStreamingSpikeTests : IDisposable
 
         using (var src = new MemoryStream(MakeBytes(9_000_000, 13), writable: false))
         {
-            tree.AppendData(src, 9_000_000);            // many 8 MB-batch boundaries
+            tree.AppendData(src, 9_000_000);            // one 8 MB batch boundary, then the final drain
         }
         long spineReallocs = tree.BlockReallocationsForTest - before;
 
@@ -270,7 +269,7 @@ public class DataTreeStreamingSpikeTests : IDisposable
     }
 
     [Fact]
-    public void EveryPersistedInteriorLeaf_IsFull8176_NoPartialInteriorBlock()  // [R2:M4] — round-trip alone is vacuous
+    public void EveryPersistedInteriorLeaf_IsFull8176_NoPartialInteriorBlock()  // a round trip alone would not show it
     {
         var file = NewStore();
         var tree = new DataTree(file);
@@ -279,14 +278,14 @@ public class DataTreeStreamingSpikeTests : IDisposable
             tree.AppendData(src, 9_000_000);
         }
         // Read interior leaf BIDs from the in-memory spine WITHOUT GetDataBlock (which re-caches evicted
-        // leaves via GetBlock, violating [A12]); assert each BBT-recorded length == 8176. [R3:F3]
+        // leaves via GetBlock); assert each BBT-recorded length == 8176.
         var interiorBids = InteriorLeafBids(file, tree);
         Assert.NotEmpty(interiorBids);
         foreach (ulong bid in interiorBids)
         {
             var entry = file.FindBlockEntryByBlockID(bid);
             Assert.NotNull(entry);
-            Assert.Equal(DataBlock.MaximumDataLength, (int)entry.cb);   // cb is ushort (BlockBTreeEntry.cs:19) [R3]
+            Assert.Equal(DataBlock.MaximumDataLength, (int)entry.cb);   // cb is ushort
         }
     }
 
@@ -301,7 +300,7 @@ public class DataTreeStreamingSpikeTests : IDisposable
         Assert.Throws<System.OperationCanceledException>(() => tree.AppendData(src, 9_000_000, cts.Token));
     }
 
-    // Every leaf BID except the final (tail) leaf, read from the live spine without re-caching. [R3:F3]
+    // Every leaf BID except the final (tail) leaf, read from the live spine without re-caching.
     private static System.Collections.Generic.List<ulong> InteriorLeafBids(global::PSTFileFormat.PSTFile file, DataTree tree)
     {
         var bids = new System.Collections.Generic.List<ulong>();

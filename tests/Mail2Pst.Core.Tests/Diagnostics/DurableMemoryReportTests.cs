@@ -26,7 +26,7 @@ public class DurableMemoryReportTests
     public void Classification_EvictableLeafDominant_WhenRatioAtOrAboveHalf()
     {
         var r = Report(new FamilyResidency("blockBuffer", 1, 1000, 0, 600, 400));
-        Assert.Equal("evictable-leaf-dominant", r.Classification);   // >= 0.50 -> warrants follow-up prune spec
+        Assert.Equal("evictable-leaf-dominant", r.Classification);   // >= 0.50
     }
 
     [Fact]

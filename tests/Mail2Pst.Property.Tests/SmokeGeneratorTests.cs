@@ -6,9 +6,9 @@ using Xunit;
 
 namespace Mail2Pst.Property.Tests;
 
-// Proves the CsCheck dependency resolves and its Sample API works in this project before the real
-// generators are built. If the exact Sample/Gen syntax differs in the installed CsCheck version,
-// fix it HERE first — the rest of the slice depends on it.
+// Proves the CsCheck dependency resolves and its Sample API works in this project, apart from the
+// real generators. If the exact Sample/Gen syntax differs in the installed CsCheck version,
+// fix it HERE first — the other property tests depend on it.
 public class SmokeGeneratorTests
 {
     [Fact]

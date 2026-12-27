@@ -46,7 +46,7 @@ public class ScanRunnerParallelTests
         finally { File.Delete(path); }
     }
 
-    // [R4] Blocker-1 guard: a skipped message must keep the RAW ordinal for both its #N identifier and the
+    // A skipped message must keep the RAW ordinal for both its #N identifier and the
     // message count, identical between the split (parallel) and whole-file paths. Build a 3-message fixture
     // whose middle message triggers a parse skip (reuse the malformed-message pattern from MboxParserTests).
     [Fact]
@@ -78,7 +78,7 @@ public class ScanRunnerParallelTests
             ScanReport whole = ScanWith(path, long.MaxValue);
             ScanReport split = ScanWith(path, 64);     // force msg2/msg3 into separate ranges
             // Prove the tiny chunk actually splits into >1 range (else this test proves nothing if the
-            // splitter ever fail-closed-collapsed to the whole-file range). [final-review finding #6]
+            // splitter ever fail-closed-collapsed to the whole-file range).
             Assert.True(MboxMessageSplitter.ComputeRanges(path, new FileInfo(path).Length, 64).Count > 1);
             Assert.Equal(whole.Totals.Messages, split.Totals.Messages);          // raw count incl. the skip
             Assert.Equal(3, split.Totals.Messages);

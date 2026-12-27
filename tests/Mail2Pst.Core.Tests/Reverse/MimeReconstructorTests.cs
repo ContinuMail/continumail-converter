@@ -1247,7 +1247,7 @@ public class MimeReconstructorTests
         Assert.Equal(received, carried.Value);                       // Received value survives verbatim
     }
 
-    // ---- stored internet headers (FID-012) -----------------------------------------------------------
+    // ---- stored internet headers -----------------------------------------------------------
 
     private static string[] HeaderLines(MimeMessage m) =>
         Serialize(m).Replace("\r\n", "\n").Split("\n\n")[0].Split('\n');
@@ -1556,7 +1556,7 @@ public class MimeReconstructorTests
         Assert.Equal("<a@example.com> <b@example.com>", Assert.Single(m.Headers, h => h.Id == HeaderId.InReplyTo).Value);
     }
 
-    // ---- dates (FID-012, FID-006) --------------------------------------------------------------------
+    // ---- dates --------------------------------------------------------------------
 
     [Fact]
     public void SameInstant_KeepsOriginalOffset()
@@ -1579,7 +1579,7 @@ public class MimeReconstructorTests
     public void NoDate_HasNoDateHeader() =>
         Assert.False(new MimeReconstructor().Reconstruct(Msg(transportHeaders: "X-Kept: yes\r\n")).Headers.Contains(HeaderId.Date));
 
-    // ---- importance and sensitivity (FID-012) --------------------------------------------------------
+    // ---- importance and sensitivity --------------------------------------------------------
 
     private static Dictionary<string, string> Marks(MimeMessage m) => m.Headers
         .Where(h => h.Field is "Importance" or "X-Priority" or "X-MSMail-Priority" or "Priority" or "Sensitivity").ToDictionary(h => h.Field, h => h.Value);
@@ -1625,7 +1625,7 @@ public class MimeReconstructorTests
                 Msg(transportHeaders: $"Sensitivity: {expected.ToLowerInvariant()}\r\n") with { Sensitivity = value }))["Sensitivity"]);
     }
 
-    // ---- bodies (FID-009) ----------------------------------------------------------------------------
+    // ---- bodies ----------------------------------------------------------------------------
 
     [Fact]
     public void EmptyPlainNextToHtml_IsNotWritten() =>

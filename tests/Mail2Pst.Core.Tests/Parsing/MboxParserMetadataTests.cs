@@ -144,7 +144,7 @@ public class MboxParserMetadataTests
     {
         // 0x10000 is the Mozilla NEW flag, NOT the Read flag (Read = 0x0001). With the NEW
         // bit set but the Read bit clear, the message is UNREAD. This pins that we key off
-        // bit 0, disproving the external reviewer's claim that 0x0001 is the NEW/unread bit.
+        // bit 0: 0x0001 is not the NEW/unread bit.
         var msg = ParseSingle(MboxMessage("X-Mozilla-Status: 10000"));
         Assert.False(msg.IsRead);
     }

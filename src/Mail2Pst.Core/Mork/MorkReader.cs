@@ -460,7 +460,7 @@ internal sealed class MorkAssembler
         // Table id
         string tableId = ExpectText();
 
-        // `{-1:^80 ...}` is table 1, written again from the start. It is no table of its own (KB-003).
+        // `{-1:^80 ...}` is table 1, written again from the start. It is no table of its own.
         bool again = tableId.Length > 1 && tableId[0] == '-';
         if (again) tableId = tableId.Substring(1);
 

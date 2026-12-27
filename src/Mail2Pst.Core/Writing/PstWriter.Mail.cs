@@ -83,7 +83,7 @@ public partial class PstWriter
         folder.AddMessage(note);
         // folder.SaveChanges() is intentionally NOT called per message: PstPartManager batches it
         // (SaveDirtyFolders) to each checkpoint/split/finish flush, before EndSavingChanges. Saving
-        // a folder's whole contents table per message is ~O(n^2); batching is the E3 perf win.
+        // a folder's whole contents table per message is ~O(n^2); batching avoids that.
     }
 
     private void Fill(PSTFile file, Note note, MailMessage message, bool attached)

@@ -185,7 +185,7 @@ public class MboxTreePlannerTests
         Assert.False(plan.At("Other", b).Renamed);      // there is room for this one
     }
 
-    // One path that is too long stops the import of the whole account (seen with Thunderbird 153 and 162, d2.log). So a
+    // One path that is too long stops the import of the whole account (seen with Thunderbird 153 and 162). So a
     // folder that does not fit goes beside the one it was in.
     [Theory]
     [InlineData(12, 0)]

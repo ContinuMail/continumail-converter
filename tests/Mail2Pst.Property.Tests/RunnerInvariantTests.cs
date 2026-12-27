@@ -138,7 +138,7 @@ public class RunnerInvariantTests
         // threads: 1 keeps the run deterministic and avoids parallel temp-file churn in this first
         // property suite; seed pins reproducibility. NOTE: a CsCheck seed is a specific PCG-encoded
         // string, NOT arbitrary digits — "0000000000" throws IndexOutOfRangeException in
-        // SeedString.Parse. Use a real CsCheck seed (this one was captured from Task 1's smoke).
+        // SeedString.Parse. Use a real CsCheck seed (this one is also in SmokeGeneratorTests).
         }, iter: 200, seed: "00001e2WUFC1", threads: 1);
     }
 }

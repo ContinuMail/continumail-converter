@@ -249,7 +249,7 @@ public class PstWriterSplitCapTests
             foreach (string part in outputFiles)
                 Assert.True(CountMessagesInPart(part) > 0, $"part {Path.GetFileName(part)} is empty");
 
-            // BEST-EFFORT, NOT a hard cap (see spec Non-goals): the estimate is a lower bound, so allow
+            // BEST-EFFORT, NOT a hard cap: the estimate is a lower bound, so allow
             // a bounded margin of ~one message's attachment + per-part PST/block overhead. This proves
             // the attachment-dominated overshoot is tiny vs. the old up-to-500-message overshoot — it
             // does NOT prove a general hard <= cap guarantee.

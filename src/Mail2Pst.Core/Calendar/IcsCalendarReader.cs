@@ -225,7 +225,7 @@ public sealed class IcsCalendarReader : ICalendarReader
 
     /// <summary>
     /// Thunderbird counts on from a number that is too large or 0: the hour 24 is the next day, and 30 February is 2 March. What stands behind
-    /// the seconds, other than one Z, has no meaning. A value of another form damages the file (odd.py, Thunderbird 162).
+    /// the seconds, other than one Z, has no meaning. A value of another form damages the file (seen in Thunderbird 162).
     /// </summary>
     private static LocalDateTime ClockOf(string value)
     {

@@ -17,9 +17,8 @@ namespace Mail2Pst.Core.Tests.Writing;
 /// <summary>
 /// TDD tests for the recurrence-master-blob path in <see cref="AppointmentWriter"/>.
 /// Mirrors the harness from <see cref="AppointmentWriterTests"/> but returns the
-/// PidLidAppointmentRecur blob for structural assertions.
-///
-/// PR7a Task 3: write recurring master blob + timezone definitions (IANA→Windows).
+/// PidLidAppointmentRecur blob for structural assertions. Also covers the timezone
+/// definitions (IANA→Windows).
 /// </summary>
 public class AppointmentWriterRecurrenceTests
 {
@@ -118,7 +117,7 @@ public class AppointmentWriterRecurrenceTests
 
     /// <summary>
     /// All-day weekly event on Monday starting 2026-07-13 (UTC midnight boundaries, flags=8=EVENT_ALLDAY).
-    /// Used as input to <see cref="CalendarEventMapper.Map"/> so that PR5's all-day normalisation
+    /// Used as input to <see cref="CalendarEventMapper.Map"/> so that its all-day normalisation
     /// (midnight boundaries / IsAllDay flag) is applied before writing.
     /// </summary>
     private static RawEventGroup AllDayWeeklyGroup()
@@ -251,13 +250,13 @@ public class AppointmentWriterRecurrenceTests
     }
 
     /// <summary>
-    /// Regression (pre-merge review #1, CRITICAL): a recurring appointment in a timezone that carries
+    /// Regression: a recurring appointment in a timezone that carries
     /// MULTIPLE DST adjustment rules (e.g. America/New_York → "Eastern Standard Time", which has
     /// historical rules) must NOT throw. The recurring path writes the legacy PidLidTimeZoneStruct via
     /// <c>TimeZoneStructure.FromTimeZoneInfo</c>, which throws <see cref="ArgumentException"/> on a zone
     /// with &gt;1 DST rule — aborting the ENTIRE conversion. Every prior recurrence test used a
-    /// zero/one-rule zone (UTC / Asia-Bangkok), so this crash was invisible to CI and the owner's
-    /// Thailand render-gate. The writer must collapse the resolved zone to a single-rule static zone
+    /// zero/one-rule zone (UTC / Asia-Bangkok), so none of them showed this crash.
+    /// The writer must collapse the resolved zone to a single-rule static zone
     /// (keeping the first rule, matching the vendor's own <c>GetFirstRule</c> choice) before handing it
     /// to the vendor blob writer.
     /// </summary>
@@ -304,7 +303,7 @@ public class AppointmentWriterRecurrenceTests
     }
 
     /// <summary>
-    /// Pre-merge review #5: for a COUNT-terminated series the blob's OccurrenceCount must be the RRULE
+    /// For a COUNT-terminated series the blob's OccurrenceCount must be the RRULE
     /// COUNT, not a date-span heuristic. A month-overflow pattern (BYMONTHDAY=31 skips 30-day months)
     /// exposes the bug: 5 occurrences of "day 31" from Jan 2026 land on Jan/Mar/May/Jul/Aug 31, a
     /// 7-month span → the old heuristic wrote 8. Outlook must see exactly 5.
@@ -424,7 +423,7 @@ public class AppointmentWriterRecurrenceTests
     }
 
     // -----------------------------------------------------------------------
-    // Task 4: EXDATE deleted occurrences
+    // EXDATE: deleted occurrences
     // -----------------------------------------------------------------------
 
     /// <summary>
@@ -446,7 +445,7 @@ public class AppointmentWriterRecurrenceTests
     }
 
     // -----------------------------------------------------------------------
-    // Task 5: overridden occurrences (modified instances / embedded attachments)
+    // Overridden occurrences (modified instances / embedded attachments)
     // -----------------------------------------------------------------------
 
     /// <summary>
@@ -487,7 +486,7 @@ public class AppointmentWriterRecurrenceTests
     }
 
     /// <summary>
-    /// Pre-merge review #10: MS-OXOCAL 2.2.1.44 requires the ExceptionInfo array and ModifiedInstanceDates
+    /// MS-OXOCAL 2.2.1.44 requires the ExceptionInfo array and ModifiedInstanceDates
     /// to be in the SAME ascending order and to correspond positionally. Overrides can arrive in arbitrary
     /// (SQLite row) order; here two are supplied newest-first. ModifiedInstanceDates is always written
     /// sorted, so before the fix the unsorted ExceptionInfo array desynced from it. After the fix both are
@@ -589,20 +588,20 @@ public class AppointmentWriterRecurrenceTests
     }
 
     // -----------------------------------------------------------------------
-    // Task 6: recurring MEETING preserves PR6 attendees + meeting state + recur blob
+    // A recurring MEETING keeps its attendees + meeting state + recur blob
     // -----------------------------------------------------------------------
 
     /// <summary>
     /// A recurring meeting (organizer + ≥1 attendee) must write BOTH the
-    /// <c>PidLidAppointmentRecur</c> blob (recurrence preserved) AND the PR6 meeting surface:
+    /// <c>PidLidAppointmentRecur</c> blob (recurrence preserved) AND what makes it a meeting:
     /// recipient table populated, <c>PidLidAppointmentStateFlags</c> has <c>asfMeeting</c>
     /// (bit 0x1), and <c>PidLidResponseStatus == respOrganized</c> (1).
     ///
-    /// Proves <c>WriteAttendees</c> runs on the recurring path — Task 3 routed it through
-    /// BOTH the single and recurring code paths in <see cref="AppointmentWriter.WriteAppointment"/>.
+    /// Proves <c>WriteAttendees</c> runs on the recurring path too: it is called for
+    /// BOTH single and recurring items in <see cref="AppointmentWriter.WriteAppointment"/>.
     ///
     /// All recipient-table / named-prop reads happen inside the <c>inspect</c> callback while
-    /// the <see cref="PSTFile"/> is still open (lazy-load gotcha — Task 5).
+    /// the <see cref="PSTFile"/> is still open (they are loaded lazily).
     /// </summary>
     [Fact]
     public void Recurring_meeting_writes_state_recipients_and_recur_blob()
@@ -640,8 +639,8 @@ public class AppointmentWriterRecurrenceTests
             return appt;
         });
 
-        Assert.NotNull(blob);                                               // recurrence preserved (Task 3)
-        Assert.True(recipientCount >= 1, "RecipientCount must be >= 1 for a recurring meeting");   // PR6 recipients
+        Assert.NotNull(blob);                                               // recurrence preserved
+        Assert.True(recipientCount >= 1, "RecipientCount must be >= 1 for a recurring meeting");
         Assert.Equal(0x1, stateFlags & 0x1);                               // asfMeeting bit set (PidLidAppointmentStateFlags)
         Assert.Equal(1, responseStatus);                                    // respOrganized (PidLidResponseStatus)
     }
@@ -694,7 +693,7 @@ public class AppointmentWriterRecurrenceTests
     }
 
     // -----------------------------------------------------------------------
-    // I1: bare FREQ=WEEKLY writer round-trip — weekday mask bit
+    // Bare FREQ=WEEKLY writer round-trip — weekday mask bit
     // -----------------------------------------------------------------------
 
     /// <summary>
@@ -719,7 +718,7 @@ public class AppointmentWriterRecurrenceTests
     }
 
     /// <summary>
-    /// Writer round-trip for I1: a bare FREQ=WEEKLY (no BYDAY) with DTSTART on Monday
+    /// Writer round-trip: a bare FREQ=WEEKLY (no BYDAY) with DTSTART on Monday
     /// must produce a PidLidAppointmentRecur blob whose WeeklyRecurrencePatternStructure
     /// has DaysOfWeek == Monday (0x02).
     /// </summary>
@@ -729,7 +728,7 @@ public class AppointmentWriterRecurrenceTests
         var g   = BareWeeklyGroup();
         var rec = CalendarEventMapper.Map(g, out _);
         Assert.NotNull(rec);
-        // Mapper must have defaulted DaysOfWeek to Monday (I1 fix).
+        // Mapper must have defaulted DaysOfWeek to Monday.
         Assert.Equal(new[] { DayOfWeek.Monday }, rec!.Recurrence!.DaysOfWeek);
 
         var (_, blob, _) = WriteAndReadAppointment(rec);
@@ -740,15 +739,15 @@ public class AppointmentWriterRecurrenceTests
     }
 
     // -----------------------------------------------------------------------
-    // Task 7: all-day recurring writer test
+    // All-day recurring writer test
     // -----------------------------------------------------------------------
 
     /// <summary>
-    /// An all-day weekly event (flags=4) mapped through <see cref="CalendarEventMapper.Map"/>
+    /// An all-day weekly event (flags=8) mapped through <see cref="CalendarEventMapper.Map"/>
     /// must produce both a recurrence blob (<c>PidLidAppointmentRecur</c>) and
     /// <c>PidLidAppointmentSubType == true</c> (all-day) on the written item.
     ///
-    /// The record is built via the mapper so that PR5's all-day normalisation (midnight
+    /// The record is built via the mapper so that its all-day normalisation (midnight
     /// boundaries, IsAllDay flag) is applied before the writer sees it — mirroring what the
     /// production pipeline does. Named-prop reads happen inside the inspect callback while
     /// the PST file is still open (lazy-load gotcha).

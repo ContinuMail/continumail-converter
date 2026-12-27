@@ -60,7 +60,7 @@ public class DocumentedValuesTests
         return CalendarTaskMapper.Map(new RawTodoGroup { Master = row }, out _)!;
     }
 
-    /// <summary>The rows are those of Thunderbird 162 after the first date of a repeated task was ticked off in its task list (tick.py).</summary>
+    /// <summary>The rows are those of Thunderbird 162 after the first date of a repeated task was ticked off in its task list.</summary>
     [Fact]
     public void A_date_that_was_ticked_off_in_Thunderbird_is_stored_as_wanted()
     {

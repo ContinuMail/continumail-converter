@@ -30,7 +30,7 @@ public sealed class TaskRecord
     public DateTime? ModifiedUtc { get; set; }
     public IReadOnlyList<UserField> UserFields { get; set; } = Array.Empty<UserField>();
 
-    // Reminder — ABSOLUTE for tasks (Task 0 ground-truth: PidLidReminderTime + PidLidReminderSignalTime,
+    // Reminder — ABSOLUTE for tasks (as Outlook stores it: PidLidReminderTime + PidLidReminderSignalTime,
     // PidLidReminderDelta stays 0; the appointment-style minutes-before delta does NOT apply to tasks).
     public bool ReminderSet { get; set; }
     public DateTimeOffset? ReminderTime { get; set; }     // absolute reminder instant

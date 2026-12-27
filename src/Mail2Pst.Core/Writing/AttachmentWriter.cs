@@ -110,7 +110,7 @@ public sealed class AttachmentWriter
             att.PC.SetBooleanProperty(PropertyID.PidTagAttachmentHidden, false);
         }
 
-        // scanpst validates two attachment invariants (2026-07-07 root-cause, class 2):
+        // scanpst validates two attachment invariants (observed 2026-07-07):
         //  - PidTagRenderingPosition must be present; -1 = not rendered inline in the RTF body.
         //  - PidTagAttachSize must be the attachment OBJECT size (all PC properties including the
         //    payload), not the raw payload length. Measure the non-payload properties BEFORE the

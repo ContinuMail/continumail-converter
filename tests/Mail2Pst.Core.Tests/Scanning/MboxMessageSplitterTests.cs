@@ -40,7 +40,7 @@ public class MboxMessageSplitterTests
             for (int i = 1; i < ranges.Count; i++)
             {
                 Assert.Equal(ranges[i - 1].End, ranges[i].Start);   // contiguous, no gaps/overlap
-                // Each interior split lands on a REAL boundary ("From " line), not a guessed offset. [R4]
+                // Each interior split lands on a REAL boundary ("From " line), not a guessed offset.
                 Assert.Equal("From ", Encoding.ASCII.GetString(bytes, (int)ranges[i].Start, 5));
             }
         }
@@ -77,7 +77,7 @@ public class MboxMessageSplitterTests
         finally { File.Delete(path); }
     }
 
-    // Step 4: context-bootstrap stress. A "From " boundary that is a boundary ONLY because the line
+    // Context-bootstrap stress. A "From " boundary that is a boundary ONLY because the line
     // immediately before it is blank (NOT an envelope postmark), placed > BackWindow into the file so
     // discovery's back-seek must reach back to re-observe that blank line. The target lands immediately
     // before the boundary; the preceding blank line begins before the target. With context bootstrap the

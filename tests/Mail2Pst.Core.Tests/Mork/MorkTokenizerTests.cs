@@ -53,7 +53,7 @@ public class MorkTokenizerTests
     [Fact]
     public void Tokenize_TransactionGroupMarkers_Emitted()
     {
-        // @$${1{@ ... @$$}1}@  -> GroupStart ... GroupCommit  (exact bytes per Task 0)
+        // @$${1{@ ... @$$}1}@  -> GroupStart ... GroupCommit  (the bytes of real .msf files)
         MorkToken[] t = Toks("@$${1{@ [1(^88=1)] @$$}1}@");
         Assert.Contains(t, x => x.Kind == MorkTokenKind.GroupStart);
         Assert.Contains(t, x => x.Kind == MorkTokenKind.GroupCommit);

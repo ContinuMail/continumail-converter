@@ -6,7 +6,7 @@ using Xunit;
 
 namespace Mail2Pst.Integration.Tests.TestSupport;
 
-// Tier 0: fast unit tests for the profile generator itself — every PR.
+// Fast unit tests for the profile generator itself: run for every pull request.
 public class ThunderbirdProfileBuilderTests
 {
     [Fact]

@@ -36,11 +36,11 @@ public partial class PstWriter
     internal Action<PSTFile, PSTFolder, TaskRecord> WriteTaskCore { get; init; } = new TaskWriter().WriteTask;
     internal Action<PSTFile, PSTFolder, AppointmentRecord> WriteAppointmentCore { get; init; } = new AppointmentWriter().WriteAppointment;
 
-    // [M1] attachments below this never stream — the OOM is a hundreds-of-MB phenomenon (spec §1).
+    // Attachments below this never stream — running out of memory takes attachments of hundreds of MB.
     // internal (not const) so tests can lower it; production default is 16 MB.
     internal long StreamingThresholdBytes = 16L * 1024 * 1024;
 
-    // [L4] kill-switch: env var (read once on first use) forces the byte[] path for ALL attachments.
+    // Kill-switch: env var (read once on first use) forces the byte[] path for ALL attachments.
     private readonly bool _attachmentStreamingDisabled =
         Environment.GetEnvironmentVariable("MAIL2PST_NO_ATTACH_STREAM") is { Length: > 0 };
 
@@ -287,8 +287,8 @@ public partial class PstWriter
                 precreate.Add(new FolderToPrecreate(appointmentFolder, FolderItemTypeName.Appointment));
             partManager.Begin(precreate);
 
-            // Phase 1: mail. Phase 2: contacts — BOTH inside this try and the same open-store
-            // lifecycle, so cancel/fatal cleanup (below) covers contacts as well.
+            // Mail, contacts, tasks, appointments — ALL inside this try and the same open-store
+            // lifecycle, so cancel/fatal cleanup (below) covers every item type.
             (string? currentSource, string? currentFolder, long estimatedOutputBytes) =
                 WriteMailPhase(queue, space, partManager, throttler, report, cancellationToken, memoryObserver);
 

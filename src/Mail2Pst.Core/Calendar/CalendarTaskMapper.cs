@@ -251,7 +251,7 @@ public static class CalendarTaskMapper
                 reach = reach < far ? reach : far;
                 if (made.Later is not { } later)
                 {
-                    // The owner accepted that a rule without an end stops after 60 years, and not before.
+                    // Known limitation: a rule without an end stops after 60 years, and not before.
                     (endAdded, early) = (true, early || spec.LastDay is not null || far < CalendarEventMapper.UtcNow.Date.AddYears(3 * ClockYears).AddDays(-1));
                     continue;
                 }

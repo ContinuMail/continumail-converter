@@ -150,7 +150,7 @@ fn remove_temp_file(path: &Path) {
 }
 
 /// How long cancel_convert waits after writing `cancel` before force-killing a sidecar that
-/// hasn't terminated on its own (KB-004 cap). Long enough for a normal cancel to flush and
+/// hasn't terminated on its own. Long enough for a normal cancel to flush and
 /// delete the in-progress PST part, short enough to unwedge a stuck engine quickly.
 const CANCEL_KILL_CAP: Duration = Duration::from_secs(10);
 
@@ -753,7 +753,7 @@ mod tests {
 // `scanProgress` lines clamp `bytes` to `totalBytes`. Locates the published Tauri
 // sidecar binary, else falls back to the dotnet build output; SKIPS (no failure) if
 // neither is present (a checkout where the engine hasn't been built). Run with
-// `cargo test` — not currently wired into CI (see roadmap: add a cargo-test job).
+// `cargo test`; CI does so on Windows, after it has built the sidecar.
 #[cfg(test)]
 mod sidecar_integration_tests {
     use super::{drain_lines, scan_args, scan_input_list_content};

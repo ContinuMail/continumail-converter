@@ -96,7 +96,7 @@ public class AppointmentWriterTests
         var start = new DateTime(2026, 7, 1, 9, 0, 0, DateTimeKind.Utc);
         var end   = new DateTime(2026, 7, 1, 9, 30, 0, DateTimeKind.Utc);
 
-        // Romance Standard Time (CET/CEST) — used in the Task 0 ground-truth dump.
+        // Romance Standard Time (CET/CEST) — the zone of the appointment that Outlook exported.
         TimeZoneInfo tz = TimeZoneInfo.FindSystemTimeZoneById("Romance Standard Time");
 
         var a = new AppointmentRecord
@@ -128,9 +128,9 @@ public class AppointmentWriterTests
     [Fact]
     public void WriteAppointment_allday_matches_dump()
     {
-        // Reproduces the Task 0 all-day dump invariants:
+        // What Outlook's own export of an all-day event has:
         //   AppointmentSubType (IsAllDayEvent) == true, Duration == 1440 min, StartWhole = mapper-supplied midnight UTC.
-        // The mapper (Task 3) computes the local-midnight-in-UTC values; here we use plain UTC midnight
+        // The mapper computes the local-midnight-in-UTC values; here we use plain UTC midnight
         // to keep the test self-contained.
         var utcMidnight = new DateTime(2026, 7, 1, 0, 0, 0, DateTimeKind.Utc);
         var utcNextDay  = utcMidnight.AddMinutes(1440);
@@ -141,7 +141,7 @@ public class AppointmentWriterTests
             StartUtc   = utcMidnight,
             EndUtc     = utcNextDay,
             IsAllDay   = true,
-            BusyStatus = 0,   // Free — default for all-day events per Task 0 dump
+            BusyStatus = 0,   // Free — default for all-day events in Outlook's export
         };
 
         RoundTripAppointment(a, (_, appt) =>
@@ -184,7 +184,7 @@ public class AppointmentWriterTests
     public void WriteAppointment_private_sets_sensitivity_and_private_flag()
     {
         // A Private appointment must set BOTH PidTagSensitivity=2 AND PidLidPrivate=true
-        // (mirroring the Task 0 ground-truth and TaskWriter Private coupling).
+        // (as in Outlook's own export, and as TaskWriter does).
         var a = new AppointmentRecord
         {
             Subject     = "Secret meeting",

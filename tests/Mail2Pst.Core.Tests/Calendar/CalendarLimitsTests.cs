@@ -833,7 +833,7 @@ public class CalendarLimitsTests
     }
 
     /// <summary>
-    /// The form of Outlook's own series (N ... in S12-made-by-outlook.pst): the day begins at midnight in the zone of the series, and the
+    /// The form of Outlook's own series: the day begins at midnight in the zone of the series, and the
     /// times for the calendar are those of midnight here. Outlook could not save a day that began at midnight here in a series of Arizona.
     /// </summary>
     [Theory]
@@ -1485,7 +1485,7 @@ public class CalendarLimitsTests
         (t.TodoEntry, t.TodoEntryTz) = (Micros(Utc(2027, 10, 22, 20)), "UTC");
         CalendarTaskMapper.Map(new RawTodoGroup { Master = t }, out var warnings);
         // Two tasks stand for 60 years of it, one for the dates in summer and one for those in winter.
-        // The later dates are not in the PST. The owner accepted that after 60 years.
+        // The later dates are not in the PST. That is a known limitation after 60 years.
         Assert.Contains(warnings.Classified(), w => w.Code == "recurrence-end-added" && w.Origin == IssueOrigin.Destination && w.Message.Contains("after 2087"));
     }
 

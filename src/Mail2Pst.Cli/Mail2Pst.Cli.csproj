@@ -8,7 +8,7 @@
     <Version>0.4.0</Version>
     <!-- Server GC: measured win on the parallel byte-range scan (4.5 GB gmail corpus:
          ~19s -> ~13.5s wall-clock, ~30% faster). Peak working set rises 163 -> 314 MB,
-         still size-independent and modest. See docs/pst-engine-benchmarks.md. -->
+         still size-independent and modest. -->
     <ServerGarbageCollection>true</ServerGarbageCollection>
     <ConcurrentGarbageCollection>true</ConcurrentGarbageCollection>
     <!-- Runs last seconds. Profiling the code to compile it a second time cost 1.6 of 5.5 s on a small export

@@ -94,7 +94,7 @@ public class TaskOfAnotherZoneTests
             Assert.Equal((open, goesOn), (tasks.Count(t => t != later), later is not null));
             Assert.DoesNotContain("recurrence-cut-short", codes);
             // After 20 years either later dates are missing, or one more task has them all and only its reminder is an hour off in a part of the year.
-            // The owner accepted both as a known limitation, the first one only after 60 years.
+            // Both are known limitations, the first one only after 60 years.
             Assert.Equal(IssueOrigin.Destination, Assert.Single(warnings.Classified(), w => w.Code == (goesOn ? "reminder-clock-change" : "recurrence-end-added")).Origin);
             Assert.DoesNotContain(goesOn ? "recurrence-end-added" : "reminder-clock-change", codes);
             var got = Outlook(tasks.Where(t => t != later));

@@ -9,9 +9,9 @@ using System.Text.RegularExpressions;
 namespace Mail2Pst.Core.Msf;
 
 /// <summary>
-/// Reads Thunderbird tag display-names from a profile's prefs.js — the `mailnews.tags.&lt;key&gt;.tag`
-/// prefs only (colour is out of scope). Line-oriented recognition of user_pref(...) text; does NOT
-/// execute JavaScript. ParseText is pure; Read adds file I/O and returns an empty map when the file is
+/// Reads Thunderbird tags from a profile's prefs.js: the display names in `mailnews.tags.&lt;key&gt;.tag`
+/// (Read, ParseText) and the colours in `.color` (ParseColors). Line-oriented recognition of user_pref(...)
+/// text; does NOT execute JavaScript. ParseText and ParseColors are pure; Read adds file I/O and returns an empty map when the file is
 /// missing/unreadable.
 /// </summary>
 public static class PrefsTagReader

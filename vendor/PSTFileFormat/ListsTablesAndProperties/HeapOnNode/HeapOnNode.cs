@@ -425,8 +425,8 @@ namespace PSTFileFormat
             }
         }
 
-        /// <summary>Measurement-only [§7]. Decoded-heap-block cache residency (m_buffer — pinned, above
-        /// BufferedBlockStore, not reachable by §4 eviction) + #34 free-space index entry counts (O(1) at
+        /// <summary>Measurement-only. Decoded-heap-block cache residency (m_buffer — pinned, above
+        /// BufferedBlockStore, not reachable by its TryEvictLeaf) + #34 free-space index entry counts (O(1) at
         /// write-heavy steady state). Read-only.</summary>
         internal (int bufferCount, long decodedBytes, int freeIndexEntries, int blockAvailEntries) HeapResidencyForTest()
         {

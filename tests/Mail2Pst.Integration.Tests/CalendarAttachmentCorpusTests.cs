@@ -12,7 +12,7 @@ using Xunit;
 namespace Mail2Pst.Integration.Tests;
 
 /// <summary>
-/// Opt-in real-corpus smoke test for the calendar attachment pipeline (Task 6).
+/// Opt-in real-corpus smoke test for the calendar attachment pipeline.
 ///
 /// Set <c>MAIL2PST_CALENDAR_CORPUS</c> to the full path of a Thunderbird
 /// <c>local.sqlite</c> (or <c>cache.sqlite</c>) to enable. Skipped in CI (no corpus, no PII).

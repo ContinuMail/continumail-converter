@@ -344,7 +344,7 @@ public class AppointmentWriterAttendeeTests
     }
 
     // -----------------------------------------------------------------------
-    // Item 1 (TDD): Organizer == null → StateFlags set, PidLidResponseStatus absent
+    // Organizer == null → StateFlags set, PidLidResponseStatus absent
     // -----------------------------------------------------------------------
 
     [Fact]
@@ -387,7 +387,7 @@ public class AppointmentWriterAttendeeTests
     }
 
     // -----------------------------------------------------------------------
-    // Item 5 (T3): SentRepresentingAddressType assertions
+    // SentRepresentingAddressType assertions
     // -----------------------------------------------------------------------
 
     [Fact]

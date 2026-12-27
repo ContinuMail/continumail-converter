@@ -91,7 +91,7 @@ public class StringNamedPropertyTests
                 Assert.Equal(PropertyTypeName.PtypMultiString, rec.wPropType);
                 Assert.Equal(categories, PropertyContext.DeserializeMultiString(readBack.PC.GetExternalRecordData(rec)));
 
-                // Lock the corrected hash-bucket index (the spike's key finding): the CRC-keyed string
+                // Lock the corrected hash-bucket index: the CRC-keyed string
                 // NameID for "Keywords" must sit at (crc ^ ((2<<1)|1)) % bucketCount — NOT the vendored
                 // off-by-one (N+wGuid)<<1. A broken bucket write would still pass the stream-scan resolve above.
                 PSTNode mapNode = reopened.GetNode((uint)InternalNodeName.NID_NAME_TO_ID_MAP);

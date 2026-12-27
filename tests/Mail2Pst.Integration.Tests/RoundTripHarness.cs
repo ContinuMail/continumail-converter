@@ -153,7 +153,7 @@ public static class RoundTripHarness
             // so an empty calendar still yields an IPF.Task folder. Mirror that: always
             // EnsurePrefixes for every TaskMapping, then add one placeholder MailMessage per
             // task that CalendarTaskMapper.Map would actually write (non-null result only —
-            // so recurring/skipped todos don't inflate the expected count).
+            // so skipped todos don't inflate the expected count).
             foreach (TaskMapping tm in plan.TaskMappings)
             {
                 IReadOnlyList<string> taskPath = tm.TargetFolderPath;
@@ -187,7 +187,7 @@ public static class RoundTripHarness
             // so an empty calendar still yields an IPM.Appointment folder. Mirror that: always
             // EnsurePrefixes for every AppointmentMapping, then add one placeholder MailMessage per
             // appointment that CalendarEventMapper.Map would actually write (non-null result only —
-            // so recurring/skipped events don't inflate the expected count).
+            // so skipped events don't inflate the expected count).
             foreach (AppointmentMapping am in plan.AppointmentMappings)
             {
                 IReadOnlyList<string> apptPath = am.TargetFolderPath;

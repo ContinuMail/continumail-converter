@@ -95,7 +95,7 @@ public sealed class EscapedLinksTests
         Assert.Empty(codes);
     }
 
-    // The last part of a mail that shows a picture under one more link (t12.log, t13d.log).
+    // The last part of a mail that shows a picture under one more link.
     private static void IsCopy(MimeMessage mime, int count, byte fill, string link)
     {
         var parts = mime.BodyParts.OfType<MimePart>().Where(p => p.ContentType.IsMimeType("image", "*")).ToList();
@@ -204,7 +204,7 @@ public sealed class EscapedLinksTests
         Assert.Equal(id, Assert.Single(Import(encoded).Attachments).ContentId);
     }
 
-    /// <summary>What Thunderbird shows and Outlook does not, or not the same (t13d.log, long/dup.txt).</summary>
+    /// <summary>What Thunderbird shows and Outlook does not, or not the same.</summary>
     [Theory]
     [InlineData("<img src=\"cid:x@y\">", "x@y", "x@y", null, 0)]     // written in the other order
     [InlineData("<img src=\"cid:X@Y\">", "x@y", "X@Y", null, 0)]

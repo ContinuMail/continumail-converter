@@ -449,7 +449,7 @@ public class ConversionRunner
             });
             foreach (var bundle in bundles) bundle.Planned.RemoveAll(c => c.Group is null && links.Contains(c.Contact));
 
-            // Phase 2: write each output group.
+            // Write each output group.
             for (int i = 0; i < bundles.Count; i++)
             {
                 var bundle = bundles[i];

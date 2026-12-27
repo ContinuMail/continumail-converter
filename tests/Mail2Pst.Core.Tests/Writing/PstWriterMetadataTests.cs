@@ -419,7 +419,7 @@ public class PstWriterMetadataTests
     [Fact]
     public void Write_InlineOnlyAttachment_HasAttachFlagSet_AndIsMarkedLikeOutlookDoes()
     {
-        // Policy change (2026-07-07, owner-approved, scanpst root-cause follow-up): scanpst
+        // Observed 2026-07-07: scanpst
         // requires MSGFLAG_HASATTACH whenever a message carries ANY attachment object — inline
         // included — and validates the contents-table row against it ("Message flags missing
         // MSGFLAG_HASATTACH" → RepairRequired). Outlook 16.0.20625 marks such a picture with
