@@ -23,6 +23,10 @@ namespace PSTFileFormat
         public Dictionary<PropertyName, ushort> m_map;
         public byte[] PropertySetGuidStreamCache;
 
+        // The string names that were read so far, with the number of their property set.
+        private Dictionary<(ushort, string), ushort> m_stringIDs = new Dictionary<(ushort, string), ushort>();
+        private bool m_hasAllStringIDs;
+
         public PropertyNameToIDMap(PSTFile file)
         {
             m_file = file;
@@ -85,7 +89,8 @@ namespace PSTFileFormat
 
         public void FillMap()
         {
-            m_map = new Dictionary<PropertyName, ushort>();
+            // ContinuMail fix (2026-12-27): kept only when it is whole. After an error the next caller got the part before it.
+            Dictionary<PropertyName, ushort> map = new Dictionary<PropertyName, ushort>();
             PSTNode node = m_file.GetNode((uint)InternalNodeName.NID_NAME_TO_ID_MAP);
             byte[] buffer = node.PC.GetBytesProperty(PropertyID.PidTagNameidStreamEntry);
             if (buffer.Length % 8 > 0)
@@ -104,7 +109,7 @@ namespace PSTFileFormat
                     PropertyLongID propertyLongID = (PropertyLongID)nameID.dwPropertyID;
                     Guid propertySetGuid = GetPropertySetGuid(nameID.wGuid);
 
-                    m_map.Add(new PropertyName(propertyLongID, propertySetGuid), propertyShortID);
+                    map.Add(new PropertyName(propertyLongID, propertySetGuid), propertyShortID);
                 }
                 else
                 {
@@ -116,10 +121,11 @@ namespace PSTFileFormat
                     string name = Encoding.Unicode.GetString(stringStream, off + 4, byteLen);
                     Guid propertySetGuid = GetPropertySetGuid(nameID.wGuid);
                     var key = new PropertyName(name, propertySetGuid);
-                    if (!m_map.ContainsKey(key))
-                        m_map.Add(key, nameID.PropertyShortID);
+                    if (!map.ContainsKey(key))
+                        map.Add(key, nameID.PropertyShortID);
                 }
             }
+            m_map = map;
         }
 
         /// <returns>short PropertyID used to store the property</returns>
@@ -271,9 +277,21 @@ namespace PSTFileFormat
         // -----------------------------------------------------------------------
         // ContinuMail addition 2026: string-named (MNID_STRING) property support.
         // Scope: built-in GUID hints only (guidHint 0-2 = Guid.Empty/PS_MAPI/
-        // PS_PUBLIC_STRINGS). Arbitrary set-GUIDs would also require a GUID-stream
-        // entry — documented extension point, not implemented here.
+        // PS_PUBLIC_STRINGS), and those of HintOf.
         // -----------------------------------------------------------------------
+
+        /// <summary>The number of a property set for <see cref="GetOrCreateStringNamedProperty"/>. Adds a set that the file does not have.</summary>
+        public ushort HintOf(Guid propertySetGuid)
+        {
+            int hint = GetPropertySetGuidIndexHint(propertySetGuid);
+            if (hint < 0)
+            {
+                PSTNode node = m_file.GetNode((uint)InternalNodeName.NID_NAME_TO_ID_MAP);
+                hint = 3 + AddPropertySetGuid(node, propertySetGuid);
+                node.SaveChanges();
+            }
+            return (ushort)hint;
+        }
 
         private static byte[] Concat(byte[] a, byte[] b)
         {
@@ -284,30 +302,46 @@ namespace PSTFileFormat
         }
 
         /// <summary>
-        /// Re-parses the entry + string streams to find the short id assigned to a
-        /// string-named property in the given built-in GUID hint bucket.
+        /// Finds the short id assigned to a string-named property in the given built-in GUID
+        /// hint bucket. The entry + string streams are parsed once for each file.
         /// Returns null if not found.
         /// </summary>
         public static ushort? ResolveStringNamedProperty(PSTFile file, ushort guidHint, string name)
         {
-            PSTNode node = file.GetNode((uint)InternalNodeName.NID_NAME_TO_ID_MAP);
+            PropertyNameToIDMap map = file.NameToIDMap;
+            if (!map.m_hasAllStringIDs && !map.m_stringIDs.ContainsKey((guidHint, name)))
+            {
+                try
+                {
+                    map.ReadStringNames();
+                }
+                catch (Exception) when (map.m_stringIDs.ContainsKey((guidHint, name)))
+                {
+                    // the damage is behind this name
+                }
+            }
+            return map.m_stringIDs.TryGetValue((guidHint, name), out ushort id) ? id : (ushort?)null;
+        }
+
+        private void ReadStringNames()
+        {
+            PSTNode node = m_file.GetNode((uint)InternalNodeName.NID_NAME_TO_ID_MAP);
             byte[] entryStream  = node.PC.GetBytesProperty(PropertyID.PidTagNameidStreamEntry)  ?? Array.Empty<byte>();
             byte[] stringStream = node.PC.GetBytesProperty(PropertyID.PidTagNameidStreamString) ?? Array.Empty<byte>();
 
             for (int i = 0; i + NameID.Length <= entryStream.Length; i += NameID.Length)
             {
                 var nid = new NameID(entryStream, i);
-                if (!nid.IsStringIdentifier || nid.wGuid != guidHint) continue;
+                if (!nid.IsStringIdentifier) continue;
 
                 int off = (int)nid.dwPropertyID; // offset into the string stream
                 if (off + 4 > stringStream.Length) continue;
                 int byteLen = (int)BinaryPrimitives.ReadUInt32LittleEndian(stringStream.AsSpan(off));
                 if (off + 4 + byteLen > stringStream.Length) continue;
                 string stored = Encoding.Unicode.GetString(stringStream, off + 4, byteLen);
-                if (string.Equals(stored, name, StringComparison.Ordinal))
-                    return nid.PropertyShortID;
+                m_stringIDs.TryAdd((nid.wGuid, stored), nid.PropertyShortID);
             }
-            return null;
+            m_hasAllStringIDs = true;
         }
 
         /// <summary>
@@ -380,6 +414,7 @@ namespace PSTFileFormat
             node.PC.SetBytesProperty(bucketProp, Concat(bucketStream, bucketEntryBytes));
 
             node.SaveChanges();
+            file.NameToIDMap.m_stringIDs[(guidHint, name)] = (ushort)(0x8000 + wPropIdx);
             return (ushort)(0x8000 + wPropIdx);
         }
     }

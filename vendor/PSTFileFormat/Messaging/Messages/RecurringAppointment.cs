@@ -20,14 +20,14 @@ namespace PSTFileFormat
         public RecurrenceType RecurrenceType;
         private DateTime m_lastInstanceStartDate;
         public bool EndAfterNumberOfOccurences;
-        // [ContinuMail 2026] Explicit occurrence count for a COUNT-terminated series. When set (>0) and
-        // EndAfterNumberOfOccurences is true, it is written verbatim as the blob's OccurrenceCount instead
+        // [ContinuMail 2026] Explicit occurrence count for a series that ends. When set (>0), it is written verbatim as the blob's OccurrenceCount instead
         // of the date-span heuristic (which overcounts period-skipping patterns, e.g. BYMONTHDAY=31).
         // Null for callers that do not supply it (e.g. the vendor blob tests) — they keep the heuristic.
         public int? OccurrenceCount;
         public int Period;
         public int Day; // Day of Week / Day Of Month
         public DayOccurenceNumber DayOccurenceNumber;
+        public DayOfWeek FirstDayOfWeek; // [ContinuMail 2026] the day that starts a week, for a series that skips weeks
         public List<DateTime> DeletedInstanceDates = new List<DateTime>(); // In timezone time
         public List<ExceptionInfoStructure> ExceptionList = new List<ExceptionInfoStructure>();
 
@@ -149,9 +149,11 @@ namespace PSTFileFormat
             }
             structure.PatternType = patternType;
             structure.PeriodInRecurrenceTypeUnits = Period;
-            structure.SetStartAndDuration(m_startDTUtc, m_duration, timezone);
             DateTime startDTZone = TimeZoneInfo.ConvertTimeFromUtc(m_startDTUtc, timezone);
-            structure.FirstDateTimeInDays = AppointmentRecurrencePatternStructure.CalculateFirstDateTimeInDays(recurrenceFrequency, patternType, Period, startDTZone);
+            if (m_wholeDays) startDTZone = startDTZone.Date;
+            structure.SetStartOnTheClock(startDTZone, m_duration);
+            structure.FirstDateTimeInDays = AppointmentRecurrencePatternStructure.CalculateFirstDateTimeInDays(recurrenceFrequency, patternType, Period, startDTZone, FirstDayOfWeek);
+            structure.FirstDOW = (uint)FirstDayOfWeek;
             structure.LastInstanceStartDate = m_lastInstanceStartDate;
             if (EndAfterNumberOfOccurences)
             {
@@ -177,7 +179,9 @@ namespace PSTFileFormat
                 // PidLidAppointmentRecur blob byte-for-byte identical to Outlook's. CalculateNumberOfOccurences
                 // always returns >= 1, so the "must not be 0" requirement below still holds.
                 // OccurrenceCount should not be 0, or otherwise Outlook 2003's Appointment recurrence window is not loaded properly
-                structure.OccurrenceCount = (uint)CalendarHelper.CalculateNumberOfOccurences(StartDTUtc, m_lastInstanceStartDate, this.RecurrenceType, Period, Day);
+                structure.OccurrenceCount = (OccurrenceCount is { } known && known > 0)
+                    ? (uint)known
+                    : (uint)CalendarHelper.CalculateNumberOfOccurences(StartDTUtc, m_lastInstanceStartDate, this.RecurrenceType, Period, Day);
             }
             
             structure.DeletedInstanceDates = DeletedInstanceDates;
@@ -227,6 +231,25 @@ namespace PSTFileFormat
             this.CommonEnd = endDT;
         }
 
+        private bool m_wholeDays;
+
+        // [ContinuMail 2026] The rule of whole days counts from 00:00 and in days of 1440 minutes, as Outlook writes it,
+        // while the first date itself may have 23 or 25 hours. Call it after SetStartAndDuration.
+        public void SetWholeDays(int days)
+        {
+            m_wholeDays = true;
+            m_duration = days * 1440;
+            this.AppointmentDuration = m_duration;
+        }
+
+        // [ContinuMail 2026] The clock counts another number of minutes for each date than those that pass in the first one,
+        // because it changes within that one. Call it after SetStartAndDuration.
+        public void SetClockLength(int minutes)
+        {
+            m_duration = minutes;
+            this.AppointmentDuration = minutes;
+        }
+
         /// <param name="dynamicTimeZone">can be set to null if not available</param>
         public override void SetOriginalTimeZone(TimeZoneInfo staticTimeZone, TimeZoneInfo dynamicTimeZone, int effectiveYear)
         {
@@ -264,8 +287,8 @@ namespace PSTFileFormat
                 this.StartWhole = value;
 
                 DateTime startDTZone = TimeZoneInfo.ConvertTimeFromUtc(value, this.OriginalTimeZone);
-                DateTime midnightDTZone = DateTimeUtils.GetDayStart(startDTZone);
-                this.ClipStart = TimeZoneInfo.ConvertTimeToUtc(midnightDTZone, this.OriginalTimeZone);
+                DateTime midnightDTZone = DateTime.SpecifyKind(DateTimeUtils.GetDayStart(startDTZone), DateTimeKind.Unspecified);
+                this.ClipStart = TimeZoneInfoUtils.SafeConvertToUtc(midnightDTZone, TimeZoneInfo.Local); // [ContinuMail 2026] midnight of this computer, not of the zone of the series
             }
         }
 
@@ -386,25 +409,34 @@ namespace PSTFileFormat
             }
         }
 
-        public void AddModifiedInstanceAttachment(DateTime originalStartDTUtc, int originalDuration, DateTime newStartDTUtc, int duration, string subject, string location, BusyStatus busyStatus, int color, MessagePriority priority, TimeZoneInfo timezone)
+        public void AddModifiedInstanceAttachment(DateTime originalStartDTUtc, int originalDuration, DateTime newStartDTUtc, int duration, string subject, string location, BusyStatus busyStatus, int color, MessagePriority priority, TimeZoneInfo timezone, Action<ModifiedAppointmentInstance> more = null, Action<MessageObject> inside = null)
         {
             AttachmentObject attachment = AttachmentObject.CreateNewExceptionAttachmentObject(this.File, this.SubnodeBTree);
             ModifiedAppointmentInstance modifiedInstance = ModifiedAppointmentInstance.CreateNewModifiedInstance(attachment.File, attachment.SubnodeBTree);
             modifiedInstance.SetStartAndDuration(newStartDTUtc, duration);
             modifiedInstance.AlternateRecipientAllowed = true;
             modifiedInstance.Subject = subject;
-            modifiedInstance.Location = location;
+            if (location != null) modifiedInstance.Location = location; // [ContinuMail 2026] null: the same as the series
             //modifiedInstance.Sensitivity = 0;
             modifiedInstance.Priority = priority;
             modifiedInstance.BusyStatus = busyStatus;
             modifiedInstance.Color = color;
             modifiedInstance.MessageFlags = MessageFlags.MSGFLAG_READ;
             modifiedInstance.ExceptionReplaceTime = originalStartDTUtc;
-            modifiedInstance.StartDate = originalStartDTUtc;
-            modifiedInstance.EndDate = originalStartDTUtc.AddMinutes(originalDuration);
+            modifiedInstance.StartDate = modifiedInstance.StartDTUtc; // [ContinuMail 2026] both were the times of the original date
+            modifiedInstance.EndDate = modifiedInstance.EndDTUtc;
 
+            more?.Invoke(modifiedInstance); // [ContinuMail 2026] body, reminder and importance of this date
             modifiedInstance.SaveChanges(attachment.SubnodeBTree);
             attachment.StoreModifiedInstance(modifiedInstance, timezone);
+            if (inside != null) // [ContinuMail 2026] people and files of this date
+            {
+                Note message = attachment.OpenMessage();
+                message.SourceModified = modifiedInstance.SourceModified;
+                inside(message);
+                message.SaveChanges();
+                attachment.StoreMessage(message);
+            }
             attachment.SaveChanges(this.SubnodeBTree);
             this.AddAttachment(attachment);
         }
@@ -418,9 +450,9 @@ namespace PSTFileFormat
             set
             {
                 m_lastInstanceStartDate = DateTimeUtils.GetDayStart(value);
-                // DateTimeKind.Local means the current timezone on the client computer, while we use the timezone specified by the appointment
                 DateTime midnightDTZone = DateTime.SpecifyKind(m_lastInstanceStartDate, DateTimeKind.Unspecified);
-                this.ClipEnd = TimeZoneInfo.ConvertTimeToUtc(midnightDTZone, this.OriginalTimeZone);
+                if (midnightDTZone.Year >= 4500) midnightDTZone = midnightDTZone.AddMinutes(23 * 60 + 59); // [ContinuMail 2026] no end is 31 August 4500, 23:59
+                this.ClipEnd = TimeZoneInfoUtils.SafeConvertToUtc(midnightDTZone, TimeZoneInfo.Local); // [ContinuMail 2026] midnight of this computer, not of the zone of the series
             }
         }
 

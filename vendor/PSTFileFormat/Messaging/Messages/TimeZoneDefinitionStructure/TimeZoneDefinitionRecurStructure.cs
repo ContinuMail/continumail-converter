@@ -275,7 +275,8 @@ namespace PSTFileFormat
             }
 
             TimeZoneDefinitionStructure structure = new TimeZoneDefinitionStructure();
-            structure.KeyName = timezone.Id;
+            // [ContinuMail 2026] Linux and macOS have other names for the zones than Outlook.
+            structure.KeyName = TimeZoneInfo.TryConvertIanaIdToWindowsId(timezone.Id, out string name) ? name : timezone.Id;
             structure.TZRules = tzRules;
             return structure;
         }

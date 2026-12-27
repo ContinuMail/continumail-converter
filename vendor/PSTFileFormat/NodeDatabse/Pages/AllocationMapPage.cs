@@ -33,6 +33,17 @@ namespace PSTFileFormat
             Array.Copy(buffer, 0, rgbAMapBits, 0, rgbAMapBits.Length);
         }
 
+        // ContinuMail modification: nearly every page of a large file has no free space. They all share this one, so that
+        // a PST of 50 GB does not take 130 MB for them. It must not be changed: AllocationHelper makes a new page to free space.
+        internal static readonly AllocationMapPage Full = NewFull();
+
+        internal static AllocationMapPage NewFull()
+        {
+            AllocationMapPage page = new AllocationMapPage();
+            Array.Fill(page.rgbAMapBits, (byte)0xFF);
+            return page;
+        }
+
         /// <param name="fileOffset">Irrelevant for AMap</param>
         public override byte[] GetBytes(ulong fileOffset)
         {
@@ -50,6 +61,11 @@ namespace PSTFileFormat
             int freeLength = 0;
             for (int byteIndex = 0; byteIndex < rgbAMapBits.Length; byteIndex++)
             {
+                if (rgbAMapBits[byteIndex] == 0xFF)     // ContinuMail modification: nothing free here, like most
+                {
+                    freeLength = 0;
+                    continue;
+                }
                 for (int bitNumber = 0; bitNumber < 8; bitNumber++)
                 {
                     // from MSB to LSB (as suggested by MS-PST, page 68)
@@ -152,6 +168,24 @@ namespace PSTFileFormat
             return (totalBits - usedBits) * 64;
         }
 
+        // ContinuMail modification: most bytes are all used or all free, and need no look at each bit.
+        private bool WholeByte(int byteIndex, ref int freeLength, ref int max)
+        {
+            byte bits = rgbAMapBits[byteIndex];
+            if (bits == 0xFF)
+            {
+                freeLength = 0;
+                return true;
+            }
+            if (bits == 0)
+            {
+                freeLength += 8 * 64;
+                max = Math.Max(max, freeLength);
+                return true;
+            }
+            return false;
+        }
+
         /// <returns>Max contiguous space in bytes</returns>
         public int GetMaxContiguousSpace()
         {
@@ -160,6 +194,10 @@ namespace PSTFileFormat
 
             for (int byteIndex = 0; byteIndex < rgbAMapBits.Length; byteIndex++)
             {
+                if (WholeByte(byteIndex, ref freeLength, ref max))
+                {
+                    continue;
+                }
                 for (int bitNumber = 0; bitNumber < 8; bitNumber++)
                 {
                     // from MSB to LSB (as suggested by MS-PST, page 68)
@@ -198,6 +236,10 @@ namespace PSTFileFormat
 
             for (int byteIndex = 0; byteIndex < rgbAMapBits.Length; byteIndex++)
             {
+                if (WholeByte(byteIndex, ref freeLength, ref max))
+                {
+                    continue;
+                }
                 for (int bitNumber = 0; bitNumber < 8; bitNumber++)
                 {
                     // from MSB to LSB (as suggested by MS-PST, page 68)
@@ -240,7 +282,8 @@ namespace PSTFileFormat
             long offset = FirstPageOffset + (long)MapppedLength * allocationMapPageIndex;
             file.BaseStream.Seek(offset, SeekOrigin.Begin);
             byte[] buffer = new byte[Length];
-            file.BaseStream.Read(buffer, 0, Length);
+            // ContinuMail modification: a read may return fewer bytes than asked for. A file that ends early still gives zeros.
+            file.BaseStream.ReadAtLeast(buffer, buffer.Length, throwOnEndOfStream: false);
 
             return new AllocationMapPage(buffer);
         }

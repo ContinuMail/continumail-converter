@@ -54,6 +54,16 @@ namespace PSTFileFormat
             }
         }
 
+        /// <summary>
+        /// [ContinuMail 2026] Outlook lets a copy of an item use the same blocks. This has to be called before a node of a PST
+        /// from Outlook is changed, from the outside to the inside, and before its properties are read.
+        /// </summary>
+        public void Unshare()
+        {
+            m_dataTree?.Unshare();
+            m_subnodeBTree?.Unshare();
+        }
+
         public virtual void Delete()
         {
             if (!m_file.IsSavingChanges)

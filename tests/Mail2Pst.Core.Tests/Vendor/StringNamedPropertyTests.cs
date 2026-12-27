@@ -23,6 +23,37 @@ public class StringNamedPropertyTests
             () => PropertyContext.DeserializeMultiString(new byte[] { 0xFF, 0xFF, 0xFF, 0xFF }));
     }
 
+    // Several names are looked up for each mail, and each time the whole list was read from the file.
+    [Fact]
+    public void A_name_is_looked_up_without_reading_the_list_again()
+    {
+        string path = System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"m2p-names-{System.Guid.NewGuid():N}.pst");
+        PSTFile.CreateEmptyStore(path);
+        var file = new PSTFile(path, System.IO.FileAccess.ReadWrite, WriterCompatibilityMode.Outlook2007RTM);
+        try
+        {
+            file.BeginSavingChanges();
+            Assert.Null(PropertyNameToIDMap.ResolveStringNamedProperty(file, 2, "Name 1"));
+            var ids = Enumerable.Range(0, 100).Select(i => PropertyNameToIDMap.GetOrCreateStringNamedProperty(file, 2, "Name " + i)).ToList();
+            Assert.Equal(100, ids.Distinct().Count());
+            ushort other = PropertyNameToIDMap.GetOrCreateStringNamedProperty(file, 1, "Name 1");     // the same name in another set
+            PropertyID number = file.NameToIDMap.ObtainIDFromName(new PropertyName((PropertyLongID)0x9999, PropertySetGuid.PSETID_Common));
+            Assert.DoesNotContain((ushort)number, ids.Append(other));
+            long before = System.GC.GetAllocatedBytesForCurrentThread();
+            for (int i = 0; i < 100; i++) Assert.Equal(ids[i], PropertyNameToIDMap.GetOrCreateStringNamedProperty(file, 2, "Name " + i));
+            long each = (System.GC.GetAllocatedBytesForCurrentThread() - before) / 100;
+            Assert.True(each < 1_000, $"{each} bytes for each name");
+            file.EndSavingChanges();
+            file.CloseFile();
+
+            file = new PSTFile(path, System.IO.FileAccess.Read);
+            Assert.Equal(ids, Enumerable.Range(0, 100).Select(i => PropertyNameToIDMap.ResolveStringNamedProperty(file, 2, "Name " + i)!.Value));
+            Assert.Equal(other, PropertyNameToIDMap.ResolveStringNamedProperty(file, 1, "Name 1"));
+            Assert.Null(PropertyNameToIDMap.ResolveStringNamedProperty(file, 2, "name 1"));
+        }
+        finally { file.CloseFile(); System.IO.File.Delete(path); }
+    }
+
     [Fact]
     public void Keywords_StringNamedProp_Registers_RoundTrips_AndIsIdempotent()
     {

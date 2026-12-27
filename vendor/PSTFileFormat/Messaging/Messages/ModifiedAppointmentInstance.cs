@@ -23,9 +23,12 @@ namespace PSTFileFormat
 
         }
 
+        /// <summary>[ContinuMail 2026] When the source changed this date. Null: now.</summary>
+        public DateTime? SourceModified { get; set; }
+
         public override void SaveChanges()
         {
-            PC.SetDateTimeProperty(PropertyID.PidTagLastModificationTime, DateTime.UtcNow);
+            PC.SetDateTimeProperty(PropertyID.PidTagLastModificationTime, SourceModified ?? DateTime.UtcNow);
             // The length must include the message size as well, so we add it as placeholder
             PC.SetInt32Property(PropertyID.PidTagMessageSize, 0);
             // ContinuMail modification: always compute PidTagMessageSize as the on-disk size,

@@ -53,7 +53,7 @@ namespace PSTFileFormat
                 int dataBlockIndexInXBlock = dataBlockIndex % XBlock.MaximumNumberOfDataBlocks;
 
                 XXBlock rootBlock = (XXBlock)m_rootBlock;
-                XBlock xBlock = (XBlock)GetBlock(rootBlock.rgbid[xBlockIndex]);
+                XBlock xBlock = (XBlock)PeekBlock(rootBlock.rgbid[xBlockIndex]);     // ContinuMail modification: a copy for each block took seconds
                 BlockID blockID = xBlock.rgbid[dataBlockIndexInXBlock];
                 return IsBlockPendingWrite(blockID);
             }
@@ -100,7 +100,7 @@ namespace PSTFileFormat
                 XXBlock rootBlock = (XXBlock)m_rootBlock;
                 if (xBlockIndex < rootBlock.NumberOfXBlocks)
                 {
-                    XBlock xBlock = (XBlock)GetBlock(rootBlock.rgbid[xBlockIndex]);
+                    XBlock xBlock = (XBlock)PeekBlock(rootBlock.rgbid[xBlockIndex]);
                     if (dataBlockIndexInXBlock < xBlock.NumberOfDataBlocks)
                     {
                         BlockID blockID = xBlock.rgbid[dataBlockIndexInXBlock];
@@ -143,7 +143,7 @@ namespace PSTFileFormat
                 if (dataBlockIndex < rootBlock.rgbid.Count)
                 {
                     ulong currentBlockID = rootBlock.rgbid[dataBlockIndex].Value;
-                    int currentDataLength = ((DataBlock)GetBlock(currentBlockID)).Data.Length;
+                    int currentDataLength = ((DataBlock)PeekBlock(rootBlock.rgbid[dataBlockIndex])).Data.Length;
 
                     DataBlock block = new DataBlock(m_bCryptMethod);
                     block.Data = blockData;
@@ -180,7 +180,7 @@ namespace PSTFileFormat
                     if (dataBlockIndexInXBlock < xBlock.NumberOfDataBlocks)
                     {
                         ulong currentBlockID = xBlock.rgbid[dataBlockIndexInXBlock].Value;
-                        int currentDataLength = ((DataBlock)GetBlock(currentBlockID)).Data.Length;
+                        int currentDataLength = ((DataBlock)PeekBlock(xBlock.rgbid[dataBlockIndexInXBlock])).Data.Length;
 
                         DataBlock block = new DataBlock(m_bCryptMethod);
                         block.Data = blockData;
@@ -369,6 +369,8 @@ namespace PSTFileFormat
                     uint xBlockTotalLength = (uint)(lastXBlock.lcbTotal - currentDataLength);
                     lastXBlock.lcbTotal = xBlockTotalLength;
                     UpdateBlock(lastXBlock);
+                    // Copy-on-write can change the ID of a previously saved child.
+                    rootBlock.rgbid[rootBlock.NumberOfXBlocks - 1] = lastXBlock.BlockID;
 
                     uint totalLength = (uint)(rootBlock.lcbTotal - currentDataLength);
                     rootBlock.lcbTotal = totalLength;
@@ -429,24 +431,132 @@ namespace PSTFileFormat
             base.SaveChanges();
         }
 
+        // ContinuMail modification: read a large data tree without holding it in memory.
+        /// <summary>
+        /// The bytes of the data tree, read from the file block by block. The file must stay open.
+        /// </summary>
+        public DataTreeStream OpenRead()
+        {
+            return new DataTreeStream(this);
+        }
+
+        internal int CheckedDataLength(int blockCount)
+        {
+            int length = TotalDataLength;
+            if (length > (long)blockCount * DataBlock.MaximumDataLength ||
+                (!File.BaseStream.CanWrite && length > File.BaseStream.Length))
+            {
+                throw new System.IO.InvalidDataException("Invalid data tree length");
+            }
+            return length;
+        }
+
+        private int m_lastXBlockIndex = -1;
+        private XBlock m_lastXBlock;
+
+        // The caller must not change the result.
+        internal byte[] ReadDataBlockWithoutCaching(int dataBlockIndex)
+        {
+            if (m_rootBlock is DataBlock && dataBlockIndex == 0)
+            {
+                return ((DataBlock)m_rootBlock).Data;
+            }
+            if (!(m_rootBlock is XBlock) && !(m_rootBlock is XXBlock))
+            {
+                return GetDataBlock(dataBlockIndex).Data;
+            }
+            XBlock list = m_rootBlock as XBlock;
+            if (list == null)
+            {
+                int xBlockIndex = dataBlockIndex / XBlock.MaximumNumberOfDataBlocks;
+                if (xBlockIndex != m_lastXBlockIndex)
+                {
+                    m_lastXBlock = (XBlock)GetBlockForReading(((XXBlock)m_rootBlock).rgbid[xBlockIndex].Value);
+                    m_lastXBlockIndex = xBlockIndex;
+                }
+                list = m_lastXBlock;
+                dataBlockIndex %= XBlock.MaximumNumberOfDataBlocks;
+            }
+            DataBlock block = GetBlockForReading(list.rgbid[dataBlockIndex].Value) as DataBlock;
+            if (block == null)
+            {
+                throw new System.IO.InvalidDataException("Missing data block");
+            }
+            return block.Data;
+        }
+
         /// <summary>
         /// Return the bytes of the entire data tree
         /// </summary>
         public byte[] GetData()
         {
-            byte[] result = new byte[TotalDataLength];
+            // ContinuMail modification: the declared length comes from the file. Check it before allocating,
+            // and never return a buffer padded with bytes that no block supplied.
+            int blockCount = DataBlockCount;
+            int length = CheckedDataLength(blockCount);
+            byte[] result = GC.AllocateUninitializedArray<byte>(length);      // it is returned only when every byte was read
             int bytesCopied = 0;
-            for (int blockIndex = 0; blockIndex < DataBlockCount; blockIndex++)
+            m_lastXBlockIndex = -1;   // the tree may have changed since the last read
+            for (int blockIndex = 0; blockIndex < blockCount; blockIndex++)
             {
-                byte[] blockData = GetDataBlock(blockIndex).Data;
+                byte[] blockData = ReadDataBlockWithoutCaching(blockIndex);
+                if (blockData.Length > length - bytesCopied)
+                {
+                    throw new System.IO.InvalidDataException("Invalid data tree length");
+                }
                 Array.Copy(blockData, 0, result, bytesCopied, blockData.Length);
                 bytesCopied += blockData.Length;
+            }
+            if (bytesCopied != length)
+            {
+                throw new System.IO.InvalidDataException("Invalid data tree length");
             }
             return result;
         }
 
+        /// <summary>[ContinuMail 2026] Has to be called before a tree is changed that another node may use.</summary>
+        internal void Unshare()
+        {
+            if (m_rootBlock is XBlock single && CountBelowIfShared(single, single.rgbid))
+            {
+                UpdateBlock(m_rootBlock);
+            }
+            else if (m_rootBlock is XXBlock root)
+            {
+                bool changed = CountBelowIfShared(root, root.rgbid);
+                for (int index = 0; index < root.rgbid.Count; index++)
+                {
+                    XBlock below = (XBlock)GetBlock(root.rgbid[index]);
+                    if (CountBelowIfShared(below, below.rgbid))
+                    {
+                        UpdateBlock(below);
+                        root.rgbid[index] = below.BlockID;
+                        changed = true;
+                    }
+                }
+                if (changed)
+                {
+                    UpdateBlock(m_rootBlock);
+                }
+            }
+        }
+
         public void Delete()
         {
+            // ContinuMail modification: another node may use the same tree (a long value of a table row and its object do).
+            // The blocks below the root are counted once, for the root, so only the count of the root goes down.
+            if (m_rootBlock != null && !IsBlockPendingWrite(m_rootBlock))
+            {
+                BlockBTreeEntry entry = File.FindBlockEntryByBlockID(m_rootBlock.BlockID.LookupValue);
+                if (entry != null && entry.cRef > 2)
+                {
+                    DeleteBlock(m_rootBlock);
+                    m_rootBlock = null;
+                    base.SaveChanges();
+                    return;
+                }
+            }
+
             int dataBlockCount = DataBlockCount;
             while (dataBlockCount > 0)
             {
@@ -667,7 +777,7 @@ namespace PSTFileFormat
                 {
                     XXBlock rootBlock = (XXBlock)m_rootBlock;
                     BlockID lastXBlockID = rootBlock.rgbid[rootBlock.NumberOfXBlocks - 1];
-                    XBlock lastXBlock = (XBlock)GetBlock(lastXBlockID);
+                    XBlock lastXBlock = (XBlock)PeekBlock(lastXBlockID);
 
                     return (rootBlock.NumberOfXBlocks - 1) * XBlock.MaximumNumberOfDataBlocks + lastXBlock.NumberOfDataBlocks;
                 }
@@ -688,11 +798,11 @@ namespace PSTFileFormat
                 }
                 else if (m_rootBlock is XBlock)
                 {
-                    return (int)((XBlock)m_rootBlock).lcbTotal;
+                    return checked((int)((XBlock)m_rootBlock).lcbTotal);
                 }
                 else // XXBlock
                 {
-                    return (int)((XXBlock)m_rootBlock).lcbTotal;
+                    return checked((int)((XXBlock)m_rootBlock).lcbTotal);
                 }
             }
         }

@@ -12,6 +12,10 @@ Commit references are from the source repository history where available. Source
 or public archives may not preserve the same history, so the summaries below are the
 authoritative description of the local PSTFileFormat modifications.
 
+- Added property IDs for transport headers, Internet references and In-Reply-To for PST mail export.
+- Added `CreateNewStore` for exclusive file creation during conversion.
+- Update the parent XXBlock after copy-on-write changes a child block ID during deletion.
+- Check data tree, subnode and message size conversions for integer overflow.
 - Added `PidTagNativeBody` property ID, used to tag HTML native bodies (`42ca02f`).
 - Allocation-map free-space helpers + AMap-page caching to improve PST write throughput:
   `AllocationMapPage.GetMaxAlignedContiguousSpace` and an `AllocationHelper` free-space
@@ -342,5 +346,140 @@ authoritative description of the local PSTFileFormat modifications.
     `-=`/`+=` counter, which accumulates drift over the millions of allocations a large store
     performs (scanpst: "Computed cbAMapFree of X, but header has Y"). Small stores were already
     self-consistent, so their output is byte-unchanged; only large (multi-GB) stores are corrected.
+
+- Reading large data without holding it in memory (ContinuMail, 2026-12-23):
+  - `NodeDatabse/DataTree/DataTreeStream.cs` (new), `NodeDatabse/DataTree/DataTree.cs` (`OpenRead`,
+    `ReadDataBlockWithoutCaching`, `CheckedDataLength` taken out of `GetData`) and
+    `ListsTablesAndProperties/PropertyContext/PropertyContext.cs` (`OpenExternalRecordData`): a
+    seekable stream that reads one block at a time and keeps none, with the same checks as `GetData`.
+    `BufferedBlockStore` keeps every block it reads, so an attachment was in memory several times.
+    Guarded by `tests/Mail2Pst.Integration.Tests/Reverse/ExportMemoryTests.cs`.
+
+- Faster reading (ContinuMail, 2026-12-23). The bytes and the checks are the same:
+  - `NodeDatabse/DataTree/DataBlock.cs`, `NodeDatabse/Block/Block.cs`,
+    `NodeDatabse/Block/BufferedBlockStore.cs` (`GetBlockForReading`), `NodeDatabse/DataTree/DataTree.cs`
+    (`GetData`, `ReadDataBlockWithoutCaching`) and `ListsTablesAndProperties/HeapOnNode/HeapOnNode.cs`:
+    a block that is only read is no longer copied, cached and cloned. Reading a large property took
+    more than nine times its size in memory. Code that writes still gets its own copy.
+    Guarded by `tests/Mail2Pst.Core.Tests/PSTFileFormat/BlockReadingCostTests.cs`.
+  - `NodeDatabse/PSTCRCCalculation.cs`: the CRC uses the PCLMULQDQ instruction where the processor has
+    it, and the tables elsewhere. Guarded for every length by
+    `tests/Mail2Pst.Core.Tests/PSTFileFormat/CrcTests.cs`.
+  - `ListsTablesAndProperties/BTreeOnHeap/BTreeOnHeapDataRecord.cs`: records are created directly, not
+    through reflection.
+  - `ListsTablesAndProperties/PropertyContext/PropertyContext.cs`: `DecodeString8`, set by the caller, reads
+    8-bit texts, and `DeserializeMultiString` takes a decoder for lists of them.
+    `Enums/PropertyTypeName.cs`: added `PtypMultiString8 = 0x101E`.
+  - `Messaging/Messages/RecurringAppointment.cs`: added `FirstDayOfWeek`. `AddModifiedInstanceAttachment` takes an
+    action for further properties of a changed date, and a location that is null stays that of the series.
+    `RecurrencePatternStructure/AppointmentRecurrencePatternStructure.cs`: `CalculateFirstDateTimeInDays`
+    takes the first day of the week.
+  - `RecurringAppointment.cs`: `SetWholeDays`. The rule of whole days counts from 00:00 and in days of 1440 minutes, as in
+    Outlook. A first or last day without midnight no longer throws (`TimeZoneInfoUtils.SafeConvertToUtc`, which uses the
+    offset before the change).
+  - `RecurringAppointment.cs`: `SetClockLength`. The rule of a series has the minutes that the clock counts, while other
+    minutes pass in the first date when the clock changes within it.
+  - `ExceptionInfoStructure.cs`: reading `IsReminderSet` gave the opposite.
+  - `PropertyContext.cs`: `GetAllProperties` reads more than one leaf. It gave nothing for an item with more than about
+    440 properties, so the size of the item was wrong too.
+  - `MessageObject.cs`: `SourceModified` keeps the time of the last change from the source when an item is saved.
+  - `ModifiedAppointmentInstance.cs`, `RecurringAppointment.cs`: the same for a changed date of a series. Guarded by `tests/Mail2Pst.Core.Tests/Reverse/Items/AppointmentsBackTests.cs`.
+  - Long values in table rows (2026-12-24). scanpst.exe compares a value over 2,048 bytes in a row with the one in the object by
+    block number, so both now use the same blocks, as Outlook writes it:
+    `ListsTablesAndProperties/NodeStorageHelper.cs` (`MaximumUnsharedLength`, `MoveLongValueToSubnode`, and a short value that
+    replaces a long one goes back to the heap), `PropertyContext.cs` (`MoveLongValueToSubnode`, `GetSharedValue`),
+    `Tables/TableContext.cs` (`ShareValue`), `Tables/TableContextHelper.cs`, `Messaging/Folders/PSTFolder.cs`,
+    `Messaging/Messages/MessageObject.cs` and `Messaging/Attachments/AttachmentTable.cs`.
+    `NodeDatabse/DataTree/DataTree.cs`: `Delete` lowers the count of a shared root and leaves the blocks below it alone.
+    `NodeDatabse/SubnodeBTree/SubnodeBTree.cs`: a new entry at the end starts a new block, so a folder has room for about 173,000
+    long values and not half of it. Deleting the first entry of a block updates the key in the parent.
+    Guarded by `tests/Mail2Pst.Core.Tests/Writing/PstWriterSubjectTests.cs`.
+
+- `ListsTablesAndProperties/Tables/TableContext.cs`: rows get a node of their own from 1,009 bytes on, as in Outlook, and not
+    from 3,581. After Outlook deleted a row from a larger table in the heap, the folder still showed the mail.
+    Guarded by `tests/Mail2Pst.Core.Tests/Vendor/RowPlaceTests.cs`.
+- `Messaging/Messages/MessageObject.cs`, `Note.cs`, `Attachments/AttachmentObject.cs`, `NodeDatabse/PSTNode.cs`: a mail attached to
+    another one as a message (`CreateAttachedNote`, `StoreMessage`, `OpenMessage`).
+- `NodeDatabse/Node.cs`, `Block/BufferedBlockStore.cs`, `DataTree/DataTree.cs`, `SubnodeBTree/SubnodeBTree.cs`: `Unshare`, for a PST from
+    Outlook. A copy of an item uses the same blocks there. Changing one of the two freed what the other still uses, because
+    only the block that was replaced was counted. `Messaging/Messages/MessageObject.cs`: `SaveSmaller` writes the sizes and no time.
+    Guarded by `tests/Mail2Pst.Integration.Tests/Reverse/CleanCopyTests.cs`.
+- `ListsTablesAndProperties/PropertyContext/PropertyContext.cs`: `Restore`, for texts that the import had to store without their NUL characters. It gets the property too.
+    Guarded by `tests/Mail2Pst.Core.Tests/Writing/NullCharactersTests.cs`.
+- `Messaging/NamedProperties/PropertyNameToIDMap.cs`: `HintOf`, for a property with a name in a set of its own, such as
+    `OnlineMeetingInformation` of Exchange. Guarded by `tests/Mail2Pst.Integration.Tests/Reverse/MeetingMailTests.cs`.
+- `Messaging/Attachments/AttachmentObject.cs`, `Messaging/Messages/RecurringAppointment.cs`: a changed date names the date that it replaces
+    (`PidTagExceptionReplaceTime`), and its `PidTagStartDate` and `PidTagEndDate` are its own. The number of dates can be given for a series that
+    ends on a day too. `PidLidClipStart` and `PidLidClipEnd` are midnight of this computer, and 23:59 for a series without an end.
+    `Messaging/Enums/IconIndex.cs`: meetings. The message of a changed date can have people and files (`AddModifiedInstanceAttachment`), and
+    `Messaging/Messages/RecurrencePatternStructure/ExceptionInfoStructure.cs` reads whether it has files as it is written.
+    `Messaging/Messages/MessageObject.cs`: a hidden item (saved search, category list) has no time of sending or delivery.
+    `Messaging/Recipients/` and `Messaging/Enums/RecipientFlags.cs`: a person of a changed date can have an answer of its own or not be there.
+    Guarded by `tests/Mail2Pst.Core.Tests/Calendar/CalendarLimitsTests.cs` and `tests/Mail2Pst.Core.Tests/Writing/DocumentedValuesTests.cs`.
+- `ListsTablesAndProperties/PropertyContext/PropertyContext.cs`: `GetBytesProperty` reads a `PtypGuid` too, so that `CopyGuidProperty` can put it in a table.
+    Guarded by `tests/Mail2Pst.Core.Tests/Writing/OutgoingViewsTests.cs`.
+- `Messaging/Messages/ContactMessage.cs`, `Messaging/Messages/MessageObject.cs`: `CreateNewContact` can take a node ID that was allocated before, so that two groups can name each other.
+    Guarded by `tests/Mail2Pst.Core.Tests/Reverse/GroupLinkTests.cs`.
+- `NodeDatabse/PSTEncryptionUtils.cs`, `NodeDatabse/DataTree/DataBlock.cs`: a block is copied and decoded in one pass, eight bytes at a time.
+    Guarded by `tests/Mail2Pst.Core.Tests/Vendor/PermuteTests.cs`.
+- `NodeDatabse/DataTree/DataTree.cs` (`GetData`): the buffer of a value is not filled with zeros first. It is returned only when every byte was read.
+- `ListsTablesAndProperties/PropertyContext/PropertyContext.cs`: the last text of 1,000 letters or more is kept, so that several readers of the header fields read them once.
+    Guarded by `tests/Mail2Pst.Core.Tests/Vendor/LongTextTests.cs`.
+- `Messaging/Messages/TimeZoneDefinitionStructure/TimeZoneDefinitionRecurStructure.cs` (`FromTimeZoneInfo`): the zone gets the name that Windows has for it, also on Linux and macOS.
+    Guarded by `tests/Mail2Pst.Core.Tests/Calendar/ZoneNamesTests.cs`.
+- `Messaging/Recipients/RecipientsTable.cs`: `AddRecipient` takes more flags for a person of a changed date.
+- `NodeDatabse/Pages/FreeMapPage.cs`, and `vendor/Utilities/ByteUtils/BigEndianReader.cs` and `LittleEndianReader.cs`: a read that gives fewer
+    bytes than asked for is repeated. A value that is cut off is an error, not zeros.
+- `NodeDatabse/BTree/BufferedBTreePageStore.cs`: at most about 1,000 index pages stay in memory for each of the two trees. The buffer is emptied only
+    when every page is in the file. Guarded by `tests/Mail2Pst.Core.Tests/PSTFileFormat/BufferedBTreePageStoreResidencyTests.cs`.
+- `ListsTablesAndProperties/BTreeOnHeap/BTreeOnHeap.cs` (`RemoveRecord`): an emptied leaf leaves the cache. The heap gives its ID to the next leaf, which was not found.
+    Guarded by `tests/Mail2Pst.Core.Tests/Vendor/LimitsAndDamageTests.cs`.
+- `ListsTablesAndProperties/HeapOnNode/HeapOnNode.cs`: an error when a heap needs more than 65,536 blocks. The number began again at 0, so an ID led to another item.
+    Guarded by `tests/Mail2Pst.Core.Tests/Vendor/LimitsAndDamageTests.cs`.
+- `NodeDatabse/Block/BlockID.cs` (`Internal`): keeps the upper 32 bits of the ID. A PST that has had more than a billion blocks could not be changed.
+    Guarded by `tests/Mail2Pst.Core.Tests/Vendor/LimitsAndDamageTests.cs`.
+- `NodeDatabse/Block/Block.cs`: a read of a block that gives fewer bytes than asked for is repeated. A sound block was called damaged.
+    Guarded by `tests/Mail2Pst.Core.Tests/Vendor/LimitsAndDamageTests.cs`.
+- `PSTFile.cs`: a file whose header cannot be read is closed at once. It stayed locked until the garbage collector ran.
+    Guarded by `tests/Mail2Pst.Core.Tests/Vendor/LimitsAndDamageTests.cs`.
+- `NodeDatabse/SubnodeBTree/SubnodeBTree.cs` (`Delete`, `GetDataLengthOfAllSubnodes`): a node that lies in itself gives an error. It was a stack overflow, which ends the process.
+    Guarded by `tests/Mail2Pst.Core.Tests/Vendor/LimitsAndDamageTests.cs`.
+- `Messaging/NamedProperties/PropertyNameToIDMap.cs` (`FillMap`): the map is kept only when it is whole. After an error the next caller got a part of it, and values were missing without a word.
+    Guarded by `tests/Mail2Pst.Core.Tests/Vendor/LimitsAndDamageTests.cs`.
+- `NodeDatabse/AllocationHelper.cs`: a new allocation map is placed by its number, also when more bytes follow the PST. The last map in the header must be inside the file.
+    A map that calls its own page free is an error. The search for free space did not end.
+    Guarded by `tests/Mail2Pst.Core.Tests/Vendor/LimitsAndDamageTests.cs`.
+- `ListsTablesAndProperties/Tables/TableContext.cs` (`OpenRow`, `CloseRow`), `Tables/TableContextHelper.cs`, `Messaging/Folders/PSTFolder.cs`,
+    `Messaging/Attachments/AttachmentTable.cs` and `Messaging/Recipients/RecipientsTable.cs`: the cells of a new row are set in memory and stored
+    once. A file that is only read keeps one block of rows, and not all of them. The PST has the same bytes.
+    Guarded by `tests/Mail2Pst.Core.Tests/Vendor/LargeTableTests.cs`.
+- `ListsTablesAndProperties/Tables/TableContext.cs` (`GetRowIndex`): the row of an ID comes from a dictionary, made at the first question,
+    and no longer from a search through all rows. Guarded by `LargeTableTests.The_row_of_an_ID_is_right_after_every_change`.
+- `ListsTablesAndProperties/HeapOnNode/HeapOnNode.cs`: the items of at most 64 blocks stay in memory when a file is read, and after each save
+    when it is written. The table of a large folder was in memory whole, in the writer and in every reader. The PST has the same bytes.
+    Guarded by `tests/Mail2Pst.Core.Tests/PSTFileFormat/HeapOnNodeResidencyTests.cs`.
+- `Messaging/NamedProperties/PropertyNameToIDMap.cs`: the string names of a file are read once, and not for each lookup.
+    Guarded by `StringNamedPropertyTests.A_name_is_looked_up_without_reading_the_list_again`.
+- `NodeDatabse/AllocationHelper.cs`: the search for free space looks at groups of 512 pages, then at the pages of one group. The place that it finds is the same.
+- `NodeDatabse/AllocationHelper.cs` (`GrowPST`): the file gets its new length instead of 248 KB of zeros, and the new allocation page always
+    goes to its fixed place. Guarded by `tests/Mail2Pst.Core.Tests/PSTFileFormat/GrowTests.cs`.
+- `NodeDatabse/DataTree/DataTree.cs`, `XBlock.cs`, `XXBlock.cs`, `NodeDatabse/Block/BufferedBlockStore.cs` (`PeekBlock`): code that only reads the list of the
+    blocks of a tree over 8.3 MB gets the list itself and no copy. Guarded by `tests/Mail2Pst.Core.Tests/PSTFileFormat/LargeTreeCostTests.cs`.
+- `NodeDatabse/AllocationHelper.cs`, `Pages/AllocationMapPage.cs`, `PSTFile.cs`: the allocation pages and the FMap pages are written once for each
+    transaction, before the header says that they are valid, and not for every block. All pages without free space share one object, and only changed
+    pages are counted again. Guarded by `tests/Mail2Pst.Core.Tests/PSTFileFormat/AllocationPagesTests.cs`.
+- `NodeDatabse/Pages/AllocationMapPage.cs`: the searches for free space skip bytes that are all used or all free.
+    Guarded by `tests/Mail2Pst.Core.Tests/PSTFileFormat/AllocationMapPageTests.cs`.
+- `NodeDatabse/Block/BufferedBlockStore.cs` (`SaveChanges`): a tree with more than 64 blocks in memory lets its data blocks go when they are in the file.
+    Guarded by `tests/Mail2Pst.Core.Tests/PSTFileFormat/BufferedBlockStoreResidencyTests.cs`.
+- `NodeDatabse/AllocationHelper.cs`: the search for free space looks at many pages at once. The place that it finds is the same.
+- `Messaging/Folders/PSTFolder.cs` (`GetHierarchyTable`), `PSTFile.cs`: while changes are saved, the table with the folders of a folder is read
+    once and not again for each of them. The PST has the same bytes. Guarded by `tests/Mail2Pst.Core.Tests/Vendor/ManyFoldersTests.cs`.
+- `Messaging/Folders/PSTFolder.cs` (`GetAssociatedContentsTable`): in a file that is only read, the table of the hidden items of a folder is read
+    once and not again for each item. Guarded by `tests/Mail2Pst.Core.Tests/Vendor/ManyHiddenItemsTests.cs`.
+- `ListsTablesAndProperties/HeapOnNode/HeapOnNode.cs` (`UpdateFillLevelMap`): a map of the free space that stays the same is not written again.
+    Guarded by `HeapOnNodeResidencyTests.A_map_that_stays_the_same_is_not_written_again`.
+- `ListsTablesAndProperties/HeapOnNode/HeapOnNode.cs`: a table that has the most blocks that a PST allows is refused with an error that says so.
+    The number of a block has 16 bits, so an item in one more block would be looked for in another one. Guarded by `tests/Mail2Pst.Core.Tests/Vendor/LimitsAndDamageTests.cs`.
 
 See the project git history (`git log -- vendor/PSTFileFormat`) for the full diffs.

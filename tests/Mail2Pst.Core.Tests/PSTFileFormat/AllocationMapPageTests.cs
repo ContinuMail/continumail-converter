@@ -65,4 +65,32 @@ public class AllocationMapPageTests
         Assert.Equal(512, page.GetMaxAlignedContiguousSpace());
         Assert.Equal(512, page.GetMaxContiguousSpace());
     }
+
+    // The three searches skip whole bytes. Compared with a look at each bit, for pages of many kinds.
+    [Fact]
+    public void Searches_FindWhatALookAtEachBitFinds()
+    {
+        var random = new System.Random(5);
+        for (int round = 0; round < 3000; round++)
+        {
+            var page = new AllocationMapPage();
+            int whole = random.Next(101);
+            for (int i = 1; i < 496; i++) page.rgbAMapBits[i] = random.Next(100) >= whole ? (byte)random.Next(256) : random.Next(3) == 0 ? (byte)0 : (byte)0xFF;
+            int length = 64 * random.Next(1, 129);
+            foreach (bool aligned in new[] { false, true })
+            {
+                int most = 0, found = -1;
+                for (int unit = 0, start = -1; unit < 496 * 8; unit++)
+                {
+                    if ((page.rgbAMapBits[unit / 8] & (0x80 >> unit % 8)) != 0) { start = -1; continue; }
+                    if (start < 0 && aligned && unit % 8 != 0) continue;
+                    if (start < 0) start = unit;
+                    most = System.Math.Max(most, (unit - start + 1) * 64);
+                    if (found < 0 && (unit - start + 1) * 64 >= length) found = start * 64;
+                }
+                Assert.Equal(most, aligned ? page.GetMaxAlignedContiguousSpace() : page.GetMaxContiguousSpace());
+                Assert.Equal(found, page.FindContiguousSpace(length, aligned));
+            }
+        }
+    }
 }

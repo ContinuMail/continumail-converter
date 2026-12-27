@@ -78,7 +78,7 @@ namespace PSTFileFormat
 
             if (HasModifiedIsReminderSet)
             {
-                IsReminderSet = LittleEndianReader.ReadUInt32(buffer, ref position) == 0;
+                IsReminderSet = LittleEndianReader.ReadUInt32(buffer, ref position) != 0; // [ContinuMail 2026] was the wrong way round
             }
 
             if (HasModifiedLocation)
@@ -96,7 +96,7 @@ namespace PSTFileFormat
 
             if (HasModifiedHasAttachment)
             {
-                HasAttachment = LittleEndianReader.ReadUInt32(buffer, ref position) == 0;
+                HasAttachment = LittleEndianReader.ReadUInt32(buffer, ref position) != 0; // [ContinuMail 2026] was the opposite
             }
 
             if (HasModifiedIsAllDayEvent)

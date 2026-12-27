@@ -16,6 +16,7 @@ namespace PSTFileFormat
         PtypTime = 0x0040,
         PtypGuid = 0x0048,
         PtypBinary = 0x0102,
+        PtypMultiString8 = 0x101E,
         PtypMultiString = 0x101F,
     }
 }

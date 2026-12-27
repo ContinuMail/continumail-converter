@@ -85,7 +85,7 @@ namespace PSTFileFormat
                 }
                 else
                 {
-                    m_blockID &= 0xFFFFFFFD;
+                    m_blockID &= ~0x02UL;   // ContinuMail fix (2026-12-27): 0xFFFFFFFD cleared the upper 32 bits
                 }
             
             }

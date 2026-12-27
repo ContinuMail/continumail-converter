@@ -35,7 +35,7 @@ namespace PSTFileFormat
 
         public void StoreModifiedInstance(ModifiedAppointmentInstance modifiedInstance, TimeZoneInfo timezone)
         {
-            PC.SetDateTimeProperty(PropertyID.PidTagExceptionReplaceTime, modifiedInstance.StartDTUtc);
+            PC.SetDateTimeProperty(PropertyID.PidTagExceptionReplaceTime, modifiedInstance.ExceptionReplaceTime); // [ContinuMail 2026] was the new start
             PC.SetDateTimeProperty(PropertyID.PidTagExceptionStartTime, modifiedInstance.GetStartDTZone(timezone));
             PC.SetDateTimeProperty(PropertyID.PidTagExceptionEndTime, modifiedInstance.GetEndDTZone(timezone));
             // ContinuMail modification: always use the sub-object's on-disk size, regardless of
@@ -51,6 +51,33 @@ namespace PSTFileFormat
 
             PC.SetObjectProperty(PropertyID.PidTagAttachData, modifiedInstance.SubnodeID, dataSize);
             PC.SetInt32Property(PropertyID.PidTagAttachSize, attachmentSize);
+        }
+
+        /// <summary>[ContinuMail 2026] The message in this attachment. Save it, and then the attachment.</summary>
+        public Note OpenMessage()
+        {
+            Subnode node = AttachedNode;
+            Note mail = new Note(new PSTNode(File, node.SubnodeID, node.DataTree, node.SubnodeBTree));
+            mail.Holder = SubnodeBTree;
+            return mail;
+        }
+
+        /// <summary>[ContinuMail 2026] The same, or null when this holds no message.</summary>
+        public MessageObject OpenMailNode()
+        {
+            if (PC?.GetInt32Property(PropertyID.PidTagAttachMethod) != (int)AttachMethod.EmbeddedMessage) return null;
+            Subnode node = AttachedNode;
+            return node?.PC == null ? null : OpenMessage();
+        }
+
+        /// <summary>[ContinuMail 2026] Makes this the attachment of a message that was saved. Its size is the one that the message has itself.</summary>
+        public void StoreMessage(MessageObject message)
+        {
+            int size = message.PC.GetInt32Property(PropertyID.PidTagMessageSize) ?? 0;
+            PC.SetInt32Property(PropertyID.PidTagAttachMethod, (int)AttachMethod.EmbeddedMessage);
+            PC.SetInt32Property(PropertyID.PidTagAttachSize, 0);
+            PC.SetInt32Property(PropertyID.PidTagAttachSize, checked(PC.GetTotalLengthOfAllProperties() + size));
+            PC.SetObjectProperty(PropertyID.PidTagAttachData, message.NodeID, size);
         }
 
         public static AttachmentObject CreateNewAttachmentObject(PSTFile file, SubnodeBTree subnodeBTree)

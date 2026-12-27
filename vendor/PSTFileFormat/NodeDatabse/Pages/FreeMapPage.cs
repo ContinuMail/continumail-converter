@@ -78,7 +78,8 @@ namespace PSTFileFormat
             long offset = FirstPageOffset + (long)MapppedLength * fMapPageIndex;
             file.BaseStream.Seek(offset, SeekOrigin.Begin);
             byte[] buffer = new byte[Length];
-            file.BaseStream.Read(buffer, 0, Length);
+            // ContinuMail modification: a read may return fewer bytes than asked for. A file that ends early still gives zeros.
+            file.BaseStream.ReadAtLeast(buffer, buffer.Length, throwOnEndOfStream: false);
 
             return new FreeMapPage(buffer);
         }

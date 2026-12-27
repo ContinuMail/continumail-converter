@@ -7,7 +7,10 @@
  * Maintainer: Tal Aloni <tal@kmrom.com>
  */
 using System;
+using System.Buffers.Binary;
 using System.Collections.Generic;
+using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 using System.Text;
 using Utilities;
 
@@ -15,7 +18,8 @@ namespace PSTFileFormat
 {
     public class PSTEncryptionUtils
     {
-        private static byte[] mpbbCrypt = 
+        // ContinuMail modification: read-only, which spares the compiler a check for each byte.
+        private static ReadOnlySpan<byte> mpbbCrypt => new byte[]
         {
              65,  54,  19,  98, 168,  33, 110, 187,
             244,  22, 204,   4, 127, 100, 232,  93,
@@ -118,14 +122,32 @@ namespace PSTFileFormat
         // // http://blogs.msdn.com/b/openspecification/archive/2012/02/08/ms-pst-how-to-decode-data-pages-using-permutative-decoding.aspx
         public static void CryptPermute(byte[] pv, int cb, bool fEncrypt)
         {
-            int idx = (fEncrypt ? 0 : 512);
-            int temp = 0;
+            CryptPermute(pv.AsSpan(0, cb), pv, fEncrypt);
+        }
 
-            for (int pvIndex = 0; pvIndex < cb; pvIndex++)
+        /// <summary>[ContinuMail 2026] Copies and codes in one pass. Every block of a PST goes through this, often more than once.</summary>
+        [MethodImpl(MethodImplOptions.AggressiveOptimization)]
+        internal static void CryptPermute(ReadOnlySpan<byte> from, Span<byte> to, bool fEncrypt)
+        {
+            to = to.Slice(0, from.Length);
+            ref byte table = ref MemoryMarshal.GetReference(mpbbCrypt.Slice(fEncrypt ? 0 : 512, 256));      // a byte is never outside its 256 places
+            int at = 0;
+            for (; at <= from.Length - 8; at += 8)
             {
-                temp = pv[pvIndex];
-                temp = temp & 0xFF;
-                pv[pvIndex] = mpbbCrypt[temp + idx];
+                ulong eight = BinaryPrimitives.ReadUInt64LittleEndian(from.Slice(at));
+                ulong coded = Unsafe.Add(ref table, (nint)(byte)eight)
+                    | (ulong)Unsafe.Add(ref table, (nint)(byte)(eight >> 8)) << 8
+                    | (ulong)Unsafe.Add(ref table, (nint)(byte)(eight >> 16)) << 16
+                    | (ulong)Unsafe.Add(ref table, (nint)(byte)(eight >> 24)) << 24
+                    | (ulong)Unsafe.Add(ref table, (nint)(byte)(eight >> 32)) << 32
+                    | (ulong)Unsafe.Add(ref table, (nint)(byte)(eight >> 40)) << 40
+                    | (ulong)Unsafe.Add(ref table, (nint)(byte)(eight >> 48)) << 48
+                    | (ulong)Unsafe.Add(ref table, (nint)(byte)(eight >> 56)) << 56;
+                BinaryPrimitives.WriteUInt64LittleEndian(to.Slice(at), coded);
+            }
+            for (; at < from.Length; at++)
+            {
+                to[at] = Unsafe.Add(ref table, (nint)from[at]);
             }
         }
 

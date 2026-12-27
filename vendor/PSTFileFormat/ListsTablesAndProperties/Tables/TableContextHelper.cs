@@ -15,9 +15,42 @@ namespace PSTFileFormat
 {
     public class TableContextHelper
     {
+        /// <summary>
+        /// ContinuMail addition: call this before <see cref="CopyProperties"/>, and save the object if it returns true.
+        /// See <see cref="NodeStorageHelper.MaximumUnsharedLength"/>.
+        /// </summary>
+        public static bool MoveLongValuesToSubnodes(PropertyContext pc, TableContext tc)
+        {
+            bool moved = false;
+            foreach (TableColumnDescriptor descriptor in tc.Columns)
+            {
+                if (descriptor.PropertyType == PropertyTypeName.PtypString || descriptor.PropertyType == PropertyTypeName.PtypBinary)
+                {
+                    moved |= pc.MoveLongValueToSubnode(descriptor.PropertyID, descriptor.PropertyType);
+                }
+            }
+            return moved;
+        }
+
+        private static bool ShareLongValue(PropertyContext pc, TableContext tc, int rowIndex, PropertyID propertyID, PropertyTypeName propertyType)
+        {
+            if (!tc.ContainsPropertyColumn(propertyID, propertyType))
+            {
+                return false;
+            }
+            DataTree value = pc.GetSharedValue(propertyID, propertyType);
+            if (value == null)
+            {
+                return false;
+            }
+            tc.ShareValue(rowIndex, tc.GetColumnIndexByPropertyTag(propertyID, propertyType), value);
+            return true;
+        }
+
         public static void CopyProperties(PropertyContext pc, TableContext tc, int rowIndex)
         { 
             // Note: Outlook 2003 simply iterates over all of the table columns:
+            bool opened = tc.OpenRow(rowIndex);   // ContinuMail modification
             foreach (TableColumnDescriptor descriptor in tc.Columns)
             {
                 switch (descriptor.PropertyType)
@@ -50,6 +83,7 @@ namespace PSTFileFormat
                         break;
                 }
             }
+            if (opened) tc.CloseRow();
         }
 
         public static void CopyBooleanProperty(PropertyContext pc, TableContext tc, int rowIndex, PropertyID propertyID)
@@ -108,6 +142,7 @@ namespace PSTFileFormat
 
         public static void CopyStringProperty(PropertyContext pc, TableContext tc, int rowIndex, PropertyID propertyID)
         {
+            if (ShareLongValue(pc, tc, rowIndex, propertyID, PropertyTypeName.PtypString)) return;
             string value = pc.GetStringProperty(propertyID);
             if (value != null && tc.ContainsPropertyColumn(propertyID, PropertyTypeName.PtypString))
             {
@@ -117,6 +152,7 @@ namespace PSTFileFormat
 
         public static void CopyBytesProperty(PropertyContext pc, TableContext tc, int rowIndex, PropertyID propertyID)
         {
+            if (ShareLongValue(pc, tc, rowIndex, propertyID, PropertyTypeName.PtypBinary)) return;
             byte[] value = pc.GetBytesProperty(propertyID);
             if (value != null && tc.ContainsPropertyColumn(propertyID, PropertyTypeName.PtypBinary))
             {
