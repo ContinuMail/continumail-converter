@@ -16,6 +16,7 @@ npm install
 npm run tauri dev     # run the app (the CLI sidecar auto-builds first, via the `pretauri` hook)
 npm test              # frontend unit tests (Vitest)
 npm run tauri build   # release build → NSIS installer under src-tauri/target/release/bundle/nsis/
+                      # for a release use tools/build-release.ps1, which builds every file and checks it
 npm run sidecar       # rebuild just the CLI sidecar (win-x64) into src-tauri/binaries/
 ```
 
