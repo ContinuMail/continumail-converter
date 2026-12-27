@@ -14,7 +14,7 @@ public class DiscoverCalendarsTests
 {
     // Creates a minimal calendar SQLite store with all required tables.
     // addEvent=true inserts one master event row for calId; addTodo=true inserts one master todo row.
-    private static void MakeCalStore(string path, string calId, bool addEvent = true, bool addTodo = false)
+    internal static void MakeCalStore(string path, string calId, bool addEvent = true, bool addTodo = false)
     {
         using var c = new SqliteConnection($"Data Source={path}"); c.Open();
         void X(string sql) { using var cmd = c.CreateCommand(); cmd.CommandText = sql; cmd.ExecuteNonQuery(); }
@@ -33,6 +33,79 @@ public class DiscoverCalendarsTests
         if (addTodo)
             X($"INSERT INTO cal_todos (cal_id,id,title,flags,todo_entry,todo_due,todo_complete,recurrence_id) " +
               $"VALUES ('{calId}','td1','Test Todo',0,1782810000000000,1782820000000000,0,NULL);");
+    }
+
+    /// <summary>Calendars and address books go to folders with the names that Thunderbird shows, each in a folder of its own.</summary>
+    [Fact]
+    public void Names_are_kept_and_what_is_not_in_the_profile_is_reported()
+    {
+        string profile = Directory.CreateTempSubdirectory().FullName;
+        try
+        {
+            string data = Path.Combine(profile, "calendar-data"), local = Path.Combine(data, "local.sqlite");
+            Directory.CreateDirectory(data);
+            MakeCalStore(local, "a");
+            using (var c = new SqliteConnection($"Data Source={local}"))
+            {
+                c.Open();
+                using var cmd = c.CreateCommand();
+                cmd.CommandText = "INSERT INTO cal_events (cal_id,id,title,flags,event_start,event_end) VALUES ('b','e2','x',0,1782810000000000,1782811800000000); INSERT INTO cal_alarms (cal_id,item_id,icalString) VALUES ('b','e2','BEGIN:VALARM');";
+                cmd.ExecuteNonQuery();
+            }
+            string Calendar(string id, string name, string type, string more = "") => $"user_pref(\"calendar.registry.{id}.name\", \"{name}\");\nuser_pref(\"calendar.registry.{id}.type\", \"{type}\");\n{more}";
+            File.WriteAllText(Path.Combine(profile, "prefs.js"), Calendar("a", "Work/Home", "storage") + Calendar("b", "Work/Home", "storage", "user_pref(\"calendar.registry.b.suppressAlarms\", true);\n")
+                + Calendar("c", "Web", "ics") + Calendar("d", "Synced", "caldav", "user_pref(\"calendar.registry.d.cache.enabled\", true);\n") + Calendar("e", "Empty", "storage")
+                + "user_pref(\"ldap_2.servers.pab2.filename\", \"abook-1.sqlite\");\nuser_pref(\"ldap_2.servers.pab2.description\", \"A/B: friends\");\n"
+                + "user_pref(\"ldap_2.servers.pab3.filename\", \"abook-2.sqlite\");\nuser_pref(\"ldap_2.servers.pab3.description\", \"A/B: friends\");\n"
+                + "user_pref(\"ldap_2.servers.dir.uri\", \"ldap://ldap.example.com/dc=example\");\nuser_pref(\"ldap_2.servers.dir.description\", \"Directory\");\n");
+            foreach (string book in new[] { "abook-1", "abook-2", "abook" })
+            {
+                using var c = new SqliteConnection($"Data Source={Path.Combine(profile, book + ".sqlite")}");
+                c.Open();
+                using var cmd = c.CreateCommand();
+                cmd.CommandText = "CREATE TABLE properties(card TEXT,name TEXT,value TEXT)";
+                cmd.ExecuteNonQuery();
+            }
+            var found = MailProfileDiscovery.DiscoverCalendars(profile);
+            Assert.Equal(new[] { "Calendars|Empty", "Calendars|Work/Home", "Calendars|Work/Home\u001F2" }, found.Calendars.Select(c => string.Join('|', c.DefaultCalendarFolderPath)).Order());
+            Assert.All(found.Calendars.Where(c => c.CalId != "e"), c => Assert.Equal("Work/Home", c.DisplayName));
+            Assert.Equal(new[] { "calendar-not-in-profile", "calendar-nothing-stored", "calendar-reminders-off" }, found.Warnings.Select(w => w.Code).Order());
+            Assert.DoesNotContain(found.Warnings, w => w.Message.Contains("Web") || w.Message.Contains("Work"));
+
+            var books = MailProfileDiscovery.DiscoverAddressBooks(profile, [], out var warnings);
+            Assert.Equal(new[] { "Contacts|A/B: friends", "Contacts|A/B: friends\u001F2", "Contacts|Personal Address Book" }, books.Select(b => string.Join('|', b.DefaultFolderPath)).Order(StringComparer.Ordinal));
+            Assert.Equal("addressbook-not-in-profile", Assert.Single(warnings).Code);
+        }
+        finally { SqliteConnection.ClearAllPools(); Directory.Delete(profile, true); }
+    }
+
+    /// <summary>A book keeps the name of the file it was once imported from. Thunderbird shows what its list says, and no file that is not in it.</summary>
+    [Fact]
+    public void AnAddressBook_IsFoundByTheListAndNotByItsFileName()
+    {
+        string profile = Path.Combine(Path.GetTempPath(), "m2p-books-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(profile);
+        try
+        {
+            string Listed(string key, string file, string more = "") => $"user_pref(\"ldap_2.servers.{key}.filename\", \"{file}\");\nuser_pref(\"ldap_2.servers.{key}.description\", \"{key}\");\n{more}";
+            File.WriteAllText(Path.Combine(profile, "prefs.js"), Listed("Friends", "impab.sqlite") + Listed("Gone", "gone.sqlite") + Listed("Old", "old.mab")
+                + Listed("Directory", "ldap.sqlite", "user_pref(\"ldap_2.servers.Directory.uri\", \"ldap://ldap.example.com/dc=example\");\n"));
+            foreach (string book in new[] { "impab", "abook", "places" })
+            {
+                using var c = new SqliteConnection($"Data Source={Path.Combine(profile, book + ".sqlite")}");
+                c.Open();
+                using var cmd = c.CreateCommand();
+                cmd.CommandText = "CREATE TABLE properties(card TEXT,name TEXT,value TEXT)";
+                cmd.ExecuteNonQuery();
+            }
+            File.WriteAllText(Path.Combine(profile, "old.mab"), "");
+
+            var books = MailProfileDiscovery.DiscoverAddressBooks(profile, [], out var warnings);
+
+            Assert.Equal(new[] { "Friends", "Old", "Personal Address Book" }, books.Select(b => b.DisplayName).Order(StringComparer.Ordinal));
+            Assert.Equal(new[] { "addressbook-file-missing", "addressbook-not-in-profile" }, warnings.Select(w => w.Code).Order());
+        }
+        finally { SqliteConnection.ClearAllPools(); Directory.Delete(profile, true); }
     }
 
     // Both-stores: same cal_id present in local.sqlite AND cache.sqlite.

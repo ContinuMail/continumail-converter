@@ -65,4 +65,68 @@ public class MorkMergeTests
         Assert.Equal("1", r.Cells["flags"]);   // untouched cell retained
         Assert.Equal("", r.Cells["subject"]);  // overwritten to empty string (NOT removed)
     }
+
+    // The forms below are those of Thunderbird 162 (fixtures/fidelity-native/thunderbird-index-*).
+    private const string Base = "{1:^80 {(k^96:c)(s=9)} [1(^88=0)(^81=one)] [2(^88=0)(^81=two)] [3(^88=0)] }\n";
+
+    private static System.Collections.Generic.IReadOnlyDictionary<string, MorkRow> After(string change)
+    {
+        Assert.True(MorkReader.ParseString(Dict + Base + change).TryGetSingleTable("ns:msg:db:row:scope:msgs:all", "ns:msg:db:table:kind:msgs", out var t));
+        return t.Rows;
+    }
+
+    [Theory]
+    [InlineData("{1:^80 [-2(^88=5)] }")]
+    [InlineData("[-2:^80(^88=5)]")]
+    [InlineData("@$${2{@\n[-2:^80(^88=5)]\n@$$}2}@")]
+    public void RewrittenRow_ReplacesTheOldOne(string change)
+    {
+        var rows = After(change);
+        Assert.Equal(new[] { "1", "2", "3" }, rows.Keys);
+        Assert.Equal("5", rows["2"].Cells["flags"]);
+        Assert.False(rows["2"].Cells.ContainsKey("subject"));
+    }
+
+    [Fact]
+    public void ChangedRowOutsideTheTable_Counts()
+    {
+        var rows = After("[1:^80(^88=5)]");
+        Assert.Equal("5", rows["1"].Cells["flags"]);
+        Assert.Equal("one", rows["1"].Cells["subject"]);
+    }
+
+    [Theory]
+    [InlineData("{1:^80 {(k^96:c)(s=9)} -2 }")]
+    [InlineData("{1:^80 {(k^96:c)(s=9)} -\n  [-2]}")]
+    [InlineData("{1:^80 {(k^96:c)(s=9)} -2:^80 }")]
+    public void CutRow_IsGone(string change) => Assert.Equal(new[] { "1", "3" }, After(change).Keys);
+
+    [Fact]
+    public void RowThatIsOnlyNamed_IsInTheTable() => Assert.Equal(new[] { "1", "2", "3", "4" }, After("[4:^80(^88=1)] {1:^80 4 }").Keys);
+
+    [Fact]
+    public void RewrittenTable_StartsEmpty() => Assert.Equal(new[] { "1", "4" }, After("{-1:^80 {(k^96:c)(s=9)} 1 [4(^88=1)] }").Keys);
+
+    // Checked with Thunderbird 162: it does not use an index that ends like this.
+    [Theory]
+    [InlineData("@$${2{@ [1:^80(^88=5)] @$$}~~}@")]
+    [InlineData("@$${2{@ [1:^80(^88=5)]")]
+    [InlineData("@$${2{@ [1:^80(^88=5)] @$${3{@ @$$}3}@")]
+    public void AbortedOrUnfinishedGroup_MakesTheFileUnreadable(string change) => Assert.Throws<MorkFormatException>(() => After(change));
+
+    [Fact]
+    public void CutCell_IsGone()
+    {
+        var row = After("[1:^80(^88=5)-(^81)]")["1"];
+        Assert.Equal("5", row.Cells["flags"]);
+        Assert.False(row.Cells.ContainsKey("subject"));
+    }
+
+    [Fact]
+    public void RowOfAnotherKindWithTheSameNumber_IsAnotherRow()
+    {
+        var rows = After("[1:m(^88=7)] {1:^80 [1:m(^81=other)] }");
+        Assert.Equal("0", rows["1"].Cells["flags"]);
+        Assert.Equal("one", rows["1"].Cells["subject"]);
+    }
 }

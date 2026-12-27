@@ -27,4 +27,18 @@ public class MboxPostmarkTests
     [Fact]
     public void PlainText_DoesNotMatch()
         => Assert.False(Sniff("Hello, this is not an mbox line"));
+
+    // Thunderbird writes "From - " and the date. It begins a mail there also when the date is damaged.
+    [Theory]
+    [InlineData("From - Moon Jan 05 10:15:00 2026", "Subject: x", true, null, "Mail")]
+    [InlineData("From - Mkn Jan 05 10:15:00 2026", "Subject: x", true, null, "Mail")]
+    [InlineData("From - Mon Jan 05 10:15:00 20", "Subject: x", true, null, "Mail")]
+    [InlineData("From - MonJJan 05 10:15:00 2026", "Subject: x", true, null, "Mail")]
+    [InlineData("From - Moon Jan 05 10:15:00 2026", "and text", true, null, "Text")]
+    [InlineData("From - Moon Jan 05 10:15:00 2026", "Subject: x", false, null, "Text")]
+    [InlineData("From - Moon Jan 05 10:15:00 2026", "Subject: x", true, false, "Text")]
+    [InlineData("From - the meeting on 5 Jan", "Subject: x", true, null, "Text")]
+    [InlineData("From - about 10:15 in 2026", "Subject: x", true, null, "Unclear")]
+    public void MarkOfThunderbirdWithADamagedDate(string line, string next, bool blank, bool? listed, string expected) =>
+        Assert.Equal(expected, MboxPostmark.Classify(Encoding.ASCII.GetBytes(line + "\n"), blank, Encoding.ASCII.GetBytes(next + "\n"), listed).ToString());
 }

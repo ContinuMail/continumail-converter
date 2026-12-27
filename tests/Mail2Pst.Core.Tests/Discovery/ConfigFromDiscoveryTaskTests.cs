@@ -63,9 +63,14 @@ public class ConfigFromDiscoveryTaskTests
     }
 
     [Fact]
-    public void Build_CalendarTaskCountZero_NotSynthesized()
+    public void EmptyCalendar_IsKeptAsOneFolder()
     {
-        ConversionConfig config = ConfigFromDiscovery.Build(Sample(taskCount: 0), includeTasks: true);
-        Assert.Empty(config.Outputs.SelectMany(o => o.Calendars));
+        var kept = Assert.Single(ConfigFromDiscovery.Build(Sample(taskCount: 0)).Outputs.SelectMany(o => o.Calendars));
+        Assert.True(kept.IncludeAppointments);
+        Assert.False(kept.IncludeTasks);
+        var filled = Assert.Single(ConfigFromDiscovery.Build(Sample()).Outputs.SelectMany(o => o.Calendars));
+        Assert.False(filled.IncludeAppointments);   // its folder of tasks is enough
+        Assert.Empty(ConfigFromDiscovery.Build(Sample(taskCount: 0), includeAppointments: false).Outputs.SelectMany(o => o.Calendars));
+        Assert.Empty(ConfigFromDiscovery.Build(Sample(taskCount: 0), new() { Outputs = { new() { IncludeEmptyFolders = false } } }).Outputs.SelectMany(o => o.Calendars));
     }
 }

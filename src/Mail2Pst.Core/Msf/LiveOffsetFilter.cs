@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Aksel Visby (ContinuMail)
 // SPDX-License-Identifier: GPL-3.0-or-later
 #nullable enable
+using System;
 using System.Collections.Generic;
 using System.Linq;
 
@@ -8,63 +9,34 @@ namespace Mail2Pst.Core.Msf;
 
 public sealed record LiveOffsetFilterResult(
     bool Active,
-    IReadOnlySet<int> KeepIndices,
+    IReadOnlySet<long> Live,
     int LiveRows,
-    int UsableOffsets,
-    int MatchedOffsets,
     int DuplicateLiveOffsets,
-    IReadOnlyList<long> UnmatchedSample,
     string? DisabledReason);
 
 /// <summary>
-/// Decides, from a folder's .msf live offsets and the mbox's physical message offsets, whether it is
-/// SAFE to export only the live messages (dropping uncompacted dead copies). Pure: no I/O. Activates
-/// only when every live row has a usable offset and every offset maps to a real message boundary;
-/// any uncertainty disables filtering (keep all). See the design spec for the rationale.
+/// Decides whether the places that a folder's index (.msf) lists can be used. Every row must have a place in the
+/// file, and a mail must begin at each of them. Otherwise the index belongs to another state of the file. Pure: no I/O.
 /// </summary>
 public static class LiveOffsetFilter
 {
-    private const int UnmatchedSampleCap = 5;
-    private static readonly IReadOnlySet<int> NoKeep = new HashSet<int>();
+    private static readonly IReadOnlySet<long> None = new HashSet<long>();
 
     public static LiveOffsetFilterResult Evaluate(
-        IReadOnlyList<long?> liveOffsets, IReadOnlyList<long> physicalOffsets, long fileLength)
+        IReadOnlyList<long?> liveOffsets, Func<long, bool> isMail, long fileLength)
     {
-        int liveRows = liveOffsets.Count;
+        LiveOffsetFilterResult Disabled(string reason) => new(false, None, liveOffsets.Count, 0, reason);
 
-        LiveOffsetFilterResult Disabled(string reason, int usable, int matched, IReadOnlyList<long> sample) =>
-            new(false, NoKeep, liveRows, usable, matched, 0, sample, reason);
-
-        // Condition 2: at least one live row. An empty set never drops the whole mbox.
-        if (liveRows == 0)
-            return Disabled("empty live set", 0, 0, System.Array.Empty<long>());
-
-        // Condition 3: every row contributes a usable numeric offset in [0, fileLength).
-        var usableList = new List<long>(liveRows);
-        foreach (long? o in liveOffsets)
+        if (liveOffsets.Count == 0) return Disabled("empty live set");
+        var live = new HashSet<long>(liveOffsets.Count);
+        foreach (long? place in liveOffsets)
         {
-            if (o is not { } v || v < 0 || v >= fileLength)
-                return Disabled("row without usable offset", usableList.Count, 0, System.Array.Empty<long>());
-            usableList.Add(v);
+            if (place is not { } offset || offset < 0 || offset >= fileLength)
+                return Disabled("row without usable offset");
+            live.Add(offset);
         }
-
-        var liveSet = new HashSet<long>(usableList);
-        int duplicates = usableList.Count - liveSet.Count;
-
-        // Condition 4: every usable offset maps to a real message boundary.
-        var physicalSet = new HashSet<long>(physicalOffsets);
-        var unmatched = liveSet.Where(o => !physicalSet.Contains(o)).ToList();
-        if (unmatched.Count > 0)
-            return Disabled("live offset did not match an mbox boundary",
-                usableList.Count, liveSet.Count - unmatched.Count, unmatched.Take(UnmatchedSampleCap).ToList());
-
-        var keep = new HashSet<int>();
-        for (int i = 0; i < physicalOffsets.Count; i++)
-            if (liveSet.Contains(physicalOffsets[i])) keep.Add(i);
-
-        return new LiveOffsetFilterResult(
-            Active: true, KeepIndices: keep, LiveRows: liveRows, UsableOffsets: usableList.Count,
-            MatchedOffsets: liveSet.Count, DuplicateLiveOffsets: duplicates,
-            UnmatchedSample: System.Array.Empty<long>(), DisabledReason: null);
+        // In file order, because each one is read from the disk.
+        if (!live.Order().All(isMail)) return Disabled("live offset did not match an mbox boundary");
+        return new(true, live, liveOffsets.Count, liveOffsets.Count - live.Count, null);
     }
 }

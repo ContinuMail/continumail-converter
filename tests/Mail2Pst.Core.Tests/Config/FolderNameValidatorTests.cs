@@ -21,6 +21,10 @@ public class FolderNameValidatorTests
     [InlineData("café")]
     [InlineData(".hidden")]   // leading dot: a PST folder display name, not a filesystem name
     [InlineData("trailing.")] // trailing dot: MAPI-internal, never written to disk
+    [InlineData("CON")]
+    [InlineData("con.txt")]
+    [InlineData("COM1")]
+    [InlineData("LPT9.log")]
     public void Validate_AcceptsValidNames(string name)
     {
         FolderNameValidator.Validate(name); // must not throw
@@ -34,10 +38,6 @@ public class FolderNameValidatorTests
     [InlineData("tab\there")]
     [InlineData(" leading")]
     [InlineData("trailing ")]
-    [InlineData("CON")]
-    [InlineData("con.txt")]
-    [InlineData("COM1")]
-    [InlineData("LPT9.log")]
     public void Validate_RejectsUnsafeNames(string name)
     {
         Assert.Throws<ConfigValidationException>(() => FolderNameValidator.Validate(name));
@@ -70,19 +70,22 @@ public class FolderNameValidatorTests
         => Assert.Throws<ConfigValidationException>(() => FolderNameValidator.ValidatePath(new[] { "A", "   " }));
 
     [Fact]
-    public void ValidatePath_PaddedSegment_Throws() // pinned: reject, do NOT trim
-        => Assert.Throws<ConfigValidationException>(() => FolderNameValidator.ValidatePath(new[] { " A " }));
+    public void ValidatePath_AcceptsEveryNameThatAPstFolderCanHave()
+        => FolderNameValidator.ValidatePath([" A ", "A/B", "A\\B", "CON", "A\u001F2"]);
+
+    [Theory]
+    [InlineData("A\nB")]
+    [InlineData("A\u001Fx")]
+    [InlineData("\u001F2")]
+    public void ValidatePath_ControlCharacters_Throw(string name)
+        => Assert.Throws<ConfigValidationException>(() => FolderNameValidator.ValidatePath([name]));
 
     [Fact]
-    public void ValidatePath_SeparatorInSegment_Throws()
-        => Assert.Throws<ConfigValidationException>(() => FolderNameValidator.ValidatePath(new[] { "A/B" }));
+    public void ValidatePath_Depth256_IsValid()
+        => FolderNameValidator.ValidatePath(Enumerable.Range(0, 256).Select(i => $"f{i}").ToArray());
 
     [Fact]
-    public void ValidatePath_Depth32_IsValid()
-        => FolderNameValidator.ValidatePath(Enumerable.Range(0, 32).Select(i => $"f{i}").ToArray());
-
-    [Fact]
-    public void ValidatePath_Depth33_Throws()
+    public void ValidatePath_Depth257_Throws()
         => Assert.Throws<ConfigValidationException>(
-            () => FolderNameValidator.ValidatePath(Enumerable.Range(0, 33).Select(i => $"f{i}").ToArray()));
+            () => FolderNameValidator.ValidatePath(Enumerable.Range(0, 257).Select(i => $"f{i}").ToArray()));
 }

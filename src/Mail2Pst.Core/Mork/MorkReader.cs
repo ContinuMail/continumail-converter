@@ -5,15 +5,15 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Text;
 
 namespace Mail2Pst.Core.Mork;
 
 /// <summary>
 /// Entry point for parsing Mork (.msf) files into a <see cref="MorkDocument"/>.
-/// Applies append-log merge semantics across transaction groups (commit and abort groups
-/// are both treated as committed; abort-rollback is not implemented but not observed in
-/// real Thunderbird .msf files).
+/// Applies the changes that Thunderbird appends in transaction groups. A file with a group that was
+/// aborted, or that never ended, is not read.
 /// </summary>
 public static class MorkReader
 {
@@ -63,10 +63,12 @@ public static class MorkReader
 /// <summary>
 /// Stateful assembler: drives a token list produced by <see cref="MorkTokenizer"/>
 /// and builds a <see cref="MorkDocument"/> (atom dictionaries + tables + rows).
-/// Applies append-log merge semantics: transaction groups are processed in file
-/// order; row restatements overwrite/add named cells (unnamed cells retained);
-/// row cuts remove the row; delete-then-re-add recreates it. Last-write-wins per
-/// (table, row, column). No cell-cut form exists in Thunderbird .msf (Task 0).
+/// A row belongs to the file, not to a table. A table is a list of rows, and the same row can be in
+/// several. Changes come in file order, in these forms (Thunderbird 162):
+/// - <c>[id(cells)]</c>, in a table or outside: sets these cells and keeps the others
+/// - <c>[-id(cells)]</c>: empties the row first
+/// - <c>id</c> in a table adds the row, <c>-id</c> or <c>- [-id]</c> takes it out
+/// - <c>{-id:scope ...}</c>: empties the table first
 ///
 /// Mork has TWO separate atom spaces that reuse the same numeric ids:
 /// - Column atoms: dicts that contain a &lt;(a=c)&gt; marker (as a nested sub-dict or an
@@ -103,10 +105,11 @@ internal sealed class MorkAssembler
     private readonly Dictionary<string, string> _valueAtoms =
         new Dictionary<string, string>(StringComparer.Ordinal);
 
-    // ---- mutable working state: table id -> (scope, kind, rows) ------------
-    // Accumulated in file order to implement append-log merge. The final
-    // immutable MorkDocument is built from this at the end of Assemble().
-    // Table ordering is preserved via _tableOrder.
+    // ---- rows of the whole file: (scope, id) -> cells -----------------------
+    private readonly Dictionary<(string Scope, string Id), Dictionary<string, string>> _rows = new();
+
+    // ---- tables: (scope, id) -> the rows they hold --------------------------
+    // The immutable MorkDocument is built from this at the end of Assemble().
     private readonly Dictionary<string, WorkingTable> _workingTables =
         new Dictionary<string, WorkingTable>(StringComparer.Ordinal);
     // Parallel list that records table-id insertion order. Dictionary<> does not
@@ -129,9 +132,14 @@ internal sealed class MorkAssembler
         public string Id { get; set; } = "";
         public string? Scope { get; set; }
         public string? Kind { get; set; }
-        // rowId -> (cells dict, or null if the row has been cut and not re-added)
-        public readonly Dictionary<string, Dictionary<string, string>?> Rows =
-            new Dictionary<string, Dictionary<string, string>?>(StringComparer.Ordinal);
+        // Each row with its turn. A row that is taken out and comes back is last.
+        private readonly Dictionary<(string Scope, string Id), int> _held = new();
+        private int _turn;
+
+        public IEnumerable<(string Scope, string Id)> Rows => _held.OrderBy(r => r.Value).Select(r => r.Key);
+        public void Add((string, string) row) => _held.TryAdd(row, _turn++);
+        public void Remove((string, string) row) => _held.Remove(row);
+        public void Clear() => _held.Clear();
     }
 
     public MorkAssembler(IReadOnlyList<MorkToken> tokens)
@@ -154,14 +162,16 @@ internal sealed class MorkAssembler
                     ReadTable();
                     break;
 
+                case MorkTokenKind.BracketOpen:
+                    ReadRow(null, cut: false);
+                    break;
+
                 case MorkTokenKind.GroupStart:
-                case MorkTokenKind.GroupCommit:
-                case MorkTokenKind.GroupAbort:
-                    // Transaction group markers: their enclosed content (dicts + table
-                    // fragments) is processed in file order through the normal path.
-                    // NOTE: GroupAbort aborted-group writes are currently treated as committed
-                    // — abort-rollback is not implemented; abort markers are not observed in
-                    // real Thunderbird .msf files.
+                    int end = _pos + 1;
+                    while (end < _tokens.Count && _tokens[end].Kind is not (MorkTokenKind.GroupStart or MorkTokenKind.GroupCommit or MorkTokenKind.GroupAbort)) end++;
+                    // Thunderbird 162 does not use such a file at all. It builds the index again from the mails.
+                    if (end == _tokens.Count || _tokens[end].Kind != MorkTokenKind.GroupCommit)
+                        throw new MorkFormatException("The last changes in this file are not finished.");
                     Advance();
                     break;
 
@@ -178,11 +188,11 @@ internal sealed class MorkAssembler
         {
             var wt = _workingTables[tableKey];
             var rows = new Dictionary<string, MorkRow>(StringComparer.Ordinal);
-            foreach (var kv in wt.Rows)
+            foreach (var key in wt.Rows)
             {
-                // Rows that were cut (null cells dict) are excluded from the output.
-                if (kv.Value is not null)
-                    rows[kv.Key] = new MorkRow(kv.Key, kv.Value);
+                // A row without cells says nothing. Rows of another kind may have the same number.
+                string id = key.Scope == wt.Scope ? key.Id : $"{key.Id}:{key.Scope}";
+                if (_rows.TryGetValue(key, out var cells) && cells.Count > 0) rows[id] = new MorkRow(id, cells);
             }
             // Emit the table's real id (wt.Id), not the composite (scope, id) working key.
             tables.Add(new MorkTable(wt.Id, wt.Scope, wt.Kind, rows));
@@ -450,15 +460,9 @@ internal sealed class MorkAssembler
         // Table id
         string tableId = ExpectText();
 
-        // A leading '-' is the Mork transaction CUT/clear marker on the table (e.g. `{-1:^80 ...}`,
-        // emitted during a Thunderbird folder reparse) — it targets table `1`, it is NOT part of the id
-        // and NOT a distinct table. The tokenizer only recognises the ROW-level cut (`[-id]`, after '['),
-        // so without this the '-' stays attached to the id ("-1") and ReadTable forks a phantom second
-        // table with the same scope/kind — which made MsfMessageReader throw "found 2 msgs tables"
-        // (KB-003). Strip it so the fragment folds into the real table via the append-log merge below.
-        // Hex table ids never legitimately start with '-', so this cannot collide with a real table.
-        if (tableId.Length > 1 && tableId[0] == '-')
-            tableId = tableId.Substring(1);
+        // `{-1:^80 ...}` is table 1, written again from the start. It is no table of its own (KB-003).
+        bool again = tableId.Length > 1 && tableId[0] == '-';
+        if (again) tableId = tableId.Substring(1);
 
         // Colon separator
         Expect(MorkTokenKind.Colon);
@@ -489,6 +493,8 @@ internal sealed class MorkAssembler
             wt.Scope = scope;
         }
 
+        if (again) wt.Clear();
+
         // Meta-row: { (k^XX:c) (s=N) ... }
         if (_pos < _tokens.Count && Current().Kind == MorkTokenKind.BraceOpen)
         {
@@ -497,17 +503,25 @@ internal sealed class MorkAssembler
                 wt.Kind = kind;
         }
 
-        // Data rows — apply merge semantics to working table.
+        bool cut = false;   // a '-' stands before the row it takes out
         while (_pos < _tokens.Count && Current().Kind != MorkTokenKind.BraceClose)
         {
             if (Current().Kind == MorkTokenKind.BracketOpen)
             {
-                ReadRowIntoTable(wt);
+                ReadRow(wt, cut);
+                cut = false;
+            }
+            else if (Current().Kind == MorkTokenKind.Text)
+            {
+                string id = ExpectText();
+                if (id == "-") { cut = true; continue; }
+                if (id[0] == '-') { cut = true; id = id.Substring(1); }
+                var row = (ReadScope() ?? scope, id);
+                if (cut) wt.Remove(row); else wt.Add(row);
+                cut = false;
             }
             else
             {
-                // Skip unexpected tokens inside table body (e.g. bare row-id tokens
-                // in thread tables that use a non-standard body format).
                 Advance();
             }
         }
@@ -566,75 +580,49 @@ internal sealed class MorkAssembler
         return kind;
     }
 
-    // -------------------------------------------------------------------------
-    // Row parsing: [ id (cells...) ] or cut [ -id ]
-    // Applies append-log merge directly into the working table.
-    // -------------------------------------------------------------------------
+    // The kind of a row, after its number: `:^80` or `:m`. Null when it is that of the table.
+    private string? ReadScope()
+    {
+        if (_pos >= _tokens.Count || Current().Kind != MorkTokenKind.Colon) return null;
+        Advance();
+        return _pos < _tokens.Count && Current().Kind == MorkTokenKind.AtomRef ? ResolveColumnAtom(ExpectAtomRefId()) : ExpectText();
+    }
 
-    /// <summary>
-    /// Reads one row bracket from the token stream and applies its effect to
-    /// <paramref name="wt"/>:
-    /// <list type="bullet">
-    ///   <item>Normal row <c>[id (cells…)]</c> — creates the row if absent, or merges
-    ///     cells into the existing row (add/overwrite named cells; unnamed cells
-    ///     retained; empty value overwrites to empty string).</item>
-    ///   <item>Cut row <c>[-id]</c> — removes the row from the working state (sets
-    ///     its entry to null). A later re-add recreates it.</item>
-    /// </list>
-    /// </summary>
-    private void ReadRowIntoTable(WorkingTable wt)
+    // Reads `[id(cells)]` or `[-id(cells)]`, in a table or outside.
+    private void ReadRow(WorkingTable? wt, bool cut)
     {
         Expect(MorkTokenKind.BracketOpen);
+        bool again = _pos < _tokens.Count && Current().Kind == MorkTokenKind.Cut;
+        if (again) Advance();
+        string id = ExpectText();
+        var key = (ReadScope() ?? wt?.Scope ?? "", id);
 
-        // Detect cut: [-id]
-        bool isCut = _pos < _tokens.Count && Current().Kind == MorkTokenKind.Cut;
-        if (isCut)
-            Advance(); // consume Cut token
-
-        // Row id
-        string rowId = ExpectText();
-
-        if (isCut)
-        {
-            // Defensive: real .msf cut rows contain only [-id] with no further cells,
-            // but skip any remaining tokens to stay robust against malformed input.
-            while (_pos < _tokens.Count && Current().Kind != MorkTokenKind.BracketClose)
-                Advance();
-            Expect(MorkTokenKind.BracketClose);
-
-            // Mark row as cut (null = deleted).
-            wt.Rows[rowId] = null;
-            return;
-        }
-
-        // Normal row: read cells and merge into working state.
-        // If the row was previously cut (null), re-create it with a fresh dict.
-        if (!wt.Rows.TryGetValue(rowId, out var existingCells) || existingCells is null)
-        {
-            existingCells = new Dictionary<string, string>(StringComparer.Ordinal);
-            wt.Rows[rowId] = existingCells;
-        }
-
+        if (!_rows.TryGetValue(key, out var cells)) _rows[key] = cells = new Dictionary<string, string>(StringComparer.Ordinal);
+        if (again) cells.Clear();
+        bool cutCell = false;
         while (_pos < _tokens.Count && Current().Kind != MorkTokenKind.BracketClose)
         {
             if (Current().Kind == MorkTokenKind.ParenOpen)
             {
-                ReadCell(existingCells);
+                ReadCell(cells, cutCell);
+                cutCell = false;
             }
             else
             {
+                cutCell = Current().Kind == MorkTokenKind.Text && Current().Bytes is [(byte)'-'];
                 Advance();
             }
         }
-
         Expect(MorkTokenKind.BracketClose);
+
+        if (cut) wt?.Remove(key); else wt?.Add(key);
     }
 
     /// <summary>
-    /// Reads one cell: <c>(^col=litval)</c>, <c>(^col^valAtom)</c>, or <c>(^col=)</c>.
+    /// Reads one cell: <c>(^col=litval)</c>, <c>(^col^valAtom)</c>, or <c>(^col=)</c>. A <c>-</c> before it takes the cell out.
     /// Column ref ^X is resolved in the COLUMN map; value ref ^X is resolved in the VALUE map.
     /// </summary>
-    private void ReadCell(Dictionary<string, string> cells)
+    private void ReadCell(Dictionary<string, string> cells, bool cut)
     {
         Expect(MorkTokenKind.ParenOpen);
 
@@ -654,6 +642,13 @@ internal sealed class MorkAssembler
 
         if (_pos >= _tokens.Count)
             throw new MorkFormatException($"Unterminated cell for column '{colName}'");
+
+        if (cut)
+        {
+            SkipToParenClose();
+            cells.Remove(colName);
+            return;
+        }
 
         string cellValue;
 

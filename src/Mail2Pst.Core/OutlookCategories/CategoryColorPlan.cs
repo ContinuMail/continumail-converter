@@ -27,7 +27,8 @@ public static class CategoryColorPlan
     public static IReadOnlyList<CategoryCandidate> Build(
         IReadOnlyDictionary<string, string> tagNames,
         IReadOnlyDictionary<string, string> tagColors,
-        IReadOnlyDictionary<string, string> calendarCategoryColors)
+        IReadOnlyDictionary<string, string> calendarCategoryColors,
+        IReadOnlySet<string>? unusedDefaults = null)
     {
         ArgumentNullException.ThrowIfNull(tagNames);
         ArgumentNullException.ThrowIfNull(tagColors);
@@ -37,7 +38,7 @@ public static class CategoryColorPlan
         var keys = new List<string>();
         var seenKey = new HashSet<string>(StringComparer.Ordinal);
         foreach (string k in MsfTagDefaults.BuiltinLabels.Keys)
-            if (!MsfTagDefaults.Filtered.Contains(k) && seenKey.Add(k)) keys.Add(k);
+            if (!MsfTagDefaults.Filtered.Contains(k) && unusedDefaults?.Contains(k) != true && seenKey.Add(k)) keys.Add(k);
         foreach (string k in tagNames.Keys.Concat(tagColors.Keys).OrderBy(k => k, StringComparer.Ordinal))
             if (!MsfTagDefaults.Filtered.Contains(k) && seenKey.Add(k)) keys.Add(k);
 
@@ -77,9 +78,9 @@ public static class CategoryColorPlan
         return result;
     }
 
-    private static CategoryCandidate MakeCandidate(string name, string? hex)
+    internal static CategoryCandidate MakeCandidate(string name, string? hex)
     {
-        if (name.Length == 0 || name.Length > 255 || name.Contains(','))
+        if (name.Length == 0 || name.Length > 255 || !CategoryListXml.CanHold(name))
             return new CategoryCandidate(name, hex, null, "skipped-invalid-name");
         if (hex is null || !OlCategoryColorMap.TryNearestIndex(hex, out int color))
             return new CategoryCandidate(name, hex, null, "skipped-no-colour");

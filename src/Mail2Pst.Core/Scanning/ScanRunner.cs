@@ -30,6 +30,8 @@ public class ScanRunner
     // scan end ensures the bar always reaches 100%.
     private const long ProgressEmitThresholdBytes = 64L * 1024 * 1024;
 
+    private const int FilesInARange = 500;
+
     private readonly ScanRunnerOptions _options;
 
     public ScanRunner() : this(new ScanRunnerOptions()) { }
@@ -56,9 +58,13 @@ public class ScanRunner
         // existing missing-file behavior exactly. SEQUENTIAL and first, as before.
         long[] sourceSizes = new long[paths.Count];
         long scanTotalBytes = 0;
+        var folders = new Dictionary<int, List<MaildirStore.MailFile>>();
+        var contexts = paths.Select(p => new MboxParser.FolderContext(p)).ToList();
         for (int i = 0; i < paths.Count; i++)
         {
-            long length = new FileInfo(paths[i]).Length;
+            // Where every mail is a file of its own, the source is a folder.
+            if (Directory.Exists(paths[i])) folders[i] = MaildirStore.Files(paths[i]);
+            long length = folders.ContainsKey(i) ? MaildirStore.Size(paths[i]) : new FileInfo(paths[i]).Length;
             sourceSizes[i] = length;
             scanTotalBytes += length;
         }
@@ -75,6 +81,12 @@ public class ScanRunner
         var workItems = new List<(int sourceIndex, string path, long start, long end, int rangeIndex)>();
         for (int i = 0; i < paths.Count; i++)
         {
+            if (folders.TryGetValue(i, out var files))
+            {
+                for (int from = 0; from < files.Count; from += FilesInARange)
+                    workItems.Add((i, paths[i], from, Math.Min(files.Count, from + FilesInARange), workItems.Count));
+                continue;
+            }
             IReadOnlyList<(long Start, long End)> ranges =
                 MboxMessageSplitter.ComputeRanges(paths[i], sourceSizes[i], _options.TargetChunkBytes);
             foreach ((long start, long end) in ranges)
@@ -92,6 +104,11 @@ public class ScanRunner
             {
                 try
                 {
+                    if (folders.TryGetValue(work.sourceIndex, out var files))
+                    {
+                        results[work.rangeIndex] = MaildirParser.ForScan.ScanFiles(contexts[work.sourceIndex], work.path, files, (int)work.start, (int)work.end, agg.Add);
+                        return;
+                    }
                     long prevPos = work.start;   // [R3] prevPos init = range start
                     results[work.rangeIndex] = parser.ScanRange(work.path, work.start, work.end,
                         pos => { agg.Add(pos - prevPos); prevPos = pos; });
@@ -189,7 +206,7 @@ public class ScanRunner
 
             long sourceBytes = sourceSizes[i];
             sources.Add(new SourceScanResult(
-                ids[i], path, System.IO.Path.GetFileNameWithoutExtension(path),
+                ids[i], path, Mapping.MappingEngine.MailFolderName(path),
                 rawOrdinal, estBytes, sourceBytes,
                 dateFrom, dateTo, warningCount, skippedCount));
 

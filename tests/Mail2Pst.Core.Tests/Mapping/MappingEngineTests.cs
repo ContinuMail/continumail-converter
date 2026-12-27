@@ -179,35 +179,29 @@ public class MappingEngineTests
         },
     };
 
-    [Fact]
-    public void BuildPlan_MirrorDottedExtensionlessNames_DoNotSilentlyMerge()
+    [Theory]
+    [InlineData("Client 2024.Q1", "Client 2024.Q1")]
+    [InlineData("v1.2", "v1.2")]
+    [InlineData("Archive.mbox", "Archive")]
+    [InlineData("Archive.MBX", "Archive")]
+    [InlineData("Archive.mbs", "Archive")]
+    [InlineData("Archive.old.mbox", "Archive.old")]
+    [InlineData(".mbox", "Folder")]
+    public void MirrorName_LosesOnlyAMailExtension(string file, string folder)
     {
-        // "Project.v1" and "Project.v2" both reduce to stem "Project" via GetFileNameWithoutExtension.
-        // Mirror mode must keep them distinct (Project / Project (2)) with a planning warning, not merge.
-        var config = new ConversionConfig
-        {
-            Outputs = new List<OutputGroupConfig>
-            {
-                new()
-                {
-                    Name = "Out",
-                    FolderMapping = FolderMappingMode.Mirror,
-                    Sources = new List<SourceConfig>
-                    {
-                        new() { Path = "/mail/Project.v1", Type = "mbox" },
-                        new() { Path = "/mail/Project.v2", Type = "mbox" },
-                    },
-                },
-            },
-        };
+        PstOutputPlan plan = Assert.Single(MappingEngine.BuildPlan(OneOutput(FolderMappingMode.Mirror, new SourceConfig { Path = "/mail/" + file, Type = "mbox" })));
+        Assert.Equal(new[] { folder }, plan.SourceMappings[0].TargetFolderPath);
+        Assert.Equal(folder == "Folder" ? new[] { "mirror-folder-renamed" } : [], plan.PlanningWarnings.Classified().Select(w => w.Code));
+    }
 
-        List<PstOutputPlan> plans = MappingEngine.BuildPlan(config);
-
-        PstOutputPlan plan = Assert.Single(plans);
-        Assert.Equal(new[] { "Project" },     plan.SourceMappings[0].TargetFolderPath.ToArray());
-        Assert.Equal(new[] { "Project (2)" }, plan.SourceMappings[1].TargetFolderPath.ToArray());
-        Assert.Single(plan.PlanningWarnings);
-        Assert.Contains("Project (2)", plan.PlanningWarnings[0]);
+    [Fact]
+    public void BuildPlan_MirrorSameNames_DoNotSilentlyMerge()
+    {
+        PstOutputPlan plan = Assert.Single(MappingEngine.BuildPlan(OneOutput(FolderMappingMode.Mirror,
+            new SourceConfig { Path = "/mail/Project.mbox", Type = "mbox" }, new SourceConfig { Path = "/old/Project.mbx", Type = "mbox" })));
+        Assert.Equal(new[] { "Project" }, plan.SourceMappings[0].TargetFolderPath);
+        Assert.Equal(new[] { "Project (2)" }, plan.SourceMappings[1].TargetFolderPath);
+        Assert.Contains("Project (2)", Assert.Single(plan.PlanningWarnings));
     }
 
     [Fact]

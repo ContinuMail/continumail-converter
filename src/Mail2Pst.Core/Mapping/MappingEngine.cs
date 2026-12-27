@@ -20,6 +20,13 @@ public static class MappingEngine
     /// </summary>
     public const string DefaultFlattenFolderName = "Imported Mail";
 
+    /// <summary>The folder name of a mail file. Thunderbird files have no extension, so a dot can be part of the name.</summary>
+    internal static string MailFolderName(string path)
+    {
+        string name = Path.GetFileName(path);
+        return Path.GetExtension(name).ToLowerInvariant() is ".mbox" or ".mbx" or ".mbs" ? name[..^Path.GetExtension(name).Length] : name;
+    }
+
     public static List<PstOutputPlan> BuildPlan(ConversionConfig config)
     {
         var plans = new List<PstOutputPlan>();
@@ -36,6 +43,10 @@ public static class MappingEngine
             var usedMailKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach (SourceConfig source in output.Sources ?? new List<SourceConfig>())
             {
+                if (source.Type.Equals(Parsing.FolderWithoutMail.Search, StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
                 IReadOnlyList<string> targetPath;
                 bool mirrorDerived = false;
                 if (source.TargetFolderPath is not null)
@@ -51,13 +62,13 @@ public static class MappingEngine
                     targetPath = new[] { source.TargetFolder };
                 else if (output.FolderMapping == FolderMappingMode.Mirror)
                 {
-                    // Mirror: one folder per source file. Sanitize the filename stem (may be reserved,
+                    // Mirror: one folder per source file. Sanitize the name (may be reserved,
                     // padded, or empty for "/x/.mbox") so it can't fail ConfigValidator / CreateChildFolder,
                     // and warn whenever sanitizing changed it — a silent rename must never happen.
-                    string rawStem = Path.GetFileNameWithoutExtension(source.Path);
+                    string rawStem = MailFolderName(source.Path);
                     string sanitizedStem = FolderNameValidator.Sanitize(rawStem, "Folder");
                     if (!string.Equals(sanitizedStem, rawStem, StringComparison.Ordinal))
-                        plan.PlanningWarnings.Add(
+                        plan.PlanningWarnings.Warn("mirror-folder-renamed",
                             $"Source '{source.Path}' has an invalid mirror folder name '{rawStem}' — using '{sanitizedStem}'.");
                     targetPath = new[] { sanitizedStem };
                     mirrorDerived = true;
@@ -65,7 +76,7 @@ public static class MappingEngine
                 else
                     targetPath = new[] { DefaultFlattenFolderName };        // flatten — intentional merge
 
-                // Mirror-derived paths can silently collide (Project.v1 and Project.v2 both -> "Project",
+                // Mirror-derived paths can silently collide (Project.mbox and Project.mbx both -> "Project",
                 // or two sources sanitizing to the same fallback). Keep the first, suffix later ones
                 // " (2)", " (3)", … (first free), and record a planning warning. Explicit/flatten targets
                 // are left as-is — their merges are intentional.
@@ -76,7 +87,7 @@ public static class MappingEngine
                     string leaf;
                     do { leaf = $"{baseLeaf} ({n})"; n++; }
                     while (usedMailKeys.Contains(FolderPathKey.Join(new[] { leaf })));
-                    plan.PlanningWarnings.Add(
+                    plan.PlanningWarnings.Warn("mirror-folder-collision",
                         $"Source '{source.Path}' maps to mail folder '{baseLeaf}', already used — using '{leaf}' instead.");
                     targetPath = new[] { leaf };
                 }
@@ -169,6 +180,9 @@ public static class MappingEngine
             plans.Add(plan);
         }
 
+        SavedSearches.SavedSearchWriter.Prepare(config, plans);
+        plans.ForEach(p => p.ToDoBar = config.IncludeToDoBar);
+        Writing.OutgoingViews.Prepare(config, plans);
         return plans;
     }
 }

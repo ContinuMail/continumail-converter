@@ -53,6 +53,24 @@ public class SourceEnrichmentContextTests
         Assert.Equal(1, report.EnrichmentSummary.SourcesAttempted);
         Assert.Equal(1, report.EnrichmentSummary.SourcesDegraded);
         Assert.Equal(1, report.WarningCount);
+        Assert.Contains(report.Issues, i => i.Code == "msf-missing" && i.Origin == Mail2Pst.Core.Reporting.IssueOrigin.Converter);
+    }
+
+    // The state of the mail is lost with it, and the user must hear about it.
+    [Theory]
+    [InlineData("")]
+    [InlineData("\0\0\0\0")]
+    [InlineData("// <!-- <mdb:mork:z v=\"1.4\"/> -->")]
+    public void TryCreate_IndexWithoutContent_Degrades(string text)
+    {
+        string mbox = Write(Mbox(), ".mbox"), msf = Write(text, ".msf");
+        var report = new ConversionReport();
+        try
+        {
+            Assert.Null(SourceEnrichmentContext.TryCreate(new SourceConfig { Path = mbox, Type = "mbox", MsfPath = msf }, Opts(), report));
+            Assert.Contains(report.Issues, i => i.Code == "msf-read-failed");
+        }
+        finally { File.Delete(mbox); File.Delete(msf); }
     }
 
     [Fact]
@@ -72,6 +90,7 @@ public class SourceEnrichmentContextTests
             Assert.Null(ctx);
             Assert.Equal(1, report.EnrichmentSummary.SourcesDegraded);
             Assert.Equal(1, report.WarningCount);
+            Assert.Contains(report.Issues, i => i.Code == "msf-read-failed" && i.Origin == Mail2Pst.Core.Reporting.IssueOrigin.Converter);
         }
         finally { File.Delete(mbox); File.Delete(msf); }
     }
@@ -153,7 +172,7 @@ public class SourceEnrichmentContextTests
     }
 
     [Fact]
-    public void TryCreate_AlignedMsf_FiltersOrphans_ByIndex()
+    public void TryCreate_AlignedMsf_TellsUnlistedMailByItsPlace()
     {
         // Two physical messages; .msf lists only the SECOND as live (storeToken = its byte offset).
         string m1 = "From a@b\nMessage-ID: <a@h>\nSubject: t\n\nbody\n\n";
@@ -169,9 +188,8 @@ public class SourceEnrichmentContextTests
             var ctx = SourceEnrichmentContext.TryCreate(
                 new SourceConfig { Path = mbox, Type = "mbox", MsfPath = msf }, Opts(), report);
             Assert.NotNull(ctx);
-            Assert.True(ctx!.ShouldDropOrphan(0));    // index 0 = dead copy
-            Assert.False(ctx.ShouldDropOrphan(1));    // index 1 = live
-            Assert.Equal(0, ctx.Result.OrphanedCopiesDropped); // PURE predicate: no mutation (counted in runner)
+            Assert.Equal(OrphanVerdict.KeepUnindexed, ctx!.Judge(new MailMessage { MboxOffset = 0 }));
+            Assert.Equal(OrphanVerdict.Keep, ctx.Judge(new MailMessage { MboxOffset = secondOffset }));
             Assert.Equal(1, ctx.Result.LiveOffsetFilterEnabledSources); // set on Result in TryCreate
         }
         finally { File.Delete(mbox); File.Delete(msf); }
@@ -190,7 +208,7 @@ public class SourceEnrichmentContextTests
             var ctx = SourceEnrichmentContext.TryCreate(
                 new SourceConfig { Path = mbox, Type = "mbox", MsfPath = msf }, Opts(), report);
             Assert.NotNull(ctx);
-            Assert.False(ctx!.ShouldDropOrphan(0));   // disabled -> never drops
+            Assert.Equal(OrphanVerdict.Keep, ctx!.Judge(new MailMessage { MboxOffset = 0 }));   // disabled -> never drops
             // A disabled filter is an internal optimisation declining to run, not a user-actionable
             // problem: the count is kept for diagnostics, but NO warning is surfaced.
             Assert.Equal(1, ctx.Result.LiveOffsetFilterDisabledSources);
@@ -216,7 +234,7 @@ public class SourceEnrichmentContextTests
             var ctx = SourceEnrichmentContext.TryCreate(
                 new SourceConfig { Path = mbox, Type = "mbox", MsfPath = msf }, Opts(), report);
             Assert.NotNull(ctx);
-            Assert.False(ctx!.ShouldDropOrphan(0));   // disabled -> nothing dropped, even index 0
+            Assert.Equal(OrphanVerdict.Keep, ctx!.Judge(new MailMessage { MboxOffset = 0 }));   // disabled -> nothing dropped, even index 0
             Assert.Equal(1, ctx.Result.LiveOffsetFilterDisabledSources);
             Assert.Equal(0, report.WarningCount);
         }

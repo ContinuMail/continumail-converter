@@ -5,7 +5,6 @@
 using System.Collections.Generic;
 using System.Linq;
 using System.Text;
-using System.Text.RegularExpressions;
 
 namespace Mail2Pst.Core.Config;
 
@@ -20,12 +19,7 @@ namespace Mail2Pst.Core.Config;
 /// </summary>
 public static class FolderNameValidator
 {
-    // Windows reserved device names, optionally followed by an extension
-    // (e.g. "CON", "con.txt"). Mirrors the GUI regex
-    // /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\..*)?$/i.
-    private static readonly Regex ReservedName =
-        new(@"^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\..*)?$",
-            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+    // Names like CON are only reserved for files. Outlook 16 opened, renamed and filled such folders, and ScanPST found nothing.
 
     public static void Validate(string? name)
     {
@@ -43,16 +37,13 @@ public static class FolderNameValidator
 
         if (value != trimmed)
             throw new ConfigValidationException("Folder name can't start or end with a space.");
-
-        if (ReservedName.IsMatch(trimmed))
-            throw new ConfigValidationException("Folder name is reserved on Windows.");
     }
 
     /// <summary>
     /// Coerces an arbitrary display name (e.g. a Thunderbird calendar name, which may contain '/',
-    /// control chars, leading/trailing spaces or dots, or be a reserved device name) into a folder
+    /// control chars, or leading/trailing spaces or dots) into a folder
     /// segment that always passes <see cref="Validate"/>. Path separators and control characters become
-    /// spaces; leading/trailing whitespace and dots are trimmed; an empty or reserved result falls back
+    /// spaces; leading/trailing whitespace and dots are trimmed; an empty result falls back
     /// to <paramref name="fallback"/>. Used by discovery to synthesize folder paths so a bad calendar
     /// name can never abort the whole conversion at config validation.
     /// </summary>
@@ -63,14 +54,13 @@ public static class FolderNameValidator
             sb.Append(ch is '/' or '\\' || ch < 0x20 ? ' ' : ch);
 
         string s = sb.ToString().Trim().Trim('.').Trim();   // no leading/trailing space or dot
-        return s.Length == 0 || ReservedName.IsMatch(s) ? fallback : s;
+        return s.Length == 0 ? fallback : s;
     }
 
-    public const int MaxDepth = 32;
+    public const int MaxDepth = 256;     // as deep as an export reads
 
     /// <summary>
-    /// Validates a nested folder path: 1..MaxDepth segments, each a valid folder name.
-    /// Whitespace-padded segments are rejected (not trimmed), matching <see cref="Validate"/>.
+    /// Validates a nested folder path: 1..MaxDepth segments, see <see cref="ValidateSegment"/>.
     /// </summary>
     public static void ValidatePath(IReadOnlyList<string>? path)
     {
@@ -80,6 +70,17 @@ public static class FolderNameValidator
             throw new ConfigValidationException(
                 $"Folder path depth {path.Count} exceeds the maximum of {MaxDepth}.");
         foreach (string segment in path)
-            Validate(segment); // existing per-segment rules (null/empty/whitespace/sep/control/dot/reserved)
+            ValidateSegment(segment);
+    }
+
+    /// <summary>A path has each name on its own, and a PST folder can have any text as its name. Only names without
+    /// visible text and control characters are refused.</summary>
+    internal static void ValidateSegment(string? segment)
+    {
+        string name = FolderSegment.Name(segment ?? "");
+        if (string.IsNullOrWhiteSpace(name))
+            throw new ConfigValidationException("Folder name can't be empty.");
+        if (name.Any(ch => ch < 0x20) || (segment!.Length > name.Length && !segment.AsSpan(name.Length + 1).ToString().All(char.IsAsciiDigit)))
+            throw new ConfigValidationException("Folder name can't contain control characters.");
     }
 }

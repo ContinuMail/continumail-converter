@@ -55,7 +55,7 @@ public class ScanRunnerSpillNoLeakTests
     }
 
     private static string[] RawTempFiles() =>
-        Directory.GetFiles(Path.GetTempPath(), "mail2pst-raw-*");
+        Directory.GetFiles(Path.GetTempPath(), $"mail2pst-raw-{Environment.ProcessId}-*");   // another process may be scanning too
 
     [Fact]
     public void ParallelScan_ForcedSpill_LeavesNoTempFiles_AndMatchesNoSpill()

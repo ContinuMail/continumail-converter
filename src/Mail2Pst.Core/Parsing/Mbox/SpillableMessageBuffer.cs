@@ -18,6 +18,7 @@ internal sealed class SpillableMessageBuffer : IDisposable
     private FileStream? _writeFile;   // write handle while spilling; flushed+closed on OpenRead/Dispose
     private string? _tempPath;
     private bool _disposed;
+    private uint _tail;   // the last four bytes
 
     public SpillableMessageBuffer(long thresholdBytes) => _threshold = thresholdBytes;
 
@@ -25,8 +26,35 @@ internal sealed class SpillableMessageBuffer : IDisposable
     internal string? TempPathForTest => _tempPath;
     public long Length => _writeFile?.Length ?? _memory!.Length;
 
+    /// <summary>The blank line before the next "From " line belongs to the file, not to the mail (RFC 4155). Some
+    /// programs leave it out, so the last line break only goes when there is another one before it.</summary>
+    public void RemoveSeparator()
+    {
+        int last = LineBreak(_tail);
+        if (last == 0 || LineBreak(_tail >> (8 * last)) == 0) return;
+        Stream target = (Stream?)_writeFile ?? _memory!;
+        target.SetLength(target.Length - last);
+        _tail = 0;
+
+        static int LineBreak(uint end) => (end & 0xFFFF) == 0x0D0A ? 2 : (end & 0xFF) == 0x0A ? 1 : 0;
+    }
+
+    /// <summary>A place to come back to with <see cref="Return"/>.</summary>
+    public (long Length, uint Tail) Mark() => (Length, _tail);
+
+    /// <summary>Takes away what was written after the mark.</summary>
+    public void Return((long Length, uint Tail) mark)
+    {
+        Stream target = (Stream?)_writeFile ?? _memory!;
+        try { target.SetLength(mark.Length); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        { throw new RawMessageSpillException("Failed to write the raw-message spill temp file.", ex); }
+        _tail = mark.Tail;
+    }
+
     public void Write(ReadOnlySpan<byte> bytes)
     {
+        foreach (byte b in bytes[Math.Max(0, bytes.Length - 4)..]) _tail = (_tail << 8) | b;
         if (_tempPath is null && _memory!.Length + bytes.Length > _threshold)
             SpillNow();
         if (_writeFile is not null)
@@ -42,7 +70,7 @@ internal sealed class SpillableMessageBuffer : IDisposable
     {
         try
         {
-            _tempPath = Path.Combine(Path.GetTempPath(), $"mail2pst-raw-{Guid.NewGuid()}");
+            _tempPath = Path.Combine(Path.GetTempPath(), $"mail2pst-raw-{Environment.ProcessId}-{Guid.NewGuid()}");
             _writeFile = new FileStream(_tempPath, FileMode.CreateNew, FileAccess.Write, FileShare.None);
             _memory!.Position = 0;
             _memory.CopyTo(_writeFile);

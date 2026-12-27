@@ -9,7 +9,16 @@ namespace Mail2Pst.Core.Msf;
 public interface IMsfTagResolver
 {
     IReadOnlyList<string> Resolve(IReadOnlyList<string> keywords);
+
+    /// <summary>How sure it is that Thunderbird showed the names that <see cref="Resolve"/> gives.</summary>
+    TagDoubt DoubtOf(IReadOnlyList<string> keywords);
+
+    /// <summary>True when a keyword of a mail server was left out because Thunderbird shows no tag for it.</summary>
+    bool LeavesOut(IReadOnlyList<string> keywords);
 }
+
+/// <summary>Standard: the name of one of Thunderbird's own tags, as it is in English. Unknown: only the key gives the name.</summary>
+public enum TagDoubt { None, Standard, Unknown }
 
 /// <summary>
 /// SP3 default: drop internal junk tokens, map the five built-in $labelN to Thunderbird's
@@ -19,16 +28,11 @@ public interface IMsfTagResolver
 /// </summary>
 public sealed class DefaultMsfTagResolver : IMsfTagResolver
 {
-    public IReadOnlyList<string> Resolve(IReadOnlyList<string> keywords)
-    {
-        var result = new List<string>();
-        var seen = new HashSet<string>(StringComparer.Ordinal);
-        foreach (string kw in keywords)
-        {
-            if (MsfTagDefaults.Filtered.Contains(kw)) continue;
-            string name = MsfTagDefaults.BuiltinLabels.TryGetValue(kw, out string? mapped) ? mapped : kw;
-            if (seen.Add(name)) result.Add(name);
-        }
-        return result;
-    }
+    private static readonly PrefsJsTagResolver Defaults = new(new Dictionary<string, string>());
+
+    public IReadOnlyList<string> Resolve(IReadOnlyList<string> keywords) => Defaults.Resolve(keywords);
+
+    public TagDoubt DoubtOf(IReadOnlyList<string> keywords) => Defaults.DoubtOf(keywords);
+
+    public bool LeavesOut(IReadOnlyList<string> keywords) => Defaults.LeavesOut(keywords);
 }
