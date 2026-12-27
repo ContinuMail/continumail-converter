@@ -1,0 +1,481 @@
+{
+ "about": "Made by Outlook 16 on 26 December 2026. 'series' is PidLidAppointmentRecur, 'outlook' what Outlook itself wrote for it as iCalendar.",
+ "zones": [
+  "AgEwAAIAFQBFAGEAcwB0AGUAcgBuACAAUwB0AGEAbgBkAGEAcgBkACAAVABpAG0AZQACAAIBPgAAANYHAQAAAAEAAAAAAAAAAAAsAQAAAAAAAMT///8AAAoAAAAFAAIAAAAAAAAAAAAEAAAAAQACAAAAAAAAAAIBPgADANcHAQAAAAEAAAAAAAAAAAAsAQAAAAAAAMT///8AAAsAAAABAAIAAAAAAAAAAAADAAAAAgACAAAAAAAAAA==",
+  "AgEwAAIAFQBSAG8AbQBhAG4AYwBlACAAUwB0AGEAbgBkAGEAcgBkACAAVABpAG0AZQABAAIBPgADAEEGAQAAAAEAAAAAAAAAAADE////AAAAAMT///8AAAoAAAAFAAMAAAAAAAAAAAADAAAABQACAAAAAAAAAA=="
+ ],
+ "cases": [
+  {
+   "name": "daily",
+   "start": 134120736000000000,
+   "end": 134120754000000000,
+   "days": false,
+   "zone": 1,
+   "series": "BDAEMAogAAAAAAAAAACgBQAAAAAAACIgAAAKAAAAAAAAAAAAAAAAAAAAANxSDaAOUw0GMAAACTAAABwCAAA6AgAAAAAAAAAAAAAAAA==",
+   "outlook": [
+    [
+     "DTEND;TZID=\"Romance Standard Time\":20260105T093000",
+     "DTSTART;TZID=\"Romance Standard Time\":20260105T090000",
+     "LOCATION:Room 1",
+     "RRULE:FREQ=DAILY;COUNT=10",
+     "SUMMARY;LANGUAGE=en-gb:S daily",
+     "TRANSP:OPAQUE"
+    ]
+   ]
+  },
+  {
+   "name": "daily3",
+   "start": 134120736000000000,
+   "end": 134120754000000000,
+   "days": false,
+   "zone": 1,
+   "series": "BDAEMAogAAAAAAAAAADgEAAAAAAAACIgAAAFAAAAAAAAAAAAAAAAAAAAANxSDYAfUw0GMAAACTAAABwCAAA6AgAAAAAAAAAAAAAAAA==",
+   "outlook": [
+    [
+     "DTEND;TZID=\"Romance Standard Time\":20260105T093000",
+     "DTSTART;TZID=\"Romance Standard Time\":20260105T090000",
+     "LOCATION:Room 1",
+     "RRULE:FREQ=DAILY;COUNT=5;INTERVAL=3",
+     "SUMMARY;LANGUAGE=en-gb:S daily3",
+     "TRANSP:OPAQUE"
+    ]
+   ]
+  },
+  {
+   "name": "weekdays",
+   "start": 134120736000000000,
+   "end": 134120754000000000,
+   "days": false,
+   "zone": 1,
+   "series": "BDAEMAsgAQAAAMAhAAABAAAAAAAAAD4AAAAiIAAADAAAAAAAAAAAAAAAAAAAAADcUg1gMFMNBjAAAAkwAAAcAgAAOgIAAAAAAAAAAAAAAAA=",
+   "outlook": [
+    [
+     "DTEND;TZID=\"Romance Standard Time\":20260105T093000",
+     "DTSTART;TZID=\"Romance Standard Time\":20260105T090000",
+     "LOCATION:Room 1",
+     "RRULE:FREQ=WEEKLY;COUNT=12;BYDAY=MO,TU,WE,TH,FR",
+     "SUMMARY;LANGUAGE=en-gb:S weekdays",
+     "TRANSP:OPAQUE"
+    ]
+   ]
+  },
+  {
+   "name": "weekly2",
+   "start": 134176230000000000,
+   "end": 134176266000000000,
+   "days": false,
+   "zone": 1,
+   "series": "BDAEMAsgAQAAAMAhAAACAAAAAAAAABQAAAAhIAAAEQAAAAAAAAAAAAAAAAAAAABEVA0AulYNBjAAAAkwAABmAwAAogMAAAAAAAAAAAAAAAA=",
+   "outlook": [
+    [
+     "DTEND;TZID=\"Romance Standard Time\":20260310T153000",
+     "DTSTART;TZID=\"Romance Standard Time\":20260310T143000",
+     "LOCATION:Room 1",
+     "RRULE:FREQ=WEEKLY;COUNT=17;INTERVAL=2;BYDAY=TU,TH;WKST=SU",
+     "SUMMARY;LANGUAGE=en-gb:S weekly2",
+     "TRANSP:OPAQUE"
+    ]
+   ]
+  },
+  {
+   "name": "never",
+   "start": 134176230000000000,
+   "end": 134176266000000000,
+   "days": false,
+   "zone": 1,
+   "series": "BDAEMAsgAQAAAMAhAAABAAAAAAAAAAQAAAAjIAAACgAAAAAAAAAAAAAAAAAAAABEVA3fgOlaBjAAAAkwAABmAwAAogMAAAAAAAAAAAAAAAA=",
+   "outlook": [
+    [
+     "DTEND;TZID=\"Romance Standard Time\":20260310T153000",
+     "DTSTART;TZID=\"Romance Standard Time\":20260310T143000",
+     "LOCATION:Room 1",
+     "RRULE:FREQ=WEEKLY;BYDAY=TU",
+     "SUMMARY;LANGUAGE=en-gb:S never",
+     "TRANSP:OPAQUE"
+    ]
+   ]
+  },
+  {
+   "name": "month15",
+   "start": 134129412000000000,
+   "end": 134129439000000000,
+   "days": false,
+   "zone": 1,
+   "series": "BDAEMAwgAgAAAAAAAAABAAAAAAAAAA8AAAAiIAAABgAAAAAAAAAAAAAAAAAAAEAUUw2gZVYNBjAAAAkwAABYAgAAhQIAAAAAAAAAAAAAAAA=",
+   "outlook": [
+    [
+     "DTEND;TZID=\"Romance Standard Time\":20260115T104500",
+     "DTSTART;TZID=\"Romance Standard Time\":20260115T100000",
+     "LOCATION:Room 1",
+     "RRULE:FREQ=MONTHLY;COUNT=6;BYMONTHDAY=15",
+     "SUMMARY;LANGUAGE=en-gb:S month15",
+     "TRANSP:OPAQUE"
+    ]
+   ]
+  },
+  {
+   "name": "month31",
+   "start": 134143236000000000,
+   "end": 134143263000000000,
+   "days": false,
+   "zone": 1,
+   "series": "BDAEMAwgAgAAAAAAAAABAAAAAAAAAB8AAAAiIAAABgAAAAAAAAAAAAAAAAAAAEBuUw0AulYNBjAAAAkwAABYAgAAhQIAAAAAAAAAAAAAAAA=",
+   "outlook": [
+    [
+     "DTEND;TZID=\"Romance Standard Time\":20260131T104500",
+     "DTSTART;TZID=\"Romance Standard Time\":20260131T100000",
+     "LOCATION:Room 1",
+     "RRULE:FREQ=MONTHLY;COUNT=6;BYMONTHDAY=31",
+     "SUMMARY;LANGUAGE=en-gb:S month31",
+     "TRANSP:OPAQUE"
+    ]
+   ]
+  },
+  {
+   "name": "month30",
+   "start": 134142372000000000,
+   "end": 134142399000000000,
+   "days": false,
+   "zone": 1,
+   "series": "BDAEMAwgAgAAAAAAAAABAAAAAAAAAB4AAAAiIAAABgAAAAAAAAAAAAAAAAAAAKBoUw0AulYNBjAAAAkwAABYAgAAhQIAAAAAAAAAAAAAAAA=",
+   "outlook": [
+    [
+     "DTEND;TZID=\"Romance Standard Time\":20260130T104500",
+     "DTSTART;TZID=\"Romance Standard Time\":20260130T100000",
+     "LOCATION:Room 1",
+     "RRULE:FREQ=MONTHLY;COUNT=6;BYMONTHDAY=30",
+     "SUMMARY;LANGUAGE=en-gb:S month30",
+     "TRANSP:OPAQUE"
+    ]
+   ]
+  },
+  {
+   "name": "month29x2",
+   "start": 134141508000000000,
+   "end": 134141535000000000,
+   "days": false,
+   "zone": 1,
+   "series": "BDAEMAwgAgAAAAAAAAACAAAAAAAAAB0AAAAiIAAABgAAAAAAAAAAAAAAAAAAAABjUw0AEVoNBjAAAAkwAABYAgAAhQIAAAAAAAAAAAAAAAA=",
+   "outlook": [
+    [
+     "DTEND;TZID=\"Romance Standard Time\":20260129T104500",
+     "DTSTART;TZID=\"Romance Standard Time\":20260129T100000",
+     "LOCATION:Room 1",
+     "RRULE:FREQ=MONTHLY;COUNT=6;INTERVAL=2;BYMONTHDAY=29",
+     "SUMMARY;LANGUAGE=en-gb:S month29x2",
+     "TRANSP:OPAQUE"
+    ]
+   ]
+  },
+  {
+   "name": "nth2tue",
+   "start": 134127684000000000,
+   "end": 134127711000000000,
+   "days": false,
+   "zone": 1,
+   "series": "BDAEMAwgAwAAAAAAAAABAAAAAAAAAAQAAAACAAAAIiAAAAYAAAAAAAAAAAAAAAAAAAAACVMN4ENWDQYwAAAJMAAAWAIAAIUCAAAAAAAAAAAAAAAA",
+   "outlook": [
+    [
+     "DTEND;TZID=\"Romance Standard Time\":20260113T104500",
+     "DTSTART;TZID=\"Romance Standard Time\":20260113T100000",
+     "LOCATION:Room 1",
+     "RRULE:FREQ=MONTHLY;COUNT=6;BYDAY=TU;BYSETPOS=2",
+     "SUMMARY;LANGUAGE=en-gb:S nth2tue",
+     "TRANSP:OPAQUE"
+    ]
+   ]
+  },
+  {
+   "name": "lastfri",
+   "start": 134142372000000000,
+   "end": 134142399000000000,
+   "days": false,
+   "zone": 1,
+   "series": "BDAEMAwgAwAAAAAAAAACAAAAAAAAACAAAAAFAAAAIiAAAAYAAAAAAAAAAAAAAAAAAACgaFMNwAVaDQYwAAAJMAAAWAIAAIUCAAAAAAAAAAAAAAAA",
+   "outlook": [
+    [
+     "DTEND;TZID=\"Romance Standard Time\":20260130T104500",
+     "DTSTART;TZID=\"Romance Standard Time\":20260130T100000",
+     "LOCATION:Room 1",
+     "RRULE:FREQ=MONTHLY;COUNT=6;INTERVAL=2;BYDAY=FR;BYSETPOS=-1",
+     "SUMMARY;LANGUAGE=en-gb:S lastfri",
+     "TRANSP:OPAQUE"
+    ]
+   ]
+  },
+  {
+   "name": "lastworkday",
+   "start": 134142372000000000,
+   "end": 134142399000000000,
+   "days": false,
+   "zone": 1,
+   "series": "BDAEMAwgAwAAAAAAAAABAAAAAAAAAD4AAAAFAAAAIiAAAAYAAAAAAAAAAAAAAAAAAACgaFMNALpWDQYwAAAJMAAAWAIAAIUCAAAAAAAAAAAAAAAA",
+   "outlook": [
+    [
+     "DTEND;TZID=\"Romance Standard Time\":20260130T104500",
+     "DTSTART;TZID=\"Romance Standard Time\":20260130T100000",
+     "LOCATION:Room 1",
+     "RRULE:FREQ=MONTHLY;COUNT=6;BYDAY=MO,TU,WE,TH,FR;BYSETPOS=-1",
+     "SUMMARY;LANGUAGE=en-gb:S lastworkday",
+     "TRANSP:OPAQUE"
+    ]
+   ]
+  },
+  {
+   "name": "firstday",
+   "start": 134117316000000000,
+   "end": 134117343000000000,
+   "days": false,
+   "zone": 1,
+   "series": "BDAEMAwgAwAAAAAAAAABAAAAAAAAAH8AAAABAAAAIiAAAAYAAAAAAAAAAAAAAAAAAACAxVIN4BZWDQYwAAAJMAAAWAIAAIUCAAAAAAAAAAAAAAAA",
+   "outlook": [
+    [
+     "DTEND;TZID=\"Romance Standard Time\":20260101T104500",
+     "DTSTART;TZID=\"Romance Standard Time\":20260101T100000",
+     "LOCATION:Room 1",
+     "RRULE:FREQ=MONTHLY;COUNT=6;BYDAY=SU,MO,TU,WE,TH,FR,SA;BYSETPOS=1",
+     "SUMMARY;LANGUAGE=en-gb:S firstday",
+     "TRANSP:OPAQUE"
+    ]
+   ]
+  },
+  {
+   "name": "lastday",
+   "start": 134143236000000000,
+   "end": 134143263000000000,
+   "days": false,
+   "zone": 1,
+   "series": "BDAEMAwgAwAAAAAAAAABAAAAAAAAAH8AAAAFAAAAIiAAAAYAAAAAAAAAAAAAAAAAAABAblMNALpWDQYwAAAJMAAAWAIAAIUCAAAAAAAAAAAAAAAA",
+   "outlook": [
+    [
+     "DTEND;TZID=\"Romance Standard Time\":20260131T104500",
+     "DTSTART;TZID=\"Romance Standard Time\":20260131T100000",
+     "LOCATION:Room 1",
+     "RRULE:FREQ=MONTHLY;COUNT=6;BYDAY=SU,MO,TU,WE,TH,FR,SA;BYSETPOS=-1",
+     "SUMMARY;LANGUAGE=en-gb:S lastday",
+     "TRANSP:OPAQUE"
+    ]
+   ]
+  },
+  {
+   "name": "weekend3",
+   "start": 134125092000000000,
+   "end": 134125119000000000,
+   "days": false,
+   "zone": 1,
+   "series": "BDAEMAwgAwAAAAAAAAABAAAAAAAAAEEAAAADAAAAIiAAAAYAAAAAAAAAAAAAAAAAAAAg+FINYFpWDQYwAAAJMAAAWAIAAIUCAAAAAAAAAAAAAAAA",
+   "outlook": [
+    [
+     "DTEND;TZID=\"Romance Standard Time\":20260110T104500",
+     "DTSTART;TZID=\"Romance Standard Time\":20260110T100000",
+     "LOCATION:Room 1",
+     "RRULE:FREQ=MONTHLY;COUNT=6;BYDAY=SU,SA;BYSETPOS=3",
+     "SUMMARY;LANGUAGE=en-gb:S weekend3",
+     "TRANSP:OPAQUE"
+    ]
+   ]
+  },
+  {
+   "name": "year",
+   "start": 134267904000000000,
+   "end": 134267976000000000,
+   "days": false,
+   "zone": 1,
+   "series": "BDAEMA0gAgAAAGBRAwAMAAAAAAAAABgAAAAiIAAABAAAAAAAAAAAAAAAAAAAAECYVg1ArW4NBjAAAAkwAAA4BAAAsAQAAAAAAAAAAAAAAAA=",
+   "outlook": [
+    [
+     "DTEND;TZID=\"Romance Standard Time\":20260624T200000",
+     "DTSTART;TZID=\"Romance Standard Time\":20260624T180000",
+     "LOCATION:Room 1",
+     "RRULE:FREQ=YEARLY;COUNT=4;BYMONTHDAY=24;BYMONTH=6",
+     "SUMMARY;LANGUAGE=en-gb:S year",
+     "TRANSP:OPAQUE"
+    ]
+   ]
+  },
+  {
+   "name": "yearnever",
+   "start": 134267904000000000,
+   "end": 134267976000000000,
+   "days": false,
+   "zone": 1,
+   "series": "BDAEMA0gAgAAAGBRAwAMAAAAAAAAABgAAAAjIAAACgAAAAAAAAAAAAAAAAAAAECYVg3fgOlaBjAAAAkwAAA4BAAAsAQAAAAAAAAAAAAAAAA=",
+   "outlook": [
+    [
+     "DTEND;TZID=\"Romance Standard Time\":20260624T200000",
+     "DTSTART;TZID=\"Romance Standard Time\":20260624T180000",
+     "LOCATION:Room 1",
+     "RRULE:FREQ=YEARLY;BYMONTHDAY=24;BYMONTH=6",
+     "SUMMARY;LANGUAGE=en-gb:S yearnever",
+     "TRANSP:OPAQUE"
+    ]
+   ]
+  },
+  {
+   "name": "yearnth",
+   "start": 134401644000000000,
+   "end": 134401680000000000,
+   "days": false,
+   "zone": 1,
+   "series": "BDAEMA0gAwAAAACuBgAMAAAAAAAAABAAAAAEAAAAIiAAAAQAAAAAAAAAAAAAAAAAAAAgAFoNoP5xDQYwAAAJMAAA0AIAAAwDAAAAAAAAAAAAAAAA",
+   "outlook": [
+    [
+     "DTEND;TZID=\"Romance Standard Time\":20261126T130000",
+     "DTSTART;TZID=\"Romance Standard Time\":20261126T120000",
+     "LOCATION:Room 1",
+     "RRULE:FREQ=YEARLY;COUNT=4;BYDAY=TH;BYMONTH=11;BYSETPOS=4",
+     "SUMMARY;LANGUAGE=en-gb:S yearnth",
+     "TRANSP:OPAQUE"
+    ]
+   ]
+  },
+  {
+   "name": "yearlastwork",
+   "start": 134431884000000000,
+   "end": 134431920000000000,
+   "days": false,
+   "zone": 1,
+   "series": "BDAEMA0gAwAAAMBWBwAMAAAAAAAAAD4AAAAFAAAAIiAAAAQAAAAAAAAAAAAAAAAAAAAAxVoNANpyDQYwAAAJMAAA0AIAAAwDAAAAAAAAAAAAAAAA",
+   "outlook": [
+    [
+     "DTEND;TZID=\"Romance Standard Time\":20261231T130000",
+     "DTSTART;TZID=\"Romance Standard Time\":20261231T120000",
+     "LOCATION:Room 1",
+     "RRULE:FREQ=YEARLY;COUNT=4;BYDAY=MO,TU,WE,TH,FR;BYMONTH=12;BYSETPOS=-1",
+     "SUMMARY;LANGUAGE=en-gb:S yearlastwork",
+     "TRANSP:OPAQUE"
+    ]
+   ]
+  },
+  {
+   "name": "newyork",
+   "start": 134169804000000000,
+   "end": 134169840000000000,
+   "days": false,
+   "zone": 0,
+   "series": "BDAEMAsgAQAAAMAhAAABAAAAAAAAAAIAAAAiIAAABgAAAAAAAAAAAAAAAAAAAAAXVA3g21QNBjAAAAkwAAAoBQAAZAUAAAAAAAAAAAAAAAA=",
+   "outlook": [
+    [
+     "DTEND;TZID=\"Eastern Standard Time\":20260302T230000",
+     "DTSTART;TZID=\"Eastern Standard Time\":20260302T220000",
+     "LOCATION:Room 1",
+     "RRULE:FREQ=WEEKLY;COUNT=6;BYDAY=MO",
+     "SUMMARY;LANGUAGE=en-gb:S newyork",
+     "TRANSP:OPAQUE"
+    ]
+   ]
+  },
+  {
+   "name": "overnight",
+   "start": 134121240000000000,
+   "end": 134121312000000000,
+   "days": false,
+   "zone": 1,
+   "series": "BDAEMAogAAAAAAAAAACgBQAAAAAAACIgAAAFAAAAAAAAAAAAAAAAAAAAANxSDYDyUg0GMAAACTAAAGQFAADcBQAAAAAAAAAAAAAAAA==",
+   "outlook": [
+    [
+     "DTEND;TZID=\"Romance Standard Time\":20260106T010000",
+     "DTSTART;TZID=\"Romance Standard Time\":20260105T230000",
+     "LOCATION:Room 1",
+     "RRULE:FREQ=DAILY;COUNT=5",
+     "SUMMARY;LANGUAGE=en-gb:S overnight",
+     "TRANSP:OPAQUE"
+    ]
+   ]
+  },
+  {
+   "name": "allday",
+   "start": 134120412000000000,
+   "end": 134121276000000000,
+   "days": true,
+   "zone": 1,
+   "series": "BDAEMAsgAQAAAMAhAAABAAAAAAAAAAIAAAAiIAAABgAAAAAAAAAAAAAAAAAAAADcUg3goFMNBjAAAAkwAAAAAAAAoAUAAAAAAAAAAAAAAAA=",
+   "outlook": [
+    [
+     "DTEND;VALUE=DATE:20260106",
+     "DTSTART;VALUE=DATE:20260105",
+     "LOCATION:Room 1",
+     "RRULE:FREQ=WEEKLY;COUNT=6;BYDAY=MO",
+     "SUMMARY;LANGUAGE=en-gb:S allday",
+     "TRANSP:TRANSPARENT"
+    ]
+   ]
+  },
+  {
+   "name": "changed",
+   "start": 134120736000000000,
+   "end": 134120754000000000,
+   "days": false,
+   "zone": 1,
+   "series": "BDAEMAsgAQAAAMAhAAABAAAAAAAAAAIAAAAiIAAACAAAAAAAAAAGAAAAYANTDcAqUw0gUlMNgHlTDeCgUw1AyFMNBQAAAGAwUw0gUlMNgHlTDeCgUw1AyFMNANxSDaDvUw0GMAAACTAAABwCAAA6AgAABQD0MlMNITNTDdwsUw0AADxUUw1aVFMNPFRTDREAEAAPAE90aGVyID8gc3ViamVjdAcABgBSb29tIOace1MNuntTDZx7Uw0gAAAAAAD8olMNGqNTDfyiUw0AAkDIUw3gzVMNXMpTDaAAAAAAAAEAAAAAAAAABAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAPFRTDVpUUw08VFMNDwBPAHQAaABlAHIAIAAWBCAAcwB1AGIAagBlAGMAdAAGAFIAbwBvAG0AIADmAAAAAAAEAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAA",
+   "outlook": [
+    [
+     "DTEND;TZID=\"Romance Standard Time\":20260105T093000",
+     "DTSTART;TZID=\"Romance Standard Time\":20260105T090000",
+     "EXDATE;TZID=\"Romance Standard Time\":20260112T090000",
+     "LOCATION:Room 1",
+     "RRULE:FREQ=WEEKLY;COUNT=8;BYDAY=MO",
+     "SUMMARY;LANGUAGE=en-gb:S changed",
+     "TRANSP:OPAQUE"
+    ],
+    [
+     "DTEND:20260120T104500Z",
+     "DTSTART:20260120T100000Z",
+     "RECURRENCE-ID:20260119T080000Z",
+     "TRANSP:OPAQUE"
+    ],
+    [
+     "DTEND:20260126T083000Z",
+     "DTSTART:20260126T080000Z",
+     "LOCATION:Room \u00e6",
+     "RECURRENCE-ID:20260126T080000Z",
+     "SUMMARY:Other \u0416 subject",
+     "TRANSP:OPAQUE"
+    ],
+    [
+     "DTEND:20260202T083000Z",
+     "DTSTART:20260202T080000Z",
+     "RECURRENCE-ID:20260202T080000Z",
+     "TRANSP:TRANSPARENT"
+    ],
+    [
+     "DTEND:20260209T083000Z",
+     "DTSTART:20260209T080000Z",
+     "RECURRENCE-ID:20260209T080000Z",
+     "TRANSP:OPAQUE"
+    ],
+    [
+     "DTEND;VALUE=DATE:20260217",
+     "DTSTART;VALUE=DATE:20260216",
+     "RECURRENCE-ID:20260216T080000Z",
+     "TRANSP:TRANSPARENT"
+    ]
+   ]
+  },
+  {
+   "name": "alldaychanged",
+   "start": 134120412000000000,
+   "end": 134121276000000000,
+   "days": true,
+   "zone": 1,
+   "series": "BDAEMAsgAQAAAMAhAAABAAAAAAAAAAIAAAAiIAAABgAAAAAAAAACAAAAYANTDcAqUw0BAAAAADZTDQDcUg3goFMNBjAAAAkwAAAAAAAAoAUAAAEAADZTDaA7Uw3AKlMNAAAAAAAABAAAAAAAAAAAAAAAAAAAAA==",
+   "outlook": [
+    [
+     "DTEND;VALUE=DATE:20260106",
+     "DTSTART;VALUE=DATE:20260105",
+     "EXDATE;VALUE=DATE:20260112",
+     "LOCATION:Room 1",
+     "RRULE:FREQ=WEEKLY;COUNT=6;BYDAY=MO",
+     "SUMMARY;LANGUAGE=en-gb:S alldaychanged",
+     "TRANSP:TRANSPARENT"
+    ],
+    [
+     "DTEND;VALUE=DATE:20260122",
+     "DTSTART;VALUE=DATE:20260121",
+     "RECURRENCE-ID;VALUE=DATE:20260119",
+     "TRANSP:TRANSPARENT"
+    ]
+   ]
+  }
+ ]
+}
