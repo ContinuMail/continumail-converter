@@ -65,7 +65,7 @@ public class ConfigValidatorTaskTests
     [Fact]
     public void Validate_IncludeAppointmentsTrueWithTasksTrue_Validates()
     {
-        // PR5: IncludeAppointments is now supported — both flags true on the same calendar is legal.
+        // Both flags true on the same calendar is legal.
         var config = new ConversionConfig
         {
             Outputs = new List<OutputGroupConfig>

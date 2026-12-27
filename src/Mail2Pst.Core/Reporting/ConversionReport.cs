@@ -45,7 +45,7 @@ public class ConversionReport : FidelityReport
 
     public int ConvertedCount => Volatile.Read(ref _convertedCount);
 
-    // Contact counters (Task 14 fills the full surface; Task 7 stub kept compatible).
+    // Counters of contacts, appointments and tasks.
     public int ContactsConverted => Volatile.Read(ref _contactsConverted);
     public int ContactsSkipped => Volatile.Read(ref _contactsSkipped);
     public int ContactWarningCount => Volatile.Read(ref _contactWarningCount);

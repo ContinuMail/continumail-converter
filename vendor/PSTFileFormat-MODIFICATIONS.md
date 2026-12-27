@@ -68,7 +68,7 @@ authoritative description of the local PSTFileFormat modifications.
   `PSTFolder`). The write path (search-update queue included) is untouched; output PSTs are byte-for-byte
   unchanged and pass the round-trip + independent-reader gates (ContinuMail, 2026).
 
-- Phase-2 streaming spike — new public APIs added to `BufferedBlockStore` and `DataTree` for streaming
+- Streaming of large attachments — new public APIs added to `BufferedBlockStore` and `DataTree` for streaming
   large-attachment writes with bounded resident memory (ContinuMail, 2026):
   - `BufferedBlockStore.PersistLeafBlocks(IEnumerable<ulong>)`: flush named leaf blocks to the BBT
     without clearing the pending-write set wholesale, leaving the spine pending for in-place updates.
@@ -76,28 +76,28 @@ authoritative description of the local PSTFileFormat modifications.
     persisted, full leaf DataBlock from the in-memory buffer so block count stays bounded.
   - `BufferedBlockStore.ReadDataLeafWithoutCaching(ulong)`: read a persisted data leaf by BID without
     re-adding it to the resident buffer.
-  - `BufferedBlockStore.PendingWriteCountForTest`: spike instrumentation — current pending (unwritten)
+  - `BufferedBlockStore.PendingWriteCountForTest`: for tests — current pending (unwritten)
     block count.
-  - `BufferedBlockStore.BufferedBlockCountForTest`: spike instrumentation — current resident block count.
-  - `BufferedBlockStore.BlockReallocationsForTest`: spike instrumentation — BID reallocation counter
+  - `BufferedBlockStore.BufferedBlockCountForTest`: for tests — current resident block count.
+  - `BufferedBlockStore.BlockReallocationsForTest`: for tests — BID reallocation counter
     (incremented in the non-pending `UpdateBlock` branch); used by the scaling gate to assert the spine
     is updated in-place across many batch boundaries.
   - `DataTree.AppendData(Stream, long)`: streaming append of `length` bytes from a `Stream` across
     leaf blocks with batched persist+evict, so resident memory is independent of attachment size.
-  - `DataTree.IsRootPendingWriteForTest()`: spike instrumentation — whether the current root/spine
+  - `DataTree.IsRootPendingWriteForTest()`: for tests — whether the current root/spine
     block is still in the pending-write set.
 
-- Phase-2 Target-A production wiring — streaming-write APIs wired into the production write path,
+- Streaming in the production write path — streaming-write APIs wired into the production write path,
   removing the writer-side OOM cliff on large attachments (ContinuMail, 2026):
   - `DataTree.SaveChanges()`: hoisted `DataBlockCount - 1` out of the zero-fill loop (the
     `DataBlockCount` getter clones the last XBlock/XXBlock for multi-level trees, so evaluating it
     on every iteration was wasteful). Behaviour-preserving performance fix; a modification to an
-    existing method, not a new API. (`[R2:L2]`)
+    existing method, not a new API.
   - `DataTree.AppendData(Stream, long, CancellationToken)`: cancellation-aware streaming append
     overload. Checks the token at the top of each leaf iteration (~8 KB); an
     `OperationCanceledException` propagates before the final spine `SaveChanges()`, leaving the
     tree partial+pending for the caller to discard with the in-progress PST part. The two-argument
-    `AppendData(Stream, long)` overload (shipping since the Phase-2 spike) delegates to this with
+    `AppendData(Stream, long)` overload (listed above) delegates to this with
     `CancellationToken.None`.
   - `NodeStorageHelper.StoreExternalProperty(PSTFile, HeapOnNode, ref SubnodeBTree, Stream, long,
     CancellationToken)` (`internal`): INSERT-only streaming store path. Routes small payloads
@@ -112,7 +112,7 @@ authoritative description of the local PSTFileFormat modifications.
     `NotSupportedException` if a record for `propertyID` already exists (UPDATE not supported);
     the production write path never triggers this because `PidTagAttachData` is written once.
 
-- Phase-2 Target-C measurement — read-only residency snapshot APIs added for durable-memory
+- Memory measurement — read-only residency snapshot APIs added for durable-memory
   measurement (measurement-only; no production behaviour change; each accessor is a property or
   method returning current in-memory counts/sizes and is never called on the hot write path)
   (ContinuMail, 2026):

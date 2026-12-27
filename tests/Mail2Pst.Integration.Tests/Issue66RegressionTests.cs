@@ -16,7 +16,7 @@ namespace Mail2Pst.Integration.Tests;
 /// repeated --input argument exceeds Windows' 32,767-char CreateProcess command-line limit
 /// at roughly 250+ folders. This test never leaves the suite.
 /// </summary>
-// Tier 1: integration smoke — every PR.
+// Integration smoke: runs for every pull request.
 [Collection("ConsoleCapture")]
 public class Issue66RegressionTests
 {
@@ -37,7 +37,7 @@ public class Issue66RegressionTests
             $"Fixture too small to reproduce #66: would-be argv is only {legacyArgvLowerBound} chars.");
 
         // #66 is argv overflow ONLY — individual paths stay below classic MAX_PATH so this
-        // regression never entangles with Windows long-path behavior (that's contract C4, 1B).
+        // regression never entangles with Windows long-path behavior (ScanTransportE2ETests covers that).
         Assert.All(profile.MailFilePaths, p => Assert.True(p.Length < 260,
             $"Path exceeds classic MAX_PATH and would conflate #66 with C4: {p.Length} chars"));
 

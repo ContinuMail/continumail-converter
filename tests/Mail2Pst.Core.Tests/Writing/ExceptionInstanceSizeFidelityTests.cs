@@ -12,7 +12,7 @@ namespace Mail2Pst.Core.Tests.Writing;
 
 /// <summary>
 /// Guards the recurrence-exception (moved instance) size invariants scanpst enforces
-/// (2026-07-07 scanpst root-cause, real-corpus follow-up): the exception is stored as an
+/// (observed 2026-07-07): the exception is stored as an
 /// embedded attachment whose PtypObject record must carry the sub-object's true on-disk
 /// size, and whose PidTagAttachSize must be the attachment object size (PC properties +
 /// sub-object size). The vendored pre-Outlook2007SP2 formula undercounts both, yielding

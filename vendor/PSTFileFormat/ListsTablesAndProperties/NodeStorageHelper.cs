@@ -116,11 +116,11 @@ namespace PSTFileFormat
         }
 
         /// <summary>
-        /// [A11] INSERT-only streaming overload: heap-vs-subnode routing by length.
+        /// INSERT-only streaming overload: heap-vs-subnode routing by length.
         /// ≤3580 B: reads from stream into a buffer and delegates to the existing heap (byte[]) INSERT path.
         /// &gt;3580 B: builds a new subnode DataTree via streaming AppendData (which ends with its own
-        /// SaveChanges [R2:C1]), then inserts the subnode entry AFTER that flush [A4].
-        /// [I2] No UPDATE-path stream overload — INSERT-only is enforced at the PropertyContext seam (Task 4).
+        /// SaveChanges), then inserts the subnode entry AFTER that flush.
+        /// No UPDATE-path stream overload — PropertyContext.SetExternalProperty enforces INSERT-only.
         /// </summary>
         internal static HeapOrNodeID StoreExternalProperty(PSTFile file, HeapOnNode heap,
             ref SubnodeBTree subnodeBTree, Stream stream, long length,
@@ -138,10 +138,10 @@ namespace PSTFileFormat
                 subnodeBTree = new SubnodeBTree(file);
             }
             DataTree dataTree = new DataTree(file);
-            dataTree.AppendData(stream, length, cancellationToken); // streams + persists/evicts + final local SaveChanges [R2:C1]
+            dataTree.AppendData(stream, length, cancellationToken); // streams + persists/evicts + final local SaveChanges
 
             NodeID subnodeID = file.Header.AllocateNextNodeID(NodeTypeName.NID_TYPE_LTP);
-            subnodeBTree.InsertSubnodeEntry(subnodeID, dataTree, null); // [A4] reads RootBlock.BlockID AFTER AppendData's flush
+            subnodeBTree.InsertSubnodeEntry(subnodeID, dataTree, null); // reads RootBlock.BlockID AFTER AppendData's flush
 
             return new HeapOrNodeID(subnodeID);
         }

@@ -87,7 +87,7 @@ public class CategoryRoundTripTests
     [Fact]
     public void JunkCategory_AddedByEnricher_RoundTrips()
     {
-        // Proves the SP3 path end-to-end: the ENRICHER adds "Junk" (JunkHandling.Category), not a manual preload.
+        // Proves the path end-to-end: the ENRICHER adds "Junk" (JunkHandling.Category), not a manual preload.
         var mail = new MailMessage { MessageId = "<jr@h>", Subject = "junky" };
         var row = new MorkRow("1", new Dictionary<string, string>(StringComparer.Ordinal)
             { ["message-id"] = "jr@h", ["junkscore"] = "90", ["keywords"] = "work" });

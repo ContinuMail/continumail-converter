@@ -325,7 +325,7 @@ public class BodyStructureTests
         m.Attachments.Select(a => new PstAttachment(a.FileName, a.MimeType, a.ContentId, a.IsInline, () => new MemoryStream(a.Content.ReadAllBytes()), null)
             { ContentLocation = a.ContentLocation, Charset = a.Charset }).ToList()) { Layout = m.Layout };
 
-    /// <summary>FID-029: the header names one boundary and the text uses another. The mail comes back in its own form, byte for byte.</summary>
+    /// <summary>The header names one boundary and the text uses another. The mail comes back in its own form, byte for byte.</summary>
     [Theory]
     [InlineData("Content-Type: multipart/mixed; boundary=\"wanted\"", "--other\nContent-Type: text/plain\n\nHello\n--other--\n")]
     [InlineData("Content-Type: multipart/Alternative;\n\tcharset=\"x\"; boundary=wanted", "Before\n\n--other\n\nHello\n")]
@@ -378,7 +378,7 @@ public class BodyStructureTests
         Assert.Contains(result.BodyParts, part => part.ContentId == id);
     }
 
-    [Theory]                        // F5 of the fuzzer: it came back as an attachment, and no program showed it in the text
+    [Theory]                        // Found by the fuzzer: it came back as an attachment, and no program showed it in the text
     [InlineData("Content-Disposition: inline\n", "inline")]
     [InlineData("Content-Disposition: inline; filename=a.png\n", "inline")]
     [InlineData("", null)]

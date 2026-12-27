@@ -11,7 +11,7 @@ using Mail2Pst.Core.Parsing;
 namespace Mail2Pst.Core.Scanning;
 
 /// <summary>
-/// Fail-closed byte-range split discovery for the range-parallel scan `[spec §2.3.3, R3]`. Computes
+/// Fail-closed byte-range split discovery for the range-parallel scan. Computes
 /// message-aligned <c>(Start, End)</c> ranges that tile <c>[0, length)</c> exactly. Each interior split
 /// is found by seeking near an even target offset and scanning forward to the first REAL message boundary
 /// (<see cref="MboxParser.FindBoundaryAtOrAfter"/> — the parser's own boundary engine, so a returned split

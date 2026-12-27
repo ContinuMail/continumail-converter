@@ -324,7 +324,7 @@ describe("buildProfileConfigMulti", () => {
 });
 
 // ---------------------------------------------------------------------------
-// calendars / contacts population (Task 5)
+// calendars / contacts population
 // ---------------------------------------------------------------------------
 
 const calRow = (): ProfileSourceRow => ({
@@ -435,7 +435,7 @@ describe("buildProfileConfigMulti calendars/contacts", () => {
 });
 
 // ---------------------------------------------------------------------------
-// per-account routing + synthetic Local Folders PST (Task 8)
+// per-account routing + synthetic Local Folders PST
 // ---------------------------------------------------------------------------
 
 const acc = (id: string, resolution: Account["addressResolution"]): Account => ({

@@ -9,9 +9,9 @@ using Xunit;
 
 namespace Mail2Pst.Core.Tests.PSTFileFormat;
 
-// Fail-closed round-trip gate for the streaming INSERT-only StoreExternalProperty overload (Task 3).
+// Fail-closed round-trip gate for the streaming INSERT-only StoreExternalProperty overload.
 // Exercises all four routing zones: heap (≤3580), subnode DataBlock (>3580,≤8176), XBlock, XXBlock.
-// [L1] No hedging on the ≤3580 case — GetExternalPropertyBytes routes both heap and subnode through
+// The ≤3580 case is checked like the others — GetExternalPropertyBytes routes both heap and subnode through
 // the same read API, so byte-equality at ≤3580 proves ReadExactly correctness.
 public class StoreExternalPropertyStreamTests : IDisposable
 {
@@ -55,11 +55,11 @@ public class StoreExternalPropertyStreamTests : IDisposable
 
         // --- read-back in-window via GetExternalPropertyBytes ---
         // Routes both heap (IsHeapID → heap.GetHeapItem) and subnode (DataTree.GetData()) uniformly.
-        // AppendData(Stream,...) ends with its own SaveChanges [R2:C1], so subnode data is BBT-indexed
+        // AppendData(Stream,...) ends with its own SaveChanges, so subnode data is BBT-indexed
         // and readable in-window before EndSavingChanges.
         byte[] readBack = NodeStorageHelper.GetExternalPropertyBytes(heap, subnodeBTree!, id);
 
-        // [L1] Exact byte-equality at ALL FOUR sizes — no hedge. A failure here is a §8 corruption signal.
+        // Exact byte-equality at ALL FOUR sizes. A failure here means corrupted data.
         Assert.Equal(payload, readBack);
     }
 }

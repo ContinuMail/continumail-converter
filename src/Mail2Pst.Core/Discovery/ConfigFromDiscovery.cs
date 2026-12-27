@@ -12,7 +12,7 @@ namespace Mail2Pst.Core.Discovery;
 /// <summary>
 /// Builds a ConversionConfig from discovery for profile-mode conversion. With no template, uses
 /// defaults. With a template, copies OPTIONS only (top-level + at most one output group's settings);
-/// the template's sources are discarded — discovery supplies the sources. Reused by the SP4c GUI.
+/// the template's sources are discarded — discovery supplies the sources.
 /// <para>When <paramref name="includeContacts"/> is true (default), discovered address books are
 /// synthesized as <see cref="ContactSourceConfig"/> entries on each output group that has no
 /// explicit template contacts. Explicit template contacts always win per group.</para>

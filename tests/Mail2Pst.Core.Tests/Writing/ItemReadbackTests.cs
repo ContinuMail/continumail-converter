@@ -151,7 +151,7 @@ public class ItemReadbackTests
     [Fact] public void Tasks_are_stored_whole() => Same(Job());
     [Fact] public void Appointments_are_stored_whole() => Same(Visit());
     [Fact] public void Series_are_stored_whole() => Same(Series());
-    /// <summary>A rule that Outlook made itself for a day of 23 or 25 hours says 00:00 and 1440 minutes (first-day.pst).</summary>
+    /// <summary>A rule that Outlook made itself for a day of 23 or 25 hours says 00:00 and 1440 minutes.</summary>
     [Theory]
     [InlineData("Europe/Berlin", 2027, 3, 28, 1)] [InlineData("Europe/Berlin", 2027, 10, 31, 2)] [InlineData("America/Santiago", 2026, 9, 6, 1)] [InlineData("America/Santiago", 2026, 9, 5, 1)]
     public void Whole_days_that_repeat_stay_whole_days_when_the_clock_changes(string zone, int year, int month, int day, int days)

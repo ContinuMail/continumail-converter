@@ -39,7 +39,7 @@ public class DurableMemoryCollectorTests : IDisposable
 
         for (int i = 0; i < 50; i++)
         {
-            // Note.CreateNewNote requires (file, parentNodeID) — the brief's single-arg form does not exist.
+            // Note.CreateNewNote requires (file, parentNodeID).
             Note note = Note.CreateNewNote(_file, folder.NodeID);
             note.Subject = "msg " + i;
             folder.AddMessage(note);
@@ -54,7 +54,7 @@ public class DurableMemoryCollectorTests : IDisposable
         Assert.InRange(r.EvictableRatio, 0.0, 1.0);
         Assert.Contains(r.Classification, new[] { "evictable-leaf-dominant", "pinned-dominant" });
 
-        // [R2:M2] proof: the folder-TC traversal must reach the contents-table block buffer.
+        // The folder-TC traversal must reach the contents-table block buffer.
         // If blockBuffer PayloadBytes == 0 the traversal is broken (family #1 would be missing
         // or empty) and the evictable ratio would be falsely 0%.
         FamilyResidency bb = r.Families.Single(f => f.Family == "blockBuffer");
@@ -64,11 +64,10 @@ public class DurableMemoryCollectorTests : IDisposable
 
         // Family #5 (amapCache): assert present. Do NOT require non-zero here — the unit test
         // is mid-BeginSavingChanges and AMapCache may only populate at EndSavingChanges.
-        // The observed values are recorded in task-5-report.md for comparison with the Task 7
-        // real run (post-checkpoint Flush/EndSavingChanges).
+        // DurableMemoryMeasurementTests measures a real run, after Flush/EndSavingChanges.
         FamilyResidency amap = r.Families.Single(f => f.Family == "amapCache");
         Assert.NotNull(amap.Family); // present (the Single above would throw if missing)
-        // Emit observed values to test output for report recording.
+        // Emit observed values to test output.
         _out.WriteLine("=== DurableMemoryCollector observed values ===");
         foreach (var f in r.Families)
             _out.WriteLine($"  {f.Family}: instances={f.InstanceCount} payload={f.PayloadBytes}B pending={f.PendingBytes}B evictable={f.EvictableBytes}B pinned={f.PinnedBytes}B");

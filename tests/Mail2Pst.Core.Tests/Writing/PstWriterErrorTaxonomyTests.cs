@@ -16,8 +16,8 @@ namespace Mail2Pst.Core.Tests.Writing;
 
 public class PstWriterErrorTaxonomyTests
 {
-    // The write-side recoverable allowlist is intentionally EMPTY for v1: a PST writer
-    // failure is fatal unless proven to be one bad message. This pins that decision.
+    // A PST writer failure is fatal unless proven to be one bad message. The write-side allowlist
+    // holds only the converter's own exceptions for such items, so none of these general ones is in it.
     [Theory]
     [InlineData(typeof(InvalidOperationException))]
     [InlineData(typeof(NullReferenceException))]

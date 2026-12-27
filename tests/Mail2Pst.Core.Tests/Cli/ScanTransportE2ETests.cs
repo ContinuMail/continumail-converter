@@ -74,7 +74,7 @@ public class ScanTransportE2ETests
         return doc.RootElement.GetProperty("totals").GetProperty("sources").GetInt32();
     }
 
-    // Tier 1 — hostile-but-legal folder names travel the whole pipe: generator → list file
+    // Hostile-but-legal folder names travel the whole pipe: generator → list file
     // → process argv-free transport → JSON result.
     [Fact]
     public async Task Scan_HostilePathShapes_AllScanCleanly()
@@ -95,7 +95,7 @@ public class ScanTransportE2ETests
         Assert.Equal(6, SourcesOf(stdout));
     }
 
-    // Tier 1 — C4(a): a deep-but-legal path (each segment normal, total comfortably below
+    // A deep-but-legal path (each segment normal, total comfortably below
     // classic MAX_PATH) must scan like any other. Prefix length is DERIVED from the actual
     // temp root so the total lands ~220-240 on every machine/runner, never "add N and hope".
     [Fact]
@@ -115,7 +115,7 @@ public class ScanTransportE2ETests
         Assert.Equal(1, SourcesOf(stdout));
     }
 
-    // Tier 1 — C4(b): a path above 260 chars. Contract: if this environment can create and
+    // A path above 260 chars. Contract: if this environment can create and
     // read it, scan succeeds; if the OS/runtime refuses, the CLI fails CLEANLY — nonzero
     // exit, a one-line error that NAMES the offending path — never an unhandled-exception
     // dump, never a hang.

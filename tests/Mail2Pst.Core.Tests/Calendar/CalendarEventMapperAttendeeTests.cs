@@ -283,7 +283,7 @@ public class CalendarEventMapperAttendeeTests
     }
 
     // -----------------------------------------------------------------------
-    // Test gap 4a: bare ORGANIZER line (no CN, no email, no params) → Organizer == null
+    // Bare ORGANIZER line (no CN, no email, no params) → Organizer == null
     // -----------------------------------------------------------------------
 
     [Fact]
@@ -302,7 +302,7 @@ public class CalendarEventMapperAttendeeTests
     }
 
     // -----------------------------------------------------------------------
-    // Test gap 4c: CUTYPE=RESOURCE → Resource; ROLE=NON-PARTICIPANT → Optional
+    // CUTYPE=RESOURCE → Resource; ROLE=NON-PARTICIPANT → Optional
     // -----------------------------------------------------------------------
 
     [Fact]

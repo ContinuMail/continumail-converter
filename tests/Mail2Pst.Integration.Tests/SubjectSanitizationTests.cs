@@ -12,8 +12,8 @@ using Xunit;
 namespace Mail2Pst.Integration.Tests;
 
 /// <summary>
-/// Guards subject sanitization (2026-07-07 scanpst root-cause, real-corpus
-/// follow-ups). Two invariants scanpst enforces on the written subject family
+/// Guards subject sanitization (observed 2026-07-07
+/// with real mail). Two invariants scanpst enforces on the written subject family
 /// (PidTagSubject / PidTagConversationTopic / PidTagNormalizedSubject):
 ///  - No raw control characters: PidTagSubject legitimately BEGINS with the MS-PST
 ///    subject-prefix marker 0x01 0x01 (added by the vendored Subject setter), so control

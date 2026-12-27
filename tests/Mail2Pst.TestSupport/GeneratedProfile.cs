@@ -3,8 +3,8 @@
 namespace Mail2Pst.TestSupport;
 
 /// <summary>Per-folder generation truth: what was written where.
-/// TruncatedTailCount counts a deliberately-truncated trailing message (a corruption knob
-/// added by a later, stacked task); it defaults to 0 for a clean profile, so the "written"
+/// TruncatedTailCount counts a deliberately-truncated trailing message (see
+/// ThunderbirdProfileBuilder.WithTruncatedFinalMessage); it defaults to 0 for a clean profile, so the "written"
 /// and "attempted" truth models agree when nothing is truncated.</summary>
 public sealed record GeneratedFolder(string Name, string FilePath, int MessageCount, int TruncatedTailCount = 0);
 

@@ -102,7 +102,7 @@ public class ScanCommandInputListTests
     [Fact]
     public void Scan_DuplicateInputs_AreScannedOnceWithWarning()
     {
-        // Tier 0 — C3: duplicates dedupe on the same CANONICAL FULL PATH (Path.GetFullPath —
+        // Duplicates dedupe on the same CANONICAL FULL PATH (Path.GetFullPath —
         // symlinks/hardlinks are NOT resolved); giving one file twice is almost certainly
         // accidental and produces confusing reports.
         string root = Path.Combine(Path.GetTempPath(), "m2p-scan-inputlist-" + Guid.NewGuid());
@@ -136,7 +136,7 @@ public class ScanCommandInputListTests
     [Fact]
     public void Scan_CaseDifferingDuplicates_FollowConfiguredPlatformComparer()
     {
-        // Tier 0 — C3: dedupe comparison is case-insensitive on Windows/macOS (deliberate
+        // Dedupe comparison is case-insensitive on Windows/macOS (deliberate
         // simplification matching the common platform default), case-sensitive on Linux.
         string root = Path.Combine(Path.GetTempPath(), "m2p-scan-inputlist-" + Guid.NewGuid());
         Directory.CreateDirectory(root);
@@ -214,7 +214,7 @@ public class ScanCommandInputListTests
     [Fact]
     public void Scan_InputListWithUtf8Bom_IsTolerated()
     {
-        // Tier 0 — C3: BOM tolerated. Pins BCL behavior so a future reader swap can't regress it.
+        // BOM tolerated. Pins BCL behavior so a future reader swap can't regress it.
         string root = Path.Combine(Path.GetTempPath(), "m2p-scan-inputlist-" + Guid.NewGuid());
         Directory.CreateDirectory(root);
         try
@@ -240,7 +240,7 @@ public class ScanCommandInputListTests
     [Fact]
     public void Scan_InputListLinesAreNotUnquoted()
     {
-        // Tier 0 — C3: no quoting syntax; quotes are ordinary path characters. A quoted line
+        // No quoting syntax; quotes are ordinary path characters. A quoted line
         // must be treated as a path that CONTAINS quotes (and thus not found), never unquoted
         // into a valid path.
         string root = Path.Combine(Path.GetTempPath(), "m2p-scan-inputlist-" + Guid.NewGuid());
@@ -268,7 +268,7 @@ public class ScanCommandInputListTests
     [Fact]
     public void Scan_InputListPreservesLineEdgeWhitespaceNames()
     {
-        // Tier 0 — C3: only line endings are trimmed. Filenames with line-edge whitespace are
+        // Only line endings are trimmed. Filenames with line-edge whitespace are
         // legal on Linux/macOS; Windows can't create them, so this runs on the Unix CI legs.
         if (OperatingSystem.IsWindows()) return;
 

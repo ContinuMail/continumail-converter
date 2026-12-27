@@ -44,8 +44,8 @@ public sealed class ThunderbirdProfileBuilder
     }
 
     /// <summary>Writes <paramref name="fullMessageCount"/> complete messages then one extra final
-    /// message truncated mid-body (no trailing boundary) — a corruption knob for the round-trip
-    /// oracle's adjusted-truth path. <see cref="GeneratedFolder.MessageCount"/> only counts the
+    /// message truncated mid-body (no trailing boundary), to test what a conversion does
+    /// with a damaged end. <see cref="GeneratedFolder.MessageCount"/> only counts the
     /// complete messages; the truncated tail is tracked separately via TruncatedTailCount.</summary>
     public ThunderbirdProfileBuilder WithTruncatedFinalMessage(string name, int fullMessageCount)
     {

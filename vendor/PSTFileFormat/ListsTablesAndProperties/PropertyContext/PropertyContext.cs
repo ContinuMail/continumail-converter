@@ -510,10 +510,10 @@ namespace PSTFileFormat
         /// INSERT-only stream overload. Allocates a new external storage entry for
         /// <paramref name="propertyID"/> by routing to
         /// <see cref="NodeStorageHelper.StoreExternalProperty(PSTFile,HeapOnNode,ref SubnodeBTree,System.IO.Stream,long,System.Threading.CancellationToken)"/>.
-        /// The stream is consumed and closed synchronously before this method returns [A10].
+        /// The stream is read synchronously before this method returns. The caller closes it.
         /// If a property record for <paramref name="propertyID"/> already exists,
         /// <see cref="System.NotSupportedException"/> is thrown — UPDATE is not supported via this
-        /// overload [R2:H1].
+        /// overload.
         /// </summary>
         public void SetExternalProperty(PropertyID propertyID, PropertyTypeName propertyType, System.IO.Stream stream, long length, System.Threading.CancellationToken cancellationToken)
         {

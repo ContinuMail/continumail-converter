@@ -109,7 +109,7 @@ public class ScanRunner
                         results[work.rangeIndex] = MaildirParser.ForScan.ScanFiles(contexts[work.sourceIndex], work.path, files, (int)work.start, (int)work.end, agg.Add);
                         return;
                     }
-                    long prevPos = work.start;   // [R3] prevPos init = range start
+                    long prevPos = work.start;   // progress counts from the range start
                     results[work.rangeIndex] = parser.ScanRange(work.path, work.start, work.end,
                         pos => { agg.Add(pos - prevPos); prevPos = pos; });
                 }
@@ -122,7 +122,7 @@ public class ScanRunner
             });
 
         // Fatal path FIRST (before EmitFinal): if any range failed, rethrow the lowest-(sourceIndex, offset)
-        // one preserving its original stack — no success progress is emitted on failure. [R1/R2.5/R3]
+        // one preserving its original stack — no success progress is emitted on failure.
         (int sourceIndex, long offset, Exception ex)? lowest = null;
         foreach (var e in errors)
         {
@@ -135,13 +135,13 @@ public class ScanRunner
         if (lowest is not null)
             ExceptionDispatchInfo.Throw(lowest.Value.ex);
 
-        // Success only: drive the bar to 100%. [R3]
+        // Success only: drive the bar to 100%.
         agg.EmitFinal();
 
         // Merge per source (in source order). Byte-identity with the old sequential ScanRunner:
         //   - rawOrdinal increments for EVERY message (skip or not) and IS both the "message #N"
         //     identifier AND the source's `messages` count (old `messages++` was unconditional).
-        //   - "message #N" is rendered ONLY here (structured RangeMessage carries no identifier). [R2 Blocker 3]
+        //   - "message #N" is rendered ONLY here (structured RangeMessage carries no identifier).
         var sources = new List<SourceScanResult>(paths.Count);
         var allSkipped = new List<SkippedMessage>();
         var allWarnings = new List<SkippedMessage>();

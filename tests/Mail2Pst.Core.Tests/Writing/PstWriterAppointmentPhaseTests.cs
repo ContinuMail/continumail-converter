@@ -65,7 +65,7 @@ public class PstWriterAppointmentPhaseTests
     }
 
     /// <summary>
-    /// Pre-merge review #8: a recoverable write-time attachment failure (here: a local-file ByValue
+    /// A recoverable write-time attachment failure (here: a local-file ByValue
     /// attachment whose file does not exist → IOException when read at write time) must be recorded
     /// as a per-item skip, NOT abort the whole phase. A good appointment written afterwards must still
     /// land, and the store must reopen cleanly. Before the fix only ConfigValidationException was
@@ -141,7 +141,7 @@ public class PstWriterAppointmentPhaseTests
     }
 
     /// <summary>
-    /// Pre-merge review #7: the appointment/task size estimate (used for maxSizeMB split sizing) must
+    /// The appointment/task size estimate (used for maxSizeMB split sizing) must
     /// include attachment bytes — otherwise a folder of large-attachment events silently blows past the
     /// split cap. A 10 KB inline attachment must add ≥ 10 KB to the estimate.
     /// </summary>
@@ -162,7 +162,7 @@ public class PstWriterAppointmentPhaseTests
         Assert.True(delta >= 10_000, $"attachment bytes must be counted in the estimate; delta={delta}");
     }
 
-    /// <summary>Pre-merge review #7: the task estimate must also include attachment bytes.</summary>
+    /// <summary>The task estimate must also include attachment bytes.</summary>
     [Fact]
     public void EstimateTaskSize_IncludesAttachmentBytes()
     {

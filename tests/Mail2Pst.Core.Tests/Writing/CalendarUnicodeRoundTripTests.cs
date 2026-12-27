@@ -218,7 +218,6 @@ public class CalendarUnicodeRoundTripTests
     /// embedded-attachment path in <see cref="AppointmentWriter.ApplyExceptions"/>.
     /// The subject is read back via <see cref="RecurringAppointment.GetModifiedInstance"/> while
     /// the PST file is still open (lazy-load gotcha — subnodes require an open file handle).
-    /// Pins the PR7a exception/embedded-attachment Unicode path.
     /// </summary>
     [Fact]
     public void Recurring_override_subject_unicode()

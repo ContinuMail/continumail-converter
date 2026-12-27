@@ -175,7 +175,7 @@ public sealed class ContactExportTests : IDisposable
     [InlineData("FN:A\r\nNOTE:one\\ntwo\\nx=y\r\nADR;TYPE=home:;;x=y,z;a=b;;;")]
     [InlineData("FN:A\r\nEMAIL;PREF=1:a@example.com\r\nEMAIL:b@example.com\r\nEMAIL:c@example.com\r\nEMAIL:d@example.com\r\nEMAIL:e@example.com")]
     [InlineData("FN:A\r\nEMAIL;PREF=1;TYPE=work:a@example.com\r\nEMAIL;TYPE=home:b@example.com")]
-    // Thunderbird 162 keeps an address without PREF as it is, such as from a server or a file. The order of the lines counts then (pref.py).
+    // Thunderbird 162 keeps an address without PREF as it is, such as from a server or a file. The order of the lines counts then.
     [InlineData("FN:A\r\nEMAIL;TYPE=HOME:a@example.com")]
     [InlineData("FN:A\r\nEMAIL;TYPE=HOME:a@example.com\r\nEMAIL;TYPE=WORK:b@example.com\r\nEMAIL:c@example.com")]
     [InlineData("FN:A\r\nEMAIL;PREF=2;TYPE=HOME:a@example.com\r\nEMAIL;PREF=3;TYPE=WORK:b@example.com")]

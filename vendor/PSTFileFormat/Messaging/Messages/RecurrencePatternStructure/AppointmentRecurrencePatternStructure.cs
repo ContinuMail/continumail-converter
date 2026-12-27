@@ -169,7 +169,7 @@ namespace PSTFileFormat
 
         /// <summary>[ContinuMail 2026] Emits ONLY the MS-OXOCAL RecurrencePattern prefix (no
         /// AppointmentRecurrencePattern tail) — used to write PidLidTaskRecurrence for recurring
-        /// tasks. Byte-gated against real Outlook task GT oracles (PR7b Task 1).</summary>
+        /// tasks. RecurringAppointmentBlobTests compares the bytes with tasks that Outlook wrote.</summary>
         public byte[] GetRecurrencePatternBytes()
         {
             MemoryStream stream = new MemoryStream();

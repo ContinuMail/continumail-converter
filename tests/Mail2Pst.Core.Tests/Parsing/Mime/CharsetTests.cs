@@ -66,7 +66,7 @@ public class CharsetTests
 
     // Letters that .NET does not have in these sets, and Thunderbird does. The bytes are as other programs write them.
     [Theory]
-    [InlineData("big5", "C6E7C6E8C741A4A4", "\u3041\u3042\u305A\u4E2D")]      // F1 of the fuzzer
+    [InlineData("big5", "C6E7C6E8C741A4A4", "\u3041\u3042\u305A\u4E2D")]      // found by the fuzzer
     [InlineData("euc-kr", "8141B0A1", "\uAC02\uAC00")]
     [InlineData("gb2312", "A2E3D6D0", "\u20AC\u4E2D")]
     [InlineData("euc-jp", "8FB0A1ADF0", "\u4E02\u2252")]

@@ -52,7 +52,7 @@ internal static class ScanCommand
             }
         }
 
-        // C3: the same source given twice (across --input and --input-list) is almost
+        // The same source given twice (across --input and --input-list) is almost
         // certainly accidental — scan it once and say so. Dedupe key = canonical full path
         // (Path.GetFullPath; symlinks/hardlinks are NOT resolved); case-insensitive on
         // Windows/macOS (deliberate simplification matching the common platform default),

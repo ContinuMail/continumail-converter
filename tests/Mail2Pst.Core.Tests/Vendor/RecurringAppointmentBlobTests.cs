@@ -6,12 +6,13 @@ using Xunit;
 
 namespace Mail2Pst.Core.Tests.Vendor;
 
-// PR7a Task 0 — byte-gate the vendored recurrence serializer (RecurringAppointment +
-// AppointmentRecurrencePatternStructure) against the real Outlook PidLidAppointmentRecur blobs
+// Compares the vendored recurrence serializer (RecurringAppointment +
+// AppointmentRecurrencePatternStructure) with the real Outlook PidLidAppointmentRecur blobs
 // captured from Outlook 16. Clean (no deletion/
 // exception) cases assert the FULL blob; the deletion/exception cases parse and assert semantic
 // fields (byte equality there is brittle — exact ExceptionInfo/ExtendedException layout). All
-// blobs were re-dumped read-only from the Outlook-authored GT store (SE Asia Standard Time).
+// blobs were read from a store that Outlook itself wrote (SE Asia Standard Time). GT, "ground truth",
+// is in the names of its items.
 public class RecurringAppointmentBlobTests
 {
     // PSTFile is NOT IDisposable and CreateEmptyStore returns void — close in try/finally.
@@ -49,19 +50,19 @@ public class RecurringAppointmentBlobTests
         TimeZoneInfo.CreateCustomTimeZone("SE Asia Standard Time", TimeSpan.FromHours(7),
             "(UTC+07:00) Bangkok, Hanoi, Jakarta", "SE Asia Standard Time");
 
-    // The dump's "1# GT Daily every 2 days" blob (DeletedInstanceCount=0) — full-equality oracle.
+    // Outlook's "1# GT Daily every 2 days" blob (DeletedInstanceCount=0) — full-equality oracle.
     private static readonly byte[] DailyEvery2DaysBlob = HexBytes(
         "04 30 04 30 0A 20 00 00 00 00 A0 05 00 00 40 0B 00 00 00 00 00 00 22 20 00 00 05 00 00 00 " +
         "00 00 00 00 00 00 00 00 00 00 00 00 A0 BF 56 0D A0 EC 56 0D 06 30 00 00 09 30 00 00 E0 01 " +
         "00 00 FE 01 00 00 00 00 00 00 00 00 00 00 00 00");
 
-    // The dump's "3# GT Monthly" blob (2nd Tuesday, end-by-date, OccurrenceCount=7, no deletions).
+    // Outlook's "3# GT Monthly" blob (2nd Tuesday, end-by-date, OccurrenceCount=7, no deletions).
     private static readonly byte[] Monthly2ndTuesdayBlob = HexBytes(
         "04 30 04 30 0C 20 03 00 00 00 00 00 00 00 01 00 00 00 00 00 00 00 04 00 00 00 02 00 00 00 " +
         "21 20 00 00 07 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 C0 08 57 0D 60 73 5B 0D 06 30 " +
         "00 00 09 30 00 00 E0 01 00 00 FE 01 00 00 00 00 00 00 00 00 00 00 00 00");
 
-    // The dump's "4# GT yearly" blob (July 6, no end / NeverEnd, OccurrenceCount=10, no deletions).
+    // Outlook's "4# GT yearly" blob (July 6, no end / NeverEnd, OccurrenceCount=10, no deletions).
     private static readonly byte[] YearlyJul6Blob = HexBytes(
         "04 30 04 30 0D 20 02 00 00 00 20 FA 03 00 0C 00 00 00 00 00 00 00 06 00 00 00 23 20 00 00 " +
         "0A 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 C0 DB 56 0D DF 80 E9 5A 06 30 00 00 09 30 " +
@@ -128,7 +129,7 @@ public class RecurringAppointmentBlobTests
     }
 
     // Daily, every day, COUNT=5, with the 3rd occurrence deleted (a pure EXDATE deletion).
-    // Semantic-field gate (§7 confirmed rule): OccurrenceCount stays the raw COUNT (5), NOT the
+    // Semantic-field gate: OccurrenceCount stays the raw COUNT (5), NOT the
     // visible count after deletion (4); the deleted date is in DeletedInstanceDates with no exception.
     [Fact]
     public void Daily_with_deletion_keeps_raw_count_and_one_deleted_date()
@@ -162,7 +163,7 @@ public class RecurringAppointmentBlobTests
 
     // Weekly Mon+Wed COUNT=6 (last occ Jul 20) with one overridden (modified) occurrence.
     // Semantic gate: the overridden occurrence's original date appears in BOTH the deleted-dates
-    // and modified-dates arrays (§7 confirmed rule), and exactly one ExceptionInfo is serialized.
+    // and modified-dates arrays, and exactly one ExceptionInfo is serialized.
     [Fact]
     public void Weekly_with_override_modified_date_in_both_arrays()
     {
@@ -202,7 +203,7 @@ public class RecurringAppointmentBlobTests
         finally { if (File.Exists(path)) File.Delete(path); }
     }
 
-    // ────────────────── Task 1 (PR7b): bare-pattern serializer tests ──────────────────
+    // ────────────────── Tasks: bare-pattern serializer tests ──────────────────
 
     // Builds the GT Task Weekly structure (weekly Mon, end-after-5, due 2026-07-06).
     // Reused by GetRecurrencePatternBytes_is_the_prefix test and the weekly oracle gate.
@@ -234,7 +235,7 @@ public class RecurringAppointmentBlobTests
         Assert.Equal(full.AsSpan(0, bare.Length).ToArray(), bare); // prefix-equality
     }
 
-    // Builder for the exact GT task structures from the research doc.
+    // Builder for the exact structures of the tasks that Outlook wrote.
     private static AppointmentRecurrencePatternStructure BuildTaskGtStructure(string freq)
     {
         switch (freq)
@@ -281,7 +282,7 @@ public class RecurringAppointmentBlobTests
         }
     }
 
-    // Identical to HexBytes but named per the brief spec (strips spaces, parses hex pairs).
+    // Another name for HexBytes (strips spaces, parses hex pairs).
     private static byte[] HexToBytes(string hex) => HexBytes(hex);
 
     [Theory]
@@ -298,10 +299,10 @@ public class RecurringAppointmentBlobTests
         Assert.Equal(oracle, s.GetRecurrencePatternBytes());
     }
 
-    // ────────────────── Pre-merge review #2: write path must not depend on the registry ──────────────────
+    // ────────────────── The write path must not depend on the registry ──────────────────
 
     /// <summary>
-    /// Regression (pre-merge review #2, cross-platform): the recurring-appointment write path
+    /// Regression (cross-platform): the recurring-appointment write path
     /// (StartDTUtc setter, LastInstanceStartDate setter, SaveChanges) reads <c>OriginalTimeZone</c>
     /// repeatedly. Before the fix the getter re-derived the zone from the serialized blob via
     /// <c>RegistryTimeZoneUtils</c>, which throws <see cref="PlatformNotSupportedException"/> off-Windows

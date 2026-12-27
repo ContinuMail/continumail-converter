@@ -28,10 +28,8 @@ namespace Mail2Pst.Core.Writing;
 
 public partial class PstWriter
 {
-    // Mail phase: the producer/consumer write loop, extracted VERBATIM from the former inline
-    // WritePlan body (only parameterized + returning its final progress state so WritePlan can
-    // emit the post-Finish progress event after the contact phase). Behaviour is byte-for-byte
-    // unchanged for mail. estimatedOutputBytes is run-wide here; NEVER reset on split.
+    // Mail phase: the producer/consumer write loop. Returns its final progress state so WritePlan can
+    // emit the last progress event after all phases and Finish. estimatedOutputBytes is run-wide here; NEVER reset on split.
     private (string? currentSource, string? currentFolder, long estimatedOutputBytes) WriteMailPhase(
         BlockingCollection<PlannedMessage> queue, QueueSpace space, PstPartManager partManager, ProgressThrottler throttler,
         ConversionReport report, CancellationToken cancellationToken, DurableMemoryObserver? memoryObserver)

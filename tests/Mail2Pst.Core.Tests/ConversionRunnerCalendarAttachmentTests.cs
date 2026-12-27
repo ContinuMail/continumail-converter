@@ -93,7 +93,7 @@ public class ConversionRunnerCalendarAttachmentTests
     }
 
     // -----------------------------------------------------------------------
-    // Pre-merge review #3: one bad item must not abort the whole conversion.
+    // One bad item must not abort the whole conversion.
     // -----------------------------------------------------------------------
 
     /// <summary>

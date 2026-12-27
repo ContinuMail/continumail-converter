@@ -7,16 +7,16 @@ using System.Linq;
 namespace Mail2Pst.Core.Diagnostics;
 
 /// <summary>Per-accumulator-family residency at one snapshot. Bytes are payload (content) bytes;
-/// Evictable = bytes in buffered full leaf DataBlocks that pass the §4 safe-eviction predicate.</summary>
+/// Evictable = bytes in buffered full leaf DataBlocks that could safely be evicted (see BufferedBlockStore.BlockBufferResidencyForTest).</summary>
 public readonly record struct FamilyResidency(
     string Family, int InstanceCount, long PayloadBytes, long PendingBytes, long EvictableBytes, long PinnedBytes);
 
-/// <summary>Aggregate durable-memory snapshot for one PST part at one checkpoint (spec §7).
+/// <summary>Aggregate durable-memory snapshot for one PST part at one checkpoint.
 /// Measurement-only: classifies the residual; it does not bound memory.</summary>
 public sealed record DurableMemoryReport(
     IReadOnlyList<FamilyResidency> Families, long FileLengthBytes, int MessagesWritten)
 {
-    /// <summary>Acceptance ratio threshold [A5]: below this, the soft budget cannot be sold as a bound.</summary>
+    /// <summary>The evictable share from which evicting leaves would free most of the memory. Below it, eviction could not bound the memory.</summary>
     public const double EvictableDominantThreshold = 0.50;
 
     public long TotalDurableBytes => Families.Sum(f => f.PayloadBytes);
@@ -25,7 +25,7 @@ public sealed record DurableMemoryReport(
     public double EvictableRatio =>
         TotalDurableBytes == 0 ? 0.0 : (double)EvictableBytes / TotalDurableBytes;
 
-    /// <summary>Decision-rule classification (§7): only "evictable-leaf-dominant" warrants a follow-up prune spec.</summary>
+    /// <summary>"evictable-leaf-dominant" when evicting leaves would free at least half of the memory, otherwise "pinned-dominant".</summary>
     public string Classification =>
         EvictableRatio >= EvictableDominantThreshold ? "evictable-leaf-dominant" : "pinned-dominant";
 }

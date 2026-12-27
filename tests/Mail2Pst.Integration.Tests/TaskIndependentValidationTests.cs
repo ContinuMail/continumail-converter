@@ -36,7 +36,7 @@ public class TaskIndependentValidationTests
         Skip.If(PstValidatorRunner.ValidatorPath is null,
             "Set MAIL2PST_PST_VALIDATOR to the built pst-validate exe to run the independent-reader gate.");
 
-        // 2 non-recurring todos → 2 IPM.Task items written; 1 recurring todo → skipped by mapper.
+        // 2 non-recurring todos and 1 recurring todo → 3 IPM.Task items written.
         const int NonRecurringCount = 2;
 
         string outDir = Path.Combine(Path.GetTempPath(), "mail2pst-task-indep-" + Guid.NewGuid());
@@ -94,7 +94,7 @@ public class TaskIndependentValidationTests
 
     /// <summary>
     /// Creates a minimal Thunderbird SQLite calendar store with <paramref name="nonRecurringCount"/>
-    /// non-recurring todos plus one recurring todo (which CalendarTaskMapper skips).
+    /// non-recurring todos plus one recurring todo (which CalendarTaskMapper makes a recurring task).
     /// Schema mirrors what SqliteCalendarReader expects: cal_todos, cal_recurrence, and
     /// companion side-table stubs (cal_events, cal_alarms, cal_attendees, cal_attachments,
     /// cal_relations, cal_properties, cal_parameters).
@@ -142,7 +142,7 @@ public class TaskIndependentValidationTests
             insert.ExecuteNonQuery();
         }
 
-        // One recurring todo: TREC — master row + a cal_recurrence entry → mapper skips it.
+        // One recurring todo: TREC — master row + a cal_recurrence entry → mapper makes it a recurring task.
         Exec("INSERT INTO cal_todos (cal_id,id,title,flags,todo_entry,todo_complete,recurrence_id) " +
              "VALUES ('TESTCAL','TREC','Recurring Task (skipped)',0,1782864000000000,0,NULL);");
         Exec("INSERT INTO cal_recurrence (item_id,cal_id,icalString) VALUES ('TREC','TESTCAL','RRULE:FREQ=WEEKLY');");

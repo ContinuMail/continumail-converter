@@ -42,9 +42,9 @@ public class TaskWriter
         msg.PC.SetInt32Property(PropertyID.PidTagImportance, t.Importance);
         msg.PC.SetInt32Property(PropertyID.PidTagSensitivity, t.Sensitivity);
 
-        // Private flag (Task 0 batch 2): a Private task sets BOTH PidTagSensitivity=2 AND
+        // Private flag: a Private task sets BOTH PidTagSensitivity=2 AND
         // PidLidPrivate=true (PSETID_Common 0x8506). PidLidPrivate is coupled to Sensitivity==2 only;
-        // CONFIDENTIAL (3) intentionally does NOT set it — this matches Outlook ground truth.
+        // CONFIDENTIAL (3) intentionally does NOT set it — this matches tasks that Outlook wrote.
         SetNamedBool(file, msg, PropertyLongID.PidLidPrivate, PropertySetGuid.PSETID_Common, t.Sensitivity == 2);
 
         // Task named props (PSETID_Task unless noted)
@@ -55,7 +55,7 @@ public class TaskWriter
         SetNamedInt(file, msg, PropertyLongID.PidLidTaskMode,      PropertySetGuid.PSETID_Common, 0); // 0 = not assigned
 
         // Intentional seam: start/due are written date-only (UTC midnight via SetNamedDateOnly) while
-        // reminders (below) are written as absolute instants — this matches Outlook ground truth.
+        // reminders (below) are written as absolute instants — this matches tasks that Outlook wrote.
         if (t.StartDate is { } sd)
             SetNamedDateOnly(file, msg, PropertyLongID.PidLidTaskStartDate, PropertySetGuid.PSETID_Task, sd);
         // Outlook also keeps the midnight of this computer on both days.
@@ -66,7 +66,7 @@ public class TaskWriter
         if (t.CompletedDate is { } cd)
             SetNamedDate(file, msg, PropertyLongID.PidLidTaskDateCompleted, PropertySetGuid.PSETID_Task, Midnight(cd));
 
-        // Reminder — tasks use an ABSOLUTE time (Task 0 ground-truth): ReminderTime + ReminderSignalTime,
+        // Reminder — tasks use an ABSOLUTE time, as in Outlook: ReminderTime + ReminderSignalTime,
         // PidLidReminderDelta stays 0. The appointment-style minutes-before delta does NOT apply to tasks.
         // Never write ReminderSet=true without a ReminderTime (the `reminderSet` guard above enforces this).
         SetNamedBool(file, msg, PropertyLongID.PidLidReminderSet, PropertySetGuid.PSETID_Common, reminderSet);
@@ -85,7 +85,7 @@ public class TaskWriter
         }
 
         // Recurrence — PidLidTaskRecurrence (the bare pattern), PidLidTaskFRecurring=true and PidLidTaskDeadOccurrence=false.
-        // Non-recurring tasks write neither prop (absent is equivalent to FRecurring=false per GT).
+        // Non-recurring tasks write neither prop (absent is equivalent to FRecurring=false, and Outlook omits them too).
         if (t.Recurrence is { } rec)
         {
             SetNamedBytes(file, msg, PropertyLongID.PidLidTaskRecurrence,  PropertySetGuid.PSETID_Task,

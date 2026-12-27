@@ -144,7 +144,7 @@ internal static partial class EscapedLinks
 
         internal MimePart? InThunderbird(string place) => _lastNamed.GetValueOrDefault(place);
 
-        // It does not find a cid with a space, not even when the ID is spelled the same (long/dup.txt).
+        // It does not find a cid with a space, not even when the ID is spelled the same.
         internal MimePart? InOutlook(string place) => WebUtility.HtmlDecode(place) is var link && !IsCid(link) ? _firstAt.GetValueOrDefault(link)
             : !link.Contains(' ') && _anyCase.TryGetValue(link[Scheme.Length..], out var found) ? found.First : null;
 

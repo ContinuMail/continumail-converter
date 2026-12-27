@@ -6,7 +6,7 @@ using Xunit.Abstractions;
 
 namespace Mail2Pst.Core.Tests.Vendor;
 
-// PR1 gate: proves the recovered MS-OXOCAL substrate can write an IPM.Appointment into a
+// Proves the recovered MS-OXOCAL substrate can write an IPM.Appointment into a
 // from-scratch CreateEmptyStore PST and read it back through the vendored reader (incl. the
 // restored CalendarFolder branch in PSTFolder.GetFolder). Unicode subject locks UTF-8 fidelity.
 public class AppointmentWriteSmokeTests

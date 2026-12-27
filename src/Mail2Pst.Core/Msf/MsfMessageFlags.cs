@@ -7,8 +7,8 @@ namespace Mail2Pst.Core.Msf;
 
 /// <summary>
 /// Thunderbird message flags bitfield, mirroring Mozilla's <c>nsMsgMessageFlags.h</c>.
-/// <see cref="LabelsMask"/> is named for completeness only; SP2 does not interpret it
-/// into a label (see the SP2 design's non-reconciliation rule).
+/// <see cref="LabelsMask"/> is named for completeness only. Nothing turns it
+/// into a label: MsfMessageReader keeps each signal of a row as it is and does not reconcile them.
 /// </summary>
 [Flags]
 public enum MsfMessageFlags : uint

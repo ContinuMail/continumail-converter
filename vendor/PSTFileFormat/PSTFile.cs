@@ -37,7 +37,6 @@ namespace PSTFileFormat
         /// on first use. AMapMaxFreeGeneral[i] / AMapMaxFreeAligned[i] hold the exact
         /// max-contiguous-free-bytes for AMapCache[i] (general, and starting on a
         /// 512-byte-aligned boundary, respectively).
-        /// See docs/superpowers/specs/2026-06-13-allocationhelper-amap-cache-design.md.
         /// </summary>
         internal Dictionary<int, AllocationMapPage> AMapCache;
         internal List<int> AMapMaxFreeGeneral;
@@ -50,7 +49,7 @@ namespace PSTFileFormat
         internal List<int> AMapFree;
         internal SortedSet<int> AMapChanged;
 
-        /// <summary>Measurement-only [§7]. AMap cache residency (one AllocationMapPage per ~254 KB of file,
+        /// <summary>Measurement-only. AMap cache residency (one AllocationMapPage per ~254 KB of file,
         /// pinned by the #34/free-space design) + the AMapMaxFree* index list lengths. Read-only.</summary>
         internal (int pageCount, long bytes, int maxFreeGeneral, int maxFreeAligned) AMapResidencyForTest()
         {

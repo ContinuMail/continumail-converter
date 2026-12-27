@@ -95,7 +95,7 @@ public class MboxParserOversizedTests
         // completed non-boundary line ever runs (a following blank line or message would set
         // currentHasContent via the else branch and mask the bug). Without MarkOversized setting
         // currentHasContent, the oversized message is silently DROPPED (0 results). With the fix it is
-        // yielded as a single-message skip (1 result). This is the review-fix-1 regression lock.
+        // yielded as a single-message skip (1 result).
         string monster = new string('y', 200_000);   // 200 KB, no interior newline, no trailing newline
         string content = "From sender@example.com Mon Jan  1 00:00:00 2020\r\n" + monster;
         string path = WriteTempMbox(content);

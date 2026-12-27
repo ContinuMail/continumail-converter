@@ -55,7 +55,7 @@ public sealed record RawParameter(
 // ---------------------------------------------------------------------------
 
 /// <summary>Carries raw cal_events COLUMNS only; iCal-level fields (description, location,
-/// organizer, categories…) live in Properties/Attendees and are resolved in PR3b.</summary>
+/// organizer, categories…) live in Properties/Attendees and are resolved by <see cref="CalendarEventMapper"/>.</summary>
 public sealed class RawEvent
 {
     // Core identity / scheduling
@@ -92,7 +92,7 @@ public sealed class RawEvent
 // ---------------------------------------------------------------------------
 
 /// <summary>Carries raw cal_todos COLUMNS only; iCal-level fields (description, location,
-/// organizer, categories…) live in Properties/Attendees and are resolved in PR3b.</summary>
+/// organizer, categories…) live in Properties/Attendees and are resolved by <see cref="CalendarTaskMapper"/>.</summary>
 public sealed class RawTodo
 {
     // Core identity

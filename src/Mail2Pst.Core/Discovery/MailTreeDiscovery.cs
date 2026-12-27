@@ -127,7 +127,7 @@ public static partial class MailTreeDiscovery
         Array.Sort(entries, (a, b) => string.Compare(a, b, StringComparison.OrdinalIgnoreCase));
 
         // Pre-pass: classify this directory's .msf entries. ONLY a normal, readable, non-reparse,
-        // non-directory .msf FILE is eligible to pair (so SP4b never gets a dangerous/invalid MsfPath). A
+        // non-directory .msf FILE is eligible to pair (so the conversion never gets a dangerous/invalid MsfPath). A
         // .msf that is a symlink/directory/unreadable is fully handled here — and the main loop below skips
         // ALL .msf-named entries — so each is processed exactly once.
         var msfByBase = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase); // base -> full .msf path

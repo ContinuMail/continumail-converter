@@ -21,9 +21,9 @@ public interface IMsfTagResolver
 public enum TagDoubt { None, Standard, Unknown }
 
 /// <summary>
-/// SP3 default: drop internal junk tokens, map the five built-in $labelN to Thunderbird's
-/// default tag names, pass custom tokens through, dedupe (ordinal, first wins). SP4 replaces
-/// this with prefs.js-backed resolution. (English defaults are a best guess; TB lets users
+/// Default: drop internal junk tokens, map the five built-in $labelN to Thunderbird's
+/// default tag names, pass custom tokens through, dedupe (ordinal, first wins). MsfTagResolverFactory
+/// uses PrefsJsTagResolver instead when prefs.js names any tag. (English defaults are a best guess; TB lets users
 /// rename/localize them — prefs.js is authoritative.)
 /// </summary>
 public sealed class DefaultMsfTagResolver : IMsfTagResolver

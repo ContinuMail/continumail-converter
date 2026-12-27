@@ -65,8 +65,7 @@ namespace PSTFileFormat
                 }
 
                 // The free-space index reported room on this page but FindContiguousSpace
-                // disagrees. This should not happen if the index is kept in sync (see
-                // docs/superpowers/specs/2026-06-13-allocationhelper-amap-cache-design.md);
+                // disagrees. This should not happen if the index is kept in sync;
                 // refresh this page's entries and retry from scratch. FindContiguousSpace
                 // remains the final authority on placement, not the index.
                 RefreshFreeSpaceIndex(file, targetPageIndex);
@@ -188,7 +187,7 @@ namespace PSTFileFormat
         /// Lazily populates the in-memory AMap page cache and free-space index the first
         /// time this PSTFile is used for allocation/free. Subsequent calls extend the
         /// cache only if the file grew without going through this class, which should not
-        /// normally happen (see docs/superpowers/specs/2026-06-13-allocationhelper-amap-cache-design.md).
+        /// normally happen.
         /// </summary>
         private static void EnsureAMapCache(PSTFile file)
         {

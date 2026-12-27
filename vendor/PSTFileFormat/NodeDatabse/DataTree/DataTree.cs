@@ -414,7 +414,7 @@ namespace PSTFileFormat
             // A data block could have been modified (heap item was removed) and a block that was 
             // supposed to be zero-filled may have become non-zero filled.
             // We must make sure that all blocks that are pending write (except the last block) are zero filled
-            int lastIndexExclusive = DataBlockCount - 1;   // [R2:L2] DataBlockCount clones the last XBlock for XXBlock trees — read once
+            int lastIndexExclusive = DataBlockCount - 1;   // DataBlockCount clones the last XBlock for XXBlock trees — read once
             for (int blockIndex = 0; blockIndex < lastIndexExclusive; blockIndex++)
             {
                 if (IsDataBlockPendingWrite(blockIndex))
@@ -618,9 +618,9 @@ namespace PSTFileFormat
         }
 
         /// <summary>
-        /// Streaming append [Target A]: write `length` bytes from `stream` across leaf blocks, persisting
+        /// Streaming append: write `length` bytes from `stream` across leaf blocks, persisting
         /// and evicting older full leaves in byte-batches so resident memory is independent of `length`.
-        /// Ends with one explicit spine SaveChanges() [R2:C1]. Never partial-persists an interior block [A1].
+        /// Ends with one explicit spine SaveChanges(). Never partial-persists an interior block.
         /// </summary>
         public void AppendData(Stream stream, long length)
         {
@@ -634,13 +634,13 @@ namespace PSTFileFormat
         /// </summary>
         public void AppendData(Stream stream, long length, System.Threading.CancellationToken cancellationToken)
         {
-            if (m_bCryptMethod != bCryptMethodName.NDB_CRYPT_PERMUTE)   // [A9/R2:M3]
+            if (m_bCryptMethod != bCryptMethodName.NDB_CRYPT_PERMUTE)   // the only encoding that streaming is made for
             {
                 throw new NotSupportedException("Streaming attachment write requires NDB_CRYPT_PERMUTE");
             }
             if (length == 0)
             {
-                return;   // zero-length: leave the tree empty, caller must not write a subnode entry [R3:NEW-03]
+                return;   // zero-length: leave the tree empty, caller must not write a subnode entry
             }
             // Precondition: a freshly created DataTree (single empty root DataBlock).
             System.Diagnostics.Debug.Assert(DataBlockCount == 1, "AppendData(Stream,long) requires a fresh DataTree");
@@ -658,7 +658,7 @@ namespace PSTFileFormat
                 cancellationToken.ThrowIfCancellationRequested();
 
                 int toRead = (int)Math.Min((long)LeafSize, remaining);
-                byte[] leaf = new byte[toRead];                       // one fresh buffer per leaf [R3:F5]
+                byte[] leaf = new byte[toRead];                       // one fresh buffer per leaf
                 ReadExactly(stream, leaf, toRead);
 
                 if (first)
@@ -682,19 +682,19 @@ namespace PSTFileFormat
             }
 
             // Drain: one final flush+evict so end-state residency is just tail + preceding + spine,
-            // making writer-side residency independent of attachment size [R3:F1].
+            // making writer-side residency independent of attachment size.
             FlushAndEvictBatch(ref lowWaterIndex);
 
-            // Final, explicit local spine flush [R2:C1] — persists the spine + the unflushed tail leaf.
-            // (Caller inserts the subnode entry AFTER this, reading RootBlock.BlockID at that instant [A4].)
+            // Final, explicit local spine flush — persists the spine + the unflushed tail leaf.
+            // (Caller inserts the subnode entry AFTER this, reading RootBlock.BlockID at that instant.)
             SaveChanges();
         }
 
         // Persist the FULL leaves (0..count-2) not yet persisted; evict old full leaves up to count-3,
-        // keeping the preceding block (count-2) and the partial tail (count-1) resident [A1, R2:L3].
+        // keeping the preceding block (count-2) and the partial tail (count-1) resident.
         private void FlushAndEvictBatch(ref int lowWaterIndex)
         {
-            int count = DataBlockCount;                               // hoisted (XXBlock getter clones) [R2:L2]
+            int count = DataBlockCount;                               // hoisted (XXBlock getter clones)
             int highestFull = count - 2;                              // count-1 tail is partial
             if (highestFull < lowWaterIndex) return;
 
@@ -708,10 +708,10 @@ namespace PSTFileFormat
             int highestEvictable = count - 3;                         // keep preceding + tail
             for (int i = lowWaterIndex; i <= highestEvictable; i++)
             {
-                DataBlock leaf = GetDataBlock(i);                     // live spine identity, re-read each batch [A3]
+                DataBlock leaf = GetDataBlock(i);                     // live spine identity, re-read each batch
                 ulong liveBid = leaf.BlockID.Value;
                 bool full = leaf.DataLength == DataBlock.MaximumDataLength;
-                // [A3] liveBid is re-read from the live spine each batch (never a remembered BID); the lambda only carries fullness.
+                // liveBid is re-read from the live spine each batch (never a remembered BID); the lambda only carries fullness.
                 if (TryEvictLeaf(liveBid, _ => full))
                 {
                     lowWaterIndex = i + 1;
@@ -751,7 +751,7 @@ namespace PSTFileFormat
             }
         }
 
-        // Spike instrumentation: is the current spine/root block still pending write?
+        // For tests: is the current spine/root block still pending write?
         public bool IsRootPendingWriteForTest()
         {
             return m_rootBlock != null && IsBlockPendingWrite(m_rootBlock);

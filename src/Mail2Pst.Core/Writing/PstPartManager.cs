@@ -126,7 +126,7 @@ internal sealed class PstPartManager
     }
 
     // Ensure a dedicated TOP-LEVEL "Calendar" (IPF.Appointment) folder to host the FAI, matching the
-    // EXACT placement the render kill-gate proved (top-level "Calendar"). We do NOT stamp into the
+    // EXACT placement that was seen to work in Outlook (top-level "Calendar"). We do NOT stamp into the
     // appointment EVENT folders: those default to the nested path ["Calendars", CalId] (MappingEngine),
     // so the IPF.Appointment event folder is a grandchild of the root, and whether Outlook reads the
     // master list from a nested (non-top-level) calendar folder is UNPROVEN. So a store with appointments
@@ -348,7 +348,7 @@ internal sealed class PstPartManager
 
     public bool DeleteCurrentPart() => TryDeletePart(_currentPath);
 
-    /// <summary>Measurement-only [§7]: aggregate this part's durable-memory residency from live state.</summary>
+    /// <summary>Measurement-only: aggregate this part's durable-memory residency from live state.</summary>
     internal Mail2Pst.Core.Diagnostics.DurableMemoryReport SnapshotDurableMemory(int messagesWritten)
     {
         if (_file is null) return new Mail2Pst.Core.Diagnostics.DurableMemoryReport(

@@ -93,7 +93,7 @@ public class IndependentValidationTests
         finally { File.Delete(path); }
     }
 
-    // [Tier 1] Structural canary: a tiny profile with shapes sample.mbox lacks — a multi-folder
+    // Structural canary: a tiny profile with shapes sample.mbox lacks — a multi-folder
     // tree, a non-ASCII (Danish) folder display name, and an empty folder with
     // IncludeEmptyFolders=true — converted through the real ConversionRunner and validated by the
     // INDEPENDENT MS-PST reader. Uniquely detects: multi-folder enumeration drift, PT_UNICODE
@@ -110,7 +110,7 @@ public class IndependentValidationTests
             .WithAccount("alice@example.com", "imap.example.com")
             .WithFolder("Inbox", messageCount: 3)                 // ASCII, multi-message
             .WithFolder("Færdige opgaver", messageCount: 2)       // Danish PT_UNICODE folder name
-            .WithFolder("Kladder", messageCount: 0)               // empty folder (C5 output side)
+            .WithFolder("Kladder", messageCount: 0)               // empty folder
             .Build();
 
         // Guard against generator API drift: prove the profile really has the three intended shapes.
@@ -137,8 +137,8 @@ public class IndependentValidationTests
             },
         };
 
-        // C5 GUARD: prove this canary is actually exercising the empty-folder branch. If BuildTruth
-        // itself dropped the empty folder, the expected model would silently stop testing C5 while
+        // GUARD: prove this canary is actually exercising the empty-folder branch. If BuildTruth
+        // itself dropped the empty folder, the expected model would silently stop testing it while
         // the test still passed — assert the expected model includes it, count 0.
         Dictionary<string, int> expected = RoundTripHarness.BuildTruth(config)
             .ToDictionary(kv => kv.Key, kv => kv.Value.Count, StringComparer.Ordinal);
@@ -212,10 +212,9 @@ public class IndependentValidationTests
                     Name = "Archive",
                     MaxSizeMB = 50_000,
                     FolderMapping = FolderMappingMode.Mirror,
-                    // IncludeEmptyFolders = false for the first gate: BuildTruth is prefix-aware and
-                    // would expect structural/empty folders, but it is not yet confirmed that the
-                    // independent reader enumerates empty folders. sample.mbox is non-empty (mirror
-                    // => one non-empty folder), so the comparison does not depend on empty folders.
+                    // IncludeEmptyFolders = false: sample.mbox is non-empty (mirror => one non-empty
+                    // folder), so this comparison does not depend on empty folders. They are tested in
+                    // GeneratedProfile_NastyShapes_ValidatesWithIndependentReader.
                     IncludeEmptyFolders = false,
                     Sources = new List<SourceConfig> { new() { Type = "mbox", Path = sample } },
                 },

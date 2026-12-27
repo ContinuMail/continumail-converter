@@ -109,7 +109,7 @@ public static class MsfMessageReader
         {
             return null;
         }
-        return raw; // verbatim — SP3 normalizes both sides before matching
+        return raw; // verbatim — MsfJoinIndex and MsfEnricher normalize both sides before matching
     }
 
     private static long? ParseMsgOffset(MorkRow row, List<MsfDiagnostic> diagnostics)
@@ -133,10 +133,9 @@ public static class MsfMessageReader
         if (!row.TryGetCell("storeToken", out string raw) || raw.Length == 0)
             return null;
         // A non-numeric storeToken (e.g. the maildir store, where it is a filename) is NORMAL, not a parse
-        // error: yield no offset, emit NO diagnostic, and NEVER mark the .msf degraded. Per the spec
-        // (must-fix 6), the live-offset filter's activation rules handle "no usable offset" safely by
-        // keeping all messages. Degradation remains reserved for the .msf-structure failures
-        // (MorkFormatException / the KB-003 two-tables case) the reader already raises.
+        // error: yield no offset, emit NO diagnostic, and NEVER mark the .msf degraded. LiveOffsetFilter
+        // turns itself off when a row has no usable offset, which keeps all messages. Degradation remains reserved for the .msf-structure failures
+        // (MorkFormatException / more than one msgs table) the reader already raises.
         return long.TryParse(raw, NumberStyles.Integer, CultureInfo.InvariantCulture, out long value) && value >= 0
             ? value : null;
     }

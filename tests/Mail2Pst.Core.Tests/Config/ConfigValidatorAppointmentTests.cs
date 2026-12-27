@@ -11,7 +11,7 @@ public class ConfigValidatorAppointmentTests
     [Fact]
     public void Validate_IncludeAppointmentsTrue_Validates()
     {
-        // PR5: IncludeAppointments is now supported — must NOT throw.
+        // A calendar source with appointments is valid — must NOT throw.
         var config = new ConversionConfig
         {
             Outputs = new List<OutputGroupConfig>

@@ -590,7 +590,7 @@ public class MboxParser : IMailSourceParser
     /// split offset can never disagree with where <see cref="Parse"/>/<see cref="ScanRange"/> would begin a
     /// message (the byte-identity guarantee depends on the two notions of "boundary" being one and the same).
     ///
-    /// Context bootstrap `[R3]`: seeks back up to <see cref="BoundaryBackWindow"/> before <paramref name="target"/>
+    /// Context bootstrap: seeks back up to <see cref="BoundaryBackWindow"/> before <paramref name="target"/>
     /// to a clean line start, then refuses to accept any boundary until at least one full line has been observed
     /// since that clean start, so <c>previousLineWasBlank</c> reflects a line actually read (not assumed). When the
     /// back-window reaches BOF the scan starts with <c>previousLineWasBlank = true</c> (the engine's BOF rule).

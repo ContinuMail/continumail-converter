@@ -9,7 +9,7 @@ namespace Mail2Pst.Core.Tests.Calendar;
 
 /// <summary>
 /// Unit tests for <see cref="GlobalObjectIdCodec"/>.
-/// All data is synthetic (Exchange GOID format verified from real Outlook dump, Task 0).
+/// All data is synthetic (Exchange GOID format verified against real items of Outlook).
 /// </summary>
 public class GlobalObjectIdCodecTests
 {

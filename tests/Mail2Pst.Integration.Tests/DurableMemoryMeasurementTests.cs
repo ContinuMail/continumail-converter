@@ -45,6 +45,6 @@ public class DurableMemoryMeasurementTests
 
         Assert.InRange(peak!.EvictableRatio, 0.0, 1.0);
         Assert.True(peak.TotalDurableBytes > 0);
-        // The classification + which family dominates is read manually from the emitted report (spec §7).
+        // The classification + which family dominates is read manually from the emitted report.
     }
 }

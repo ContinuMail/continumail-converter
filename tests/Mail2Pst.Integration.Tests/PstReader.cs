@@ -100,7 +100,7 @@ public static class PstReader
     {
         // Recipients: read EmailAddress via GetRecipient(); read kind via RecipientsTable directly
         // because GetRecipient() does NOT populate RecipientType (always returns default To).
-        // Proven by Task 1 spike (ReadBackSpikeTests.cs accessor notes).
+        // See the accessor notes in ReadBackSpikeTests.cs.
         var recipients = new List<ReadRecipient>();
         for (int i = 0; i < note.RecipientCount; i++)
         {
@@ -127,13 +127,13 @@ public static class PstReader
         byte[]? html = note.PC.GetBytesProperty(PropertyID.PidTagHtml);
         bool hasBody = !string.IsNullOrWhiteSpace(note.Body) || (html is { Length: > 0 });
 
-        // ClientSubmitTime is setter-only on MessageObject — read via PC by property id (Task 1 spike proven).
+        // ClientSubmitTime is setter-only on MessageObject — read via PC by property id.
         DateTimeOffset? date = null;
         DateTime? submit = note.PC.GetDateTimeProperty(PropertyID.PidTagClientSubmitTime);
         if (submit.HasValue)
             date = new DateTimeOffset(DateTime.SpecifyKind(submit.Value, DateTimeKind.Utc));
 
-        // SentRepresentingEmailAddress is setter-only on MessageObject — read via PC by property id (Task 1 spike proven).
+        // SentRepresentingEmailAddress is setter-only on MessageObject — read via PC by property id.
         string? fromAddress = note.PC.GetStringProperty(PropertyID.PidTagSentRepresentingEmailAddress);
 
         int msgFlags = note.PC.GetInt32Property(PropertyID.PidTagMessageFlags) ?? 0;

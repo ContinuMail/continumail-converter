@@ -42,7 +42,7 @@ public class MorkMergeTests
     [Fact]
     public void Merge_TableLevelCutMarker_FoldsIntoBaseTable_NotPhantomTable()
     {
-        // KB-003: a transaction restating the table with a leading '-' (`{-1:^80 ...}`) is a Mork
+        // A transaction restating the table with a leading '-' (`{-1:^80 ...}`) is a Mork
         // table-level cut/transaction marker that targets table 1 — NOT a declaration of a new table
         // "-1". Real Thunderbird .msf emits this during a folder reparse. The assembler must fold it
         // into table 1 (yielding ONE msgs table), not fork a phantom second msgs table — which made
@@ -58,7 +58,7 @@ public class MorkMergeTests
     [Fact]
     public void Merge_RowUpdateToEmptyValue_CellPresentButEmpty()
     {
-        // Task 0 RESOLVED: Thunderbird .msf has NO cell-cut. `(^81=)` is an EMPTY-STRING value applied
+        // A Thunderbird .msf has NO cell-cut. `(^81=)` is an EMPTY-STRING value applied
         // by a normal row update — the cell stays PRESENT with value "". Deletion is row-level only
         // (`[-id]`). (121,093 such empty cells in the real corpus, all in normal non-cut rows.)
         var r = Row("{1:^80 {(k^96:c)} [1(^88=1)(^81=hi)] } @$${1{@ {1:^80 [1(^81=)] } @$$}1}@", "1");

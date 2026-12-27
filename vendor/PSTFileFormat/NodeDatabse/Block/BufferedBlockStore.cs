@@ -27,7 +27,7 @@ namespace PSTFileFormat
         private HashSet<ulong> m_blocksToWrite = new HashSet<ulong>();
         private List<ulong> m_blocksToFree = new List<ulong>();
 
-        // Spike instrumentation: counts BID reallocations (the non-pending UpdateBlock branch).
+        // For tests: counts BID reallocations (the non-pending UpdateBlock branch).
         private long m_blockReallocationsForTest = 0;
 
         protected BufferedBlockStore(PSTFile file)
@@ -222,7 +222,7 @@ namespace PSTFileFormat
         private const int MostBlocksAfterSaving = 64;
 
         /// <summary>
-        /// Streaming-flush primitive [R2:M1]: persist the given leaf blocks (write bytes + insert the
+        /// Streaming-flush primitive: persist the given leaf blocks (write bytes + insert the
         /// in-memory BBT entry) and remove ONLY their BIDs from the pending set, leaving the spine and
         /// every other pending block untouched. Unlike SaveChanges() this does NO rescan/zero-fill and
         /// does NOT clear m_blocksToWrite wholesale. Caller guarantees each BID is a full leaf DataBlock.
@@ -247,39 +247,39 @@ namespace PSTFileFormat
         }
 
         /// <summary>
-        /// Residency-only eviction [§4]. Evicts blockID from m_blockBuffer iff ALL hold:
-        /// (1) present in the buffer; (2) not pending; (4/6) a leaf DataBlock; (3) BBT-indexed;
-        /// (5/7) the owner's live-spine policy approves (caller passes the CURRENT live BID + fullness).
+        /// Residency-only eviction. Evicts blockID from m_blockBuffer iff ALL hold:
+        /// (1) present in the buffer; (2) not pending; (3) a leaf DataBlock; (4) BBT-indexed;
+        /// (5) the owner's live-spine policy approves (caller passes the CURRENT live BID + fullness).
         /// The GetBlock clone contract makes this logically safe (callers never alias the cached block).
         /// </summary>
         public bool TryEvictLeaf(ulong blockID, Func<ulong, bool> isFullAndEvictable)
         {
             if (!m_blockBuffer.ContainsKey(blockID)) return false;          // cond 1
             if (m_blocksToWrite.Contains(blockID)) return false;            // cond 2 (pending)
-            if (!(m_blockBuffer[blockID] is DataBlock)) return false;       // cond 4/6 (leaf only)
-            if (m_file.FindBlockEntryByBlockID(blockID) == null) return false; // cond 3 (BBT-indexed)
-            // cond 7b: leaf is full. cond 7a (live-spine identity) is the CALLER's job — it must pass the
-            // current rgbid[index] BID, re-read each batch, never a remembered/cached BID. [R3]
+            if (!(m_blockBuffer[blockID] is DataBlock)) return false;       // cond 3 (leaf only)
+            if (m_file.FindBlockEntryByBlockID(blockID) == null) return false; // cond 4 (BBT-indexed)
+            // cond 5: leaf is full. The live-spine identity is the CALLER's job — it must pass the
+            // current rgbid[index] BID, re-read each batch, never a remembered/cached BID.
             if (!isFullAndEvictable(blockID)) return false;
             m_blockBuffer.Remove(blockID);
             return true;
         }
 
-        /// <summary>Read a persisted data leaf by BID WITHOUT re-adding it to m_blockBuffer [A12].</summary>
+        /// <summary>Read a persisted data leaf by BID WITHOUT re-adding it to m_blockBuffer.</summary>
         public byte[] ReadDataLeafWithoutCaching(ulong blockID)
         {
             DataBlock block = (DataBlock)m_file.FindBlockByBlockID(blockID);
             return block.Data;
         }
 
-        // Spike instrumentation: current resident block count.
+        // For tests: current resident block count.
         public int BufferedBlockCountForTest
         {
             get { return m_blockBuffer.Count; }
         }
 
-        // Spike instrumentation: pending (unwritten) block count. A strictly stronger [C1] gate than a
-        // per-leaf walk — it also catches a pending spine block — and allocation-free. [R3]
+        // For tests: pending (unwritten) block count. A strictly stronger check than a
+        // per-leaf walk — it also catches a pending spine block — and allocation-free.
         public int PendingWriteCountForTest
         {
             get { return m_blocksToWrite.Count; }
@@ -299,9 +299,9 @@ namespace PSTFileFormat
         }
 
         /// <summary>
-        /// Measurement-only [§7]. Sums residency of m_blockBuffer WITHOUT mutating it: total payload bytes,
+        /// Measurement-only. Sums residency of m_blockBuffer WITHOUT mutating it: total payload bytes,
         /// pending bytes (BID still in m_blocksToWrite), and "evictable" bytes — buffered FULL leaf DataBlocks
-        /// that pass a non-mutating mirror of the §4 safe-eviction predicate (present, not pending, BBT-indexed,
+        /// that pass a non-mutating mirror of the conditions of TryEvictLeaf (present, not pending, BBT-indexed,
         /// a full 8176 B DataBlock, and not the live root BID). Read-only: never evicts.
         /// </summary>
         internal (int count, long payload, long pending, long evictable) BlockBufferResidencyForTest(ulong? liveRootBid)

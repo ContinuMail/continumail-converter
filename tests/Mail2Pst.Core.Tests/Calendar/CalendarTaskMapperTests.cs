@@ -433,7 +433,7 @@ public class CalendarTaskMapperTests
     // -----------------------------------------------------------------------
 
     // -----------------------------------------------------------------------
-    // Recurring task support (PR7)
+    // Recurring tasks
     // -----------------------------------------------------------------------
 
     [Fact]
@@ -531,7 +531,7 @@ public class CalendarTaskMapperTests
         Assert.Equal(100, task.PercentComplete);
     }
 
-    /// <summary>Thunderbird 162 shows each date of it as finished (tick.py, b07).</summary>
+    /// <summary>Thunderbird 162 shows each date of it as finished.</summary>
     [Theory]
     [InlineData("RRULE:FREQ=WEEKLY;COUNT=4", "2026-07-13 2026-07-20 2026-07-27 2026-08-03")]
     [InlineData("RRULE:FREQ=WEEKLY;UNTIL=20260728T000000Z", "2026-07-13 2026-07-20 2026-07-27")]
@@ -551,7 +551,7 @@ public class CalendarTaskMapperTests
     }
 
     // -----------------------------------------------------------------------
-    // I1: RRULE present but body is malformed — must warn, not silently drop
+    // RRULE present but body is malformed — must warn, not silently drop
     // -----------------------------------------------------------------------
 
     [Fact]

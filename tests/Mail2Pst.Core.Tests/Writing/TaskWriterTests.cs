@@ -201,7 +201,7 @@ public class TaskWriterTests
     [Fact]
     public void WriteTask_private_sets_sensitivity_and_PidLidPrivate()
     {
-        // Task 0 ground-truth: a Private task sets BOTH PidTagSensitivity=2 AND PidLidPrivate=true.
+        // As in tasks that Outlook wrote: a Private task sets BOTH PidTagSensitivity=2 AND PidLidPrivate=true.
         var t = new TaskRecord { Subject = "Secret task", Sensitivity = 2 };
         RoundTripTask(t, (pst, msg) =>
         {
@@ -263,15 +263,14 @@ public class TaskWriterTests
     }
 
     // ---------------------------------------------------------------------------
-    // PR7b recurrence tests (Task 4)
+    // Recurrence
     // ---------------------------------------------------------------------------
 
     /// <summary>
     /// Byte-gate: <see cref="TaskRecurrenceBlob.Build"/> must reproduce the exact
     /// PidLidTaskRecurrence bytes dumped from real Outlook for "GT Task Weekly"
     /// (weekly Mon, COUNT=5, due 2026-07-06).
-    /// Oracle source: Outlook 16,
-    /// "Task recurrence ground truth" section.
+    /// The bytes are from Outlook 16.
     /// </summary>
     [Fact]
     public void Weekly_task_due_monday_writes_GT_oracle_bytes()
@@ -317,7 +316,7 @@ public class TaskWriterTests
     }
 
     /// <summary>
-    /// Pre-merge review #5 (task path): for a COUNT-terminated task series the blob's OccurrenceCount
+    /// For a COUNT-terminated task series the blob's OccurrenceCount
     /// must be the RRULE COUNT, not a date-span heuristic. Month-overflow (BYMONTHDAY=31 skips 30-day
     /// months) exposes the bug: 5 "day 31" occurrences from Jan 2026 span 7 months → the old heuristic
     /// wrote 8. OccurrenceCount is a 4-byte LE field at offset 30 in the bare RecurrencePattern
@@ -415,8 +414,8 @@ public class TaskWriterTests
     public void Non_recurring_task_writes_no_recurrence_props()
     {
         // A non-recurring TaskRecord (Recurrence=null) must NOT write PidLidTaskRecurrence
-        // or PidLidTaskFRecurring — absent is the correct state (PR7b ground-truth confirms
-        // Outlook omits these props on non-recurring tasks; writing them absent is equivalent
+        // or PidLidTaskFRecurring — absent is the correct state (Outlook
+        // omits these props on non-recurring tasks; writing them absent is equivalent
         // to FRecurring=false without the prop overhead).
         var t = new TaskRecord { Subject = "Non-recurring" };
 

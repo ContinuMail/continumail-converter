@@ -21,7 +21,7 @@ namespace Mail2Pst.Core.Writing;
 /// the difference is that we call
 /// <see cref="AppointmentRecurrencePatternStructure.GetRecurrencePatternBytes"/>
 /// instead of <see cref="AppointmentRecurrencePatternStructure.GetBytes"/>.
-/// Byte-gated against real Outlook task ground-truth oracles (PR7b, 2026-07-01).
+/// TaskWriterTests and RecurringAppointmentBlobTests compare the bytes with tasks that Outlook wrote (2026-07-01).
 /// </remarks>
 internal static class TaskRecurrenceBlob
 {
@@ -126,7 +126,7 @@ internal static class TaskRecurrenceBlob
         else // NoEnd
         {
             structure.EndType         = PSTFileFormat.RecurrenceEndType.NeverEnd;
-            structure.OccurrenceCount = 10; // no-end sentinel per MS-OXOCAL + Outlook GT
+            structure.OccurrenceCount = 10; // no-end sentinel per MS-OXOCAL, and as Outlook writes it
             structure.LastInstanceStartDate = new DateTime(4500, 8, 31, 0, 0, 0, DateTimeKind.Utc);
         }
 

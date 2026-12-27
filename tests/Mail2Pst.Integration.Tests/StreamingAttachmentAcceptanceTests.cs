@@ -18,16 +18,12 @@ public class StreamingAttachmentAcceptanceTests
 {
     private static readonly TimeSpan ValidatorTimeout = TimeSpan.FromSeconds(60);
 
-    // [L5] residual: pst-validate reads structural metadata (opened, folder paths, message counts)
-    // but NOT PidTagAttachData — it cannot independently verify attachment payload bytes. The
-    // closed-loop byte-equality check (Task 5, StreamingAttachmentRoundTripTests) is the only
-    // payload verification; both the round-trip test and this structural gate use the same vendored
-    // DataTree/block machinery, so a write/read-symmetric encoding bug could pass both. Accepted
-    // residual, justified: the on-disk *encoding* is the same shared DataTree/block machinery as the
-    // existing byte[] large-attachment path; only the build/eviction *sequencing* is new in
-    // Target-A. Extending tools/pst-validate to byte-compare PidTagAttachData via the MIT
-    // outlook-pst crate is out of proportion for this Low finding. Formal sign-off recorded in
-    // Task 7's acceptance memo.
+    // Run as here, without --dump, pst-validate reads structural metadata (opened, folder paths,
+    // message counts) but NOT PidTagAttachData, so this test does not verify the payload bytes.
+    // PstMailReaderTests.Read_StreamedAttachment_RecoversPayloadBytes compares them for the same size, but
+    // writes and reads with the same vendored DataTree/block machinery, so an encoding bug that is the
+    // same on both sides could pass both tests. The on-disk *encoding* is that of the byte[] path for
+    // large attachments; only the *order* in which blocks are built and evicted differs when streaming.
     [SkippableFact]
     public void StreamedLargeAttachment_PstValidatesClean_WithIndependentReader()
     {
@@ -89,8 +85,8 @@ public class StreamingAttachmentAcceptanceTests
             long total = r.Folders.Sum(f => f.MessageCount);
             Assert.Equal(1L, total);
 
-            // [L5] residual (see class-level comment): PidTagAttachData payload bytes are NOT
-            // independently verified here — pst-validate does not expose attachment body bytes.
+            // PidTagAttachData payload bytes are NOT independently verified here (see the comment
+            // above the test).
             // Structural integrity (AMap, NDB open, folder/message counts) is confirmed above.
         }
         finally

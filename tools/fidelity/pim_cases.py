@@ -203,7 +203,7 @@ EVENTS = [
         {"day": "20270309T130000", "start": "20270309T000000", "end": "20270311T000000", "allday": True}]),
     day("date has a time", "20270303", "20270304", tz=HERE, rule={"freq": "WEEKLY", "count": 4}, changed=[
         {"day": "20270310T000000", "start": "20270310T090000", "end": "20270310T103000", "allday": False}]),
-    # The same for S11 to S14: roles, names and people without an address, whole days in another zone, "other times" again, and what takes place all the same
+    # More of what one date can have: roles, names and people without an address, whole days in another zone, "other times" again, and what takes place all the same
     ev("date with other roles", "20270303T130000", "20270303T140000", org=OLGA, att=[person("Rita Required", part="ACCEPTED"), {"name": "Nina Nowhere", "mail": "", "part": "ACCEPTED"}], rule={"freq": "WEEKLY", "count": 4}, changed=[
         {"day": "20270310T130000", "att": [{"name": "Rita Renamed", "mail": "rita@example.com", "role": "OPT-PARTICIPANT", "part": "ACCEPTED"}, {"name": "Nina Nowhere", "mail": "", "part": "DECLINED"}, {"name": "Otto Only", "mail": ""}]}]),
     ev("date by nobody known", "20270304T130000", "20270304T140000", rule={"freq": "WEEKLY", "count": 4}, changed=[

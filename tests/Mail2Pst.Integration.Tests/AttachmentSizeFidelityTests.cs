@@ -12,8 +12,8 @@ using Xunit;
 namespace Mail2Pst.Integration.Tests;
 
 /// <summary>
-/// Guards the attachment-object invariants scanpst enforces (class 2 of the 2026-07-07 scanpst
-/// root-cause): every written attachment must carry PidTagRenderingPosition (-1 = not rendered
+/// Guards the attachment-object invariants scanpst enforces (observed
+/// 2026-07-07): every written attachment must carry PidTagRenderingPosition (-1 = not rendered
 /// inline in RTF) and a PidTagAttachSize equal to the attachment object's total property length
 /// (all PC properties INCLUDING the payload — scanpst's definition, harvested from its own
 /// repair output), not the raw payload length. Violations make scanpst report
