@@ -3,6 +3,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Text;
 using Mail2Pst.Core;
 using Mail2Pst.Core.Config;
@@ -16,6 +17,66 @@ namespace Mail2Pst.Core.Tests.Writing;
 
 public class CategoryFaiBakeTests
 {
+    // A PST with a colour that Outlook does not have is kept back, in a folder of its own.
+    private static string[] Written(string directory) => Directory.GetFiles(directory, "*.pst", SearchOption.AllDirectories).Order(StringComparer.Ordinal).ToArray();
+
+    private static string ReadList(string path)
+    {
+        var file = new PSTFile(path, FileAccess.Read);
+        try
+        {
+            var calendar = file.TopOfPersonalFolders.FindChildFolder("Calendar");
+            if (calendar == null || calendar.AssociatedMessageCount == 0) return "";
+            return Encoding.UTF8.GetString(calendar.GetAssociatedMessage(0).PC.GetBytesProperty(PropertyID.PidTagRoamingXmlStream));
+        }
+        finally { file.CloseFile(); }
+    }
+
+    [Theory]
+    [InlineData("outputs")]
+    [InlineData("split")]
+    [InlineData("conflict")]
+    public void OnlyCategoriesUsedInThisPartArePublished(string mode)
+    {
+        var dir = Directory.CreateTempSubdirectory();
+        try
+        {
+            var config = new ConversionConfig();
+            foreach (string label in new[] { "Private", "Business" })
+            {
+                var folder = dir.CreateSubdirectory(label).FullName;
+                string path = Path.Combine(folder, label + ".mbox");
+                string name = mode == "conflict" ? "Shared" : label, key = new Mail2Pst.Core.Reverse.TagTable().KeyFor(name)!;
+                File.Move(WriteLargeMbox(folder, 1, mode == "split" ? 700 : 1, key), path);
+                string colour = label == "Private" ? "#d6252e" : "#4ab63f";
+                File.WriteAllText(Path.Combine(folder, ".continumail-tags.json"),
+                    $$"""{"schemaVersion":1,"tags":[{"key":"{{key}}","name":"{{name}}","color":"{{colour}}"},{"key":"cmtag_45xcluded","name":"Excluded","color":"#d6252e"}]}""");
+                if (config.Outputs.Count == 0 || mode == "outputs")
+                    config.Outputs.Add(new() { Name = label, MaxSizeMB = mode == "split" ? 1 : 100 });
+                config.Outputs[^1].Sources.Add(new() { Path = path, Type = "mbox" });
+            }
+            string output = dir.CreateSubdirectory("out").FullName;
+            var report = new ConversionRunner().Run(config, output);
+            if (mode == "conflict")
+            {
+                Assert.Contains(report.Issues, i => i.Code == "category-color-conflict");
+                Assert.Empty(report.OutputFiles);
+                return;
+            }
+            Assert.Equal(2, report.OutputFiles.Count);
+            string first = ReadList(report.OutputFiles[0]), second = ReadList(report.OutputFiles[1]);
+            Assert.Contains("Private", first);
+            Assert.Contains("Business", second);
+            Assert.DoesNotContain("Business", first);
+            Assert.DoesNotContain("Private", second);
+            Assert.DoesNotContain("Excluded", first + second);
+            // One name, in two tables. Without a word nobody would know that a tag of the user is gone.
+            var omitted = Assert.Single(report.Issues, i => i.Code == "unused-categories-omitted");
+            Assert.Equal((1, Mail2Pst.Core.Reporting.IssueOrigin.Notice), (omitted.Count, omitted.Origin));
+        }
+        finally { dir.Delete(true); }
+    }
+
     // A profile whose prefs.js gives one mail tag a colour. No tagged messages are needed — the
     // mail-tag colour comes from the tag DEFINITION in prefs.js.
     private static string WriteProfileWithColouredTag(string root)
@@ -56,8 +117,10 @@ public class CategoryFaiBakeTests
         Directory.CreateDirectory(outDir);
         try
         {
-            new ConversionRunner().Run(MailOnlyConfig(WriteProfileWithColouredTag(root)), outDir);
-            string pst = Directory.GetFiles(outDir, "*.pst")[0];
+            var config = MailOnlyConfig(WriteProfileWithColouredTag(root));
+            config.IncludeAllCategories = true;
+            new ConversionRunner().Run(config, outDir);
+            string pst = Written(outDir)[0];
 
             var file = new PSTFile(pst, FileAccess.Read, WriterCompatibilityMode.Outlook2007RTM);
             PSTFolder calendar = file.TopOfPersonalFolders.FindChildFolder("Calendar");
@@ -94,7 +157,7 @@ public class CategoryFaiBakeTests
             Assert.Equal(1, report.AppointmentsConverted);
             Assert.Contains("Meeting", report.CalendarCategoryNames);
 
-            string pst = Directory.GetFiles(outDir, "*.pst")[0];
+            string pst = Written(outDir)[0];
             var file = new PSTFile(pst, FileAccess.Read, WriterCompatibilityMode.Outlook2007RTM);
 
             // 1. The FAI host: a dedicated top-level "Calendar" folder (IPF.Appointment), with
@@ -194,14 +257,11 @@ public class CategoryFaiBakeTests
             .ToUnixTimeMilliseconds() * 1000L;
 
     // -----------------------------------------------------------------------
-    // Mail path — even with no profile and no tags, a mail conversion bakes the synthetic yellow
-    // "Star" category (so a Thunderbird-starred message, surfaced as the "Star" category by the
-    // writer rather than a follow-up flag, renders in colour). The FAI is stamped before mail is
-    // streamed, so "Star" is baked for any mail conversion.
+    // A star is a native flag, so mail without tags needs no category list and no folder to hold one.
     // -----------------------------------------------------------------------
 
     [Fact]
-    public void Mail_conversion_without_categories_bakes_yellow_Star_category()
+    public void Mail_conversion_without_categories_adds_no_calendar_folder()
     {
         string root = Path.Combine(Path.GetTempPath(), $"bake-{Guid.NewGuid():N}");
         Directory.CreateDirectory(root);
@@ -211,16 +271,10 @@ public class CategoryFaiBakeTests
         {
             var config = MailOnlyConfig(profilePath: null);
             new ConversionRunner().Run(config, outDir);
-            string pst = Directory.GetFiles(outDir, "*.pst")[0];
+            string pst = Written(outDir)[0];
 
             var file = new PSTFile(pst, FileAccess.Read, WriterCompatibilityMode.Outlook2007RTM);
-            PSTFolder calendar = file.TopOfPersonalFolders.FindChildFolder("Calendar");
-            Assert.NotNull(calendar);                                   // created to host the Star FAI
-            Assert.Equal(1, calendar!.AssociatedMessageCount);
-            MessageObject fai = calendar.GetAssociatedMessage(0);
-            string xml = Encoding.UTF8.GetString(fai.PC.GetBytesProperty(PropertyID.PidTagRoamingXmlStream));
-            Assert.Contains("name=\"Star\"", xml);
-            Assert.Contains("color=\"3\"", xml);   // OlCategoryColor 4 (Yellow) → 0-based XML color 3
+            Assert.Null(file.TopOfPersonalFolders.FindChildFolder("Calendar"));
             file.CloseFile();
         }
         finally { try { Directory.Delete(root, true); } catch { } }
@@ -273,7 +327,7 @@ public class CategoryFaiBakeTests
             Assert.Contains("Meeting", report.CalendarCategoryNames);
             Assert.Contains("Suppliers", report.CalendarCategoryNames);
 
-            string pst = Directory.GetFiles(outDir, "*.pst")[0];
+            string pst = Written(outDir)[0];
             var file = new PSTFile(pst, FileAccess.Read, WriterCompatibilityMode.Outlook2007RTM);
             PSTFolder calendar = file.TopOfPersonalFolders.FindChildFolder("Calendar");
             Assert.NotNull(calendar);
@@ -346,7 +400,7 @@ public class CategoryFaiBakeTests
     // -----------------------------------------------------------------------
 
     [Fact]
-    public void Two_output_groups_each_bake_the_union_of_both_groups_categories()
+    public void Explicit_opt_in_shares_the_union_between_groups()
     {
         string root = Path.Combine(Path.GetTempPath(), $"bake-union-{Guid.NewGuid():N}");
         Directory.CreateDirectory(root);
@@ -358,6 +412,7 @@ public class CategoryFaiBakeTests
             var config = new ConversionConfig
             {
                 ProfilePath = WriteProfileWithColouredTag(root),
+                IncludeAllCategories = true,
                 Outputs = new List<OutputGroupConfig>
                 {
                     new()
@@ -390,8 +445,8 @@ public class CategoryFaiBakeTests
 
             new ConversionRunner().Run(config, outDir);
 
-            string mailPst = Path.Combine(outDir, "Mail.pst");
-            string calPst = Path.Combine(outDir, "Cal.pst");
+            string mailPst = Written(outDir).Single(f => Path.GetFileName(f) == "Mail.pst");
+            string calPst = Written(outDir).Single(f => Path.GetFileName(f) == "Cal.pst");
             Assert.True(File.Exists(mailPst));
             Assert.True(File.Exists(calPst));
 
@@ -416,14 +471,13 @@ public class CategoryFaiBakeTests
     }
 
     // -----------------------------------------------------------------------
-    // Multi-PST split — every part must get its own baked "Calendar" FAI (StampCategoryFai
-    // runs in both Begin (part 1) and StartNextPartAfterFlush (parts 2..n)).
+    // Multi-PST split — every part with a coloured tag gets its own "Calendar" FAI.
     // -----------------------------------------------------------------------
 
     // Build a small mbox of `count` messages, each carrying a ~`attachKB` KB attachment, so a
     // small MaxSizeMB cap forces the output PST to split into multiple parts. Mirrors
     // SplitRoundTripTests.WriteLargeMbox (tests/Mail2Pst.Integration.Tests/SplitRoundTripTests.cs).
-    private static string WriteLargeMbox(string dir, int count, int attachKB)
+    private static string WriteLargeMbox(string dir, int count, int attachKB, string key = "$label1")
     {
         string path = Path.Combine(dir, "large.mbox");
         using var fs = new FileStream(path, FileMode.Create, FileAccess.Write);
@@ -436,6 +490,7 @@ public class CategoryFaiBakeTests
             msg.From.Add(new MailboxAddress("Sender", "sender@example.com"));
             msg.To.Add(new MailboxAddress("Recipient", "recipient@example.com"));
             msg.Subject = $"Large message {i}";
+            msg.Headers.Add("X-Mozilla-Keys", key);
             msg.Date = new DateTimeOffset(2024, 1, 1, 0, 0, 0, TimeSpan.Zero).AddMinutes(i);
             msg.MessageId = $"large{i}@example.com";
 
@@ -484,7 +539,7 @@ public class CategoryFaiBakeTests
             };
 
             new ConversionRunner().Run(config, outDir);
-            string[] parts = Directory.GetFiles(outDir, "*.pst");
+            string[] parts = Written(outDir);
             Assert.True(parts.Length >= 2, $"expected a split (>=2 parts), got {parts.Length}");
 
             foreach (string pst in parts)

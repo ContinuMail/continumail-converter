@@ -13,20 +13,31 @@ public static class ParserRegistry
         new(StringComparer.OrdinalIgnoreCase)
         {
             ["mbox"] = new MboxParser(rawSpillThreshold: MboxParser.DefaultRawSpillThreshold),
+            [MaildirStore.Type] = new MaildirParser(new MboxParser(rawSpillThreshold: MboxParser.DefaultRawSpillThreshold)),
+        };
+
+    // The same, and every mail has its original with it.
+    private static readonly Dictionary<string, IMailSourceParser> KeepingParsers =
+        new(StringComparer.OrdinalIgnoreCase)
+        {
+            ["mbox"] = new MboxParser(rawSpillThreshold: MboxParser.DefaultRawSpillThreshold, keepOriginals: true),
+            [MaildirStore.Type] = new MaildirParser(new MboxParser(rawSpillThreshold: MboxParser.DefaultRawSpillThreshold, keepOriginals: true)),
         };
 
     private static readonly Dictionary<string, IMailSourceParser> ScanParsers =
         new(StringComparer.OrdinalIgnoreCase)
         {
             ["mbox"] = new MboxParser(measureOnly: true, rawSpillThreshold: 4L * 1024 * 1024),
+            [MaildirStore.Type] = new MaildirParser(new MboxParser(measureOnly: true, rawSpillThreshold: 4L * 1024 * 1024)),
         };
 
-    public static IMailSourceParser Get(string sourceType)
+    public static IMailSourceParser Get(string sourceType, bool keepOriginals = false)
     {
-        if (Parsers.TryGetValue(sourceType, out IMailSourceParser? parser))
+        if ((keepOriginals ? KeepingParsers : Parsers).TryGetValue(sourceType, out IMailSourceParser? parser))
         {
             return parser;
         }
+        if (FolderWithoutMail.Is(sourceType)) return new FolderWithoutMail();
 
         throw new NotSupportedException($"Unsupported source type: '{sourceType}'");
     }

@@ -22,6 +22,6 @@ public class ParserRegistryTests
     [Fact]
     public void Get_UnknownType_Throws()
     {
-        Assert.Throws<NotSupportedException>(() => ParserRegistry.Get("maildir"));
+        Assert.Throws<NotSupportedException>(() => ParserRegistry.Get("eml"));
     }
 }

@@ -16,6 +16,25 @@ public class MboxParserRangeTests
     private static string Msg(string id, string body) =>
         $"From {id}@b Thu Jan 01 00:00:00 2026\r\nMessage-ID: <{id}>\r\nSubject: {id}\r\n\r\n{body}\r\n";
 
+    [Theory]
+    [InlineData("", 6)]
+    [InlineData("Date: Mon, 1 Jan 2024 04:00:00 +0000\r\n", 4)]
+    public void ScanRange_UsesSentTimeWithReceivedFallback(string dateHeader, int hour)
+    {
+        string raw = Msg("a", "one").Replace("Subject:", dateHeader +
+            "Received: from sender by mx; Mon, 1 Jan 2024 06:00:00 +0000\r\nSubject:");
+        string path = Path.GetTempFileName();
+        try
+        {
+            File.WriteAllText(path, raw);
+            var parser = new MboxParser(measureOnly: true, rawSpillThreshold: 4L * 1024 * 1024);
+            var result = parser.ScanRange(path, 0, new FileInfo(path).Length, null);
+            Assert.Equal(new DateTimeOffset(2024, 1, 1, hour, 0, 0, TimeSpan.Zero),
+                Assert.Single(result.Messages).Date);
+        }
+        finally { File.Delete(path); }
+    }
+
     [Fact]
     public void ScanRange_SplitAtBoundary_OwnsCorrectMessages_NoOverlapNoDrop()
     {

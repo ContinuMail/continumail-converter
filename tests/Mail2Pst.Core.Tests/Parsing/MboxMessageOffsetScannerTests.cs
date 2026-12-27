@@ -17,7 +17,7 @@ public class MboxMessageOffsetScannerTests
     public void LeadingPreamble_DoesNotCreateAMessageOrShiftPhysicalOffsets(string prefix)
     {
         const string first = "From - Mon Jan 01 12:00:00 2024\r\nSubject: First\r\n\r\nBody\r\n\r\n";
-        string path = WriteBytes(prefix + first + "From b@example.org\r\nSubject: Second\r\n\r\nBody\r\n");
+        string path = WriteBytes(prefix + first + "From \r\nSubject: Second\r\n\r\nBody\r\n");
         try
         {
             var parser = new MboxParser();

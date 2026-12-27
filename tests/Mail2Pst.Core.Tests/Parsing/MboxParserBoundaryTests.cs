@@ -187,11 +187,9 @@ public class MboxParserBoundaryTests
     }
 
     [Fact]
-    public void Parse_JunkDayMonthPostmarkAfterBlankLine_StillSplits()
+    public void Parse_JunkDayMonthPostmarkAfterBlankLine_IsTextAndReported()
     {
-        // Scoping guard: the regex governs ONLY the no-blank path. The SAME junk-shaped line,
-        // preceded by a blank line, is still a boundary (mboxrd blank-line + "From ")
-        // regardless of the regex. Tightening the regex must not change this.
+        // The file starts with a full postmark, so its writer does not use this kind. The line can still be a mail.
         string content =
             "From a@example.com Mon Jan  1 00:00:00 2024\n" +
             "Subject: One\n" +
@@ -206,11 +204,10 @@ public class MboxParserBoundaryTests
         try
         {
             var results = new MboxParser().Parse(path).ToList();
-            Assert.Equal(2, results.Count);
-            // Both halves parsed cleanly (not split into garbage) — guards split quality.
-            Assert.All(results, r => Assert.True(r.Success, r.Error));
-            Assert.Equal("One", results[0].Message!.Subject);
-            Assert.Equal("Two", results[1].Message!.Subject);
+            ParseResult one = Assert.Single(results);
+            Assert.Equal("One", one.Message!.Subject);
+            Assert.Contains("Subject: Two", one.Message.TextBody);
+            Assert.Contains("boundary-unclear", one.Warnings.Classified().Select(w => w.Code));
         }
         finally { File.Delete(path); }
     }

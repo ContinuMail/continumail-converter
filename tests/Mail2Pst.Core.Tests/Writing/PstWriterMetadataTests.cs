@@ -277,8 +277,10 @@ public class PstWriterMetadataTests
         var (note, pst, tempDir) = WriteAndReadNote(message);
         try
         {
+            // Outlook shows prefix + normalized subject, so the second prefix must stay in the latter.
+            Assert.Equal("Fwd: ", note.SubjectPrefix);
             Assert.Equal("Hello World", note.PC.GetStringProperty(PropertyID.PidTagConversationTopic));
-            Assert.Equal("Hello World", note.PC.GetStringProperty((PropertyID)0x0E1D));
+            Assert.Equal("Re: Hello World", note.PC.GetStringProperty((PropertyID)0x0E1D));
         }
         finally { pst.CloseFile(); Directory.Delete(tempDir, true); }
     }
@@ -293,7 +295,7 @@ public class PstWriterMetadataTests
         try
         {
             Assert.Equal("Hello World", note.PC.GetStringProperty(PropertyID.PidTagConversationTopic));
-            Assert.Equal("Hello World", note.PC.GetStringProperty((PropertyID)0x0E1D));
+            Assert.Equal("FW: Re: Hello World", note.PC.GetStringProperty((PropertyID)0x0E1D));
         }
         finally { pst.CloseFile(); Directory.Delete(tempDir, true); }
     }
@@ -331,7 +333,7 @@ public class PstWriterMetadataTests
     [Fact]
     public void Write_SubjectWithPaddingWhitespaceAroundPrefix_ConversationTopicStripsCorrectly()
     {
-        // Locks down that leading/trailing whitespace and extra space after the colon are trimmed
+        // The topic groups replies and is trimmed. The subject itself keeps every space.
         var message = MinimalMessage();
         message.Subject = "  RE:   Hello World  ";
 
@@ -339,7 +341,7 @@ public class PstWriterMetadataTests
         try
         {
             Assert.Equal("Hello World", note.PC.GetStringProperty(PropertyID.PidTagConversationTopic));
-            Assert.Equal("Hello World", note.PC.GetStringProperty((PropertyID)0x0E1D));
+            Assert.Equal(message.Subject, note.PC.GetStringProperty((PropertyID)0x0E1D));
         }
         finally { pst.CloseFile(); Directory.Delete(tempDir, true); }
     }
@@ -415,13 +417,13 @@ public class PstWriterMetadataTests
     };
 
     [Fact]
-    public void Write_InlineOnlyAttachment_HasAttachFlagSet_AndAttachmentHidden()
+    public void Write_InlineOnlyAttachment_HasAttachFlagSet_AndIsMarkedLikeOutlookDoes()
     {
         // Policy change (2026-07-07, owner-approved, scanpst root-cause follow-up): scanpst
         // requires MSGFLAG_HASATTACH whenever a message carries ANY attachment object — inline
         // included — and validates the contents-table row against it ("Message flags missing
-        // MSGFLAG_HASATTACH" → RepairRequired). Outlook stores inline images the same way:
-        // flag set, paperclip suppressed via PidTagAttachmentHidden on each inline part.
+        // MSGFLAG_HASATTACH" → RepairRequired). Outlook 16.0.20625 marks such a picture with
+        // PidTagAttachFlags 5 and does not write PidTagAttachmentHidden.
         var message = MinimalMessage();
         message.Attachments = new List<MailAttachment> { InlineAttachment("logo.png", "logo1") };
 
@@ -431,13 +433,14 @@ public class PstWriterMetadataTests
             int flags = note.PC.GetInt32Property(PropertyID.PidTagMessageFlags)!.Value;
             Assert.NotEqual(0, flags & 0x0010); // MSGFLAG_HASATTACH set (scanpst requirement)
             var att = note.GetAttachmentObject(0);
-            Assert.True(att.PC.GetBooleanProperty(PropertyID.PidTagAttachmentHidden, false)); // paperclip suppression
+            Assert.Equal(5, att.PC.GetInt32Property(PropertyID.PidTagAttachFlags));
+            Assert.Null(att.PC.GetBooleanProperty(PropertyID.PidTagAttachmentHidden));
         }
         finally { pst.CloseFile(); Directory.Delete(tempDir, true); }
     }
 
     [Fact]
-    public void Write_MixedInlineAndRealAttachment_HasAttachFlag_OnlyInlineHidden()
+    public void Write_MixedInlineAndRealAttachment_HasAttachFlag_OnlyInlineIsMarked()
     {
         var message = MinimalMessage();
         message.Attachments = new List<MailAttachment>
@@ -457,9 +460,8 @@ public class PstWriterMetadataTests
             {
                 var att = note.GetAttachmentObject(i);
                 string cid = att.PC.GetStringProperty(PropertyID.PidTagAttachContentId);
-                bool hidden = att.PC.GetBooleanProperty(PropertyID.PidTagAttachmentHidden, false);
-                if (!string.IsNullOrEmpty(cid)) Assert.True(hidden);   // inline -> hidden
-                else Assert.False(hidden);                              // real -> visible
+                Assert.Equal(string.IsNullOrEmpty(cid) ? null : 5, att.PC.GetInt32Property(PropertyID.PidTagAttachFlags));
+                Assert.Null(att.PC.GetBooleanProperty(PropertyID.PidTagAttachmentHidden));
             }
         }
         finally { pst.CloseFile(); Directory.Delete(tempDir, true); }
@@ -467,20 +469,27 @@ public class PstWriterMetadataTests
 
     // --- Follow-up flag and last-verb (X-Mozilla-Status) tests ---
 
-    [Fact]
-    public void Write_IsFlagged_NoFollowupFlag_SoNotInToDoList()
+    // Outlook 16.0.20625 shows FlagStatus 2 alone as a flag, creates no To-Do entry (IsMarkedAsTask is
+    // false) and keeps it through a copy. See the native results, 22 December 2026.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Star_IsANativeFlag_AndNoCategory(bool tagNamedStar)
     {
-        // A Thunderbird-starred message must NOT get an Outlook follow-up flag — that would place it
-        // in Outlook's To-Do list. The star is surfaced as the "Star" category instead (see
-        // MailCategoryComposerTests). Neither the flag status nor the (red) follow-up icon is set.
         var message = MinimalMessage();
         message.IsFlagged = true;
+        if (tagNamedStar) message.Categories.Add("star");
 
         var (note, pst, tempDir) = WriteAndReadNote(message);
         try
         {
-            Assert.Null(note.PC.GetInt32Property(PropertyID.PidTagFlagStatus));
+            Assert.Equal(FollowupFlagged, note.PC.GetInt32Property(PropertyID.PidTagFlagStatus));
             Assert.Null(note.PC.GetInt32Property(PropertyID.PidTagFollowupIcon));
+            Assert.Null(note.PC.GetInt32Property((PropertyID)0x0E2B));   // PidTagToDoItemFlags
+            var keywords = PropertyNameToIDMap.ResolveStringNamedProperty(pst, 2, "Keywords");
+            var stored = keywords is { } id && note.PC.GetRecordByPropertyID((PropertyID)id) is { } record
+                ? PropertyContext.DeserializeMultiString(note.PC.GetExternalRecordData(record)) : new List<string>();
+            Assert.Equal(tagNamedStar ? new[] { "star" } : Array.Empty<string>(), stored);
         }
         finally { pst.CloseFile(); Directory.Delete(tempDir, true); }
     }
@@ -499,10 +508,8 @@ public class PstWriterMetadataTests
     }
 
     [Fact]
-    public void Write_UnreadAndFlagged_ReadBitClear_NoFollowupFlag()
+    public void Write_UnreadAndFlagged_KeepsBoth()
     {
-        // Read state is independent of the star: unread stays unread, and the star does NOT become a
-        // follow-up flag (it becomes the "Star" category — see MailCategoryComposerTests).
         var message = MinimalMessage();
         message.IsRead = false;
         message.IsFlagged = true;
@@ -512,13 +519,13 @@ public class PstWriterMetadataTests
         {
             int flags = note.PC.GetInt32Property(PropertyID.PidTagMessageFlags)!.Value;
             Assert.Equal(0, flags & MsgFlagRead);                                     // MSGFLAG_READ clear
-            Assert.Null(note.PC.GetInt32Property(PropertyID.PidTagFlagStatus));       // no To-Do flag
+            Assert.Equal(FollowupFlagged, note.PC.GetInt32Property(PropertyID.PidTagFlagStatus));
         }
         finally { pst.CloseFile(); Directory.Delete(tempDir, true); }
     }
 
     [Fact]
-    public void Write_Replied_LastVerbIsReply()
+    public void Replied_HasNoInventedTime()
     {
         var message = MinimalMessage();
         message.IsReplied = true;
@@ -527,7 +534,7 @@ public class PstWriterMetadataTests
         try
         {
             Assert.Equal(LastVerbReply, note.PC.GetInt32Property(PropertyID.PidTagLastVerbExecuted));
-            Assert.NotNull(note.PC.GetDateTimeProperty(PropertyID.PidTagLastVerbExecutionTime));
+            Assert.Null(note.PC.GetDateTimeProperty(PropertyID.PidTagLastVerbExecutionTime));
         }
         finally { pst.CloseFile(); Directory.Delete(tempDir, true); }
     }
@@ -559,6 +566,21 @@ public class PstWriterMetadataTests
         {
             Assert.Equal(LastVerbReply, note.PC.GetInt32Property(PropertyID.PidTagLastVerbExecuted));
         }
+        finally { pst.CloseFile(); Directory.Delete(tempDir, true); }
+    }
+
+    // Outlook's list shows the arrow by this number. In real mailboxes all answered mails have 261 and all forwarded ones 262.
+    [Theory]
+    [InlineData(false, false, -1)]
+    [InlineData(true, false, 261)]
+    [InlineData(false, true, 262)]
+    [InlineData(true, true, 261)]
+    public void Icon_IsThatOfTheLastAction(bool replied, bool forwarded, int icon)
+    {
+        var message = MinimalMessage();
+        (message.IsReplied, message.IsForwarded) = (replied, forwarded);
+        var (note, pst, tempDir) = WriteAndReadNote(message);
+        try { Assert.Equal(icon, note.PC.GetInt32Property(PropertyID.PidTagIconIndex)); }
         finally { pst.CloseFile(); Directory.Delete(tempDir, true); }
     }
 
@@ -624,7 +646,7 @@ public class PstWriterMetadataTests
         var (note, pst, tempDir) = WriteAndReadNote(message);
         try
         {
-            Assert.Equal("Support Desk;other@example.org", note.PC.GetStringProperty((PropertyID)0x0050));
+            Assert.Equal("Support Desk; other@example.org", note.PC.GetStringProperty((PropertyID)0x0050));
             Assert.Equal(
                 ReplyRecipientEntries.BuildFlatEntryList(message.ReplyTo),
                 note.PC.GetBytesProperty((PropertyID)0x004F));
@@ -683,7 +705,7 @@ public class PstWriterMetadataTests
     }
 
     [Fact]
-    public void Write_NoDateHeader_BothTimesComeFromReceivedDate()
+    public void OnlyReceived_LeavesSubmitTimeAbsent()
     {
         var message = MinimalMessage();
         message.ReceivedDate = ReceivedAt;
@@ -691,8 +713,87 @@ public class PstWriterMetadataTests
         var (note, pst, tempDir) = WriteAndReadNote(message);
         try
         {
-            Assert.Equal(ReceivedAt.UtcDateTime, note.PC.GetDateTimeProperty(PropertyID.PidTagClientSubmitTime));
+            Assert.Null(note.PC.GetDateTimeProperty(PropertyID.PidTagClientSubmitTime));
             Assert.Equal(ReceivedAt.UtcDateTime, note.PC.GetDateTimeProperty(PropertyID.PidTagMessageDeliveryTime));
+        }
+        finally { pst.CloseFile(); Directory.Delete(tempDir, true); }
+    }
+
+    [Theory]
+    [InlineData(false)]   // the mail has no date
+    [InlineData(true)]    // a draft: its Date header is when it was saved, not when it was sent
+    public void NoDate_LeavesBothTimesAbsent(bool draft)
+    {
+        var message = MinimalMessage();
+        message.IsDraft = draft;
+        if (draft) message.Date = SentAt;
+
+        var (note, pst, tempDir) = WriteAndReadNote(message);
+        try
+        {
+            Assert.Null(note.PC.GetDateTimeProperty(PropertyID.PidTagClientSubmitTime));
+            Assert.Null(note.PC.GetDateTimeProperty(PropertyID.PidTagMessageDeliveryTime));
+            Assert.Equal(draft ? 8 : 0, note.PC.GetInt32Property(PropertyID.PidTagMessageFlags)!.Value & 8);   // MSGFLAG_UNSENT
+        }
+        finally { pst.CloseFile(); Directory.Delete(tempDir, true); }
+    }
+
+    // --- Sender, marks and code page ---
+
+    [Fact]
+    public void SenderAndAuthor_AreStoredApart()
+    {
+        var message = MinimalMessage();
+        message.Sender = new MailAddress { Name = "Sam", Email = "sam@example.com" };
+
+        var (note, pst, tempDir) = WriteAndReadNote(message);
+        try
+        {
+            Assert.Equal("Sam", note.PC.GetStringProperty(PropertyID.PidTagSenderName));
+            Assert.Equal("sam@example.com", note.PC.GetStringProperty(PropertyID.PidTagSenderEmailAddress));
+            Assert.Equal("Alice", note.PC.GetStringProperty(PropertyID.PidTagSentRepresentingName));
+            Assert.Equal("alice@example.com", note.PC.GetStringProperty(PropertyID.PidTagSentRepresentingEmailAddress));
+        }
+        finally { pst.CloseFile(); Directory.Delete(tempDir, true); }
+    }
+
+    [Fact]
+    public void SensitivityReceiptAndThread_AreStored()
+    {
+        var message = MinimalMessage();
+        message.Sensitivity = 2;
+        message.ReadReceiptRequested = true;
+        message.ThreadTopic = "Budget";
+        message.ThreadIndex = new byte[22];
+        message.ThreadIndex[0] = 1;
+
+        var (note, pst, tempDir) = WriteAndReadNote(message);
+        try
+        {
+            Assert.Equal(2, note.PC.GetInt32Property(PropertyID.PidTagSensitivity));
+            Assert.True(note.PC.GetBooleanProperty(PropertyID.PidTagReadReceiptRequested));
+            Assert.Equal("Budget", note.PC.GetStringProperty(PropertyID.PidTagConversationTopic));
+            Assert.Equal(message.ThreadIndex, note.PC.GetBytesProperty(PropertyID.PidTagConversationIndex));
+        }
+        finally { pst.CloseFile(); Directory.Delete(tempDir, true); }
+    }
+
+    [Theory]
+    [InlineData("body", null)]
+    [InlineData(null, "<p>x</p>")]
+    [InlineData(null, "")]
+    public void Bodies_AreStoredAsTheyAre(string? text, string? html)
+    {
+        var message = MinimalMessage();
+        message.TextBody = text;
+        message.HtmlBody = html;
+
+        var (note, pst, tempDir) = WriteAndReadNote(message);
+        try
+        {
+            Assert.Equal(65001, note.PC.GetInt32Property(PropertyID.PidTagInternetCodepage));
+            Assert.Equal(text is not null, note.PC.GetRecordByPropertyID(PropertyID.PidTagBody) is not null);
+            Assert.Equal(html is not null, note.PC.GetRecordByPropertyID(PropertyID.PidTagHtml) is not null);
         }
         finally { pst.CloseFile(); Directory.Delete(tempDir, true); }
     }

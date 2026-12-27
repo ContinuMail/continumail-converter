@@ -17,10 +17,11 @@ public class MboxParserTests
 {
     private static string FixturePath => Path.Combine(AppContext.BaseDirectory, "fixtures", "sample.mbox");
 
+    // A list of thousands of recipients is one header field.
     [Theory]
-    [InlineData(32, true)]
-    [InlineData(80, false)]
-    public void Parse_FoldedHeaderIsBoundedAndNextMessageSurvives(int lines, bool accepted)
+    [InlineData(32)]
+    [InlineData(800)]
+    public void Parse_LongFoldedHeader_KeepsTheMail(int lines)
     {
         string path = Path.GetTempFileName();
         try
@@ -31,8 +32,47 @@ public class MboxParserTests
                 "\r\nBody\r\n" + envelope + "Subject: Next\r\n\r\nSecond body\r\n");
             var results = new MboxParser().Parse(path).ToList();
             Assert.Equal(2, results.Count);
-            Assert.Equal(accepted ? "First" : null, results[0].Message?.Subject);
+            Assert.Equal("First", results[0].Message?.Subject);
             Assert.Equal("Next", results[1].Message?.Subject);
+        }
+        finally { File.Delete(path); }
+    }
+
+    // The blank line before the next message belongs to the mbox format, not to the mail (RFC 4155).
+    [Theory]
+    [InlineData("Text\n", "\n", "Text\r\n")]
+    [InlineData("Text\r\n", "\r\n", "Text\r\n")]
+    [InlineData("Text\n\n\n", "\n", "Text\r\n\r\n\r\n")]
+    [InlineData("Text\n", "", "Text\r\n")]            // a program that writes no blank line
+    [InlineData("", "\n", "")]
+    public void BlankLineBetweenMails_IsNotPartOfTheText(string body, string separator, string expected)
+    {
+        string path = Path.GetTempFileName();
+        try
+        {
+            string mail = "From - Mon Jan 01 00:00:00 2024\nSubject: x\n\n" + body + separator;
+            File.WriteAllText(path, mail + mail);
+            foreach (long spill in new[] { long.MaxValue, 0 })
+                Assert.All(new MboxParser(rawSpillThreshold: spill).Parse(path), r => Assert.Equal(expected, r.Message!.TextBody));
+        }
+        finally { File.Delete(path); }
+    }
+
+    // Local system mail and bounces have such addresses. MimeKit 5.1 and later drop them by default.
+    [Theory]
+    [InlineData("root")]
+    [InlineData("MAILER-DAEMON")]
+    [InlineData("root (Cron Daemon)")]
+    public void AddressWithoutDomain_IsKept(string address)
+    {
+        string path = Path.GetTempFileName();
+        try
+        {
+            File.WriteAllText(path, $"From - Mon Jan 01 00:00:00 2024\nFrom: {address}\nTo: bo@example.org, {address}\nSubject: x\n\nText\n");
+            MailMessage message = Assert.Single(new MboxParser().Parse(path)).Message!;
+            string expected = address.Split(' ')[0];
+            Assert.Equal(expected, message.From?.Email);
+            Assert.Equal(new[] { "bo@example.org", expected }, message.To.Select(a => a.Email));
         }
         finally { File.Delete(path); }
     }
@@ -196,8 +236,52 @@ public class MboxParserTests
         Assert.Equal("test-image", attachment.ContentId);
     }
 
+    [Theory]
+    [InlineData("Content-Disposition: attachment; filename=\"Quarterly report.eml\"\n", "Quarterly report.eml")]
+    [InlineData("Content-Disposition: attachment\n", "Inner")]   // Outlook shows the subject
+    [InlineData("Content-Disposition: attachment\n", "attached-message", "")]
+    [InlineData("Content-Disposition: attachment\n", "Re: a/b  \"c\"", "Re: a/b  \"c\"")]
+    [InlineData("Content-Disposition: attachment\n", "offer.eml", "offer.eml")]
+    [InlineData("Content-Disposition: attachment\n", "Søg \U0001F600", "=?utf-8?q?S=C3=B8g_=F0=9F=98=80?=")]
+    public void Parse_AttachedEmail_KeepsItsFileName(string disposition, string expected, string subject = "Inner")
+    {
+        string path = Path.GetTempFileName();
+        try
+        {
+            File.WriteAllText(path,
+                "From - Wed Jan 03 09:00:00 2024\nFrom: outer@example.com\nSubject: Outer\n" +
+                "Content-Type: multipart/mixed; boundary=\"b\"\n\n--b\nContent-Type: text/plain\n\nSee attached.\n" +
+                "--b\nContent-Type: message/rfc822\n" + disposition + "\n" +
+                "From: inner@example.com\nSubject: " + subject + "\n\nInner body.\n--b--\n");
+            var message = Assert.Single(new MboxParser().Parse(path)).Message!;
+            MailAttachment file = Assert.Single(message.Attachments);
+            Assert.Equal((expected, !disposition.Contains("filename")), (file.FileName, file.NameMadeUp));
+            Assert.Equal("inner@example.com", file.Mail!.From!.Email);
+        }
+        finally { File.Delete(path); }
+    }
+
+    // Thunderbird writes this for a file that was detached from the mail or only linked to.
+    [Theory]
+    [InlineData("X-Mozilla-External-Attachment-URL: file:///C:/share/note.txt\n", true)]
+    [InlineData("X-Mozilla-Altered: AttachmentDeleted; date=\"Wed Jan 03 09:00:00 2024\"\n", false)]
+    public void Parse_LinkedFile_SaysThatTheLinkIsLost(string field, bool lost)
+    {
+        string path = Path.GetTempFileName();
+        try
+        {
+            File.WriteAllText(path,
+                "From - Wed Jan 03 09:00:00 2024\nFrom: outer@example.com\nSubject: Outer\n" +
+                "Content-Type: multipart/mixed; boundary=\"b\"\n\n--b\nContent-Type: text/plain\n\nSee attached.\n" +
+                "--b\nContent-Type: text/plain; name=note.txt\nContent-Disposition: attachment; filename=note.txt\n" + field + "\n\n--b--\n");
+            var result = Assert.Single(new MboxParser().Parse(path));
+            Assert.Equal(lost, result.Warnings.Any(w => w.Contains("link")));
+        }
+        finally { File.Delete(path); }
+    }
+
     [Fact]
-    public void Parse_AttachedEmail_IsExtractedAsEml()
+    public void Parse_AttachedEmail_IsAMailWithItsBytes()
     {
         var parser = new MboxParser();
         string path = Path.Combine(AppContext.BaseDirectory, "fixtures", "mbox-with-attachments.mbox");
@@ -210,7 +294,8 @@ public class MboxParserTests
         Assert.Single(message.Attachments);
 
         MailAttachment attachment = message.Attachments[0];
-        Assert.Equal("attached-message.eml", attachment.FileName);
+        Assert.Equal("Inner message", attachment.FileName);
+        Assert.Equal("Inner message", attachment.Mail!.Subject);
         Assert.Equal("message/rfc822", attachment.MimeType);
         Assert.Contains("Subject: Inner message", Encoding.UTF8.GetString(attachment.Content.ReadAllBytes()));
     }
@@ -234,6 +319,6 @@ public class MboxParserTests
         Assert.Equal("image/png", attachment.MimeType);
         Assert.True(attachment.IsInline);
         Assert.Equal("logo123", attachment.ContentId);
-        Assert.Equal("LOGOBYTES45", Encoding.UTF8.GetString(attachment.Content.ReadAllBytes()));
+        Assert.Equal("\u0089PNG\r\n\u001a\nLOGOBYTES45", Encoding.Latin1.GetString(attachment.Content.ReadAllBytes()));
     }
 }

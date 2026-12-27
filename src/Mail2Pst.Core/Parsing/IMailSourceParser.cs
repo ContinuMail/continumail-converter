@@ -21,6 +21,9 @@ public interface IMailSourceParser
     // Used by the scan path for a progress bar; convert passes null (unchanged).
     IEnumerable<ParseResult> Parse(string path, Action<long>? onBytesRead = null);
 
+    /// <param name="listed">Whether an index has a mail at a place in the file. See <see cref="Mbox.MboxPostmark"/>.</param>
+    IEnumerable<ParseResult> Parse(string path, Action<long>? onBytesRead, Func<long, bool?>? listed) => Parse(path, onBytesRead);
+
     // Default: slow but correct for any parser. MboxParser overrides with a fast scan.
     int CountMessages(string path) => Parse(path).Count();
 }

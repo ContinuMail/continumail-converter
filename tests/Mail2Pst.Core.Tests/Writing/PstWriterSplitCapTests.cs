@@ -64,6 +64,25 @@ public class PstWriterSplitCapTests
         finally { pst.CloseFile(); }
     }
 
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    public void OversizeAtCheckpoint_OnlyOpensPartsWithMessages(int count)
+    {
+        var dir = Directory.CreateTempSubdirectory();
+        try
+        {
+            var plan = new PstOutputPlan { Name = "Archive", MaxSizeBytes = PSTFile.EmptyStoreSizeBytes + 1000 };
+            var messages = Enumerable.Range(0, count).Select(i => BigMessage(i, 5000));
+            var files = new PstWriter(checkIntervalMessages: 1)
+                .WritePlan(plan, messages, dir.FullName, new ConversionReport());
+
+            Assert.Equal(count, files.Count);
+            Assert.All(files, path => Assert.Equal(1, CountMessagesInPart(path)));
+        }
+        finally { dir.Delete(true); }
+    }
+
     [Fact]
     public void PredictiveSplit_HappensBeforeDefaultCheckpoint()
     {

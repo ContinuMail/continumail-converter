@@ -20,29 +20,38 @@ public class PstWriterHtmlToPlainTextTests
         Assert.DoesNotContain("secret", text);
     }
 
+    /// <summary>The start of a page as Outlook 16 writes it for an appointment. Its words showed in the calendar of Thunderbird.</summary>
     [Fact]
-    public void HtmlToPlainText_OverCap_SkipsScriptStylePass()
+    public void WhatWordWritesForItself_IsNoText() => Assert.Equal("Before \u00A0after\r\nNext", PstWriter.HtmlToPlainText(
+        "<html xmlns:o=\"urn:o\">\n<head>\n<title>A title</title><!--[if gte mso 9]><xml>\n <w:View>false</w:View>\n <w:Lang>EN-GB</w:Lang>\n</xml><![endif]-->\n<style>\n<!-- p {margin:0} -->\n</style></head>"
+        + "\n<body lang=EN-GB>\n<div class=WordSection1>\n\n<p class=MsoNormal>Before <span><img src=\"cid:a\"></span><span>&nbsp;</span>after<o:p></o:p></p>\n\n<p class=MsoNormal>Next</p>\n</div>\n</body></html>"));
+
+    [Theory]
+    [InlineData("<p>One</p><p>Two</p>", "One\r\nTwo")]
+    [InlineData("One<br>Two<br/>\n<br>Three", "One\r\nTwo\r\n\r\nThree")]
+    [InlineData("<p>One</p><p>&nbsp;</p><p>Two</p>", "One\r\n\u00A0\r\nTwo")]
+    [InlineData("one\n  long   line", "one long line")]
+    [InlineData("a<b>b</b> <i>c</i>", "ab c")]
+    [InlineData("<pre>a  b\n c</pre>d", "a  b\n c\r\nd")]
+    [InlineData("<table><tr><td>A</td><td>B</td></tr>\n<tr><td>C</td><td>D</td></tr></table>", "A\tB\r\nC\tD")]
+    [InlineData("<ul><li>One</li><li>Two</li></ul>", "One\r\nTwo")]
+    [InlineData("1 &lt; 2 &amp; 3 &#248;", "1 < 2 & 3 \u00F8")]
+    [InlineData("a <!-- hidden > still --> b", "a b")]
+    [InlineData("only text", "only text")]
+    [InlineData("", "")]
+    public void TextIsWhatAReaderSees(string html, string text) => Assert.Equal(text, PstWriter.HtmlToPlainText(html));
+
+    [Theory]
+    [InlineData("<script>")]
+    [InlineData("<style>")]
+    [InlineData("<!--")]
+    [InlineData("<a <a <a ")]
+    [InlineData("<div>")]
+    public void LargeAndDamagedPages_AreQuick(string start)
     {
-        // Over the 1,000,000-char cap: the script/style pass is skipped, so the
-        // linear tag strip removes the <script> tags but leaves their text content.
-        string filler = new string('a', 1_000_001);
-        string html = filler + "<script>secret</script>";
-
-        string text = PstWriter.HtmlToPlainText(html);
-
-        Assert.Contains("secret", text);
-    }
-
-    [Fact]
-    public void HtmlToPlainText_PathologicalLazyMatch_DoesNotThrow()
-    {
-        // Opened <script> with a large body and NO closing tag — the lazy-match
-        // backtracking vector. The 2s regex timeout must keep this from hanging
-        // or throwing out of HtmlToPlainText.
-        string html = "<script>" + new string('a', 200_000);
-
-        string text = PstWriter.HtmlToPlainText(html);
-
-        Assert.NotNull(text);
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        PstWriter.HtmlToPlainText(string.Concat(System.Linq.Enumerable.Repeat(start, 100_000)));
+        PstWriter.HtmlToPlainText(start + new string('a', 2_000_000) + "<script>secret</script>");
+        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(10), $"{watch.Elapsed}");
     }
 }

@@ -96,17 +96,16 @@ public class ReplyRecipientEntriesTests
             new() { Email = "b@example.org" },
         };
 
-        Assert.Equal("Sales, EMEA;b@example.org", ReplyRecipientEntries.BuildNames(addresses));
+        Assert.Equal("Sales, EMEA; b@example.org", ReplyRecipientEntries.BuildNames(addresses));
     }
 
     [Fact]
-    public void Usable_DropsAddressesWithoutEmail()
+    public void Usable_DropsOnlyThoseWithNeitherNameNorAddress()
     {
-        var addresses = new List<MailAddress> { new() { Name = "Nobody", Email = " " }, new() { Email = "a@example.com" } };
+        var addresses = new List<MailAddress> { new() { Name = " ", Email = " " }, new() { Name = "Only a name", Email = "" }, new() { Email = "a@example.com" } };
 
         var usable = ReplyRecipientEntries.Usable(addresses);
 
-        Assert.Single(usable);
-        Assert.Equal("a@example.com", usable[0].Email);
+        Assert.Equal(new[] { "Only a name", null }, usable.Select(a => a.Name));
     }
 }

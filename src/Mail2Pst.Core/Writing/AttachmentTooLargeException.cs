@@ -6,6 +6,13 @@ using System;
 
 namespace Mail2Pst.Core.Writing;
 
+internal sealed class CombinedAttachmentsTooLargeException : Exception
+{
+    internal CombinedAttachmentsTooLargeException(long length)
+        : base($"Combined attachment content exceeds the per-item limit of {int.MaxValue} bytes " +
+               $"(at least {length} bytes).") { }
+}
+
 /// <summary>
 /// Thrown when a single attachment's decoded content exceeds what a PST attachment can
 /// represent (PidTagAttachSize is a PT_LONG, signed 32-bit). The message carrying it is
