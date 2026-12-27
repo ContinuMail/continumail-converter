@@ -1,7 +1,6 @@
-# Dependabot — right-sized version updates for a small project (see docs/repo-health-roadmap.md §3).
-# Weekly, one grouped PR per ecosystem to keep review noise low; we review/merge each PR.
-# Note: MimeKit is deliberately pinned (4.17.0) — a proposed MimeKit bump is reviewed against
-# that pin's rationale and usually dismissed unless it carries a security fix.
+# Weekly version updates, one pull request for each group. Each one is reviewed before it is merged.
+# MimeKit reads and writes all mail, so a new version can change what is converted. Merge one only when all .NET tests
+# and the fidelity job pass. MimeKit 5.2.0 does not: it drops recipients that have a name but no address.
 version: 2
 updates:
   - package-ecosystem: "nuget"        # Mail2Pst.sln (engine, CLI, tests)
