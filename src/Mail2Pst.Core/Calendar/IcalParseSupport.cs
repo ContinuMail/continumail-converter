@@ -3,7 +3,9 @@
 #nullable enable
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Text;
+using System.Text.RegularExpressions;
 
 namespace Mail2Pst.Core.Calendar;
 
@@ -24,12 +26,39 @@ public sealed record ParseResult<T>(T? Value, IReadOnlyList<string> Warnings)
         new(default, new[] { warning });
 }
 
+/// <summary>One property with its parameters and its value, both as they are written. Ical.Net rewrites addresses and leaves some out.</summary>
+internal sealed record IcalLine(string Name, IReadOnlyList<(string Key, string Value)> Parameters, string Value)
+{
+    private static readonly Regex Parameter = new(@"\G;([^=;:]+)=((?:""[^""]*""|[^"";:])*)", RegexOptions.Compiled);
+
+    public string? this[string key] => Parameters.FirstOrDefault(p => p.Key == key).Value is { Length: > 0 } value ? value : null;
+
+    /// <summary>Null when it is no property.</summary>
+    public static IcalLine? Parse(string text)
+    {
+        text = IcalParseSupport.UnfoldIcalLines(text.Trim());
+        int at = text.AsSpan().IndexOfAny(';', ':');
+        if (at <= 0) return null;
+        string name = text[..at].Trim().ToUpperInvariant();
+        var parameters = new List<(string, string)>();
+        for (Match m = Parameter.Match(text, at); m.Success; m = Parameter.Match(text, at))
+        {
+            parameters.Add((m.Groups[1].Value.Trim().ToUpperInvariant(), IcalParseSupport.Caret(m.Groups[2].Value.Replace("\"", "")).Trim()));
+            at = m.Index + m.Length;
+        }
+        return at < text.Length && text[at] == ':' ? new(name, parameters, text[(at + 1)..]) : null;
+    }
+}
+
 // ---------------------------------------------------------------------------
 // IcalParseSupport — low-level iCal text helpers used by the event mapper.
 // ---------------------------------------------------------------------------
 
 public static class IcalParseSupport
 {
+    /// <summary>RFC 6868, read from the left: in ^^n the first two are a ^.</summary>
+    internal static string Caret(string value) => value.Contains('^') ? Regex.Replace(value, "\\^[n'^]", m => m.Value switch { "^n" => "\n", "^'" => "\"", _ => "^" }) : value;
+
     /// <summary>
     /// RFC-5545 line unfolding: a line that begins with a SPACE or HTAB is a
     /// continuation of the previous logical line; the leading whitespace is

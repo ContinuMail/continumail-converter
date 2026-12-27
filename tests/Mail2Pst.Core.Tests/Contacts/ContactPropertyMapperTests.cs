@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 using System.Collections.Generic;
 using Mail2Pst.Core.Contacts;
+using System.Linq;
 using Xunit;
 
 namespace Mail2Pst.Core.Tests.Contacts;
@@ -78,6 +79,24 @@ public class ContactPropertyMapperTests
         Assert.Equal(1604, c.Birthday!.Value.Year);
         Assert.Equal(6, c.Birthday.Value.Month);
         Assert.Equal(15, c.Birthday.Value.Day);
+    }
+
+    [Theory]
+    [InlineData("1990", null, null, true)]
+    [InlineData("1990", "5", null, true)]
+    [InlineData(null, "2", "30", true)]
+    [InlineData("1990", "x", "1", true)]
+    [InlineData("0", "0", "0", false)]    // written by old address books for a contact without a birthday
+    [InlineData(null, null, null, false)]
+    public void PartOfABirthday_IsReported(string? year, string? month, string? day, bool reported)
+    {
+        var values = new Dictionary<string, string>();
+        if (year is not null) values["BirthYear"] = year;
+        if (month is not null) values["BirthMonth"] = month;
+        if (day is not null) values["BirthDay"] = day;
+        var c = new ContactPropertyMapper().Map(values, null);
+        Assert.Null(c.Birthday);
+        Assert.Equal(reported, c.UserFields.Any(f => f.Name == "Birthday"));
     }
 
     [Fact]

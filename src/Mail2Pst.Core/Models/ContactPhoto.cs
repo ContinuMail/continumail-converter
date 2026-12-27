@@ -10,11 +10,7 @@ public class ContactPhoto
 {
     public byte[] Bytes { get; set; } = Array.Empty<byte>();
     public string MediaType { get; set; } = "image/jpeg";
-}
 
-/// <summary>Shared contact-photo policy so the mapper (cap enforcement) and the writer/size
-/// estimate use ONE constant and never drift.</summary>
-public static class ContactPhotoPolicy
-{
-    public const long MaxContactPhotoBytes = 10L * 1024 * 1024;
+    /// <summary>Outlook shows JPEG, PNG, GIF and BMP. The picture box of a contact stays empty with WebP.</summary>
+    public bool ShownByOutlook => Bytes is [0xFF, 0xD8, ..] or [0x89, 0x50, 0x4E, 0x47, ..] or [0x47, 0x49, 0x46, 0x38, ..] or [0x42, 0x4D, ..];
 }

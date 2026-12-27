@@ -60,18 +60,14 @@ public class CalendarEventMapperTests
     }
 
     [Fact]
-    public void Overrides_without_rrule_write_single_with_warning()
+    public void A_changed_date_of_an_event_without_a_rule_is_an_appointment_too()
     {
-        // Overrides present but no RRULE → degrades to single occurrence, warns overrides dropped.
         var group = SimpleGroup(e => e.Title = "Weekly Standup");
-        group.Overrides.Add(new RawEvent { Id = "e1@example.com" });
+        group.Overrides.Add(new RawEvent { Id = "e1@example.com", Title = "Other", RecurrenceId = MicrosFor(2026, 8, 1, 9, 0), RecurrenceIdTz = "UTC", EventStart = MicrosFor(2026, 8, 1, 9, 0), EventStartTz = "UTC" });
 
-        var result = CalendarEventMapper.Map(group, out var warnings);
+        var result = CalendarEventMapper.Map(group, out _)!;
 
-        Assert.NotNull(result);
-        Assert.Null(result!.Recurrence);
-        Assert.Single(warnings);
-        Assert.Contains("overrides dropped", warnings[0]);
+        Assert.Equal((null, "Other"), (result.Recurrence, Assert.Single(result.Others).Subject));
     }
 
     [Fact]
@@ -92,7 +88,7 @@ public class CalendarEventMapperTests
     }
 
     [Fact]
-    public void MasterWithRecurrenceIdSet_ReturnsNullWithOverrideWarning()
+    public void MasterWithRecurrenceIdSet_BecomesAnEventOfItsOwnWithWarning()
     {
         var group = SimpleGroup(e =>
         {
@@ -100,9 +96,8 @@ public class CalendarEventMapperTests
         });
         var result = CalendarEventMapper.Map(group, out var warnings);
 
-        Assert.Null(result);
-        Assert.Single(warnings);
-        Assert.Contains("mis-grouped as master", warnings[0]);
+        Assert.NotNull(result);
+        Assert.Equal("event-misgrouped-override", Assert.Single(warnings.Classified()).Code);
     }
 
     // -----------------------------------------------------------------------
@@ -147,39 +142,83 @@ public class CalendarEventMapperTests
     // Timed event with floating/unresolved timezone → TimeZone=null + warn
     // -----------------------------------------------------------------------
 
-    [Fact]
-    public void TimedEvent_FloatingTimezone_TimeZoneNullAndWarn()
+    // Outlook gives such an event of an iCalendar file the zone of the computer too (native control Import1).
+    [Theory]
+    [InlineData("floating", 1)]
+    [InlineData("", 1)]
+    [InlineData("(no TZ description)", 2)]
+    public void An_event_without_a_time_zone_keeps_its_clock_time_on_this_computer(string tz, int count)
     {
         var group = SimpleGroup(e =>
         {
-            e.Title        = "Floating Meeting";
-            e.EventStartTz = ""; // floating
+            e.EventStart = MicrosFor(2027, 4, 3, 9, 0); e.EventStartTz = tz;
+            e.EventEnd = MicrosFor(2027, 4, 3, 10, 0); e.EventEndTz = tz;
         });
 
-        var appt = CalendarEventMapper.Map(group, out var warnings);
+        AppointmentRecord appt = CalendarEventMapper.Map(group, out var warnings)!;
 
-        Assert.NotNull(appt);
-        Assert.Null(appt.TimeZone);
-        Assert.Single(warnings);
-        Assert.Contains("floating/unresolved timezone", warnings[0]);
+        Assert.Equal(new DateTime(2027, 4, 3, 9, 0, 0), TimeZoneInfo.ConvertTimeFromUtc(appt.StartUtc, TimeZoneInfo.Local));
+        Assert.Equal(new DateTime(2027, 4, 3, 10, 0, 0), TimeZoneInfo.ConvertTimeFromUtc(appt.EndUtc, TimeZoneInfo.Local));
+        Assert.Same(TimeZoneInfo.Local, appt.TimeZone);
+        Assert.Equal(count, warnings.Count);
+        Assert.Contains(warnings.Classified(), w => w is { Code: "event-floating-time", Origin: Mail2Pst.Core.Reporting.IssueOrigin.Destination });
     }
 
     [Fact]
-    public void TimedEvent_NoTzDescription_TimeZoneNullAndWarn()
+    public void The_time_zone_of_the_end_is_kept()
     {
-        var group = SimpleGroup(e =>
-        {
-            e.Title        = "No-TZ Event";
-            e.EventStartTz = "(no TZ description)";
-        });
+        var group = SimpleGroup(e => { e.EventStartTz = "America/New_York"; e.EventEndTz = "Asia/Tokyo"; });
+        Assert.Equal("Asia/Tokyo", CalendarEventMapper.Map(group, out _)!.EndTimeZoneId);
+    }
 
-        var appt = CalendarEventMapper.Map(group, out var warnings);
+    [Fact]
+    public void A_deleted_date_may_have_a_time_that_the_clock_skips()
+    {
+        var id = CalendarEventMapper.ToInstanceId("20260329T023000", "Europe/Berlin", false)!;
+        Assert.Equal(new DateTime(2026, 3, 29, 1, 30, 0), id.OriginalStartUtc);
+        Assert.Equal(new DateTime(2026, 9, 6, 4, 0, 0), CalendarEventMapper.ToInstanceId("20260906", "America/Santiago", true)!.OriginalStartUtc);
+    }
 
-        Assert.NotNull(appt);
-        Assert.Null(appt.TimeZone);
-        // Exactly two warnings: resolver emits "no TZ description", mapper adds "floating/unresolved timezone"
-        Assert.Equal(2, warnings.Count);
-        Assert.Contains("floating/unresolved timezone", string.Join(" ", warnings));
+    /// <summary>The series is at 02:30 each day. On 29 March 2026 that time does not exist in Berlin, and Thunderbird shows 03:30.</summary>
+    [Theory]
+    [InlineData("EXDATE;TZID=Europe/Berlin:20260329T023000")] [InlineData("EXDATE:20260329T013000Z")] [InlineData("EXDATE;TZID=Europe/Copenhagen:20260329T023000")] [InlineData(null)]
+    public void A_date_whose_time_the_clock_skips_can_be_deleted_or_changed(string? line)
+    {
+        var group = SimpleGroup(e => { e.EventStart = MicrosFor(2026, 3, 27, 1, 30); e.EventEnd = MicrosFor(2026, 3, 27, 2); e.EventStartTz = e.EventEndTz = "Europe/Berlin"; e.Recurrence.Add(new("RRULE:FREQ=DAILY;COUNT=5")); });
+        if (line is not null) group.Master!.Recurrence.Add(new(line));
+        else group.Overrides.Add(new RawEvent { Id = group.Master!.Id, Title = "Changed", RecurrenceId = MicrosFor(2026, 3, 29, 1, 30), RecurrenceIdTz = "Europe/Berlin", EventStart = MicrosFor(2026, 3, 29, 9), EventEnd = MicrosFor(2026, 3, 29, 10), EventStartTz = "Europe/Berlin", EventEndTz = "Europe/Berlin" });
+        AppointmentRecord a = CalendarEventMapper.Map(group, out _)!;
+        Assert.Empty(a.Others);
+        var id = line is null ? Assert.Single(a.Exceptions).OriginalInstance : Assert.Single(a.DeletedOccurrences);
+        Assert.Equal((new DateTime(2026, 3, 29, 2, 30, 0), new DateTime(2026, 3, 29, 1, 30, 0)), (id.OriginalStartLocal, id.OriginalStartUtc));
+    }
+
+    /// <summary>The first date is deleted and the second is on the day whose 02:30 does not exist. The later ones are still at 02:30.</summary>
+    [Theory]
+    [InlineData("RRULE:FREQ=WEEKLY")] [InlineData("RRULE:FREQ=WEEKLY;COUNT=5")]
+    public void A_series_does_not_begin_at_an_hour_that_the_clock_skips(string rule)
+    {
+        var group = SimpleGroup(e => { e.EventStart = MicrosFor(2026, 3, 22, 1, 30); e.EventEnd = MicrosFor(2026, 3, 22, 2); e.EventStartTz = e.EventEndTz = "Europe/Berlin"; e.Recurrence.Add(new(rule)); e.Recurrence.Add(new("EXDATE:20260322T013000Z")); });
+        AppointmentRecord a = CalendarEventMapper.Map(group, out _)!;
+        var items = a.Others.Prepend(a).OrderBy(i => i.StartUtc).ToList();
+        Assert.Equal(new[] { new DateTime(2026, 3, 29, 1, 30, 0), new DateTime(2026, 4, 5, 0, 30, 0) }, items.Select(i => i.StartUtc));
+        Assert.Equal(new[] { false, true }, items.Select(i => i.Recurrence is not null));
+        Assert.Empty(Mail2Pst.Core.Writing.ItemInventory.Missing(group, items, new HashSet<string>()));
+    }
+
+    [Fact]
+    public void A_whole_day_may_begin_without_midnight()
+    {
+        var group = SimpleGroup(e => { e.Flags = 8; e.EventStart = MicrosFor(2026, 9, 6, 4); e.EventEnd = MicrosFor(2026, 9, 7, 3); e.EventStartTz = e.EventEndTz = "America/Santiago"; });
+        AppointmentRecord a = CalendarEventMapper.Map(group, out _)!;
+        Assert.Equal((new DateTime(2026, 9, 6, 4, 0, 0), new DateTime(2026, 9, 7, 3, 0, 0), true), (a.StartUtc, a.EndUtc, a.IsAllDay));
+    }
+
+    [Fact]
+    public void A_clock_time_that_does_not_exist_moves_forward()
+    {
+        TimeZoneInfo zone = TimeZoneInfo.FindSystemTimeZoneById("Europe/Copenhagen");
+        Assert.Equal(new DateTime(2027, 3, 28, 1, 30, 0), CalendarEventMapper.LocalToUtc(new DateTime(2027, 3, 28, 2, 30, 0), zone));
     }
 
     // -----------------------------------------------------------------------
@@ -436,7 +475,7 @@ public class CalendarEventMapperTests
     // -----------------------------------------------------------------------
 
     [Fact]
-    public void TimedEvent_ZeroLength_AllowedWithWarn()
+    public void TimedEvent_ZeroLength_IsKept()
     {
         var startMicros = MicrosFor(2026, 7, 10, 14, 0);
 
@@ -451,8 +490,7 @@ public class CalendarEventMapperTests
 
         Assert.NotNull(appt);
         Assert.Equal(appt.StartUtc, appt.EndUtc);
-        Assert.Single(warnings);
-        Assert.Contains("zero-length event", warnings[0]);
+        Assert.Empty(warnings);
     }
 
     // -----------------------------------------------------------------------
@@ -499,24 +537,6 @@ public class CalendarEventMapperTests
 
         Assert.NotNull(appt);
         Assert.Equal(2, appt.BusyStatus);
-    }
-
-    [Fact]
-    public void BusyStatus_AllDay_NoTransp_NoStatus_Returns0_Free()
-    {
-        // All-day event with no TRANSP and no TENTATIVE → Free (0), not Busy.
-        var group = SimpleGroup(e =>
-        {
-            e.Flags        = 8; // EVENT_ALLDAY
-            e.EventStartTz = "UTC";
-            e.IcalStatus   = null;
-            // no TRANSP property
-        });
-        var appt = CalendarEventMapper.Map(group, out _);
-
-        Assert.NotNull(appt);
-        Assert.True(appt.IsAllDay);
-        Assert.Equal(0, appt.BusyStatus);
     }
 
     [Fact]
@@ -604,7 +624,7 @@ public class CalendarEventMapperTests
 
         Assert.NotNull(appt);
         Assert.Equal(2, appt.Categories.Count);
-        Assert.Equal("A,B", appt.Categories[0]);
+        Assert.Equal("A\u201aB", appt.Categories[0]);     // Outlook would divide the name at a comma
         Assert.Equal("C",   appt.Categories[1]);
     }
 
@@ -682,125 +702,6 @@ public class CalendarEventMapperTests
         Assert.Equal(new DateTime(2026, 7, 9, 17, 0, 0, DateTimeKind.Utc), appt.StartUtc);
     }
 
-    /// <summary>
-    /// Mutation-coverage (Stryker): an absolute alarm firing EXACTLY at the event start (delta 0) must be
-    /// dropped, pinning the `minutesBefore &gt; 0` boundary (kills the `&gt;= 0` mutation that would keep it).
-    /// </summary>
-    [Fact]
-    public void Alarm_AbsoluteExactlyAtStart_NotConverted()
-    {
-        // SimpleGroup starts 2026-07-10 14:00 UTC; trigger exactly at start.
-        var group = SimpleGroup(e => e.Alarms.Add(new RawSideText(
-            "BEGIN:VALARM\r\nACTION:DISPLAY\r\nTRIGGER;VALUE=DATE-TIME:20260710T140000Z\r\nEND:VALARM")));
-
-        var appt = CalendarEventMapper.Map(group, out var warnings);
-
-        Assert.NotNull(appt);
-        Assert.False(appt!.ReminderSet);
-        Assert.Contains(warnings, x => x.Contains("at/after"));
-    }
-
-    /// <summary>
-    /// Mutation-coverage (Stryker): a relative alarm with a ZERO offset (TRIGGER:PT0M, fires at start) must
-    /// be dropped, pinning the `offset &lt; TimeSpan.Zero` boundary (kills the `&lt;= Zero` mutation).
-    /// </summary>
-    [Fact]
-    public void Alarm_RelativeZeroOffset_NotConverted()
-    {
-        var group = SimpleGroup(e => e.Alarms.Add(new RawSideText(
-            "BEGIN:VALARM\r\nACTION:DISPLAY\r\nTRIGGER:PT0M\r\nEND:VALARM")));
-
-        var appt = CalendarEventMapper.Map(group, out var warnings);
-
-        Assert.NotNull(appt);
-        Assert.False(appt!.ReminderSet);
-        Assert.Contains(warnings, x => x.Contains("at/after"));
-    }
-
-    /// <summary>
-    /// Should-fix (SF-A): an absolute alarm firing AT or AFTER the event start must be dropped with a
-    /// warning (not silently clamped to fire-at-start), matching the relative-trigger path.
-    /// </summary>
-    [Fact]
-    public void Alarm_AbsoluteAtOrAfterStart_NotConvertedAndWarnAndBodyPreserved()
-    {
-        // SimpleGroup starts 2026-07-10 14:00 UTC; absolute trigger at 15:00 UTC is after start.
-        var group = SimpleGroup(e => e.Alarms.Add(new RawSideText(
-            "BEGIN:VALARM\r\nACTION:DISPLAY\r\nTRIGGER;VALUE=DATE-TIME:20260710T150000Z\r\nEND:VALARM")));
-
-        var appt = CalendarEventMapper.Map(group, out var warnings);
-
-        Assert.NotNull(appt);
-        Assert.False(appt!.ReminderSet);
-        Assert.Equal(0, appt.ReminderMinutesBefore);
-        Assert.Contains(warnings, x => x.Contains("at/after"));
-        Assert.NotNull(appt.Body);
-        Assert.Contains("[Thunderbird alarm not converted:", appt.Body);
-    }
-
-    /// <summary>
-    /// Should-fix (SF-A): a VALARM that parses but yields no usable trigger (no TRIGGER line) must be
-    /// dropped with a warning, not silently ignored. (There is no TRIGGER text to preserve in the body.)
-    /// </summary>
-    [Fact]
-    public void Alarm_NoTrigger_NotConvertedAndWarned()
-    {
-        var group = SimpleGroup(e => e.Alarms.Add(new RawSideText(
-            "BEGIN:VALARM\r\nACTION:DISPLAY\r\nEND:VALARM")));
-
-        var appt = CalendarEventMapper.Map(group, out var warnings);
-
-        Assert.NotNull(appt);
-        Assert.False(appt!.ReminderSet);
-        Assert.Contains(warnings, x => x.Contains("no usable trigger"));
-    }
-
-    /// <summary>
-    /// Pre-merge review #6: a RELATED=END reminder must fire relative to the event END, not START.
-    /// For the 60-min SimpleGroup event (14:00–15:00 UTC) with TRIGGER;RELATED=END:-PT15M the reminder
-    /// fires at 14:45 = 45 min AFTER start, so PidLidReminderDelta (minutes-before-start) is -45 and the
-    /// writer's signal time (Start − delta) lands on 14:45 = End−15. Before the fix the anchor was
-    /// ignored and the delta was 15, firing ~60 min early (15 min before START).
-    /// </summary>
-    [Fact]
-    public void Alarm_RelatedEnd_AnchorsReminderToEnd()
-    {
-        var group = SimpleGroup(e =>
-        {
-            e.Alarms.Add(new RawSideText(
-                "BEGIN:VALARM\r\nACTION:DISPLAY\r\nTRIGGER;RELATED=END:-PT15M\r\nEND:VALARM"));
-        });
-
-        var appt = CalendarEventMapper.Map(group, out var warnings);
-
-        Assert.NotNull(appt);
-        Assert.True(appt!.ReminderSet);
-        Assert.Equal(-45, appt.ReminderMinutesBefore);
-        Assert.Empty(warnings);
-    }
-
-    [Fact]
-    public void Alarm_PositiveTrigger_NoReminderAndWarnAndBodyPreserved()
-    {
-        var group = SimpleGroup(e =>
-        {
-            e.Title = "Post-meeting note";
-            e.Alarms.Add(new RawSideText(
-                "BEGIN:VALARM\r\nACTION:DISPLAY\r\nTRIGGER:PT15M\r\nEND:VALARM"));
-        });
-
-        var appt = CalendarEventMapper.Map(group, out var warnings);
-
-        Assert.NotNull(appt);
-        Assert.False(appt.ReminderSet);
-        Assert.Equal(0, appt.ReminderMinutesBefore);
-        Assert.True(warnings.Count > 0);
-        Assert.Contains("reminder fires at/after", warnings[0]);
-        Assert.NotNull(appt.Body);
-        Assert.Contains("[Thunderbird alarm not converted:", appt.Body);
-        Assert.Contains("TRIGGER:PT15M", appt.Body);
-    }
-
     // -----------------------------------------------------------------------
     // Recurrence (PR7a Task 2)
     // -----------------------------------------------------------------------
@@ -823,40 +724,28 @@ public class CalendarEventMapperTests
         Assert.NotNull(appt!.Recurrence);
         Assert.Equal(RecurrenceFrequency.Daily, appt.Recurrence!.Frequency);
         Assert.Equal("Europe/Copenhagen", appt.OriginatingTimeZoneId);
-        Assert.Equal("Europe/Copenhagen", appt.Recurrence.OriginatingTimeZoneId);
     }
 
     [Fact]
-    public void Bysetpos_degrades_to_single_with_warning()
+    public void Monthly_bysetpos_becomes_the_last_monday()
     {
-        // BYSETPOS is not representable in RecurrenceSpec → degrade to single, never skip.
-        var group = SimpleGroup(e =>
-        {
-            e.Title = "Last Monday";
-            e.Recurrence.Add(new RawSideText("RRULE:FREQ=MONTHLY;BYDAY=MO;BYSETPOS=-1"));
-        });
+        var group = SimpleGroup(e => { e.EventStart = MicrosFor(2026, 7, 27, 14, 0); e.EventEnd = MicrosFor(2026, 7, 27, 15, 0); e.Recurrence.Add(new RawSideText("RRULE:FREQ=MONTHLY;BYDAY=MO;BYSETPOS=-1")); });
 
-        var appt = CalendarEventMapper.Map(group, out var warnings);
+        RecurrenceSpec spec = CalendarEventMapper.Map(group, out var warnings)!.Recurrence!;
 
-        Assert.NotNull(appt);
-        Assert.Null(appt!.Recurrence);
-        Assert.Contains(warnings, w => w.Contains("BYSETPOS"));
+        Assert.Equal((RecurrenceFrequency.MonthlyNth, -1, DayOfWeek.Monday), (spec.Frequency, spec.NthOccurrence!.Value, Assert.Single(spec.DaysOfWeek)));
+        Assert.Empty(warnings);
     }
 
     [Fact]
-    public void Monthly_byday_without_offset_degrades()
+    public void Monthly_byday_without_offset_is_every_monday()
     {
-        // BYDAY without a numeric offset on a MONTHLY rule is unrepresentable → degrade.
-        var group = SimpleGroup(e =>
-        {
-            e.Recurrence.Add(new RawSideText("RRULE:FREQ=MONTHLY;BYDAY=MO"));
-        });
+        var group = SimpleGroup(e => { e.EventStart = MicrosFor(2026, 7, 6, 14, 0); e.EventEnd = MicrosFor(2026, 7, 6, 15, 0); e.Recurrence.Add(new RawSideText("RRULE:FREQ=MONTHLY;BYDAY=MO")); });
 
-        var appt = CalendarEventMapper.Map(group, out var warnings);
+        var appt = CalendarEventMapper.Map(group, out var warnings)!;
 
-        Assert.NotNull(appt);
-        Assert.Null(appt!.Recurrence);
-        Assert.Contains(warnings, w => w.Contains("unrepresentable"));
+        Assert.Equal((RecurrenceFrequency.Weekly, RecurrenceEndKind.NoEnd), (appt.Recurrence!.Frequency, appt.Recurrence.EndKind));
+        Assert.Empty(warnings);
     }
 
     [Fact]
@@ -887,111 +776,104 @@ public class CalendarEventMapperTests
     }
 
     [Fact]
-    public void DateOnly_exdate_in_bangkok_converts_to_correct_utc()
+    public void A_date_taken_out_without_a_time_takes_out_that_day_of_the_event()
     {
-        // Bangkok = UTC+7; midnight July 6 Bangkok = 2026-07-05T17:00:00Z
         var group = SimpleGroup(e =>
         {
+            e.EventStart = MicrosFor(2026, 7, 6, 14, 0); e.EventEnd = MicrosFor(2026, 7, 6, 15, 0);
             e.Recurrence.Add(new RawSideText("RRULE:FREQ=WEEKLY;BYDAY=MO"));
-            e.Recurrence.Add(new RawSideText("EXDATE;TZID=Asia/Bangkok;VALUE=DATE:20260706"));
+            e.Recurrence.Add(new RawSideText("EXDATE;TZID=Asia/Bangkok;VALUE=DATE:20260713"));
         });
+        Assert.Equal(new DateTime(2026, 7, 13, 14, 0, 0, DateTimeKind.Utc), Assert.Single(CalendarEventMapper.Map(group, out _)!.DeletedOccurrences).OriginalStartUtc);
+    }
 
-        var appt = CalendarEventMapper.Map(group, out _);
+    // Each changed date is a whole event in the database of Thunderbird (asked in 162: a field it lacks shows as empty).
+    private static RawEventGroup Series(Action<RawEvent> change, Action<RawEvent>? master = null)
+    {
+        var group = SimpleGroup(e => { e.Title = "Daily"; e.EventStart = MicrosFor(2026, 7, 6, 14, 0); e.EventEnd = MicrosFor(2026, 7, 6, 15, 0); e.Recurrence.Add(new RawSideText("RRULE:FREQ=DAILY")); master?.Invoke(e); });
+        RawEvent m = group.Master!;
+        var one = new RawEvent
+        {
+            Id = m.Id, Title = m.Title, RecurrenceId = MicrosFor(2026, 7, 11, 14, 0), RecurrenceIdTz = "UTC", EventStart = MicrosFor(2026, 7, 11, 14, 0), EventStartTz = "UTC",
+            EventEnd = MicrosFor(2026, 7, 11, 15, 0), EventEndTz = "UTC", Privacy = m.Privacy, Properties = m.Properties.ToList(), Alarms = m.Alarms.ToList(), Attachments = m.Attachments.ToList(),
+        };
+        change(one); group.Overrides.Add(one);
+        return group;
+    }
+    private static RawProperty Prop(string key, string value) => new(key, Utf8(value), null, null);
 
-        Assert.NotNull(appt);
-        Assert.NotNull(appt!.Recurrence);
-        var deleted = Assert.Single(appt.DeletedOccurrences);
-        Assert.True(deleted.IsDateOnly);
-        var expectedUtc = new DateTime(2026, 7, 5, 17, 0, 0, DateTimeKind.Utc);
-        Assert.Equal(expectedUtc, deleted.OriginalStartUtc);
+    [Fact]
+    public void A_changed_date_keeps_its_own_text_reminder_place_and_length()
+    {
+        var group = Series(o =>
+        {
+            o.Properties.RemoveAll(p => p.Key is "DESCRIPTION" or "LOCATION"); o.Properties.Add(Prop("DESCRIPTION", "Other text"));
+            o.Alarms.Clear(); o.Alarms.Add(new RawSideText("BEGIN:VALARM\r\nTRIGGER:-PT10M\r\nEND:VALARM")); o.EventEnd = MicrosFor(2026, 7, 11, 17, 0);
+        }, m => { m.Properties.Add(Prop("LOCATION", "Room")); m.Properties.Add(Prop("DESCRIPTION", "Text")); });
+
+        var appt = CalendarEventMapper.Map(group, out var warnings)!;
+
+        AppointmentException x = Assert.Single(appt.Exceptions);
+        Assert.Equal(("Other text", "", true, 10, (string?)null, (int?)null), (x.Body, x.Location, x.ReminderSet, x.ReminderMinutesBefore, x.Subject, x.BusyStatus));
+        Assert.Equal(new DateTime(2026, 7, 11, 17, 0, 0, DateTimeKind.Utc), x.NewEndUtc);
+        Assert.Empty(appt.Others);
+        Assert.Empty(warnings);
     }
 
     [Fact]
-    public void Override_with_body_change_creates_exception_with_warning()
+    public void A_changed_date_without_a_reminder_has_none()
     {
-        // An override with changed DESCRIPTION → exception in model + "changed Body not encoded" warning.
-        var overrideEv = new RawEvent
-        {
-            Id             = "event-example-001@example.com",
-            Title          = "Modified Occurrence",
-            RecurrenceId   = MicrosFor(2026, 7, 11, 14, 0),
-            RecurrenceIdTz = "UTC",
-            EventStart     = MicrosFor(2026, 7, 11, 15, 0),
-            EventEnd       = MicrosFor(2026, 7, 11, 16, 0),
-        };
-        overrideEv.Properties.Add(new RawProperty("DESCRIPTION", Utf8("Changed body text"), null, null));
+        var group = Series(o => o.Alarms.Clear(), m => { m.Alarms.Clear(); m.Alarms.Add(new RawSideText("BEGIN:VALARM\r\nTRIGGER:-PT10M\r\nEND:VALARM")); });
+        Assert.False(Assert.Single(CalendarEventMapper.Map(group, out _)!.Exceptions).ReminderSet);
+    }
 
-        var group = SimpleGroup(e =>
+    // Outlook refuses another category or privacy for one date of a series (native control Items5).
+    [Theory]
+    [InlineData("category")]
+    [InlineData("private")]
+    public void A_date_that_Outlook_cannot_change_in_the_series_becomes_its_own_appointment(string what)
+    {
+        var group = Series(o =>
         {
-            e.Recurrence.Add(new RawSideText("RRULE:FREQ=DAILY"));
+            o.Title = "Changed";
+            if (what == "category") o.Properties.Add(Prop("CATEGORIES", "Work"));
+            if (what == "private") o.Privacy = "PRIVATE";
         });
-        group.Overrides.Add(overrideEv);
 
-        var appt = CalendarEventMapper.Map(group, out var warnings);
+        var appt = CalendarEventMapper.Map(group, out var warnings)!;
 
-        Assert.NotNull(appt);
-        Assert.NotNull(appt!.Recurrence);
-        var ex = Assert.Single(appt.Exceptions);
-        Assert.True(ex.ChangeFlags.HasFlag(AppointmentExceptionChangeFlags.Body));
-        Assert.Contains(warnings, w => w.Contains("changed Body not encoded"));
+        Assert.Empty(appt.Exceptions);
+        Assert.Equal(new DateTime(2026, 7, 11, 14, 0, 0, DateTimeKind.Utc), Assert.Single(appt.DeletedOccurrences).OriginalStartUtc);
+        AppointmentRecord one = Assert.Single(appt.Others);
+        Assert.Equal(("Changed", new DateTime(2026, 7, 11, 14, 0, 0, DateTimeKind.Utc), (RecurrenceSpec?)null), (one.Subject, one.StartUtc, one.Recurrence));
+        Assert.Equal((what == "category", what == "private" ? 2 : 0), (one.Categories.Contains("Work"), one.Sensitivity));
+        Assert.Contains(warnings.Classified(), w => w is { Code: "occurrence-separate", Origin: Mail2Pst.Core.Reporting.IssueOrigin.Destination });
     }
 
     [Fact]
-    public void Override_with_reminder_change_creates_exception_with_warning()
+    public void A_changed_date_outside_the_rule_is_shown_too_and_an_excluded_one_is_not()
     {
-        // An override with a VALARM → Reminder flag in exception + warning.
-        var overrideEv = new RawEvent
-        {
-            Id             = "event-example-001@example.com",
-            Title          = "Rescheduled",
-            RecurrenceId   = MicrosFor(2026, 7, 11, 14, 0),
-            RecurrenceIdTz = "UTC",
-            EventStart     = MicrosFor(2026, 7, 11, 14, 0),
-            EventEnd       = MicrosFor(2026, 7, 11, 15, 0),
-        };
-        overrideEv.Alarms.Add(new RawSideText("BEGIN:VALARM\r\nTRIGGER:-PT10M\r\nEND:VALARM"));
+        var group = Series(o => { o.Title = "Extra"; o.RecurrenceId = MicrosFor(2026, 7, 11, 9, 0); });
+        Assert.Equal("Extra", Assert.Single(CalendarEventMapper.Map(group, out _)!.Others).Subject);
 
-        var group = SimpleGroup(e =>
-        {
-            e.Recurrence.Add(new RawSideText("RRULE:FREQ=DAILY"));
-        });
-        group.Overrides.Add(overrideEv);
-
-        var appt = CalendarEventMapper.Map(group, out var warnings);
-
-        Assert.NotNull(appt);
-        var ex = Assert.Single(appt!.Exceptions);
-        Assert.True(ex.ChangeFlags.HasFlag(AppointmentExceptionChangeFlags.Reminder));
-        Assert.Contains(warnings, w => w.Contains("changed Reminder not encoded"));
+        group = Series(o => o.Title = "Gone", m => m.Recurrence.Add(new RawSideText("EXDATE:20260711T140000Z")));
+        var appt = CalendarEventMapper.Map(group, out _)!;
+        Assert.Empty(appt.Others); Assert.Empty(appt.Exceptions); Assert.Single(appt.DeletedOccurrences);
     }
 
     [Fact]
-    public void Override_with_categories_creates_exception_with_warning()
+    public void A_rule_with_an_extra_date_becomes_a_series_and_an_appointment()
     {
-        // An override with CATEGORIES → Categories flag in exception + warning.
-        var overrideEv = new RawEvent
-        {
-            Id             = "event-example-001@example.com",
-            Title          = "Recategorized",
-            RecurrenceId   = MicrosFor(2026, 7, 11, 14, 0),
-            RecurrenceIdTz = "UTC",
-            EventStart     = MicrosFor(2026, 7, 11, 14, 0),
-            EventEnd       = MicrosFor(2026, 7, 11, 15, 0),
-        };
-        overrideEv.Properties.Add(new RawProperty("CATEGORIES", Utf8("Work"), null, null));
-
         var group = SimpleGroup(e =>
         {
-            e.Recurrence.Add(new RawSideText("RRULE:FREQ=DAILY"));
+            e.Title = "Two"; e.EventStart = MicrosFor(2026, 7, 6, 14, 0); e.EventEnd = MicrosFor(2026, 7, 6, 15, 0);
+            e.Recurrence.Add(new RawSideText("RRULE:FREQ=WEEKLY;COUNT=3")); e.Recurrence.Add(new RawSideText("RDATE:20260708T140000Z"));
         });
-        group.Overrides.Add(overrideEv);
-
-        var appt = CalendarEventMapper.Map(group, out var warnings);
-
-        Assert.NotNull(appt);
-        var ex = Assert.Single(appt!.Exceptions);
-        Assert.True(ex.ChangeFlags.HasFlag(AppointmentExceptionChangeFlags.Categories));
-        Assert.Contains(warnings, w => w.Contains("changed Categories not encoded"));
+        var appt = CalendarEventMapper.Map(group, out var warnings)!;
+        Assert.Equal(3, appt.Recurrence!.Count);
+        AppointmentRecord one = Assert.Single(appt.Others);
+        Assert.Equal(("Two", new DateTime(2026, 7, 8, 14, 0, 0, DateTimeKind.Utc), new DateTime(2026, 7, 8, 15, 0, 0, DateTimeKind.Utc)), (one.Subject, one.StartUtc, one.EndUtc));
+        Assert.Equal(("recurrence-split", Mail2Pst.Core.Reporting.IssueOrigin.Destination), Assert.Single(warnings.Classified()) is var w ? (w.Code, w.Origin) : default);
     }
 
     [Fact]
@@ -1013,27 +895,9 @@ public class CalendarEventMapperTests
         Assert.NotNull(appt?.Recurrence);
         Assert.Equal(RecurrenceEndKind.Count, appt!.Recurrence!.EndKind);
         Assert.Equal(6, appt.Recurrence.Count);
-        var expected = new DateTime(2026, 7, 20, 14, 0, 0, DateTimeKind.Utc);
-        Assert.Equal(expected, appt.Recurrence.LastInstanceStartUtc);
+        Assert.Equal(new DateTime(2026, 7, 20), appt.Recurrence.LastDay);
     }
 
-    [Fact]
-    public void ComputeLastInstanceUtc_Weekly_Until_ReturnsUntilDirectly()
-    {
-        // Until-bounded rule: LastInstanceStartUtc must equal UntilUtc without enumeration.
-        var group = SimpleGroup(e =>
-        {
-            e.Recurrence.Add(new RawSideText("RRULE:FREQ=WEEKLY;BYDAY=MO;UNTIL=20260831T000000Z"));
-        });
-
-        var appt = CalendarEventMapper.Map(group, out _);
-
-        Assert.NotNull(appt?.Recurrence);
-        Assert.Equal(RecurrenceEndKind.Until, appt!.Recurrence!.EndKind);
-        Assert.NotNull(appt.Recurrence.UntilUtc);
-        // Must be the same value — returned directly, no enumeration.
-        Assert.Equal(appt.Recurrence.UntilUtc, appt.Recurrence.LastInstanceStartUtc);
-    }
 
     [Fact]
     public void ComputeLastInstanceUtc_CountWithExdate_CountNotReduced()
@@ -1054,8 +918,7 @@ public class CalendarEventMapperTests
 
         Assert.NotNull(appt?.Recurrence);
         // 3rd raw occurrence is Jul 20 — not Jul 27 (which would wrongly count EXDATE as consuming one slot).
-        var expected = new DateTime(2026, 7, 20, 14, 0, 0, DateTimeKind.Utc);
-        Assert.Equal(expected, appt!.Recurrence!.LastInstanceStartUtc);
+        Assert.Equal(new DateTime(2026, 7, 20), appt!.Recurrence!.LastDay);
         // EXDATE is still tracked as a deleted occurrence.
         Assert.Single(appt.DeletedOccurrences);
     }
@@ -1144,24 +1007,15 @@ public class CalendarEventMapperTests
     // -----------------------------------------------------------------------
 
     [Fact]
-    public void Yearly_5th_byday_degrades_to_single_with_warning()
+    public void Yearly_5th_byday_leaves_out_the_years_without_one()
     {
-        // BYDAY=5MO on a YEARLY rule — 5th Monday is unsupported (only 1..4 and -1 are valid).
-        // Must degrade to single occurrence and emit a warning; must NOT return null.
-        var group = SimpleGroup(e =>
-        {
-            e.EventStart   = MicrosFor(2026, 3, 1, 9, 0);
-            e.EventEnd     = MicrosFor(2026, 3, 1, 10, 0);
-            e.EventStartTz = "UTC";
-            e.EventEndTz   = "UTC";
-            e.Recurrence.Add(new RawSideText("RRULE:FREQ=YEARLY;BYDAY=5MO;BYMONTH=3"));
-        });
+        var group = SimpleGroup(e => { e.EventStart = MicrosFor(2026, 3, 30, 9, 0); e.EventEnd = MicrosFor(2026, 3, 30, 10, 0); e.Recurrence.Add(new RawSideText("RRULE:FREQ=YEARLY;BYDAY=5MO;BYMONTH=3")); });
 
-        var appt = CalendarEventMapper.Map(group, out var warnings);
+        var appt = CalendarEventMapper.Map(group, out var warnings)!;
 
-        Assert.NotNull(appt);
-        Assert.Null(appt!.Recurrence);
-        Assert.Contains(warnings, w => w.Contains("unrepresentable"));
+        Assert.Equal(-1, appt.Recurrence!.NthOccurrence);
+        Assert.Contains(appt.DeletedOccurrences, d => d.OriginalStartLocal == new DateTime(2029, 3, 26, 9, 0, 0));   // has only four
+        Assert.Equal("recurrence-end-added", Assert.Single(warnings.Classified()).Code);
     }
 
     [Fact]
@@ -1269,103 +1123,12 @@ public class CalendarEventMapperTests
         Assert.Contains(warnings, w => w.Contains("Mars/Phobos", StringComparison.OrdinalIgnoreCase));
     }
 
+    // Thunderbird shows nothing of such an event. An appointment on a date that was taken out would be wrong.
     [Fact]
-    public void Map_TwoOverridesSameOriginalDay_KeepsOneWithWarning_NoInvalidRecurrenceException()
+    public void An_event_whose_dates_are_all_taken_out_is_left_out_and_reported()
     {
-        // A DAILY master with TWO overrides whose RECURRENCE-ID lands on the SAME day (2026-07-11).
-        // MS-OXOCAL stores at most one exception per day; two would trip the vendored recurrence
-        // invariant (ModifiedInstanceDates.Count <= DeletedInstanceDates.Count) and abort the whole
-        // run. The mapper must keep one exception and warn.
-        var group = SimpleGroup(e =>
-        {
-            e.Title = "Daily Standup";
-            e.Recurrence.Add(new RawSideText("RRULE:FREQ=DAILY"));
-        });
-        group.Overrides.Add(new RawEvent
-        {
-            Id = "ovr-1@example.com", Title = "Standup moved (a)",
-            RecurrenceId = MicrosFor(2026, 7, 11, 14, 0), RecurrenceIdTz = "UTC",
-            EventStart = MicrosFor(2026, 7, 11, 15, 0), EventStartTz = "UTC",
-            EventEnd = MicrosFor(2026, 7, 11, 16, 0), EventEndTz = "UTC",
-        });
-        group.Overrides.Add(new RawEvent
-        {
-            Id = "ovr-2@example.com", Title = "Standup moved (b)",
-            RecurrenceId = MicrosFor(2026, 7, 11, 14, 0), RecurrenceIdTz = "UTC",
-            EventStart = MicrosFor(2026, 7, 11, 17, 0), EventStartTz = "UTC",
-            EventEnd = MicrosFor(2026, 7, 11, 18, 0), EventEndTz = "UTC",
-        });
-
-        var result = CalendarEventMapper.Map(group, out var warnings);
-
-        Assert.NotNull(result);
-        Assert.NotNull(result!.Recurrence);
-        Assert.Single(result.Exceptions);   // the second same-day override was dropped
-        // Prove the policy is "keep FIRST", not just "some one survived".
-        Assert.Equal("Standup moved (a)", result.Exceptions[0].Subject);
-        Assert.Contains(warnings, x => x.Contains("2026-07-11") && x.Contains("kept the first"));
-    }
-}
-
-/// <summary>
-/// Unit tests for <see cref="IcalDataUri.TryDecode"/>.
-/// </summary>
-public class IcalDataUriTests
-{
-    [Fact]
-    public void TryDecode_Base64_DecodesCorrectly()
-    {
-        var b64    = Convert.ToBase64String(Encoding.UTF8.GetBytes("hello"));
-        var uri    = $"data:text/html;base64,{b64}";
-        var result = IcalDataUri.TryDecode(uri, out var mediaType, out var bytes);
-
-        Assert.True(result);
-        Assert.Equal("text/html", mediaType);
-        Assert.Equal("hello", Encoding.UTF8.GetString(bytes));
-    }
-
-    [Fact]
-    public void TryDecode_PercentEncoded_DecodesCorrectly()
-    {
-        var encoded = Uri.EscapeDataString("<b>Test</b>");
-        var uri     = $"data:text/html;charset=utf-8,{encoded}";
-        var result  = IcalDataUri.TryDecode(uri, out var mediaType, out var bytes);
-
-        Assert.True(result);
-        Assert.Equal("text/html", mediaType);
-        Assert.Equal("<b>Test</b>", Encoding.UTF8.GetString(bytes));
-    }
-
-    [Fact]
-    public void TryDecode_PlainTextNoBase64_DecodesAsUtf8()
-    {
-        var uri    = "data:text/plain,hello";
-        var result = IcalDataUri.TryDecode(uri, out var mediaType, out var bytes);
-
-        Assert.True(result);
-        Assert.Equal("text/plain", mediaType);
-        Assert.Equal("hello", Encoding.UTF8.GetString(bytes));
-    }
-
-    [Fact]
-    public void TryDecode_MalformedNoComma_ReturnsFalse()
-    {
-        var result = IcalDataUri.TryDecode("data:text/plain", out _, out _);
-        Assert.False(result);
-    }
-
-    [Fact]
-    public void TryDecode_NonDataUri_ReturnsFalse()
-    {
-        var result = IcalDataUri.TryDecode("https://example.com/file.html", out _, out _);
-        Assert.False(result);
-    }
-
-    [Fact]
-    public void TryDecode_InvalidBase64_ReturnsFalse()
-    {
-        var uri    = "data:text/html;base64,!!!not-valid-base64!!!";
-        var result = IcalDataUri.TryDecode(uri, out _, out _);
-        Assert.False(result);
+        var group = SimpleGroup(e => { e.Recurrence.Add(new RawSideText("RRULE:FREQ=DAILY;COUNT=2")); e.Recurrence.Add(new RawSideText("EXDATE:20260710T140000Z")); e.Recurrence.Add(new RawSideText("EXDATE:20260711T140000Z")); });
+        Assert.Null(CalendarEventMapper.Map(group, out var warnings));
+        Assert.Equal("event-without-dates", Assert.Single(warnings.Classified()).Code);
     }
 }

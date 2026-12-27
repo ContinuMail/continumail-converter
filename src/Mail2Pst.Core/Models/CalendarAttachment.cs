@@ -11,4 +11,14 @@ public enum CalendarAttachmentKind { InlineBytes, LocalFileByValue, LinkOnly }
 /// embedded, never fetched.</summary>
 public sealed record CalendarAttachment(
     CalendarAttachmentKind Kind, string FileName, string MimeType,
-    byte[]? InlineData, string? LocalPath, string? PreservedReference);
+    byte[]? InlineData, string? LocalPath, string? PreservedReference)
+{
+    /// <summary>The calendar gave no name, so the one here is ours.</summary>
+    internal bool NameMadeUp { get; init; }
+    /// <summary>As the calendar has it.</summary>
+    internal Calendar.PictureLink? Link { get; init; }
+    /// <summary>A text of the item shows it.</summary>
+    internal bool InText { get; init; }
+    /// <summary>As Outlook gets it.</summary>
+    internal Calendar.PictureLink? Picture => InText ? Link : Link?.InSight();
+}

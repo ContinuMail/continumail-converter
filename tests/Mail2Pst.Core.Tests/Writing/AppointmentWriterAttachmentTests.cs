@@ -83,25 +83,4 @@ public class AppointmentWriterAttachmentTests
         Assert.Equal(new byte[] { 1, 2, 3 }, bytes);
         Assert.NotEqual(true, hidden);   // calendar InlineBytes is a VISIBLE attachment, not a hidden CID
     }
-
-    [Fact]
-    public void Link_only_attachment_is_appended_to_body_not_embedded()
-    {
-        var rec = new AppointmentRecord
-        {
-            Subject = "s", StartUtc = S, EndUtc = E,
-            Attachments = new[]
-            {
-                new CalendarAttachment(CalendarAttachmentKind.LinkOnly,
-                    "doc.pdf", "application/pdf", null, null, "https://x.example.com/doc.pdf")
-            }
-        };
-
-        var (count, body) = RoundTripAppointment(rec, (f, a) => (
-            a.AttachmentCount,
-            a.PC.GetStringProperty(PropertyID.PidTagBody) ?? ""));
-
-        Assert.Equal(0, count);                                      // no embedded row for a link
-        Assert.Contains("https://x.example.com/doc.pdf", body);     // preserved in body
-    }
 }

@@ -163,10 +163,10 @@ public class AppointmentWriterAttendeeTests
     }
 
     [Fact]
-    public void Organizer_SentRepresenting_is_set_and_row_ResponseStatus_is_Organized_regardless_of_record()
+    public void Organizer_SentRepresenting_is_set_and_row_has_no_answer_regardless_of_record()
     {
-        // Organizer.Response = None (0) but the writer must FORCE the organizer row to Organized(1).
-        var a = MakeMeetingRecord(organizerHasEmail: true, organizerResponse: AttendeeResponse.None);
+        // 0 in all 56 rows of organizers in two mailboxes from Exchange (MS-OXOCAL 2.2.4.10.2 has no 1 either).
+        var a = MakeMeetingRecord(organizerHasEmail: true, organizerResponse: AttendeeResponse.Organized);
 
         RoundTripAppointment(a, (_, appt) =>
         {
@@ -178,9 +178,8 @@ public class AppointmentWriterAttendeeTests
             string? email = appt.PC.GetStringProperty(PropertyID.PidTagSentRepresentingEmailAddress);
             Assert.Equal("alice@example.com", email);
 
-            // Organizer recipient row (row 0) ResponseStatus must be Organized(1) — writer forces it.
             MessageRecipient orgRow = appt.GetRecipient(0);
-            Assert.Equal((int)AttendeeResponse.Organized, orgRow.ResponseStatus);
+            Assert.Equal((int)AttendeeResponse.None, orgRow.ResponseStatus);
 
             return true;
         });
@@ -204,6 +203,44 @@ public class AppointmentWriterAttendeeTests
             int? rs = appt.PC.GetInt32Property(rsId);
             Assert.Equal((int)AttendeeResponse.Organized, rs);
 
+            return true;
+        });
+    }
+
+    [Theory]
+    [InlineData(null, false, 1, 1, null, null)]
+    [InlineData(null, true, 1, 1, true, null)]
+    [InlineData(AttendeeResponse.Accepted, true, 3, 3, true, null)]
+    [InlineData(AttendeeResponse.NotResponded, true, 3, 5, true, null)]
+    [InlineData(AttendeeResponse.None, true, 3, 0, true, 9)]
+    public void The_owner_of_the_meeting_is_written_as_Outlook_does(AttendeeResponse? answer, bool sent, int flags, int response, bool? invited, int? copied)
+    {
+        var a = MakeMeetingRecord();
+        (a.Answer, a.WasSent) = (answer, sent);
+        RoundTripAppointment(a, (pst, appt) =>
+        {
+            int? Number(int id) => TryNamed(pst, (PropertyLongID)id, PropertySetGuid.PSETID_Appointment) is { } name ? appt.PC.GetInt32Property(name) : null;
+            Assert.Equal((flags, response, copied), (Number(0x8217), Number(0x8218), Number(0x8207)));
+            Assert.Equal(invited, TryNamed(pst, (PropertyLongID)0x8229, PropertySetGuid.PSETID_Appointment) is { } name ? appt.PC.GetBooleanProperty(name) : null);
+            Assert.Equal(("Alice Organizer", "alice@example.com"), (appt.PC.GetStringProperty((PropertyID)0x0C1A), appt.PC.GetStringProperty((PropertyID)0x0C1F)));
+            return true;
+        });
+    }
+
+    [Theory]
+    [InlineData(false, true, 2025)]
+    [InlineData(true, true, 2026)]
+    [InlineData(true, false, null)]
+    public void The_time_of_the_conversion_is_never_shown_as_the_time_of_the_invitation(bool guest, bool known, int? year)
+    {
+        var a = MakeMeetingRecord();
+        a.CreatedUtc = new DateTime(2025, 1, 2, 3, 4, 5, DateTimeKind.Utc);
+        if (guest) a.Answer = AttendeeResponse.Accepted;
+        if (known) a.InvitationUtc = new DateTime(2026, 1, 2, 3, 4, 5, DateTimeKind.Utc);
+        RoundTripAppointment(a, (_, appt) =>
+        {
+            foreach (PropertyID id in new[] { PropertyID.PidTagClientSubmitTime, PropertyID.PidTagMessageDeliveryTime })
+                Assert.Equal(year is { } y ? new DateTime(y, 1, 2, 3, 4, 5, DateTimeKind.Utc) : null, appt.PC.GetDateTimeProperty(id));
             return true;
         });
     }

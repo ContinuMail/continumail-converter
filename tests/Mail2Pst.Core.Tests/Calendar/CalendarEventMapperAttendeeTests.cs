@@ -168,11 +168,11 @@ public class CalendarEventMapperAttendeeTests
     }
 
     // -----------------------------------------------------------------------
-    // No-email non-organizer → skipped + warning
+    // No-email non-organizer → one of the people, and nothing to report
     // -----------------------------------------------------------------------
 
     [Fact]
-    public void NonOrganizerWithNoEmail_SkippedWithWarning()
+    public void NonOrganizerWithNoEmail_KeptByName()
     {
         var group = GroupWithAttendees([
             "ATTENDEE;CN=Alice:",   // empty URI → parser returns null/empty email
@@ -181,8 +181,9 @@ public class CalendarEventMapperAttendeeTests
         var appt = CalendarEventMapper.Map(group, out var warnings);
 
         Assert.NotNull(appt);
-        Assert.Empty(appt!.Attendees);
-        Assert.Contains(warnings, w => w.Contains("no email") && w.Contains("skipped"));
+        Assert.Equal(("Alice", ""), (Assert.Single(appt!.Attendees).DisplayName, appt.Attendees[0].Email));
+        Assert.Empty(appt.UserFields);
+        Assert.Empty(warnings);
     }
 
     // -----------------------------------------------------------------------

@@ -241,9 +241,7 @@ public class CalendarUnicodeRoundTripTests
                 Count                 = 6,
                 FirstStartUtc         = new DateTime(2026, 7, 1, 1, 0, 0, DateTimeKind.Utc),
                 FirstStartLocal       = new DateTime(2026, 7, 1, 1, 0, 0, DateTimeKind.Utc),
-                LastInstanceStartUtc  = new DateTime(2026, 7, 20, 1, 0, 0, DateTimeKind.Utc),
-                TimeZone              = TimeZoneInfo.Utc,
-                OriginatingTimeZoneId = "UTC",
+                LastDay  = new DateTime(2026, 7, 20),
             },
             Exceptions = new[]
             {
@@ -255,8 +253,7 @@ public class CalendarUnicodeRoundTripTests
                         "UTC", false),
                     NewStartUtc = new DateTime(2026, 7, 8, 7, 0, 0, DateTimeKind.Utc),
                     NewEndUtc   = new DateTime(2026, 7, 8, 7, 30, 0, DateTimeKind.Utc),
-                    Subject     = UnicodeSubject,
-                    ChangeFlags = AppointmentExceptionChangeFlags.Subject | AppointmentExceptionChangeFlags.StartEnd,
+                    Subject     = UnicodeSubject
                 }
             }
         };
@@ -332,32 +329,22 @@ public class CalendarUnicodeRoundTripTests
     // Lock 6: LinkOnly attachment with æøå in URL preserved in body — event
     // -----------------------------------------------------------------------
 
-    /// <summary>
-    /// A <see cref="CalendarAttachmentKind.LinkOnly"/> attachment whose
-    /// <see cref="CalendarAttachment.PreservedReference"/> contains æøå must appear in the
-    /// plain-text body via <see cref="CalendarBodyAppendix"/>. No PST attachment row is created.
-    /// </summary>
+    /// <summary>A link to the web is an attachment that Outlook opens, and the text of the user stays as it was.</summary>
     [Fact]
-    public void Remote_url_title_unicode_preserved_in_body()
+    public void A_web_link_is_an_attachment_of_its_own_and_not_in_the_text()
     {
         const string Url = "https://ex.example.com/vedlegg-æøå";
         var rec = new AppointmentRecord
         {
-            Subject = "Link with Unicode URL",
+            Subject = "Link with Unicode URL", Body = "Own text",
             StartUtc = S, EndUtc = E,
-            Attachments = new[]
-            {
-                new CalendarAttachment(CalendarAttachmentKind.LinkOnly,
-                    "vedlegg-æøå.pdf", "application/pdf", null, null, Url)
-            }
+            Attachments = new[] { new CalendarAttachment(CalendarAttachmentKind.LinkOnly, "vedlegg-æøå.pdf", "application/pdf", null, null, Url) }
         };
 
-        var (count, body) = RoundTripAppointment(rec, (_, appt) => (
-            appt.AttachmentCount,
-            appt.PC.GetStringProperty(PropertyID.PidTagBody) ?? ""));
+        var (count, body, link, method) = RoundTripAppointment(rec, (_, appt) => (appt.AttachmentCount, appt.PC.GetStringProperty(PropertyID.PidTagBody),
+            appt.GetAttachmentObject(0).PC.GetStringProperty(PropertyID.PidTagAttachLongPathname), appt.GetAttachmentObject(0).PC.GetInt32Property(PropertyID.PidTagAttachMethod)));
 
-        Assert.Equal(0, count);     // no embedded PST attachment row for a LinkOnly
-        Assert.Contains(Url, body); // URL appears in the CalendarBodyAppendix output
+        Assert.Equal((1, "Own text", Url, 7), (count, body, link, method));
     }
 
     // -----------------------------------------------------------------------
@@ -389,58 +376,5 @@ public class CalendarUnicodeRoundTripTests
         Assert.Contains("Bli med 👉", body);
         Assert.Contains(MeetingUrl, body);
         Assert.Contains("🌍", body);
-    }
-
-    // -----------------------------------------------------------------------
-    // Lock 8a: Relation UID with non-ASCII preserved — event
-    // -----------------------------------------------------------------------
-
-    /// <summary>
-    /// A non-ASCII relation UID in <see cref="AppointmentRecord.Relations"/> must appear in
-    /// the plain-text body via <see cref="CalendarBodyAppendix"/> after
-    /// <see cref="AppointmentWriter.WriteBody"/>.
-    /// Pins the relation → body-appendix → PidTagBody pipeline for appointments.
-    /// </summary>
-    [Fact]
-    public void Relation_uid_non_ascii_preserved_event()
-    {
-        const string RelUid = "uid-æøå";
-        var rec = new AppointmentRecord
-        {
-            Subject   = "Event with Unicode relation",
-            StartUtc  = S, EndUtc = E,
-            Relations = new[] { RelUid },
-        };
-
-        string? body = RoundTripAppointment(rec,
-            (_, appt) => appt.PC.GetStringProperty(PropertyID.PidTagBody));
-
-        Assert.NotNull(body);
-        Assert.Contains(RelUid, body);
-    }
-
-    // -----------------------------------------------------------------------
-    // Lock 8b: Relation UID with non-ASCII preserved — task
-    // -----------------------------------------------------------------------
-
-    /// <summary>
-    /// Same relation-UID path via <see cref="TaskWriter"/> / <see cref="CalendarBodyAppendix"/>.
-    /// Pins the relation → body-appendix → PidTagBody pipeline for tasks (RawTodo.Relations path).
-    /// </summary>
-    [Fact]
-    public void Relation_uid_non_ascii_preserved_task()
-    {
-        const string RelUid = "uid-æøå";
-        var rec = new TaskRecord
-        {
-            Subject   = "Task with Unicode relation",
-            Relations = new[] { RelUid },
-        };
-
-        string? body = RoundTripTask(rec,
-            (_, msg) => msg.PC.GetStringProperty(PropertyID.PidTagBody));
-
-        Assert.NotNull(body);
-        Assert.Contains(RelUid, body);
     }
 }

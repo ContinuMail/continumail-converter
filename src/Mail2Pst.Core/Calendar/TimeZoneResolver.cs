@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #nullable enable
 using System;
+using System.Linq;
 
 namespace Mail2Pst.Core.Calendar;
 
@@ -17,7 +18,11 @@ public sealed record TimeZoneResolution(
     bool IsFloating,
     string? OriginalId,
     string? ResolvedId,
-    string? Warning);
+    string? Warning)
+{
+    /// <summary>The clock time from which on the rules in the text are those of the zone. Null when the zone has a name that is known.</summary>
+    public DateTime? Since { get; init; }
+}
 
 /// <summary>Turns a Thunderbird timezone string into a <see cref="TimeZoneResolution"/>.
 /// Never throws — unresolvable ids yield a null Zone + Warning instead.</summary>
@@ -43,6 +48,10 @@ public static class TimeZoneResolver
                 return new TimeZoneResolution(null, IsFloating: true, OriginalId: tz,
                     ResolvedId: null, Warning: "could not extract TZID from inline VTIMEZONE");
             var inner = Resolve(extracted);
+            // No program knows a name such as "Customized Time Zone", but the text has the rules of the zone.
+            if (inner is { Zone: null, IsFloating: false } && Reverse.MeetingZone.FromText(IcalParseSupport.UnfoldIcalLines(tz).Split('\n').Select(l => l.TrimEnd('\r')).Where(l => l.Length > 0).ToArray()) is { } own
+                && own.Zone.ToTimeZoneInfo() is { } made)
+                return new TimeZoneResolution(made, IsFloating: false, OriginalId: tz, ResolvedId: extracted, Warning: null) { Since = own.Since };
             return inner with { OriginalId = tz };
         }
 
@@ -63,7 +72,7 @@ public static class TimeZoneResolver
             if (name.Equals("Utc", StringComparison.OrdinalIgnoreCase))
                 return new TimeZoneResolution(TimeZoneInfo.Utc, IsFloating: false, OriginalId: tz,
                     ResolvedId: "UTC", Warning: null);
-            var zone = TryFind(name);
+            var zone = ZoneNames.Find(name);
             return zone is not null
                 ? new TimeZoneResolution(zone, IsFloating: false, OriginalId: tz, ResolvedId: zone.Id, Warning: null)
                 : new TimeZoneResolution(null, IsFloating: false, OriginalId: tz,
@@ -72,13 +81,18 @@ public static class TimeZoneResolver
 
         // 6. Olson / other.
         {
-            var zone = TryFind(tz);
+            var zone = ZoneNames.Find(tz);
             return zone is not null
                 ? new TimeZoneResolution(zone, IsFloating: false, OriginalId: tz, ResolvedId: zone.Id, Warning: null)
                 : new TimeZoneResolution(null, IsFloating: false, OriginalId: tz,
                     ResolvedId: tz, Warning: $"unresolved tz '{tz}'");
         }
     }
+
+    /// <summary>The zone at a moment. One that begins later is not known there.</summary>
+    internal static TimeZoneResolution Resolve(string? tz, DateTime? utc) =>
+        Resolve(tz) is { Since: { } since, Zone: { } zone } found && utc is { } at && TimeZoneInfo.ConvertTimeFromUtc(at, zone) < since
+            ? found with { Zone = null, Warning = $"the rules of tz '{found.ResolvedId}' begin later" } : Resolve(tz);
 
     // -----------------------------------------------------------------------
     // Helpers
@@ -101,13 +115,5 @@ public static class TimeZoneResolver
                 return trimmed["TZID:".Length..];
         }
         return null;
-    }
-
-    /// <summary>Wraps <see cref="TimeZoneInfo.FindSystemTimeZoneById"/> — returns null instead of throwing.</summary>
-    private static TimeZoneInfo? TryFind(string id)
-    {
-        try { return TimeZoneInfo.FindSystemTimeZoneById(id); }
-        catch (TimeZoneNotFoundException) { return null; }
-        catch (InvalidTimeZoneException) { return null; }
     }
 }

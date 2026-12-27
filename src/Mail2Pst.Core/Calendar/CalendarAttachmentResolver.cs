@@ -23,7 +23,7 @@ public sealed class CalendarAttachmentResolver
         ResolveAll(IEnumerable<RawSideText> rawAttachLines, string subjectForWarnings)
     {
         var atts = new List<CalendarAttachment>();
-        var warns = new List<string>();
+        var warns = new ForwardWarnings();
         foreach (RawSideText raw in rawAttachLines)
         {
             if (string.IsNullOrWhiteSpace(raw.IcalString)) continue;
@@ -31,25 +31,26 @@ public sealed class CalendarAttachmentResolver
             if (parsed.Value is null)
             {
                 var errorMsg = parsed.Warnings.Count > 0 ? parsed.Warnings[0] : "parse error";
-                warns.Add($"attachment on '{subjectForWarnings}': parse failed ({errorMsg}) — preserved raw ATTACH text in body");
+                warns.Warn("calendar-attachment-parse-failed", $"attachment on '{subjectForWarnings}': parse failed ({errorMsg}) — kept as it is written");
                 atts.Add(new CalendarAttachment(CalendarAttachmentKind.LinkOnly,
-                    FileNameOrDefault(null), "application/octet-stream", null, null, raw.IcalString));
+                    OurName(atts.Count, null), "application/octet-stream", null, null, raw.IcalString) { NameMadeUp = true });
                 continue;
             }
             ParsedAttachment p = parsed.Value;
-            string fileName = FileNameOrDefault(p.FileName);
             string mime = string.IsNullOrWhiteSpace(p.FormatType) ? "application/octet-stream" : p.FormatType!;
+            bool nameless = string.IsNullOrWhiteSpace(p.FileName);
+            string fileName = nameless ? OurName(atts.Count, mime) : p.FileName!;
 
-            if (p.InlineData is { Length: > 0 })
+            if (p.InlineData is not null)
             {
                 if (p.InlineData.Length > _maxEmbedBytes)
                 {
                     // Inline data has no external reference, so it is dropped (not "preserved as link").
-                    warns.Add($"attachment on '{subjectForWarnings}': inline attachment too large to embed — dropped");
-                    atts.Add(new CalendarAttachment(CalendarAttachmentKind.LinkOnly, fileName, mime, null, null, null));
+                    warns.Warn("calendar-attachment-size-limit", $"attachment on '{subjectForWarnings}': inline attachment too large to embed — dropped");
+                    atts.Add(new CalendarAttachment(CalendarAttachmentKind.LinkOnly, fileName, mime, null, null, null) { NameMadeUp = nameless });
                     continue;
                 }
-                atts.Add(new CalendarAttachment(CalendarAttachmentKind.InlineBytes, fileName, mime, p.InlineData, null, null));
+                atts.Add(new CalendarAttachment(CalendarAttachmentKind.InlineBytes, fileName, mime, p.InlineData, null, null) { NameMadeUp = nameless, Link = p.Picture });
                 continue;
             }
 
@@ -59,25 +60,26 @@ public sealed class CalendarAttachmentResolver
                 (CalendarAttachmentKind kind, string? localPath, string? reason) = ResolveLocalFile(uri);
                 if (kind == CalendarAttachmentKind.LocalFileByValue)
                 {
-                    // Thunderbird stores only the URI (no FILENAME param) — an embedded file must
-                    // carry its real basename or Outlook gets an extensionless "attachment".
-                    if (string.IsNullOrWhiteSpace(p.FileName))
+                    // Thunderbird stores only the URI (no FILENAME param), so the file has its name there.
+                    if (nameless)
                     {
                         string basename = Path.GetFileName(localPath!);
                         if (!string.IsNullOrWhiteSpace(basename)) fileName = basename;
                     }
-                    atts.Add(new CalendarAttachment(kind, fileName, mime, null, localPath, null));
+                    atts.Add(new CalendarAttachment(kind, fileName, mime, null, localPath, null) { Link = p.Picture });
                 }
                 else
                 {
-                    warns.Add($"attachment on '{subjectForWarnings}': {reason} — preserved as link");
-                    atts.Add(new CalendarAttachment(CalendarAttachmentKind.LinkOnly, fileName, mime, null, null, uri));
+                    warns.Warn("calendar-local-link", $"attachment on '{subjectForWarnings}': {reason} — preserved as link");
+                    atts.Add(new CalendarAttachment(CalendarAttachmentKind.LinkOnly, fileName, mime, null, null, uri) { NameMadeUp = nameless });
                 }
                 continue;
             }
 
             // Remote URL (http/https/webcal/…): never fetched.
-            warns.Add($"attachment on '{subjectForWarnings}': remote URL preserved as link, not fetched");
+            if (nameless) fileName = NameOfLink(uri) ?? fileName;
+            if (uri?.StartsWith("https:", StringComparison.OrdinalIgnoreCase) != true)   // Outlook shows those as links
+                warns.Warn("calendar-remote-link", $"attachment on '{subjectForWarnings}': remote URL preserved as link, not fetched");
             atts.Add(new CalendarAttachment(CalendarAttachmentKind.LinkOnly, fileName, mime, null, null, uri));
         }
         return (atts, warns);
@@ -125,6 +127,14 @@ public sealed class CalendarAttachmentResolver
         return (CalendarAttachmentKind.LocalFileByValue, full, null);
     }
 
-    private static string FileNameOrDefault(string? n) =>
-        string.IsNullOrWhiteSpace(n) ? "attachment" : n!;
+    /// <summary>Thunderbird shows a link by its address. Outlook needs a name, so it gets the last part of the address.</summary>
+    private static string? NameOfLink(string? link)
+    {
+        if (!Uri.TryCreate(link, UriKind.Absolute, out Uri? uri)) return null;
+        string last = Uri.UnescapeDataString(uri.AbsolutePath.TrimEnd('/').Split('/')[^1]);
+        return last.Length > 0 ? last : uri.Host.Length > 0 ? uri.Host : null;
+    }
+
+    private static string OurName(int before, string? type) =>
+        $"attachment-{before + 1}{(MimeKit.ContentType.TryParse(type ?? "", out MimeKit.ContentType? known) ? Parsing.Mime.MimeMessageMapper.GuessExtension(known) : "")}";
 }

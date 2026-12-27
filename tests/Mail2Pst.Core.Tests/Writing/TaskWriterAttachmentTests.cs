@@ -79,7 +79,7 @@ public class TaskWriterAttachmentTests
     }
 
     [Fact]
-    public void Link_only_task_attachment_is_appended_to_body_not_embedded()
+    public void A_link_of_a_task_is_an_attachment_and_not_in_the_text()
     {
         var rec = new TaskRecord
         {
@@ -93,9 +93,8 @@ public class TaskWriterAttachmentTests
 
         var (count, body) = RoundTripTask(rec, (f, msg) => (
             msg.AttachmentCount,
-            msg.PC.GetStringProperty(PropertyID.PidTagBody) ?? ""));
+            msg.PC.GetStringProperty(PropertyID.PidTagBody) ?? ""));   // the text stays as it was
 
-        Assert.Equal(0, count);                                              // no embedded row for a link
-        Assert.Contains("https://tasks.example.com/report.pdf", body);      // preserved in body
+        Assert.Equal((1, ""), (count, body));
     }
 }

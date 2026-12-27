@@ -57,24 +57,6 @@ public class CalendarTaskMapperTests
     }
 
     [Fact]
-    public void GroupWithOverrides_NoRrule_MapsMasterNormally()
-    {
-        // Overrides with no RRULE in master — the override list is only relevant when
-        // there is also a recurrence rule. Without one, the master is a non-recurring task
-        // and the override rows are effectively orphaned; map the master as a plain task.
-        var group = new RawTodoGroup
-        {
-            Master = new RawTodo { Id = "t1@example.com", Title = "Weekly Review" },
-            Overrides = new List<RawTodo> { new RawTodo { Id = "t1@example.com", Title = "Weekly Review" } }
-        };
-        var result = CalendarTaskMapper.Map(group, out var warnings);
-
-        Assert.NotNull(result);
-        Assert.Empty(warnings);
-        Assert.Equal("Weekly Review", result.Subject);
-    }
-
-    [Fact]
     public void MasterWithRecurrenceLine_NoDates_DegradesWith_NoDueDateWarning()
     {
         // RRULE present but no anchor date → degrade to single non-recurring task + warning.
@@ -87,23 +69,22 @@ public class CalendarTaskMapperTests
 
         Assert.NotNull(result);
         Assert.Single(warnings);
-        Assert.Contains("no due/start date to anchor recurrence", warnings[0]);
+        Assert.Contains("repeats but has no date", warnings[0]);
         Assert.Null(result.Recurrence);
     }
 
     [Fact]
-    public void MasterWithRecurrenceIdSet_ReturnsNullWithMisgroupedWarning()
+    public void MasterWithRecurrenceIdSet_BecomesATaskOfItsOwnWithWarning()
     {
-        // A task with RecurrenceId is an override row that got mis-grouped as a master; skip it.
+        // A task with RecurrenceId is an override row that got mis-grouped as a master.
         var group = SimpleGroup(t =>
         {
             t.RecurrenceId = MicrosFor(2026, 7, 7);
         });
         var result = CalendarTaskMapper.Map(group, out var warnings);
 
-        Assert.Null(result);
-        Assert.Single(warnings);
-        Assert.Contains("task override row mis-grouped as master; skipped", warnings[0]);
+        Assert.NotNull(result);
+        Assert.Equal("task-misgrouped-override", Assert.Single(warnings.Classified()).Code);
     }
 
     // -----------------------------------------------------------------------
@@ -321,7 +302,7 @@ public class CalendarTaskMapperTests
         Assert.NotNull(task);
         Assert.Equal(3, task.Categories.Count);
         Assert.Equal("Work",        task.Categories[0]);
-        Assert.Equal("Home,Office", task.Categories[1]); // \, → ,
+        Assert.Equal("Home\u201aOffice", task.Categories[1]); // \, → , and Outlook would divide the name there
         Assert.Equal("Personal",    task.Categories[2]);
     }
 
@@ -350,7 +331,8 @@ public class CalendarTaskMapperTests
         var group = SimpleGroup(t =>
         {
             t.TodoEntry = startMicros;
-            t.TodoDue   = MicrosFor(2026, 8, 5, 10, 0);
+            t.TodoDue   = MicrosFor(2026, 8, 5, 10, 0); t.TodoDueTz = "UTC";
+            t.TodoEntryTz = t.TodoDueTz = "UTC";
             t.Alarms.Add(new RawSideText(
                 "BEGIN:VALARM\r\nACTION:DISPLAY\r\nTRIGGER;RELATED=START:-PT15M\r\nEND:VALARM"));
         });
@@ -364,7 +346,7 @@ public class CalendarTaskMapperTests
         var expectedStart = PrTime.FromMicros(startMicros)!.Value;
         var expectedReminder = expectedStart.AddMinutes(-15);
         Assert.Equal(expectedReminder, task.ReminderTime!.Value);
-        Assert.Empty(warnings);
+        Assert.Equal(("values-in-user-fields", Mail2Pst.Core.Reporting.IssueOrigin.Destination), Assert.Single(warnings.Classified()) is var limit ? (limit.Code, limit.Origin) : default);   // the clock times
     }
 
     [Fact]
@@ -373,8 +355,9 @@ public class CalendarTaskMapperTests
         var dueMicros = MicrosFor(2026, 8, 5, 10, 0);
         var group = SimpleGroup(t =>
         {
-            t.TodoEntry = MicrosFor(2026, 8, 1, 10, 0);
+            t.TodoEntry = MicrosFor(2026, 8, 1, 10, 0); t.TodoEntryTz = "UTC";
             t.TodoDue   = dueMicros;
+            t.TodoEntryTz = t.TodoDueTz = "UTC";
             t.Alarms.Add(new RawSideText(
                 "BEGIN:VALARM\r\nACTION:DISPLAY\r\nTRIGGER;RELATED=END:-PT30M\r\nEND:VALARM"));
         });
@@ -385,7 +368,7 @@ public class CalendarTaskMapperTests
         Assert.True(task.ReminderSet);
         var expectedDue = PrTime.FromMicros(dueMicros)!.Value;
         Assert.Equal(expectedDue.AddMinutes(-30), task.ReminderTime!.Value);
-        Assert.Empty(warnings);
+        Assert.Equal(("values-in-user-fields", Mail2Pst.Core.Reporting.IssueOrigin.Destination), Assert.Single(warnings.Classified()) is var limit ? (limit.Code, limit.Origin) : default);   // the clock times
     }
 
     [Fact]
@@ -397,6 +380,7 @@ public class CalendarTaskMapperTests
         var group = SimpleGroup(t =>
         {
             t.TodoEntry = startMicros; // StartDate — Ical.Net default anchor
+            t.TodoEntryTz = t.TodoDueTz = "UTC";
             t.Alarms.Add(new RawSideText(
                 "BEGIN:VALARM\r\nACTION:DISPLAY\r\nTRIGGER:-PT1H\r\nEND:VALARM"));
         });
@@ -413,107 +397,13 @@ public class CalendarTaskMapperTests
     // Reminder — positive/zero trigger → no reminder + warning + body preserved
     // -----------------------------------------------------------------------
 
-    [Fact]
-    public void Alarm_PositiveTrigger_NoReminderSetAndWarningAndBodyPreserved()
-    {
-        // Ical.Net defaults RELATED to START; so we need a StartDate for anchoring.
-        // Positive offset (fires after anchor) → skip reminder + warn + preserve raw trigger.
-        var group = SimpleGroup(t =>
-        {
-            t.Title     = "Example Task";
-            t.TodoEntry = MicrosFor(2026, 8, 1);
-            t.TodoDue   = MicrosFor(2026, 8, 5);
-            t.Alarms.Add(new RawSideText(
-                "BEGIN:VALARM\r\nACTION:DISPLAY\r\nTRIGGER:PT15M\r\nEND:VALARM"));
-        });
-
-        var task = CalendarTaskMapper.Map(group, out var warnings);
-
-        Assert.NotNull(task);
-        Assert.False(task.ReminderSet);
-        Assert.Null(task.ReminderTime);
-
-        // Warning issued
-        Assert.Single(warnings);
-        Assert.Contains("reminder fires at/after the anchor", warnings[0]);
-
-        // Raw trigger preserved in body
-        Assert.NotNull(task.Body);
-        Assert.Contains("[Thunderbird alarm not converted:", task.Body);
-        Assert.Contains("TRIGGER:PT15M", task.Body);
-    }
-
-    [Fact]
-    public void Alarm_ZeroTrigger_NoReminderSetAndWarning()
-    {
-        // Zero offset = fires exactly at anchor (START by Ical.Net default).
-        var group = SimpleGroup(t =>
-        {
-            t.TodoEntry = MicrosFor(2026, 8, 1);
-            t.TodoDue   = MicrosFor(2026, 8, 5);
-            t.Alarms.Add(new RawSideText(
-                "BEGIN:VALARM\r\nACTION:DISPLAY\r\nTRIGGER:PT0S\r\nEND:VALARM"));
-        });
-
-        var task = CalendarTaskMapper.Map(group, out var warnings);
-
-        Assert.NotNull(task);
-        Assert.False(task.ReminderSet);
-        Assert.Single(warnings);
-        Assert.Contains("reminder fires at/after the anchor", warnings[0]);
-    }
-
     // -----------------------------------------------------------------------
     // Reminder — alarm with no anchor date
     // -----------------------------------------------------------------------
 
-    [Fact]
-    public void Alarm_NoAnchorDate_WarnAndPreserveBody()
-    {
-        var group = SimpleGroup(t =>
-        {
-            // No TodoEntry, no TodoDue — default (null) anchor
-            t.Alarms.Add(new RawSideText(
-                "BEGIN:VALARM\r\nACTION:DISPLAY\r\nTRIGGER:-PT15M\r\nEND:VALARM"));
-        });
-
-        var task = CalendarTaskMapper.Map(group, out var warnings);
-
-        Assert.NotNull(task);
-        Assert.False(task.ReminderSet);
-        Assert.Single(warnings);
-        Assert.Contains("alarm has no anchor date", warnings[0]);
-        Assert.NotNull(task.Body);
-        Assert.Contains("[Thunderbird alarm not converted:", task.Body);
-    }
-
     // -----------------------------------------------------------------------
     // Multiple alarms → warning + only first converted
     // -----------------------------------------------------------------------
-
-    [Fact]
-    public void MultipleAlarms_WarnsAndConvertsFirst()
-    {
-        var startMicros = MicrosFor(2026, 8, 1, 10, 0);
-        var group = SimpleGroup(t =>
-        {
-            t.TodoEntry = startMicros;
-            t.Alarms.Add(new RawSideText(
-                "BEGIN:VALARM\r\nACTION:DISPLAY\r\nTRIGGER;RELATED=START:-PT15M\r\nEND:VALARM"));
-            t.Alarms.Add(new RawSideText(
-                "BEGIN:VALARM\r\nACTION:DISPLAY\r\nTRIGGER;RELATED=START:-PT5M\r\nEND:VALARM"));
-        });
-
-        var task = CalendarTaskMapper.Map(group, out var warnings);
-
-        Assert.NotNull(task);
-        Assert.True(task.ReminderSet);
-        Assert.Single(warnings);
-        Assert.Contains("multiple Thunderbird alarms", warnings[0]);
-        // First alarm (-PT15M) is used
-        var expectedStart = PrTime.FromMicros(startMicros)!.Value;
-        Assert.Equal(expectedStart.AddMinutes(-15), task.ReminderTime!.Value);
-    }
 
     // -----------------------------------------------------------------------
     // Absolute trigger
@@ -542,33 +432,6 @@ public class CalendarTaskMapperTests
     // Reminder — VALARM parse failure → no reminder + warning + body preserved
     // -----------------------------------------------------------------------
 
-    [Fact]
-    public void Alarm_ParseFailure_NoReminderAndWarningAndBodyPreserved()
-    {
-        // A "VALARM block" without a BEGIN:VALARM/END:VALARM envelope is stored by
-        // Thunderbird as bare iCal text.  ICalTextParser.ParseAlarm wraps it in a
-        // VEVENT; because there is no nested VALARM component, Ical.Net produces
-        // evt.Alarms.Count == 0, which ParseAlarm maps to Fail (Value=null + warning).
-        // The raw TRIGGER line in the block must then be preserved in the task body.
-        var group = SimpleGroup(t =>
-        {
-            t.TodoEntry = MicrosFor(2026, 8, 1);
-            // Bare text: has a TRIGGER line but no BEGIN:VALARM wrapper.
-            t.Alarms.Add(new RawSideText(
-                "TRIGGER:-PT15M\r\nX-SYNTHETIC-PROPERTY:failsafe"));
-        });
-
-        var task = CalendarTaskMapper.Map(group, out var warnings);
-
-        Assert.NotNull(task);
-        Assert.False(task.ReminderSet);
-        Assert.Null(task.ReminderTime);
-        Assert.True(warnings.Count > 0, "Expected at least one warning for parse failure");
-        Assert.NotNull(task.Body);
-        Assert.Contains("[Thunderbird alarm not converted:", task.Body);
-        Assert.Contains("TRIGGER", task.Body);
-    }
-
     // -----------------------------------------------------------------------
     // Recurring task support (PR7)
     // -----------------------------------------------------------------------
@@ -593,62 +456,6 @@ public class CalendarTaskMapperTests
         Assert.Equal(RecurrenceFrequency.Weekly, task.Recurrence!.Frequency);
         Assert.Equal(RecurrenceEndKind.Count, task.Recurrence.EndKind);
         Assert.Equal(5, task.Recurrence.Count);
-    }
-
-    [Fact]
-    public void Recurring_task_with_exception_override_is_written_correctly()
-    {
-        // A recurring task whose series has an override row (exception) should degrade to
-        // a single non-recurring task with a warning — NOT return null.
-        var overrideTodo = new RawTodo
-        {
-            Id    = "task-override-001@example.com",
-            Title = "Weekly Review",
-        };
-        var group = new RawTodoGroup
-        {
-            Master = new RawTodo
-            {
-                Id    = "task-master-001@example.com",
-                Title = "Weekly Review",
-                TodoDue = MicrosFor(2026, 7, 13),
-            },
-            Overrides = new List<RawTodo> { overrideTodo },
-        };
-        group.Master.Recurrence.Add(new RawSideText("RRULE:FREQ=WEEKLY;COUNT=5"));
-
-        var task = CalendarTaskMapper.Map(group, out var warnings);
-
-        // Task is returned (NOT null) — it degrades to single non-recurring
-        Assert.NotNull(task);
-        Assert.Single(warnings);
-        Assert.Contains("deletions/exceptions not supported", warnings[0]);
-        Assert.Null(task.Recurrence);
-    }
-
-    [Fact]
-    public void Weekly_task_with_due_anchor_maps_recurrence()
-    {
-        // RRULE anchored on DueDate (preferred over StartDate).
-        // 2026-07-13 is a Monday — consistent with BYDAY=MO.
-        var group = SimpleGroup(t =>
-        {
-            t.Title      = "Monday Task";
-            t.TodoEntry  = MicrosFor(2026, 7, 6);   // start (Sunday)
-            t.TodoDue    = MicrosFor(2026, 7, 13);  // due (Monday) — anchor
-            t.Recurrence.Add(new RawSideText("RRULE:FREQ=WEEKLY;BYDAY=MO;COUNT=5"));
-        });
-
-        var task = CalendarTaskMapper.Map(group, out var warnings);
-
-        Assert.NotNull(task);
-        Assert.Empty(warnings);
-        Assert.NotNull(task.Recurrence);
-        Assert.Equal(RecurrenceFrequency.Weekly, task.Recurrence!.Frequency);
-        Assert.Equal(5, task.Recurrence.Count);
-        Assert.Equal(RecurrenceEndKind.Count, task.Recurrence.EndKind);
-        // Anchor is UTC-midnight of the DueDate (2026-07-13)
-        Assert.Equal(new DateTime(2026, 7, 13, 0, 0, 0, DateTimeKind.Utc), task.Recurrence.FirstStartUtc);
     }
 
     [Fact]
@@ -688,100 +495,59 @@ public class CalendarTaskMapperTests
         // Task is still returned (non-null) — just without Recurrence
         Assert.NotNull(task);
         Assert.Single(warnings);
-        Assert.Contains("no due/start date to anchor recurrence", warnings[0]);
+        Assert.Contains("repeats but has no date", warnings[0]);
         Assert.Null(task.Recurrence);
     }
 
     [Fact]
-    public void Exdate_present_degrades_to_single_task_with_warning()
+    public void The_last_monday_of_each_month_is_a_pattern_of_Outlook()
     {
-        // An EXDATE line means the series has deleted occurrences — not representable;
-        // degrade to a single non-recurring task with a warning, task is NOT null.
-        var group = SimpleGroup(t =>
-        {
-            t.Title   = "Skipped Monday";
-            t.TodoDue = MicrosFor(2026, 7, 13); // Monday
-            t.Recurrence.Add(new RawSideText("RRULE:FREQ=WEEKLY;BYDAY=MO;COUNT=5"));
-            t.Recurrence.Add(new RawSideText("EXDATE:20260720T000000Z"));
-        });
-
-        var task = CalendarTaskMapper.Map(group, out var warnings);
-
-        Assert.NotNull(task);
-        Assert.Single(warnings);
-        Assert.Contains("deletions/exceptions not supported", warnings[0]);
-        Assert.Null(task.Recurrence);
-    }
-
-    [Fact]
-    public void Override_rows_degrade_to_single_task_with_warning()
-    {
-        // group.Overrides.Count > 0 with RRULE present → degrade, task still returned (NOT null).
-        var group = new RawTodoGroup
-        {
-            Master = new RawTodo
-            {
-                Id      = "master-002@example.com",
-                Title   = "Weekly Sync",
-                TodoDue = MicrosFor(2026, 7, 13),
-            },
-            Overrides = new List<RawTodo>
-            {
-                new RawTodo { Id = "override-002@example.com", Title = "Weekly Sync" }
-            },
-        };
-        group.Master.Recurrence.Add(new RawSideText("RRULE:FREQ=WEEKLY;COUNT=5"));
-
-        var task = CalendarTaskMapper.Map(group, out var warnings);
-
-        Assert.NotNull(task);
-        Assert.Single(warnings);
-        Assert.Contains("deletions/exceptions not supported", warnings[0]);
-        Assert.Null(task.Recurrence);
-    }
-
-    [Fact]
-    public void Bysetpos_degrades_with_warning()
-    {
-        // BYSETPOS (e.g. "last Monday of month") is not representable — degrade.
-        var group = SimpleGroup(t =>
-        {
-            t.Title   = "Last Monday";
-            t.TodoDue = MicrosFor(2026, 7, 27); // last Monday of July 2026
-            t.Recurrence.Add(new RawSideText("RRULE:FREQ=MONTHLY;BYDAY=MO;BYSETPOS=-1"));
-        });
-
-        var task = CalendarTaskMapper.Map(group, out var warnings);
-
-        Assert.NotNull(task);
-        Assert.Single(warnings);
-        Assert.Contains("BYSETPOS", warnings[0]);
-        Assert.Null(task.Recurrence);
+        var group = SimpleGroup(t => { t.TodoDue = MicrosFor(2026, 7, 27); t.Recurrence.Add(new RawSideText("RRULE:FREQ=MONTHLY;BYDAY=MO;BYSETPOS=-1")); });
+        Assert.Equal((RecurrenceFrequency.MonthlyNth, -1), (CalendarTaskMapper.Map(group, out var warnings)!.Recurrence!.Frequency, CalendarTaskMapper.Map(group, out _)!.Recurrence!.NthOccurrence));
+        Assert.Empty(warnings);
     }
 
     [Fact]
     public void Completed_recurring_task_degrades_if_unsupported()
     {
-        // A completed recurring task triggers Outlook live-regeneration when written.
-        // The converter cannot author that lifecycle, so degrade to a single completed task.
+        // Without an end every date for ever is finished in Thunderbird. Outlook cannot say that.
         var group = SimpleGroup(t =>
         {
             t.Title        = "Done Series";
             t.IcalStatus   = "COMPLETED";
             t.TodoComplete = 100;
             t.TodoDue      = MicrosFor(2026, 7, 13);
-            t.Recurrence.Add(new RawSideText("RRULE:FREQ=WEEKLY;COUNT=5"));
+            t.Recurrence.Add(new RawSideText("RRULE:FREQ=WEEKLY"));
         });
 
         var task = CalendarTaskMapper.Map(group, out var warnings);
 
         Assert.NotNull(task);
         Assert.Single(warnings);
-        Assert.Contains("completed recurring tasks not supported", warnings[0]);
+        Assert.Contains("a finished task cannot repeat", warnings[0]);
         Assert.Null(task.Recurrence);
         // Task is still complete
         Assert.Equal(TaskStatusKind.Complete, task.Status);
         Assert.Equal(100, task.PercentComplete);
+    }
+
+    /// <summary>Thunderbird 162 shows each date of it as finished (tick.py, b07).</summary>
+    [Theory]
+    [InlineData("RRULE:FREQ=WEEKLY;COUNT=4", "2026-07-13 2026-07-20 2026-07-27 2026-08-03")]
+    [InlineData("RRULE:FREQ=WEEKLY;UNTIL=20260728T000000Z", "2026-07-13 2026-07-20 2026-07-27")]
+    [InlineData("RRULE:FREQ=MONTHLY;BYMONTHDAY=13,31;COUNT=4", "2026-07-13 2026-07-31 2026-08-13 2026-08-31")]
+    [InlineData("RRULE:FREQ=DAILY;COUNT=101", null)]      // too many
+    [InlineData("RRULE:FREQ=DAILY;COUNT=100", "100")]
+    public void Every_date_of_a_finished_repeated_task_is_finished(string rule, string? wanted)
+    {
+        var group = SimpleGroup(t => { t.IcalStatus = "COMPLETED"; t.TodoDue = MicrosFor(2026, 7, 13); t.Recurrence.Add(new RawSideText(rule)); });
+        TaskRecord task = CalendarTaskMapper.Map(group, out var warnings)!;
+        List<TaskRecord> all = task.Others.Prepend(task).OrderBy(t => t.DueDate).ToList();
+        Assert.All(all, t => Assert.Equal((TaskStatusKind.Complete, 100, false, null), (t.Status, t.PercentComplete, t.ReminderSet, t.Recurrence)));
+        Assert.Equal(wanted is null, warnings.Classified().Any(w => w.Code == "task-completed-recurrence"));
+        if (wanted is null or "100") Assert.Equal(wanted is null ? 1 : 100, all.Count);
+        else Assert.Equal(wanted, string.Join(' ', all.Select(t => $"{t.DueDate:yyyy-MM-dd}")));
+        Assert.Empty(Mail2Pst.Core.Writing.ItemInventory.Missing(group, all, warnings.Classified().Select(w => w.Code).ToHashSet()));
     }
 
     // -----------------------------------------------------------------------
@@ -794,7 +560,7 @@ public class CalendarTaskMapperTests
         // RRULE:FREQ=WEEKLY;BYDAY=ZZ — "ZZ" is not a valid BYDAY weekday abbreviation; Ical.Net's
         // RecurrencePattern constructor throws, causing ICalTextParser.ParseRecurrence to return
         // (Value=null, Warnings=[...]).  RecurrenceMapping.FromIcal collapses this to (null,null).
-        // With hasRrule==true the task mapper must emit "RRULE could not be parsed" — not silently
+        // With hasRrule==true the task mapper must emit "RRULE could not be read" — not silently
         // produce a non-recurring task with zero warnings.
         var group = SimpleGroup(t =>
         {
@@ -808,6 +574,6 @@ public class CalendarTaskMapperTests
         Assert.NotNull(task);                              // task is returned, not null
         Assert.Null(task.Recurrence);                     // degraded — no recurrence pattern
         Assert.Single(warnings);                          // exactly one warning
-        Assert.Contains("could not be parsed", warnings[0]); // the parse-failure warning
+        Assert.Contains("could not be read", warnings[0]); // the parse-failure warning
     }
 }

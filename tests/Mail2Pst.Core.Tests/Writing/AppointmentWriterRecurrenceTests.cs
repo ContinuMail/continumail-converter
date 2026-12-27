@@ -91,11 +91,9 @@ public class AppointmentWriterRecurrenceTests
             DaysOfWeek          = new[] { DayOfWeek.Monday, DayOfWeek.Wednesday },
             EndKind             = RecurrenceEndKind.Count,
             Count               = 6,
-            LastInstanceStartUtc = new DateTime(2026, 7, 20, 1, 0, 0, DateTimeKind.Utc),
+            LastDay = new DateTime(2026, 7, 20),
             FirstStartUtc       = new DateTime(2026, 7, 1, 1, 0, 0, DateTimeKind.Utc),
             FirstStartLocal     = new DateTime(2026, 7, 1, 1, 0, 0, DateTimeKind.Utc),
-            TimeZone            = TimeZoneInfo.Utc,
-            OriginatingTimeZoneId = "UTC",
         },
     };
 
@@ -115,7 +113,6 @@ public class AppointmentWriterRecurrenceTests
             EndKind               = RecurrenceEndKind.NoEnd,
             FirstStartUtc         = new DateTime(2026, 7, 1, 1, 0, 0, DateTimeKind.Utc),
             FirstStartLocal       = new DateTime(2026, 7, 1, 8, 0, 0), // UTC+7
-            OriginatingTimeZoneId = "Asia/Bangkok",
         },
     };
 
@@ -183,7 +180,6 @@ public class AppointmentWriterRecurrenceTests
                 EndKind               = RecurrenceEndKind.NoEnd,
                 FirstStartUtc         = startUtc,                          // .Day == 30 (UTC)
                 FirstStartLocal       = new DateTime(2026, 7, 1, 0, 0, 0), // .Day == 1 (local)
-                OriginatingTimeZoneId = "Asia/Bangkok",
             },
         };
 
@@ -291,11 +287,9 @@ public class AppointmentWriterRecurrenceTests
                 DaysOfWeek            = new[] { DayOfWeek.Wednesday },
                 EndKind               = RecurrenceEndKind.Count,
                 Count                 = 6,
-                LastInstanceStartUtc  = new DateTime(2026, 8, 5, 13, 0, 0, DateTimeKind.Utc),
+                LastDay  = new DateTime(2026, 8, 5),
                 FirstStartUtc         = new DateTime(2026, 7, 1, 13, 0, 0, DateTimeKind.Utc),
                 FirstStartLocal       = new DateTime(2026, 7, 1, 9, 0, 0),
-                TimeZone              = winZone,
-                OriginatingTimeZoneId = "America/New_York",
             },
         };
 
@@ -333,11 +327,9 @@ public class AppointmentWriterRecurrenceTests
                 DaysOfWeek            = Array.Empty<DayOfWeek>(),
                 EndKind               = RecurrenceEndKind.Count,
                 Count                 = 5,
-                LastInstanceStartUtc  = new DateTime(2026, 8, 31, 9, 0, 0, DateTimeKind.Utc), // Jan,Mar,May,Jul,Aug
+                LastDay  = new DateTime(2026, 8, 31), // Jan,Mar,May,Jul,Aug
                 FirstStartUtc         = new DateTime(2026, 1, 31, 9, 0, 0, DateTimeKind.Utc),
                 FirstStartLocal       = new DateTime(2026, 1, 31, 9, 0, 0),
-                TimeZone              = TimeZoneInfo.Utc,
-                OriginatingTimeZoneId = "UTC",
             },
         };
         var (_, blob, _) = WriteAndReadAppointment(rec);
@@ -368,11 +360,9 @@ public class AppointmentWriterRecurrenceTests
                 DaysOfWeek            = Array.Empty<DayOfWeek>(),   // empty mask
                 EndKind               = RecurrenceEndKind.Count,
                 Count                 = 3,
-                LastInstanceStartUtc  = new DateTime(2026, 7, 15, 1, 0, 0, DateTimeKind.Utc),
+                LastDay  = new DateTime(2026, 7, 15),
                 FirstStartUtc         = start,
                 FirstStartLocal       = start,
-                TimeZone              = TimeZoneInfo.Utc,
-                OriginatingTimeZoneId = "UTC",
             },
         };
         var (_, _, appt) = WriteAndReadAppointment(rec);
@@ -427,8 +417,6 @@ public class AppointmentWriterRecurrenceTests
                 EndKind               = RecurrenceEndKind.NoEnd,
                 FirstStartUtc         = start,
                 FirstStartLocal       = start,
-                TimeZone              = TimeZoneInfo.Utc,
-                OriginatingTimeZoneId = "UTC",
             },
         };
         var (_, blob, appt) = WriteAndReadAppointment(rec);
@@ -489,7 +477,7 @@ public class AppointmentWriterRecurrenceTests
             OriginalInstance = new RecurrenceInstanceId(new DateTime(2026,7,8,1,0,0,DateTimeKind.Utc),
                 new DateTime(2026,7,8,8,0,0,DateTimeKind.Unspecified), "UTC", false),
             NewStartUtc = new(2026,7,8,7,0,0,DateTimeKind.Utc), NewEndUtc = new(2026,7,8,7,30,0,DateTimeKind.Utc),
-            Subject = "Standup MOVED", ChangeFlags = AppointmentExceptionChangeFlags.Subject | AppointmentExceptionChangeFlags.StartEnd } };
+            Subject = "Standup MOVED" } };
         var (_, blob, _) = WriteAndReadAppointment(rec);
         var s = AppointmentRecurrencePatternStructure.GetRecurrencePatternStructure(blob!);
         Assert.Single(s.ExceptionList);
@@ -516,12 +504,12 @@ public class AppointmentWriterRecurrenceTests
                 OriginalInstance = new RecurrenceInstanceId(new DateTime(2026,7,15,1,0,0,DateTimeKind.Utc),
                     new DateTime(2026,7,15,1,0,0,DateTimeKind.Unspecified), "UTC", false),
                 NewStartUtc = new(2026,7,15,7,0,0,DateTimeKind.Utc), NewEndUtc = new(2026,7,15,7,30,0,DateTimeKind.Utc),
-                Subject = "Later moved", ChangeFlags = AppointmentExceptionChangeFlags.Subject | AppointmentExceptionChangeFlags.StartEnd },
+                Subject = "Later moved" },
             new AppointmentException {
                 OriginalInstance = new RecurrenceInstanceId(new DateTime(2026,7,8,1,0,0,DateTimeKind.Utc),
                     new DateTime(2026,7,8,1,0,0,DateTimeKind.Unspecified), "UTC", false),
                 NewStartUtc = new(2026,7,8,7,0,0,DateTimeKind.Utc), NewEndUtc = new(2026,7,8,7,30,0,DateTimeKind.Utc),
-                Subject = "Earlier moved", ChangeFlags = AppointmentExceptionChangeFlags.Subject | AppointmentExceptionChangeFlags.StartEnd },
+                Subject = "Earlier moved" },
         };
 
         var (_, blob, _) = WriteAndReadAppointment(rec);
@@ -550,8 +538,7 @@ public class AppointmentWriterRecurrenceTests
             OriginalInstance = new RecurrenceInstanceId(new DateTime(2026,7,8,1,0,0,DateTimeKind.Utc),
                 new DateTime(2026,7,8,1,0,0,DateTimeKind.Unspecified), "UTC", false),
             NewStartUtc = new(2026,7,8,7,0,0,DateTimeKind.Utc), NewEndUtc = new(2026,7,8,7,30,0,DateTimeKind.Utc),
-            Subject = UnicodeSubject,
-            ChangeFlags = AppointmentExceptionChangeFlags.Subject | AppointmentExceptionChangeFlags.StartEnd } };
+            Subject = UnicodeSubject } };
 
         // Read the embedded attachment's Subject while the file is open (GetModifiedInstance accesses
         // the subnode tree, which requires the file handle).
@@ -582,12 +569,12 @@ public class AppointmentWriterRecurrenceTests
                 OriginalInstance = new RecurrenceInstanceId(new DateTime(2026,7,8,1,0,0,DateTimeKind.Utc),
                     new DateTime(2026,7,8,1,0,0,DateTimeKind.Unspecified), "UTC", false),
                 NewStartUtc = new(2026,7,8,7,0,0,DateTimeKind.Utc), NewEndUtc = new(2026,7,8,7,30,0,DateTimeKind.Utc),
-                Subject = "First move", ChangeFlags = AppointmentExceptionChangeFlags.Subject | AppointmentExceptionChangeFlags.StartEnd },
+                Subject = "First move" },
             new AppointmentException {
                 OriginalInstance = new RecurrenceInstanceId(new DateTime(2026,7,8,1,0,0,DateTimeKind.Utc),
                     new DateTime(2026,7,8,1,0,0,DateTimeKind.Unspecified), "UTC", false),
                 NewStartUtc = new(2026,7,8,9,0,0,DateTimeKind.Utc), NewEndUtc = new(2026,7,8,9,30,0,DateTimeKind.Utc),
-                Subject = "Second move (same original day)", ChangeFlags = AppointmentExceptionChangeFlags.Subject | AppointmentExceptionChangeFlags.StartEnd },
+                Subject = "Second move (same original day)" },
         };
 
         var (_, blob, _) = WriteAndReadAppointment(rec);   // must NOT throw InvalidRecurrencePatternException
@@ -664,26 +651,25 @@ public class AppointmentWriterRecurrenceTests
     ///
     /// <para>
     /// <c>RecurringAppointment.StartDTUtc</c> setter (inside <c>SetStartAndDuration</c>) computes
-    /// <c>PidLidClipStart</c> as local-midnight in <c>this.OriginalTimeZone</c>.  Before the fix,
+    /// <c>PidLidClipStart</c> from the day in <c>this.OriginalTimeZone</c>.  Before the fix,
     /// <c>SetOriginalTimeZone</c> was called AFTER <c>SetStartAndDuration</c>, so on a UTC CI host
-    /// <c>ClipStart</c> was midnight-UTC rather than midnight in the event's zone — the wrong date
+    /// <c>ClipStart</c> had the day in UTC rather than the one in the event's zone — the wrong date
     /// for events where start-of-day differs between the event zone and UTC.
     /// </para>
     /// <para>
-    /// Scenario: Bangkok (UTC+7) recurring appointment, <c>StartUtc = 2026-07-01T02:00:00Z</c>
-    /// (= 09:00 Bangkok local).  Bangkok local-midnight = 2026-07-01T00:00:00+07:00 = 2026-06-30T17:00:00Z.
-    /// After the fix <c>ClipStart</c> must be <c>2026-06-30T17:00:00Z</c>;
-    /// before the fix it would be <c>2026-07-01T00:00:00Z</c> on any UTC host.
+    /// Scenario: Bangkok (UTC+7) recurring appointment, <c>StartUtc = 2026-06-30T18:00:00Z</c> (= 01:00 on 1 July in Bangkok).
+    /// MS-OXOCAL 2.2.1.14 wants midnight in the zone of the computer on the date of the first instance. That date is the one of
+    /// the event zone, 1 July, and not 30 June as in UTC. Outlook 16 stores a series of New York and of Santiago the same way.
     /// </para>
     /// </summary>
     [Fact]
-    public void Recurring_Bangkok_ClipStart_is_event_zone_midnight_not_utc_midnight()
+    public void Recurring_Bangkok_ClipStart_is_midnight_here_on_the_day_of_the_event_zone()
     {
         var rec = new AppointmentRecord
         {
             Subject               = "Bangkok ClipStart regression",
-            StartUtc              = new DateTime(2026, 7, 1, 2, 0, 0, DateTimeKind.Utc),  // 09:00 Bangkok
-            EndUtc                = new DateTime(2026, 7, 1, 2, 30, 0, DateTimeKind.Utc),
+            StartUtc              = new DateTime(2026, 6, 30, 18, 0, 0, DateTimeKind.Utc),  // 01:00 Bangkok, 1 July
+            EndUtc                = new DateTime(2026, 6, 30, 18, 30, 0, DateTimeKind.Utc),
             OriginatingTimeZoneId = "Asia/Bangkok",
             Recurrence = new RecurrenceSpec
             {
@@ -691,9 +677,8 @@ public class AppointmentWriterRecurrenceTests
                 Interval              = 1,
                 DaysOfWeek            = Array.Empty<DayOfWeek>(),
                 EndKind               = RecurrenceEndKind.NoEnd,
-                FirstStartUtc         = new DateTime(2026, 7, 1, 2, 0, 0, DateTimeKind.Utc),
-                FirstStartLocal       = new DateTime(2026, 7, 1, 9, 0, 0),   // UTC+7
-                OriginatingTimeZoneId = "Asia/Bangkok",
+                FirstStartUtc         = new DateTime(2026, 6, 30, 18, 0, 0, DateTimeKind.Utc),
+                FirstStartLocal       = new DateTime(2026, 7, 1, 1, 0, 0),   // UTC+7
             },
         };
 
@@ -705,9 +690,7 @@ public class AppointmentWriterRecurrenceTests
         });
 
         Assert.NotNull(clipStart);
-        // Bangkok midnight for the 2026-07-01 event date = 2026-06-30T17:00:00Z.
-        // Before the fix (zone applied AFTER SetStartAndDuration) this would be 2026-07-01T00:00:00Z on a UTC host.
-        Assert.Equal(new DateTime(2026, 6, 30, 17, 0, 0, DateTimeKind.Utc), clipStart!.Value.ToUniversalTime());
+        Assert.Equal(new DateTime(2026, 7, 1), TimeZoneInfo.ConvertTimeFromUtc(clipStart!.Value, TimeZoneInfo.Local));
     }
 
     // -----------------------------------------------------------------------
@@ -810,7 +793,7 @@ public class AppointmentWriterRecurrenceTests
             OriginalInstance = new RecurrenceInstanceId(new DateTime(2026,7,8,1,0,0,DateTimeKind.Utc),
                 new DateTime(2026,7,8,1,0,0,DateTimeKind.Unspecified), "UTC", false),
             NewStartUtc = new(2026,7,8,7,0,0,DateTimeKind.Utc), NewEndUtc = new(2026,7,8,7,30,0,DateTimeKind.Utc),
-            Subject = "Moved despite EXDATE", ChangeFlags = AppointmentExceptionChangeFlags.Subject | AppointmentExceptionChangeFlags.StartEnd } };
+            Subject = "Moved despite EXDATE" } };
 
         var (_, blob, _) = WriteAndReadAppointment(rec);
         var s = AppointmentRecurrencePatternStructure.GetRecurrencePatternStructure(blob!);

@@ -8,58 +8,85 @@ using System.Linq;
 using System.Text;
 using System.Text.RegularExpressions;
 using Mail2Pst.Core.Models;
+using Mail2Pst.Core.Writing;
 
 namespace Mail2Pst.Core.Calendar;
 
-public static class CalendarEventMapper
+public static partial class CalendarEventMapper
 {
     // Mozilla calStorageCalendar flag bits (see calStorageCalendar.sys.mjs CAL_ITEM_FLAG):
     // 1=PRIVATE, 2=HAS_ATTENDEES, 4=HAS_PROPERTIES, 8=EVENT_ALLDAY, 16=HAS_RECURRENCE,
     // 32=HAS_EXCEPTIONS, 64=HAS_ATTACHMENTS, 128=HAS_RELATIONS, 256=HAS_ALARMS.
     // NOTE: HAS_PROPERTIES (4) is set on nearly every real event, so all-day MUST key on bit 8.
     private const int EventAllDay = 8;
+    private const string Floating = "floating";
+    private static readonly System.Threading.AsyncLocal<DateTime?> Fixed = new();
+    /// <summary>A test can set another time for itself.</summary>
+    internal static DateTime UtcNow { get => Fixed.Value ?? Default ?? DateTime.UtcNow; set => Fixed.Value = value; }
+    internal static DateTime? Default { private get; set; }
 
-    public static AppointmentRecord? Map(RawEventGroup group, out IReadOnlyList<string> warnings)
+    /// <summary>The most dates of a series that become appointments because Windows has other rules for the time zone.</summary>
+    private const int MaxMoved = 100;
+    /// <summary>The dates of a series in the next 20 years get a reminder of their own when the clock changes before them, and so do the first 40. Each takes 42 bytes, and a large pattern is divided (<see cref="SeriesSize"/>).</summary>
+    private const int MaxReminders = 40, ReminderYears = 20;
+
+    /// <param name="user">The addresses of the user.</param>
+    public static AppointmentRecord? Map(RawEventGroup group, out IReadOnlyList<string> warnings, IReadOnlySet<string>? user = null)
     {
-        var w = new List<string>();
+        var w = new ForwardWarnings();
         warnings = w;
 
         RawEvent? master = group.Master;
-        string title = master?.Title ?? "";
-
-        // Group-skip rules (order matters)
-        if (master is null)
+        if (master is null && group.Overrides.Count == 0)
         {
-            w.Add("orphan event override (no master) skipped");
+            w.Warn("event-orphan-override", "orphan event override (no master) skipped");
             return null;
         }
-        // Defensive guard: a lone override mis-grouped as master (RECURRENCE-ID set on the master row).
-        // This should not occur after correct grouping, but guard against it defensively.
-        if (master.RecurrenceId is not null)
+        // Changed dates whose series is not there. Each has all that an appointment needs.
+        if (master?.RecurrenceId is not null || master is null)
         {
-            w.Add("event override row mis-grouped as master; skipped");
-            return null;
+            w.Warn(master is null ? "event-orphan-override" : "event-misgrouped-override", "event override without its master became an event of its own");
+            var alone = group.Overrides.Select(o => MapOne(o, o, w, user)).ToList();
+            for (int i = 0; i < alone.Count; i++) alone[i].Mark = alone[i].Mark! with { Date = ItemMark.TimeOf(group.Overrides[i].RecurrenceId, group.Overrides[i].RecurrenceIdTz, alone[i].IsAllDay) };
+            if (master is not null)
+            {
+                alone.Insert(0, MapOne(master, master, w, user));
+                alone[0].Mark = alone[0].Mark! with { Date = ItemMark.TimeOf(master.RecurrenceId, master.RecurrenceIdTz, alone[0].IsAllDay) };
+                alone[0].UserFields = alone[0].UserFields.Concat(CalendarExtras.Rules(master.Recurrence)).ToList();
+            }
+            alone[0].Others = alone.Skip(1).ToList();
+            return alone[0];
         }
 
+        AppointmentRecord whole = MapOne(master, master, w, user);
+        return master.Recurrence.Count > 0 || group.Overrides.Count > 0 ? ApplyRecurrence(whole, master, group, w, user) : whole;
+    }
+
+    /// <summary>One row of the calendar without its repeat rule: an event, a series or one changed date of it.</summary>
+    private static AppointmentRecord MapOne(RawEvent master, RawEvent parent, ForwardWarnings w, IReadOnlySet<string>? user)
+    {
+        string title = master.Title ?? "";
         var appt = new AppointmentRecord
         {
             Subject  = title,
             SourceId = master.Id ?? "",
+            SourceAttachments = master.Attachments,
         };
 
         // All-day flag
-        bool isAllDay = (master.Flags & EventAllDay) != 0;
+        bool isAllDay = ((master.Flags ?? 0) & EventAllDay) != 0;
         appt.IsAllDay = isAllDay;
 
         // Timezone resolution — always resolve from EventStartTz
-        var rz = TimeZoneResolver.Resolve(master.EventStartTz);
+        var rz = TimeZoneResolver.Resolve(master.EventStartTz, PrTime.FromMicros(master.EventStart)?.UtcDateTime);
 
         if (rz.Warning is { } rzWarn)
-            w.Add(rzWarn);
+            w.Warn("timezone-unresolved", rzWarn);
 
         // allDayFloating: an all-day event with no resolvable source zone. Anchored to the machine
         // LOCAL zone (local-midnight-in-UTC), NOT UTC — see the all-day computation below.
         bool allDayFloating = false;
+        string? written = null;   // an end that Outlook cannot have
         TimeZoneInfo? resolvedZone;
         if (rz.Zone != null && !rz.IsFloating)
         {
@@ -72,18 +99,26 @@ public static class CalendarEventMapper
             // carry that zone in the tz blob — this is how Outlook authors an all-day event. UTC would
             // place midnight at the wrong instant for any viewer east of UTC, straddling two calendar
             // days. (The resolver already warned for a bogus id; genuine floating is normal, so silent.)
-            // See docs/research/2026-06-30-thunderbird-calendar-findings.md ("all-day is NOT floating").
             resolvedZone   = TimeZoneInfo.Local;
             appt.TimeZone  = TimeZoneInfo.Local;
             allDayFloating = true;
         }
+        else if (rz.IsFloating)
+        {
+            // Thunderbird shows it at the same clock time everywhere. Outlook has no such time and takes the zone
+            // of the computer, also when it opens an iCalendar file with one.
+            resolvedZone   = TimeZoneInfo.Local;
+            appt.TimeZone  = TimeZoneInfo.Local;
+            w.Warn("event-floating-time", $"event '{title}': has no time zone, so it got the one of this computer", Reporting.IssueOrigin.Destination);
+        }
         else
         {
-            // Timed floating/unresolved — keep UTC instant, no display zone
+            // Timed, unknown zone — keep UTC instant, no display zone
             resolvedZone   = null;
             appt.TimeZone  = null;
-            w.Add($"event '{title}': floating/unresolved timezone — stored as a fixed UTC instant");
+            w.Warn("event-fixed-utc", $"event '{title}': unresolved timezone — stored as a fixed UTC instant");
         }
+        string? unknown = rz is { Zone: null, IsFloating: false } ? master.EventStartTz!.Trim() : null;
 
         // Start / End
         if (isAllDay)
@@ -102,7 +137,7 @@ public static class CalendarEventMapper
                 allDayFloating ? rawUtc.Date : TimeZoneInfo.ConvertTimeFromUtc(rawUtc, tz).Date;
 
             if (startOffset is null)
-                w.Add($"all-day event '{title}': missing start — using sentinel date");
+                w.Warn("event-start-substituted", $"all-day event '{title}': missing start — using sentinel date");
             var startLocalDate = AllDayDate(startOffset?.UtcDateTime ?? default);
 
             // Build local midnight
@@ -110,7 +145,7 @@ public static class CalendarEventMapper
                 startLocalDate.Year, startLocalDate.Month, startLocalDate.Day,
                 0, 0, 0, DateTimeKind.Unspecified);
 
-            appt.StartUtc = TimeZoneInfo.ConvertTimeToUtc(startLocalMidnight, tz);
+            appt.StartUtc = LocalToUtc(startLocalMidnight, tz);
 
             // Compute end local midnight
             DateTime? endLocalMidnight = null;
@@ -129,160 +164,106 @@ public static class CalendarEventMapper
                 var nextLocalMidnight = new DateTime(
                     startLocalDate2.Year, startLocalDate2.Month, startLocalDate2.Day,
                     0, 0, 0, DateTimeKind.Unspecified).AddDays(1);
-                appt.EndUtc = TimeZoneInfo.ConvertTimeToUtc(nextLocalMidnight, tz);
+                appt.EndUtc = LocalToUtc(nextLocalMidnight, tz);
             }
             else
-                appt.EndUtc = TimeZoneInfo.ConvertTimeToUtc(endLocalMidnight.Value, tz);
+                appt.EndUtc = LocalToUtc(endLocalMidnight.Value, tz);
         }
         else
         {
             // Timed events
-            appt.StartUtc = PrTime.FromMicros(master.EventStart)?.UtcDateTime ?? default;
-            appt.EndUtc   = PrTime.FromMicros(master.EventEnd)?.UtcDateTime   ?? appt.StartUtc;
+            appt.StartUtc = Instant(master.EventStart, master.EventStartTz) ?? default;
+            appt.EndUtc   = Instant(master.EventEnd, master.EventEndTz ?? master.EventStartTz) ?? appt.StartUtc;
+            appt.EndTimeZoneId = TimeZoneResolver.Resolve(master.EventEndTz, PrTime.FromMicros(master.EventEnd)?.UtcDateTime).Zone is null ? null : master.EventEndTz;
 
             if (appt.EndUtc < appt.StartUtc)
             {
-                w.Add($"event '{title}': end precedes start — clamped to start");
+                w.Warn("event-end-clamped", $"event '{title}': end precedes start — clamped to start");
+                written = $"{appt.EndUtc:yyyy-MM-dd HH:mm:ss} UTC";
                 appt.EndUtc = appt.StartUtc;
-            }
-            else if (appt.EndUtc == appt.StartUtc)
-            {
-                w.Add($"event '{title}': zero-length event");
             }
         }
 
         // Preserve the originating timezone id verbatim (canonical IANA/Olson or tzone:// id from TB).
         appt.OriginatingTimeZoneId = master.EventStartTz;
 
-        // Apply recurrence (RRULE/EXDATE) and exception overrides when present.
-        if (master.Recurrence.Count > 0 || group.Overrides.Count > 0)
-            ApplyRecurrence(appt, master, group, w);
-
         // Body (DESCRIPTION property)
         appt.Body = PropValue(master, "DESCRIPTION");
 
-        // BodyHtml — ALTREP data:text/html on DESCRIPTION parameter
-        var altrep = master.Parameters.FirstOrDefault(p =>
-            string.Equals(p.Key1, "DESCRIPTION", StringComparison.OrdinalIgnoreCase) &&
-            string.Equals(p.Key2, "ALTREP",      StringComparison.OrdinalIgnoreCase));
-
-        if (altrep?.Value is { } altrepUri &&
-            altrepUri.StartsWith("data:", StringComparison.OrdinalIgnoreCase) &&
-            IcalDataUri.TryDecode(altrepUri, out var altrepMediaType, out var altrepBytes) &&
-            altrepMediaType.StartsWith("text/html", StringComparison.OrdinalIgnoreCase))
-        {
-            appt.BodyHtml = Encoding.UTF8.GetString(altrepBytes);
-        }
+        appt.BodyHtml = CalendarExtras.Html(master.Parameters);
 
         // Location
         appt.Location = PropValue(master, "LOCATION");
 
-        // Categories
-        var cats = PropValue(master, "CATEGORIES");
-        appt.Categories = cats is not null ? SplitCategories(cats) : Array.Empty<string>();
+        var fields = CalendarExtras.Fields(master.Properties, master.Parameters, master.Relations,
+            "DESCRIPTION", "LOCATION", "CATEGORIES", "TRANSP", "CLASS", "STATUS", "PRIORITY", "SEQUENCE", "X-MICROSOFT-DISALLOW-COUNTER", KeptItemValues.Key, MicrosoftLines.Busy, MicrosoftLines.Importance, MicrosoftLines.Version, MicrosoftLines.WholeDay);
+        appt.CreatedUtc = CalendarExtras.Stamp(master.TimeCreated, "Created", fields);
+        appt.ModifiedUtc = CalendarExtras.Stamp(master.LastModified, "Last-Modified", fields);
+        CalendarExtras.KeepLong("Title", appt.Subject, fields);
+        CalendarExtras.KeepLong("Location", appt.Location, fields);
+        appt.Categories = CalendarExtras.Categories(PropValue(master, "CATEGORIES"), fields);
+        CalendarExtras.AttachmentDetails(master.Attachments, fields);
+        CalendarExtras.KeepOther("End", written, fields);
+        CalendarExtras.KeepOther("Time zone", unknown, fields);
+        CalendarExtras.KeepOther("Show time as", PropValue(master, "TRANSP"), fields, "OPAQUE", "TRANSPARENT");
+        CalendarExtras.KeepOther("Other times may be proposed", PropValue(master, "X-MICROSOFT-DISALLOW-COUNTER"), fields, "TRUE", "FALSE");
+        if (master.IcalStatus is { } column) CalendarExtras.KeepOther("Status", PropValue(master, "STATUS"), fields, column);
+        if (master.Privacy is { } privacy) CalendarExtras.KeepOther("Class", PropValue(master, "CLASS"), fields, privacy);
+        if (int.TryParse(PropValue(master, "SEQUENCE"), NumberStyles.None, CultureInfo.InvariantCulture, out int sequence)) appt.Sequence = sequence;
+        else CalendarExtras.KeepOther("Sequence number", PropValue(master, "SEQUENCE"), fields);
+        int? priority = master.Priority ?? CalendarExtras.Number(PropValue(master, "PRIORITY"));
+        CalendarExtras.KeepOther("Priority", PropValue(master, "PRIORITY"), fields, $"{priority}");
+        bool notable = fields.Count > 0;
 
-        // BusyStatus (explicit precedence)
-        // 1. TENTATIVE status → 1 (Tentative)
-        // 2. TRANSP=TRANSPARENT → 0 (Free)
-        // 3. TRANSP=OPAQUE → 2 (Busy) — explicit wins over all-day default
-        // 4. no explicit TRANSP → all-day defaults to 0 (Free); timed defaults to 2 (Busy)
-        var transp = PropValue(master, "TRANSP");
-        if (string.Equals(master.IcalStatus, "TENTATIVE", StringComparison.OrdinalIgnoreCase))
-            appt.BusyStatus = 1;
-        else if (string.Equals(transp, "TRANSPARENT", StringComparison.OrdinalIgnoreCase))
-            appt.BusyStatus = 0;
-        else if (string.Equals(transp, "OPAQUE", StringComparison.OrdinalIgnoreCase))
-            appt.BusyStatus = 2;
-        else
-            appt.BusyStatus = isAllDay ? 0 : 2; // all-day events default to Free; timed events default to Busy
+        // An event without TRANSP blocks its time (RFC 5545, and so does Thunderbird). A tentative one shows as such.
+        bool free = string.Equals(PropValue(master, "TRANSP"), "TRANSPARENT", StringComparison.OrdinalIgnoreCase);
+        string status = (master.IcalStatus ?? PropValue(master, "STATUS") ?? "").ToUpperInvariant();
+        appt.BusyStatus = status == "TENTATIVE" ? 1 : free ? 0 : 2;
+        if (status == "TENTATIVE" && free) { fields.Add(new("Show time as", "Free")); notable = true; }
+        // Said already (event-floating-time). Without this nothing tells a time without a zone from one in the zone of this computer.
+        if (!isAllDay && master.EventStart is not null && rz.IsFloating) fields.Add(new("Time zone", rz.Warning is null ? Floating : master.EventStartTz!.Trim()));
+        if (!isAllDay && master.EventEnd is not null && master.EventEndTz is { } endZone && !rz.IsFloating && TimeZoneResolver.Resolve(endZone) is { IsFloating: true } none) fields.Add(new("Time zone of the end", none.Warning is null ? Floating : endZone.Trim()));
+        if (status == "CONFIRMED") fields.Add(new("Status", "Confirmed"));      // Outlook has no such state and shows nothing else either
+        if (status is not ("" or "TENTATIVE" or "CONFIRMED" or "CANCELLED")) { fields.Add(new("Status", status)); notable = true; }
+        if (status == "CANCELLED")
+        {
+            appt.IsCancelled = true;
+            fields.Add(new("Status", "Cancelled"));
+            appt.Subject = CalendarExtras.CancelledTitle(title);
+            if (appt.Subject != title && !fields.Exists(f => f.Name == "Title")) fields.Add(new("Title", title));
+        }
+        appt.NoCounterProposal = string.Equals(PropValue(master, "X-MICROSOFT-DISALLOW-COUNTER"), "TRUE", StringComparison.OrdinalIgnoreCase);
 
         // Importance from iCal PRIORITY
-        appt.Importance = master.Priority switch
-        {
-            >= 1 and <= 4 => 2, // high
-            >= 6 and <= 9 => 0, // low
-            _             => 1, // normal (5 or null)
-        };
+        appt.Importance = CalendarExtras.Importance(priority, fields);
 
         // Sensitivity from CLASS (Privacy column first, then CLASS property)
         var cls = master.Privacy ?? PropValue(master, "CLASS");
-        appt.Sensitivity = cls?.ToUpperInvariant() switch
+        appt.Sensitivity = CalendarExtras.Sensitivity(cls, fields);
+        notable |= appt.Sensitivity == 2 && fields.Exists(f => f.Name == "Class");
+
+        int before = fields.Count; string? alarm = null;
+        DateTime? snoozed = CalendarExtras.SnoozedTo(parent.Properties, master.RecurrenceId);
+        if (CalendarExtras.Reminder(master.Alarms, appt.StartUtc, appt.EndUtc, PrTime.FromMicros(parent.AlarmLastAck)?.UtcDateTime, snoozed, title, fields, w, $"event '{title}'",
+            isAllDay ? null : master.EventStartTz, isAllDay ? null : master.EventEndTz ?? master.EventStartTz, parent.Recurrence.Count > 0 ? parent.Alarms : null, exact: false, oneDate: master.RecurrenceId is not null) is { } reminder)
         {
-            "PRIVATE"      => 2,
-            "CONFIDENTIAL" => 3,
-            _              => 0,
-        };
-
-        // Reminder — map first VALARM; warn if multiple alarms present
-        if (master.Alarms.Count > 1)
-            w.Add($"event '{title}': multiple Thunderbird alarms — only the first is converted");
-
-        if (master.Alarms.Count > 0)
-        {
-            var rawBlock   = master.Alarms[0].IcalString ?? "";
-            var alarmResult = ICalTextParser.ParseAlarm(rawBlock);
-
-            foreach (var aw in alarmResult.Warnings)
-                w.Add(aw);
-
-            if (alarmResult.Value is { } alarm)
+            (appt.ReminderSet, alarm) = (true, reminder.Text);
+            appt.ReminderDone = !reminder.Pending || appt.IsCancelled;     // Thunderbird does not remind of what was cancelled
+            appt.ReminderLead = appt.StartUtc - reminder.Fire;
+            appt.ReminderMinutesBefore = (int)Math.Round(appt.ReminderLead.TotalMinutes);
+            bool whole = appt.ReminderLead.Ticks % TimeSpan.TicksPerMinute == 0;
+            if (!whole) appt.ReminderSignalUtc = reminder.Fire;      // Outlook counts minutes, but the time itself can have seconds
+            if (appt.ReminderMinutesBefore < 0)
             {
-                if (alarm.AbsoluteTimeUtc is { } absUtc)
-                {
-                    // Absolute trigger — minutes before StartUtc. A trigger at/after start would clamp to
-                    // fire-at-start; drop it with a warning instead (symmetry with the relative path).
-                    double minutesBefore = (appt.StartUtc - absUtc).TotalMinutes;
-                    if (minutesBefore > 0)
-                    {
-                        appt.ReminderSet = true;
-                        appt.ReminderMinutesBefore = (int)Math.Round(minutesBefore);
-                    }
-                    else
-                    {
-                        w.Add($"event '{title}': reminder fires at/after the event start — not converted");
-                        AppendRawTriggerToBody(appt, rawBlock);
-                    }
-                }
-                else if (alarm.RelativeOffset is { } offset)
-                {
-                    // Relative trigger — anchor by Related
-                    DateTime anchor = alarm.Related switch
-                    {
-                        "END"   => appt.EndUtc,
-                        _       => appt.StartUtc, // START or default
-                    };
-
-                    if (offset < TimeSpan.Zero)
-                    {
-                        // Negative offset — fires before the anchor; valid reminder. PidLidReminderDelta is
-                        // minutes-before-START, so an END anchor must be re-expressed relative to start:
-                        // delta = Start − (anchor + offset). For START this is just −offset (unchanged); for
-                        // END on a timed event it can be negative (fires after start, before end) — the
-                        // writer's PidLidReminderSignalTime = Start − delta still lands on the correct instant.
-                        appt.ReminderSet = true;
-                        DateTime signalTime = anchor + offset;
-                        appt.ReminderMinutesBefore = (int)Math.Round((appt.StartUtc - signalTime).TotalMinutes);
-                    }
-                    else
-                    {
-                        // Zero or positive — fires at/after anchor; skip reminder
-                        w.Add($"event '{title}': reminder fires at/after the anchor — not converted");
-                        AppendRawTriggerToBody(appt, rawBlock);
-                    }
-                }
-                else
-                {
-                    // Parsed but no usable trigger (e.g. a VALARM with no TRIGGER line); don't drop silently.
-                    w.Add($"event '{title}': alarm has no usable trigger — not converted");
-                    AppendRawTriggerToBody(appt, rawBlock);
-                }
+                // Outlook has no setting for it, but it keeps the time at which a reminder comes.
+                w.Warn("reminder-after-start", $"event '{title}': reminder comes after the start");
+                appt.ReminderMinutesBefore = 0;
+                appt.ReminderSignalUtc = reminder.Fire;
+                if (whole) fields.Add(new("Reminder", $"{(int)-appt.ReminderLead.TotalMinutes} minutes after the start"));
             }
-            else
-            {
-                // Parse failed; warnings already added above; preserve raw trigger in body.
-                AppendRawTriggerToBody(appt, rawBlock);
-            }
+            if (snoozed > reminder.Fire) appt.ReminderSignalUtc = snoozed;
         }
+        notable |= fields.Count > before;
 
         // --- Attendees (after reminder block, before return) ---
         var attendeeLines = master.Attendees
@@ -293,7 +274,8 @@ public static class CalendarEventMapper
         if (attendeeLines.Count > 0)
         {
             var parsed = ICalTextParser.ParseAttendees(attendeeLines);
-            foreach (var warning in parsed.Warnings) w.Add($"event '{appt.Subject}': {warning}");
+            foreach (var warning in parsed.Warnings.Classified())
+                w.Warn(warning.Code, $"event '{appt.Subject}': {warning.Message}", warning.Origin);
 
             var all = parsed.Value ?? Array.Empty<ParsedAttendee>();
             AppointmentAttendee? organizer = null;
@@ -304,100 +286,84 @@ public static class CalendarEventMapper
 
             // Organizer first (so its email pre-seeds the dedup set). Organizer MAY be display-only (no email);
             // the writer simply omits the organizer recipient row when the email is empty.
-            foreach (ParsedAttendee p in all)
+            if (all.FirstOrDefault(p => p.IsOrganizer) is { } lead && (Named(lead) ?? lead.Email) is { } shown)
             {
-                if (!p.IsOrganizer) continue;
-                string email = (p.Email ?? "").Trim();
-                string display = !string.IsNullOrWhiteSpace(p.CommonName) ? p.CommonName!.Trim() : email;
-                if (display.Length == 0) break;                       // neither name nor email → no usable organizer
-                organizer = new AppointmentAttendee
-                {
-                    DisplayName = display, Email = email,
-                    Kind = AttendeeKind.Required, Response = AttendeeResponse.Organized, IsOrganizer = true,
-                };
-                if (email.Length > 0) seenEmails.Add(email);
-                break;                                                // only one organizer
+                organizer = new AppointmentAttendee { DisplayName = shown, Email = lead.Email ?? "", Kind = AttendeeKind.Required, Response = AttendeeResponse.Organized, IsOrganizer = true };
+                if (lead.Email is not null) seenEmails.Add(lead.Email);
             }
 
-            // Non-organizer attendees: REQUIRE an email (an Outlook recipient row with an empty address is invalid).
+            var details = new List<UserField>();
+            details.AddRange(attendeeLines.Where(l => all.All(p => p.Line != l.Trim())).Select(l => new UserField("Attendee details", l.Trim())));   // unreadable
             foreach (ParsedAttendee p in all)
             {
-                if (p.IsOrganizer) continue;
-                string email = (p.Email ?? "").Trim();
-                if (email.Length == 0)
+                bool leads = organizer is not null && p.Email is not null && organizer.Email.Equals(p.Email, StringComparison.OrdinalIgnoreCase), more = CalendarExtras.SaysMore(p.Line, leads);
+                if (p.IsOrganizer) more |= p.Email is null ? HasAddress(p) : !leads || p.Email != organizer!.Email || organizer.DisplayName != (Named(p) ?? p.Email);
+                else if (p.Email is null)
                 {
-                    w.Add($"event '{appt.Subject}': attendee '{p.CommonName}' has no email — skipped");
-                    continue;
+                    // Outlook 16 shows such a person with the role and the answer, and keeps both when the meeting is saved.
+                    if (Named(p) is { } name) attendees.Add(new() { DisplayName = name, Kind = MapKind(p.Role, p.CuType), Response = MapResponse(p.ParticipationStatus, isOrganizer: false) });
+                    else more |= p.Role is not null || p.ParticipationStatus is not null || p.CuType is not null;
+                    more |= HasAddress(p);
                 }
-                if (!seenEmails.Add(email))                           // case-insensitive dedup (incl. vs the organizer)
+                else
                 {
-                    w.Add($"event '{appt.Subject}': duplicate attendee {email} skipped");
-                    continue;
+                    AppointmentAttendee person = PersonOf(p);
+                    if (seenEmails.Add(p.Email)) attendees.Add(person);       // case-insensitive dedup (incl. vs the organizer)
+                    else
+                    {
+                        if ((leads ? organizer!.AsGuest : attendees.Find(a => a.Email.Equals(p.Email, StringComparison.OrdinalIgnoreCase))) is { } same) same.Again.Add(person);
+                        else if (leads) organizer!.AsGuest = person;
+                        more |= leads ? person.Email != organizer!.Email || (Named(p) ?? organizer.DisplayName) != organizer.DisplayName || person.Kind != AttendeeKind.Required || person.Response is not (AttendeeResponse.None or AttendeeResponse.Accepted)
+                            : attendees.All(a => (a.DisplayName, a.Email, a.Kind, a.Response) != (person.DisplayName, person.Email, person.Kind, person.Response));
+                        w.Warn("attendee-duplicate-omitted", $"event '{appt.Subject}': duplicate attendee {p.Email} skipped", more ? Reporting.IssueOrigin.Destination : Reporting.IssueOrigin.Notice);
+                    }
                 }
-                attendees.Add(new AppointmentAttendee
-                {
-                    DisplayName = !string.IsNullOrWhiteSpace(p.CommonName) ? p.CommonName!.Trim() : email,
-                    Email = email,
-                    Kind = MapKind(p.Role, p.CuType),
-                    Response = MapResponse(p.ParticipationStatus, isOrganizer: false),
-                });
+                if (more) details.Add(new("Attendee details", p.Line));
             }
-
+            fields.AddRange(details);
+            notable |= details.Count > 0;
+            if (ReferenceEquals(master, parent)) notable |= AddLoneOrganizer(fields, organizer, attendees);
             appt.Organizer = organizer;
             appt.Attendees = attendees;
+            // Thunderbird writes it for an event whose guests it has told.
+            appt.InvitationUtc = DateTime.TryParseExact(PropValue(master, "X-MOZ-RECEIVED-DTSTAMP"), "yyyyMMdd'T'HHmmss'Z'", CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out DateTime invited) ? invited : null;
+            appt.WasSent = string.Equals(PropValue(master, "X-MOZ-SEND-INVITATIONS"), "TRUE", StringComparison.OrdinalIgnoreCase);
         }
 
         // --- GlobalObjectId (Exchange-cached events only) ---
         // For Exchange/Owl-cached events the id IS the GlobalObjectId, uppercase-hex-encoded
         // (112 chars = 56 bytes, EDK prefix 040000008200E00074C5B7101A82E008).
         // Mozilla UUIDs and CalDAV UIDs do not match; TryDecode returns false and GlobalObjectId stays null.
-        if (GlobalObjectIdCodec.TryDecode(group.Master?.Id, out var goid, out _))
+        if (GlobalObjectIdCodec.TryDecode(master.Id, out var goid, out _))
             appt.GlobalObjectId = goid;
 
-        // --- Relations (cal_relations side-table: RELATED-TO etc.) ---
-        // Classic Outlook has no native related-appointment surface; preserve raw relation lines
-        // in the body appendix (via CalendarBodyAppendix in AppointmentWriter) + warn once per line.
-        appt.Relations = master.Relations
-            .Select(r => r.IcalString)
-            .Where(s => !string.IsNullOrWhiteSpace(s))
-            .Select(s => s!)
-            .ToList();
-        foreach (var rel in appt.Relations)
-            w.Add($"relation on '{appt.Subject}': preserved (not natively converted)");
-
-        // --- Online-meeting join URL (Teams / Google Meet) ---
-        // Only these two provider X-props trigger URL preservation; ordinary URLs in
-        // DESCRIPTION or LOCATION are not promoted (no over-promotion rule).
-        var joinUrl =
-            PropValue(master, "X-MICROSOFT-SKYPETEAMSMEETINGURL") ??
-            PropValue(master, "X-GOOGLE-CONFERENCE");
-
-        if (joinUrl is { Length: > 0 })
+        MeetingOwner.Tell(appt, user ?? new HashSet<string>());
+        if (appt.IsCancelled) w.Warn("event-cancelled", $"event '{title}': was cancelled");
+        int withoutKept = fields.Count;
+        List<string> lines = MicrosoftLines.Take(appt, master.Properties, status, priority, fields);
+        // The way back must not make a state of a line that the source does not have.
+        if (status == "TENTATIVE") lines.Add("STATUS:TENTATIVE");
+        KeptItemValues.Take(appt, master, parent == master ? null : parent, PropValue(master, "TRANSP"), cls, fields);
+        notable |= fields.Count > withoutKept;
+        appt.UserFields = fields;
+        static string? Name(string? zone) => zone?.StartsWith("BEGIN:", StringComparison.OrdinalIgnoreCase) == true ? null : zone;     // the item has the rules themselves
+        appt.Mark = new()
         {
-            // Plain body: append if the URL is not already present in Body or Location.
-            bool inBody     = appt.Body     is { } b && b.Contains(joinUrl, StringComparison.Ordinal);
-            bool inLocation = appt.Location is { } l && l.Contains(joinUrl, StringComparison.Ordinal);
-
-            if (!inBody && !inLocation)
-                appt.Body = (appt.Body ?? "") + $"\nJoin online meeting: {joinUrl}";
-
-            // HTML body: append an anchor block if BodyHtml is present and URL not already there.
-            if (appt.BodyHtml is { Length: > 0 } html &&
-                !html.Contains(joinUrl, StringComparison.Ordinal))
-            {
-                var escapedUrl   = HtmlEscape(joinUrl);
-                var escapedLabel = HtmlEscape($"Join online meeting: {joinUrl}");
-                appt.BodyHtml = html +
-                    $"<p><a href=\"{escapedUrl}\">{escapedLabel}</a></p>";
-            }
-        }
-
+            Uid = master.Id ?? "", Zone = Name(master.EventStartTz), EndZone = Name(master.EventEndTz), SkippedStart = ItemMark.SkippedOf(master.EventStart, master.EventStartTz, isAllDay), SkippedEnd = ItemMark.SkippedOf(master.EventEnd, master.EventEndTz ?? master.EventStartTz, isAllDay), Here = rz.IsFloating || isAllDay ? TimeZoneInfo.Local.Id : null,
+            Answered = PrTime.FromMicros(master.AlarmLastAck ?? parent.AlarmLastAck)?.UtcDateTime, Keys = CalendarExtras.UnclearKeys(master.Properties, master.Parameters),
+            Alarm = alarm, People = attendeeLines.Select(l => IcalParseSupport.UnfoldIcalLines(l).Trim()).ToList(), Said = [.. CalendarExtras.Said(master.Properties, priority, cls), .. lines], Kept = KeptItemValues.Marked(appt.Kept),
+        };
+        if (notable) w.Warn("values-in-user-fields", $"event '{title}': values that Outlook has no field for are in user-defined fields", Reporting.IssueOrigin.Destination);
         return appt;
     }
 
     // ---------------------------------------------------------------------------
     // Attendee mapping helpers
     // ---------------------------------------------------------------------------
+
+    private static string? Named(ParsedAttendee p) => string.IsNullOrWhiteSpace(p.CommonName) ? null : p.CommonName.Trim();
+
+    private static bool HasAddress(ParsedAttendee p) => IcalLine.Parse(p.Line)?.Value.Trim() is { Length: > 0 } value && !value.Equals("mailto:", StringComparison.OrdinalIgnoreCase);
 
     // CUTYPE wins (a room is a resource regardless of ROLE); else ROLE; default Required.
     private static AttendeeKind MapKind(string? role, string? cuType)
@@ -409,6 +375,7 @@ public static class CalendarEventMapper
         return AttendeeKind.Required;
     }
 
+    internal static AppointmentAttendee PersonOf(ParsedAttendee p) => new() { DisplayName = Named(p) ?? p.Email ?? "", Email = p.Email ?? "", Kind = MapKind(p.Role, p.CuType), Response = MapResponse(p.ParticipationStatus, isOrganizer: false) };
     private static AttendeeResponse MapResponse(string? partStat, bool isOrganizer)
     {
         if (isOrganizer) return AttendeeResponse.Organized;
@@ -433,62 +400,28 @@ public static class CalendarEventMapper
         return p?.Value is { } b ? Encoding.UTF8.GetString(b) : null;
     }
 
-    /// <summary>
-    /// Minimal HTML escaping for placing text or a URL attribute value into an HTML fragment.
-    /// Escapes &amp;, &lt;, and &gt; — sufficient for the join-URL anchor appended by the mapper.
-    /// </summary>
-    private static string HtmlEscape(string s) =>
-        s.Replace("&", "&amp;").Replace("<", "&lt;").Replace(">", "&gt;");
-
-    /// <summary>
-    /// Splits a CATEGORIES value on commas that are NOT escaped by a preceding backslash,
-    /// then unescapes each token's \, sequences.  Trims whitespace and drops empty tokens
-    /// and X-MOZ-* prefixed categories.
-    /// </summary>
-    private static IReadOnlyList<string> SplitCategories(string raw)
-    {
-        var parts  = Regex.Split(raw, @"(?<!\\),");
-        var result = new List<string>(parts.Length);
-        foreach (var part in parts)
-        {
-            var cat = part.Replace("\\,", ",").Trim();
-            if (!string.IsNullOrEmpty(cat) &&
-                !cat.StartsWith("X-MOZ-", StringComparison.OrdinalIgnoreCase))
-                result.Add(cat);
-        }
-        return result;
-    }
-
-    /// <summary>
-    /// Extracts the raw TRIGGER line from a VALARM block and appends a
-    /// "not converted" notice to the appointment body.
-    /// </summary>
-    private static void AppendRawTriggerToBody(AppointmentRecord appt, string rawBlock)
-    {
-        string? triggerLine = null;
-        foreach (var line in rawBlock.Split('\n'))
-        {
-            var trimmed = line.TrimEnd('\r').Trim();
-            if (trimmed.StartsWith("TRIGGER", StringComparison.OrdinalIgnoreCase))
-            {
-                triggerLine = trimmed;
-                break;
-            }
-        }
-        if (triggerLine is not null)
-            appt.Body = (appt.Body ?? "") + $"\n[Thunderbird alarm not converted: {triggerLine}]";
-    }
-
     // ---------------------------------------------------------------------------
     // Recurrence helpers
     // ---------------------------------------------------------------------------
 
     /// <summary>
     /// Resolves a timezone id string to a <see cref="TimeZoneInfo"/> using the same
-    /// rules as <see cref="TimeZoneResolver"/>. Falls back to UTC when unresolvable.
+    /// rules as <see cref="TimeZoneResolver"/>. A time without a zone is one of this computer. Falls back to UTC when unresolvable.
     /// </summary>
     private static TimeZoneInfo ResolveZone(string? tzId) =>
-        TimeZoneResolver.Resolve(tzId).Zone ?? TimeZoneInfo.Utc;
+        TimeZoneResolver.Resolve(tzId) is var found && found.Zone is null && found.IsFloating ? TimeZoneInfo.Local : found.Zone ?? TimeZoneInfo.Utc;
+
+    /// <summary>The moment of a stored time. One without a zone is stored as its clock time.</summary>
+    internal static DateTime? Instant(long? micros, string? tz) =>
+        PrTime.FromMicros(micros)?.UtcDateTime is not { } time ? null : TimeZoneResolver.Resolve(tz).IsFloating ? LocalToUtc(time, TimeZoneInfo.Local) : time;
+
+    /// <summary>A clock time that the change to summer time skips is moved forward, as Thunderbird does.</summary>
+    internal static DateTime LocalToUtc(DateTime clock, TimeZoneInfo zone)
+    {
+        clock = DateTime.SpecifyKind(clock, DateTimeKind.Unspecified);
+        if (zone.IsInvalidTime(clock)) return DateTime.SpecifyKind(clock - zone.GetUtcOffset(clock.AddHours(-3)), DateTimeKind.Utc);
+        return TimeZoneInfo.ConvertTimeToUtc(clock, zone);
+    }
 
     /// <summary>
     /// Converts a raw EXDATE date/datetime string to a <see cref="RecurrenceInstanceId"/>.
@@ -498,9 +431,9 @@ public static class CalendarEventMapper
     // Returns null when the value cannot be parsed, so the caller skips that EXDATE with a warning
     // instead of emitting a default(0001-01-01) date that would break the vendored serializer.
     // internal for direct unit testing (via InternalsVisibleTo).
-    internal static RecurrenceInstanceId? ToInstanceId(string value, string? tzId, bool isDateOnly)
+    internal static RecurrenceInstanceId? ToInstanceId(string value, string? tzId, bool isDateOnly, TimeZoneInfo? own = null)
     {
-        var zone = ResolveZone(tzId);
+        var zone = own is not null && own.Id == tzId ? own : ResolveZone(tzId);   // one that only the item knows by this name
         value = value?.Trim() ?? "";   // tolerate whitespace-padded EXDATE tokens
 
         if (isDateOnly)
@@ -510,7 +443,7 @@ public static class CalendarEventMapper
             {
                 var localMidnight = new DateTime(date.Year, date.Month, date.Day,
                     0, 0, 0, DateTimeKind.Unspecified);
-                var utc = TimeZoneInfo.ConvertTimeToUtc(localMidnight, zone);
+                var utc = LocalToUtc(localMidnight, zone);
                 return new RecurrenceInstanceId(utc, localMidnight, tzId, IsDateOnly: true);
             }
             return null;
@@ -536,214 +469,11 @@ public static class CalendarEventMapper
                 {
                     local = new DateTime(parsed.Year, parsed.Month, parsed.Day,
                         parsed.Hour, parsed.Minute, parsed.Second, DateTimeKind.Unspecified);
-                    utc = TimeZoneInfo.ConvertTimeToUtc(local, zone);
+                    utc = LocalToUtc(local, zone);
                 }
                 return new RecurrenceInstanceId(utc, local, tzId, IsDateOnly: false);
             }
             return null;
         }
-    }
-
-    /// <summary>
-    /// Maps a RECURRENCE-ID override <see cref="RawEvent"/> to an <see cref="AppointmentException"/>.
-    /// Returns <c>null</c> when the override has no <c>RECURRENCE-ID</c> (should not happen after
-    /// correct grouping, but guard defensively).
-    /// Emits a warning into <paramref name="w"/> for fields that are not encoded by the writer in
-    /// this release (Body, Reminder, Sensitivity, Categories).
-    /// </summary>
-    private static AppointmentException? ToException(RawEvent o, List<string> w)
-    {
-        if (o.RecurrenceId is null) return null;
-
-        // Resolve the original-instance identity from the override's RECURRENCE-ID micros.
-        var zone    = ResolveZone(o.RecurrenceIdTz);
-        var utc     = PrTime.FromMicros(o.RecurrenceId)?.UtcDateTime ?? default;
-        var localRaw = TimeZoneInfo.ConvertTimeFromUtc(utc, zone);
-        var local   = new DateTime(localRaw.Year, localRaw.Month, localRaw.Day,
-            localRaw.Hour, localRaw.Minute, localRaw.Second, DateTimeKind.Unspecified);
-        var instanceId = new RecurrenceInstanceId(utc, local, o.RecurrenceIdTz, IsDateOnly: false);
-
-        var flags  = AppointmentExceptionChangeFlags.None;
-        string?  subject  = null;
-        string?  location = null;
-        string?  body     = null;
-        int?     busyStatus = null;
-        DateTime? newStart = null;
-        DateTime? newEnd   = null;
-
-        // Subject
-        if (!string.IsNullOrEmpty(o.Title))
-        {
-            subject = o.Title;
-            flags |= AppointmentExceptionChangeFlags.Subject;
-        }
-
-        // StartEnd
-        if (o.EventStart.HasValue || o.EventEnd.HasValue)
-        {
-            newStart = PrTime.FromMicros(o.EventStart)?.UtcDateTime;
-            newEnd   = PrTime.FromMicros(o.EventEnd)?.UtcDateTime;
-            flags |= AppointmentExceptionChangeFlags.StartEnd;
-        }
-
-        // Location
-        byte[]? locVal = o.Properties
-            .FirstOrDefault(p => string.Equals(p.Key, "LOCATION", StringComparison.OrdinalIgnoreCase))?.Value;
-        if (locVal is not null)
-        {
-            location = Encoding.UTF8.GetString(locVal);
-            flags |= AppointmentExceptionChangeFlags.Location;
-        }
-
-        // Body (DESCRIPTION) — stored in model but not encoded by the writer; warn.
-        byte[]? bodyVal = o.Properties
-            .FirstOrDefault(p => string.Equals(p.Key, "DESCRIPTION", StringComparison.OrdinalIgnoreCase))?.Value;
-        if (bodyVal is not null)
-        {
-            body = Encoding.UTF8.GetString(bodyVal);
-            flags |= AppointmentExceptionChangeFlags.Body;
-            w.Add($"exception for '{o.Title}': changed Body not encoded in this version; stored in model only");
-        }
-
-        // BusyStatus (from TENTATIVE status or TRANSP)
-        string? transp = null;
-        byte[]? transpVal = o.Properties
-            .FirstOrDefault(p => string.Equals(p.Key, "TRANSP", StringComparison.OrdinalIgnoreCase))?.Value;
-        if (transpVal is not null) transp = Encoding.UTF8.GetString(transpVal);
-
-        if (string.Equals(o.IcalStatus, "TENTATIVE", StringComparison.OrdinalIgnoreCase))
-        { busyStatus = 1; flags |= AppointmentExceptionChangeFlags.BusyStatus; }
-        else if (string.Equals(transp, "TRANSPARENT", StringComparison.OrdinalIgnoreCase))
-        { busyStatus = 0; flags |= AppointmentExceptionChangeFlags.BusyStatus; }
-        else if (string.Equals(transp, "OPAQUE", StringComparison.OrdinalIgnoreCase))
-        { busyStatus = 2; flags |= AppointmentExceptionChangeFlags.BusyStatus; }
-
-        // Reminder — stored in model but not encoded by the writer; warn.
-        if (o.Alarms.Count > 0)
-        {
-            flags |= AppointmentExceptionChangeFlags.Reminder;
-            w.Add($"exception for '{o.Title}': changed Reminder not encoded in this version; stored in model only");
-        }
-
-        // Sensitivity — stored in model but not encoded by the writer; warn.
-        if (!string.IsNullOrEmpty(o.Privacy))
-        {
-            flags |= AppointmentExceptionChangeFlags.Sensitivity;
-            w.Add($"exception for '{o.Title}': changed Sensitivity not encoded in this version; stored in model only");
-        }
-
-        // Categories — stored in model but not encoded by the writer; warn.
-        byte[]? catsVal = o.Properties
-            .FirstOrDefault(p => string.Equals(p.Key, "CATEGORIES", StringComparison.OrdinalIgnoreCase))?.Value;
-        if (catsVal is not null)
-        {
-            flags |= AppointmentExceptionChangeFlags.Categories;
-            w.Add($"exception for '{o.Title}': changed Categories not encoded in this version; stored in model only");
-        }
-
-        return new AppointmentException
-        {
-            OriginalInstance       = instanceId,
-            NewStartUtc            = newStart,
-            NewEndUtc              = newEnd,
-            Subject                = subject,
-            Location               = location,
-            Body                   = body,
-            BusyStatus             = busyStatus,
-            ChangeFlags            = flags,
-        };
-    }
-
-    /// <summary>
-    /// Applies RRULE/EXDATE recurrence data and override exceptions to <paramref name="appt"/>.
-    /// Degrades to a single occurrence (no <c>Recurrence</c> set) with a warning when the rule
-    /// cannot be faithfully mapped; a degraded result is still returned (never null).
-    /// Spec-building is delegated to <see cref="RecurrenceMapping.FromIcal"/>;
-    /// EXDATE/override mapping (appointment-only concerns) stays here.
-    /// </summary>
-    private static void ApplyRecurrence(
-        AppointmentRecord appt, RawEvent master, RawEventGroup group, List<string> w)
-    {
-        var lines = master.Recurrence
-            .Select(s => s.IcalString)
-            .Where(s => !string.IsNullOrWhiteSpace(s))
-            .Select(s => s!)
-            .ToList();
-
-        // Parse first to emit any parse warnings and to obtain p.ExDates for later use.
-        ParseResult<ParsedRecurrence> pr = ICalTextParser.ParseRecurrence(lines);
-        foreach (var pw in pr.Warnings) w.Add(pw);
-        ParsedRecurrence? p = pr.Value;
-
-        if (p is null)
-        {
-            // No mappable RRULE (parse failure or no RRULE line); event is a single occurrence.
-            if (group.Overrides.Count > 0)
-                w.Add($"recurrence: overrides dropped (no recurrence pattern) for '{appt.Subject}'");
-            return;
-        }
-
-        DateTime firstStartLocal = appt.TimeZone is { } tz0
-            ? TimeZoneInfo.ConvertTimeFromUtc(appt.StartUtc, tz0)
-            : appt.StartUtc;
-
-        var (spec, degradeReason) = RecurrenceMapping.FromIcal(
-            lines, appt.StartUtc, firstStartLocal, appt.TimeZone, master.EventStartTz, p);   // reuse the parse above
-
-        if (degradeReason is not null)
-        {
-            if (degradeReason == "COUNT enumeration failed")
-                w.Add($"recurrence COUNT could not be resolved; wrote first occurrence only: '{appt.Subject}'");
-            else
-                w.Add($"recurrence unsupported ({degradeReason}); wrote first occurrence only: '{appt.Subject}'");
-            return;  // appt.Recurrence remains null — degraded single occurrence
-        }
-
-        if (spec is null)
-            return; // (null, null) — near-unreachable; p was non-null but FromIcal found nothing mappable
-
-        appt.Recurrence = spec;
-
-        // Map EXDATEs to deleted-occurrence identities (appointment-only; stays here).
-        // An unparseable EXDATE is skipped with a warning rather than emitted as a default(0001-01-01).
-        var deleted = new List<RecurrenceInstanceId>();
-        foreach (var dl in p.ExDates)
-            foreach (var v in dl.Values)
-            {
-                var id = ToInstanceId(v, dl.TzId ?? master.EventStartTz, dl.IsDateOnly);
-                if (id is not null) deleted.Add(id);
-                else w.Add($"event '{appt.Subject}': unparseable EXDATE '{v}' skipped");
-            }
-        appt.DeletedOccurrences = deleted;
-
-        // Map override exceptions (appointment-only; stays here).
-        var mappedExceptions = group.Overrides
-            .Select(o => ToException(o, w))
-            .Where(e => e is not null)
-            .Select(e => e!)
-            .ToList();
-
-        // De-duplicate overrides that fall on the same calendar day. MS-OXOCAL stores at most one
-        // exception per day, and the writer collapses DeletedInstanceDates by the appointment-zone-local
-        // original day (AppointmentWriter.AddDeletedDate). Two overrides on one day would make
-        // ModifiedInstanceDates.Count exceed DeletedInstanceDates.Count, which the vendored recurrence
-        // serializer rejects with InvalidRecurrencePatternException — aborting the whole run. Keep the
-        // first override per day (the writer re-sorts) and warn for each dropped collision so the event
-        // still converts. exZone matches the zone the writer resolves for the exception day: both derive
-        // from master.EventStartTz (the mapper sets appt.TimeZone from it; the writer resolves the same
-        // via ResolveWindowsZone), so their .Date keys agree.
-        TimeZoneInfo exZone = appt.TimeZone ?? TimeZoneInfo.Utc;
-        var seenDays = new HashSet<DateTime>();
-        var dedupedExceptions = new List<AppointmentException>();
-        foreach (AppointmentException e in mappedExceptions)
-        {
-            DateTime day = TimeZoneInfo.ConvertTimeFromUtc(e.OriginalInstance.OriginalStartUtc, exZone).Date;
-            if (seenDays.Add(day))
-                dedupedExceptions.Add(e);
-            else
-                w.Add($"recurrence: multiple overrides for '{appt.Subject}' fall on {day:yyyy-MM-dd}; " +
-                      "kept the first (PST stores at most one exception per day)");
-        }
-        appt.Exceptions = dedupedExceptions;
     }
 }
