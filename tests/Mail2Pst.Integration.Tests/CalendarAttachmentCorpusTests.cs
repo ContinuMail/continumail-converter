@@ -50,14 +50,13 @@ public class CalendarAttachmentCorpusTests
         new Regex(@"relation not natively converted", RegexOptions.IgnoreCase),
     };
 
-    [Fact]
+    [SkippableFact]
     public void RealCalendarCorpus_ConvertsCleansAndStructuredWarnings()
     {
         // Opt-in: set MAIL2PST_CALENDAR_CORPUS to a real local.sqlite or cache.sqlite path.
-        // CI without it passes silently — same early-return pattern as VCardCorpusTests.
         string? storePath = Environment.GetEnvironmentVariable("MAIL2PST_CALENDAR_CORPUS");
-        if (string.IsNullOrWhiteSpace(storePath)) return;
-        if (!File.Exists(storePath)) return;   // misconfigured path — skip silently
+        Skip.If(string.IsNullOrWhiteSpace(storePath), "Set MAIL2PST_CALENDAR_CORPUS to a real local.sqlite or cache.sqlite.");
+        Assert.True(File.Exists(storePath), "MAIL2PST_CALENDAR_CORPUS names no file.");
 
         // CalId="" reads all calendars in the store. ConfigValidator requires explicit folder
         // paths when CalId is empty — use simple single-folder paths for both item types.
