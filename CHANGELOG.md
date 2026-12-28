@@ -6,6 +6,50 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- Mail that Thunderbird keeps outside the profile is found and converted by itself: in another folder, on another drive or network share, or behind a link of Windows. Before, the program showed the empty old folders with 0 messages. Only mail is read there. An old folder that is still in the profile is in the list, but not selected, because it often has copies of the same mail. When the place is not connected, the program says so, and the other mail can still be converted ([#121](https://github.com/ContinuMail/continumail-converter/issues/121)).
+- Accounts whose folders overlap: an account inside the folder of another keeps its own mail, in any order of the settings. A folder of two accounts, or one reached through a link, is converted once, and never gets the address of the wrong account.
+- Settings of Thunderbird that are damaged or held by another program are reported, because mail in another place can then be missing. This is also so when a damaged line no longer shows what it was about, an account has lost the line with its place or its server, or the file is empty. A profile without this file gets a note. Documents beside moved mail are not named in the report.
+- The Windows app lists a profile whose only mail is in another place, and does not count the search copies of Windows as mail when it selects a profile.
+- The place for the result is checked before the work starts: a drive that is not connected, too little space where that is certain, and a folder inside the Thunderbird profile, where nothing may be added. On a drive with the format FAT32, a PST is split before it reaches 4 GB.
+- A chosen mail file that is locked, or has data but no mail, is no longer shown as an empty folder. "Skip empty folders" left it out without a word.
+- When a folder changed between the scan and the conversion, the report says so. With fewer messages than in the scan, the result is not called complete.
+- A file beside moved mail that another program holds open is reported without its name, because it could be mail. Other files there are not named at all.
+- An account that Thunderbird no longer shows does not count anymore, although its settings are still there: its folder is not read, and it takes no address away from another account. The app and the report say that the folder is there.
+- The same is true for accounts that an administrator once added and the user removed, and when the list of accounts is empty.
+- Calendars and address books of an account that is not selected stay out of the PST. They were added to it. The preview of a combined PST lists the calendars and address books that it gets.
+- When one PST has the name that a part of another would get, such as `mail.example.com-1`, the parts are called `mail.example.com-part1` and so on. The conversion stopped halfway.
+- A calendar in a file belongs to no account, also when the name of its folder has an address in it.
+- When Thunderbird only cleared deleted mail out of a folder after the scan, and deleted mail is left out, the result is complete.
+- The result cannot be put into a profile or a folder where Thunderbird keeps mail, also when the profile has all its mail in another place. A folder of another program with a file called `prefs.js` is no longer taken for a profile.
+- The list of profiles names only the accounts that Thunderbird shows. The note about the folder of a removed account names that folder, and equal notes are shown once.
+- An old folder of an account that was removed from Thunderbird no longer makes the result partial, when no mail of that account is on this computer. The result is complete, with a note, and the text report names the folder. When it is not certain that the account was removed, nothing changes.
+- Moved mail is also found when the profile is opened through a link, or was copied to another place on the computer.
+- The hidden links that Windows keeps in the documents, such as "My Music", no longer make a result partial.
+- An old folder of a removed account that has some mail is converted, and mail that was never downloaded is only noted.
+- A zip, document, picture or text of your own among the mail files, and an empty local folder whose mail file is gone, are only noted. A file that can be a damaged mail file still makes the result incomplete.
+- Calendars that are only online are named before the start, and counted in the result. The app said nothing about them, and the command line held the result back. A calendar whose file is missing, or on a drive or network that was not read, still makes the result incomplete.
+- When the folder "Mail" or "ImapMail" is chosen in place of the profile, tags have their own names and colours.
+- Two old folders of accounts on one server have a note each.
+- With one PST for each account, contacts are in a folder with the name of their address book.
+- A folder called "Mail" with a copy of `prefs.js` in it is read, with the mail in it and the mail in other places. A mail file that a config lists twice for one PST is refused. A name that is taken, also by a folder, is found before the work starts, and the message no longer advises to remove a file.
+- The profile of Thunderbird from the Microsoft Store is found, and so is mail that it keeps in another place. The list says which profile is of that version. So are profiles that Thunderbird's own list does not name, or whose list has a character that is not UTF-8.
+- The list of profiles shows how much mail each one has and when it was last used, and an old profile is no longer chosen when another one is in use.
+- Somebody who chooses the folder above a profile, such as "Thunderbird" or "Profiles", gets the profile, or a choice when there are several.
+- One folder that cannot be read no longer ends the scan of all others.
+- A saved search on an account that Thunderbird keeps in another place is converted too.
+- A POP and an IMAP account of the same server each get their own folder. Their mail was put into one.
+- An account that shows no mail always comes with a reason, also when other accounts have mail.
+- A mail file in OneDrive is read like any other. It passed for a link and was left out.
+- Calendars are converted on a computer whose language writes dates or clock times in another way, such as Finnish, Swedish, Arabic or Thai. The result was held back.
+- One mail whose start was overwritten, for example by a fault of the disk, no longer stops the whole conversion ("Conversion failed"). It is converted like the others.
+- Such a mail keeps the values that only Outlook has when it is exported and converted back. They were left out.
+- A conversion to a PST is no longer held back by a mail that lost nothing: one with an address in the old form that names servers on the way, a sender field that names nobody, a server time before 1601, or a report that was cut off after its header.
+- One mail with an oddly written field, such as a comment after its Message-ID or a date that no program can read, no longer holds back a whole export. The mail was given back byte for byte, but the check read the field in another way and called it changed.
+- On macOS and Linux, a mail folder that is a link to another one is read once, also when there are more links on the way to it.
+- On macOS, PSTs whose names differ only in capitals no longer stop a conversion that is split into parts.
+- On macOS and Linux, the names of time zones in a PST no longer follow the language of the computer.
+
 ## [0.4.0] — 2026-12-27
 
 This is what a user of 0.3.4 notices. Every single change is in [CHANGELOG-0.4.0-details.md](documentation/CHANGELOG-0.4.0-details.md).

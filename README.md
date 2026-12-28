@@ -53,7 +53,7 @@ The Windows installer runs per user and includes the CLI. The CLI binaries inclu
 | --- | --- |
 | An empty parent with populated subfolders | A folder's own count excludes its children. Expand the folder and check each child. Thunderbird stores subfolders in a sibling directory such as `Inbox.sbd`. |
 | `Inbox.msf` exists but `Inbox` is missing or empty | The `.msf` file is an index. Conversion requires the local message data. Check offline synchronization in Thunderbird. |
-| An account is absent | Check **Local Directory** in Thunderbird's account settings. If mail is stored outside the profile, select that directory separately with **Select folder tree**. |
+| An account is absent or shows no mail | Check that the right profile is selected: the list shows how much mail each one has and when it was last used. Mail that Thunderbird keeps outside the profile is read by itself. If its drive or network share is not connected, connect it and scan again. |
 | A folder contains individual message files under `cur` | This is Maildir. The converter reads it like any other mail folder of a profile, also when a profile has both kinds. |
 
 ## Outlook to Thunderbird
@@ -87,6 +87,10 @@ Open the destination in classic Outlook or in a separate Thunderbird test profil
 - **Category colours.** Classic Outlook shows them in every PST that you open, each as the nearest of its 25 colours. See [viewing category colours](documentation/VIEWING-CATEGORY-COLOURS.md) and [how colours are stored](documentation/HOW-CATEGORY-COLOURS-WORK.md).
 - **Message content.** Malformed MIME can result in missing attachments or skipped messages. Plain text generated from HTML is approximate.
 - **Large folders.** In tests with 65,536 messages in one folder, ScanPST reported an index count error for both converter output and an Outlook-created control. An independent reader verified all rows in both files. See [test methods and results](documentation/TESTING.md).
+
+## Report a problem
+
+Open an [issue](https://github.com/ContinuMail/continumail-converter/issues) with the version, your system, the direction of the conversion and the warnings from the text report. Issues are public. Take out folder names, paths and addresses first. Never attach mail, PST or mbox files. Report a security problem [privately](SECURITY.md#reporting-a-vulnerability).
 
 ## Build and test
 
