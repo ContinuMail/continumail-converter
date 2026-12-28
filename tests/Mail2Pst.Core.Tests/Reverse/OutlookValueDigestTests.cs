@@ -4,6 +4,7 @@
 using System;
 using System.IO;
 using System.Text;
+using Mail2Pst.Core.Parsing.Mime;
 using Mail2Pst.Core.Reverse;
 using MimeKit;
 using Xunit;
@@ -34,6 +35,24 @@ public class OutlookValueDigestTests
     [InlineData("Subject: s\n", "Subject: t\n")]
     [InlineData("Subject: s\n", "Subject: s\nSubject: s\n")]
     public void ChangedMail_IsAnotherMail(string from, string to) => Assert.NotEqual(Digest(Attached), Digest(Attached.Replace(from, to)));
+
+    /// <summary>In the mailbox there are fields before such a line, so the import reads it. Here it is the first.</summary>
+    [Theory]
+    [InlineData("no field here\n")]
+    [InlineData("nofield\n")]
+    [InlineData("two lines\nthat are none\n")]
+    [InlineData("a name: value\n")]
+    [InlineData(": 1\n")]
+    [InlineData("\u00FF\u0001: 1\n")]
+    [InlineData(">From someone Tue Mar 5 10:00:00 2024\n")]
+    public void FirstLineThatIsNoField_IsReadAsInTheMailbox(string line)
+    {
+        using var stream = new MemoryStream(Encoding.Latin1.GetBytes("X-Mozilla-Status: 0001\n" + line + Attached));
+        MimeMessage inMailbox = new SourceParser(PartFields.NoLimit, stream).Read();
+        inMailbox.Headers.RemoveAt(0);
+        Assert.Equal(Convert.ToHexString(OriginalFormat.Digest(inMailbox, _ => true)), Digest(line + Attached));
+        Assert.NotEqual(Digest(Attached), Digest(line + Attached));
+    }
 
     [Fact]
     public void OtherBreaksOfLines_AreTheSameMail() =>

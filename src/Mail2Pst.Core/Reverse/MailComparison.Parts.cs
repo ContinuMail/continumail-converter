@@ -74,7 +74,7 @@ internal sealed partial class MailComparison
             else Lost(MboxReadback.Changed, "special-item-partial");
         }
         // A bounce that Outlook imported itself: the stored field still says what the mail was.
-        if (!_report && layout is null && ContentType.TryParse(Stored("Content-Type") ?? "", out ContentType? was) && was.IsMimeType("multipart", "report") && was.Parameters["report-type"] is { Length: > 0 } about &&
+        if (!_report && layout is null && !(Proven && mime.Body?.Headers.FirstOrDefault(h => h.Id == HeaderId.ContentType) is { } type && RawValue(type) == Stored("Content-Type")) && ContentType.TryParse(Stored("Content-Type") ?? "", out ContentType? was) && was.IsMimeType("multipart", "report") && was.Parameters["report-type"] is { Length: > 0 } about &&
             Leaves(mime.Body).Any(p => p.ContentType.IsMimeType("message", about)) != (mime.Body is Multipart now && now.ContentType.IsMimeType("multipart", "report") && Same(now.ContentType.Parameters["report-type"], about)))
             Differs(MboxReadback.Changed);
         List<Leaf> leaves = Leaves(mime.Body).Where(p => p != _calendar).Select(p => new Leaf(p, p is MimePart part && (layout is not null || p is not TextPart text || new Leaf(text, null).Marked) ? Hash(part) : null)).ToList();
@@ -326,7 +326,7 @@ internal sealed partial class MailComparison
         bool asSource = original is not null && HashLines(original).AsSpan().SequenceEqual(LinesOfFile((MessagePart)found.Part));
         // The end of a mail without its closing boundary reads otherwise inside of another mail. These are the same lines.
         if (asSource) original!.Position = 0;
-        using MimeMessage? alone = asSource ? MimeMessage.Load(PartFields.NoLimit, original!) : null;
+        using MimeMessage? alone = asSource ? new SourceParser(PartFields.NoLimit, original!).Read(token) : null;
         var comparison = new MailComparison(inner, folder, alone ?? ((MessagePart)found.Part).Message, names, reported, token, attached: true, _looks, asSource);
         _found.UnionWith(comparison.Run());
         bool ours = Read(() => inner.PC.GetBytesProperty(Parsing.Mime.KeptSource.Property)) is not null ||
@@ -439,6 +439,7 @@ internal sealed partial class MailComparison
     private static bool IsDigest(BodyLayout.Group group) => group.Subtype == "digest";
     private static bool IsText(string part, bool digest)
     {
+        if (part.Length == 0) return !digest;     // the parser reads no part from nothing
         using MimeEntity entity = PartFields.Load(part);
         return entity is TextPart && !(digest && !entity.Headers.Contains(HeaderId.ContentType));
     }
@@ -450,8 +451,10 @@ internal sealed partial class MailComparison
         catch (FormatException) { return false; }
         if (node is BodyLayout.Text { Undivided: { } form } && !UndividedMail.Is(part, form)) return false;
         return node is not BodyLayout.Group group || part is Multipart written && written.Count >= group.Parts.Count &&
-            Around(group.Preamble, written.Preamble) && Around(group.Epilogue, written.Epilogue) && group.Parts.Zip(written).All(p => FieldsAreBack(p.First, p.Second));
+            Around(group.Preamble, written.Preamble) && Around(group.Epilogue, written.Epilogue) && group.Parts.Zip(written.Count == group.Parts.Count ? written : written.Where(HasParts)).All(p => FieldsAreBack(p.First, p.Second));
 
+        // The note leaves out a group without parts.
+        static bool HasParts(MimeEntity entity) => entity is not Multipart all || all.Any(HasParts);
         static bool Around(string? text, string? back) => text is null || Unify(back ?? "").TrimEnd('\n') == Unify(text).TrimEnd('\n');
     }
 
@@ -479,7 +482,7 @@ internal sealed partial class MailComparison
                 pieces.Add(new(text.Html ? "text/html" : "text/plain", Unify(text.Length is { } length ? body.Substring(text.Start, length) : body), text.Name ?? ""));
             }
             if (node is BodyLayout.Raw raw && IsText(raw.Content, digest))
-                pieces.Add(PartFields.Load(raw.Content) is TextPart copy
+                pieces.Add(raw.Content.Length == 0 ? new("text/plain", "") : PartFields.Load(raw.Content) is TextPart copy
                     ? new(copy.ContentType.MimeType.ToLowerInvariant(), Unify(copy.Text), copy.FileName ?? "") : new("", raw.Content));
         }
     }

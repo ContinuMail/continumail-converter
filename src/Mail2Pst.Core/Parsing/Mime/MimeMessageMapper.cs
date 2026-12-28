@@ -52,8 +52,10 @@ public class MimeMessageMapper
     }
 
     // A PST has no place for a time before 1601, and the first one it has would be an invented date.
-    private static DateTimeOffset? ParseDate(MimeMessage mime) =>
-        MailDate.Of(mime, "Date") is { } date && date.Time.UtcDateTime >= Writing.PstWriter.MinFileTime ? date.Time : null;
+    internal static DateTimeOffset? ParseDate(MimeMessage mime) =>
+        InPst(MailDate.Of(mime, "Date")?.Time);
+
+    private static DateTimeOffset? InPst(DateTimeOffset? time) => time?.UtcDateTime >= Writing.PstWriter.MinFileTime ? time : null;
 
     // Each server that handles a message prepends a Received header ending in "; <date>", so the
     // topmost one is the final delivery. A hop with a missing or unreadable date is skipped in
@@ -66,7 +68,7 @@ public class MimeMessageMapper
         skipped = false;
         foreach (string date in mime.Headers.Where(h => h.Id == HeaderId.Received).Select(h => MailDate.OfHop(h.Value)).OfType<string>())
         {
-            if (MailDate.Read(date) is { } read) return read;
+            if (MailDate.Read(date) is { } read && InPst(read.Time) is not null) return read;
             skipped |= !string.IsNullOrWhiteSpace(date);
         }
         return null;
@@ -85,7 +87,7 @@ public class MimeMessageMapper
     internal static bool IsSameDelivery(DateTimeOffset a, DateTimeOffset b) => (a - b).Duration() <= TimeSpan.FromMinutes(1);
 
     // Thunderbird local folders also use Delivery-Date when no hop supplies a date.
-    internal static DateTimeOffset? ParseReceivedDate(MimeMessage mime) => ParseLastHop(mime) ?? ParseHeaderDate(mime, "Delivery-Date");
+    internal static DateTimeOffset? ParseReceivedDate(MimeMessage mime) => ParseLastHop(mime) ?? InPst(ParseHeaderDate(mime, "Delivery-Date"));
 
     public MailMessage Map(MimeMessage mime, SourceReference sourceRef, List<string> warnings) => Map(mime, sourceRef, warnings, null);
 
@@ -152,11 +154,9 @@ public class MimeMessageMapper
             Receipt = ReceiptForm.Of(mime)?.Form,
             Meeting = MeetingForm.Of(mime)?.Form,
             Source = sourceRef,
-            MessageId = MessageIdNormalizer.NormalizeForJoin(mime.MessageId),
+            MessageId = ParseMessageId(mime),
             InReplyTo = ParseInReplyTo(mime),
-            References = ReferencesOf(mime) is { } whole ? whole : mime.References.Count > 0
-                ? string.Join(" ", mime.References.Select(id => MessageIdNormalizer.NormalizeForJoin(id)).OfType<string>())
-                : null,
+            References = ParseReferences(mime),
             IsRead = read || isAttached && readSource == ReadStateSource.None,     // an attached mail has no state of its own
             ReadStateSource = readSource,
             GmailLanguageUnknown = gmail is { LanguageKnown: false },
@@ -249,7 +249,12 @@ public class MimeMessageMapper
             .All(id => id[0] == '<' && id[^1] == '>' && id.Count(c => c is '<' or '>') == 2) ? null : value;
     }
 
-    private static string? ParseInReplyTo(MimeMessage mime)
+    internal static string? ParseMessageId(MimeMessage mime) => MessageIdNormalizer.NormalizeForJoin(mime.MessageId);
+
+    internal static string? ParseReferences(MimeMessage mime) => ReferencesOf(mime) ??
+        (mime.References.Count > 0 ? string.Join(" ", mime.References.Select(id => MessageIdNormalizer.NormalizeForJoin(id)).OfType<string>()) : null);
+
+    internal static string? ParseInReplyTo(MimeMessage mime)
     {
         if (mime.Headers[HeaderId.InReplyTo] is not { } value) return null;
         string ids = string.Join(" ", MimeUtils.EnumerateReferences(value).Select(MessageIdNormalizer.NormalizeForJoin).OfType<string>());
@@ -276,7 +281,7 @@ public class MimeMessageMapper
     }
 
     // MimeKit files the top-level Content-* headers under the body entity. Their offsets tell where they were.
-    private static IEnumerable<Header> InOriginalOrder(MimeMessage mime)
+    internal static IEnumerable<Header> InOriginalOrder(MimeMessage mime)
     {
         IEnumerable<Header> all = mime.Body is null ? mime.Headers : mime.Headers.Concat(mime.Body.Headers);
         return all.All(h => h.Offset is not null) ? all.OrderBy(h => h.Offset) : all;

@@ -69,7 +69,7 @@ internal sealed partial class MailComparison(MessageObject message, PSTFolder fo
             catch (Exception ex) when (MimeReconstructor.IsDamage(ex)) { return null; }      // nothing of it is in the mail
         });
         _stored = Split(_block);
-        if (exact || asSource) ReadAsImport();
+        if (Proven) ReadAsImport();
         else MalformedType.Repair(mime);
         string kind = (Text(0x001A) ?? "").ToUpperInvariant();
         _report = kind.StartsWith("REPORT.", StringComparison.Ordinal);
@@ -230,8 +230,10 @@ internal sealed partial class MailComparison(MessageObject message, PSTFolder fo
         foreach (Header header in mime.Headers.Concat(mime.Body?.Headers ?? Enumerable.Empty<Header>())) _asWritten[header] = MimeMessageMapper.DecodeHeaderBytes(header.RawValue);
         HeaderText.Repair(mime);
     }
+    // Then the bytes in the file are proven already, and an odd field counts as the import reads it, not only as we would.
+    private bool Proven => exact || asSource;
     private readonly Dictionary<Header, string> _asWritten = new(ReferenceEqualityComparer.Instance);
-    private string TextOf(TextPart part) => exact || asSource ? BodyMapper.Decode(part) : LineEnds.TextOf(part);
+    private string TextOf(TextPart part) => Proven ? BodyMapper.Decode(part) : LineEnds.TextOf(part);
     private string? Written(string name) => mime.Headers.FirstOrDefault(h => Same(h.Field, name)) is { } header ? RawValue(header) : null;
 
     // ---- fields ----------------------------------------------------------------------------------------
@@ -253,15 +255,15 @@ internal sealed partial class MailComparison(MessageObject message, PSTFolder fo
         string whole = Decoded(line.StartsWith(' ') ? line[1..] : line);
         if (written != subject && whole != subject && !(Stored("Subject") is not null && StoredHeaders.IsSubject(whole, subject, _meeting && Read(() => (bool?)Writing.MeetingWriter.IsImported(message)) != true ? Text(0x0070) : null, _pc.GetBooleanProperty((PropertyID)0x3016) == true))) Lost(MboxReadback.Changed, "subject-encoding-inferred");
         
-        Ids(0x1035, "Message-ID");
+        Ids(0x1035, "Message-ID", MimeMessageMapper.ParseMessageId);
         // Outlook keeps the mail that asked for a receipt here, and the receipt has another field for it.
         if (_receipt && AskedOnly) { if (Collapse(Written("In-Reply-To")) != Collapse(Stored("In-Reply-To"))) Differs(MboxReadback.Changed); }
-        else Ids(0x1042, "In-Reply-To");
-        Ids(0x1039, "References");
+        else Ids(0x1042, "In-Reply-To", MimeMessageMapper.ParseInReplyTo);
+        Ids(0x1039, "References", MimeMessageMapper.ParseReferences);
 
         DateTimeOffset? sent = Time(0x0039);
-        Date("Date", sent);
-        if (Time(0x0E06) is { } delivered && !IsAt("Delivery-Date", delivered))
+        if (!(Proven && sent is not null && MimeMessageMapper.ParseDate(mime) == sent)) Date("Date", sent);
+        if (Time(0x0E06) is { } delivered && !IsAt("Delivery-Date", delivered) && !(Proven && (MimeMessageMapper.ParseReceivedDate(mime) ?? MimeMessageMapper.ParseDate(mime)) == delivered))
         {
             // The import takes the time of the last server, and only without one that of this field.
             if (!Received().Any(hop => (delivered - hop).Duration() <= TimeSpan.FromMinutes(1)) &&
@@ -279,7 +281,7 @@ internal sealed partial class MailComparison(MessageObject message, PSTFolder fo
 
         if (Number(0x0017) is { } importance)
         {
-            if (importance != Level()) Differs(MboxReadback.Changed);
+            if (importance != Level() && !(Proven && importance == StoredHeaders.ImportanceOf(mime.Headers.ToList()))) Differs(MboxReadback.Changed);
             if (names.Priority is { } mark && Number(mark) is { } priority && Writing.PstWriter.Agrees(priority, importance) && (StoredHeaders.PriorityOf(mime.Headers) ?? 3) != priority) Differs(MboxReadback.Changed);
         }
         if (Number(0x0036) is >= 1 and <= 3 and var sensitivity && !Same(Written("Sensitivity"), sensitivity switch { 1 => "Personal", 2 => "Private", _ => "Company-Confidential" }))
@@ -301,9 +303,10 @@ internal sealed partial class MailComparison(MessageObject message, PSTFolder fo
     private bool? AsksForReceipt() => Read(() => _pc.GetBooleanProperty(PropertyID.PidTagReadReceiptRequested));
     private bool ReceiptHandled() => AsksForReceipt() == false && ((Number(0x0E07) ?? 0) & 8) == 0 && Stored("Received") is not null && Stored("Disposition-Notification-To") is not null;
 
-    private void Ids(int property, string field)
+    private void Ids(int property, string field, Func<MimeMessage, string?> import)
     {
         string? value = Text(property);
+        if (Proven && (value ?? "") == (import(mime) ?? "")) return;
         if (string.IsNullOrWhiteSpace(value)) value = Stored(field);
         string stored = Collapse(value?.Replace("><", "> <")), written = Collapse(Written(field)?.Replace("><", "> <"));
         // Some programs store the IDs without brackets.
@@ -411,7 +414,7 @@ internal sealed partial class MailComparison(MessageObject message, PSTFolder fo
         InOrder(_stored.Where(f => !IsContent(f.Name)), mime.Headers);
         // Lines that are no fields. Outlook has them among its header fields as text.
         var odd = Split(_block, odd: true).Select(f => f.Value).Where(l => l != ":").ToList();
-        var kept = mime.Headers.Where(IsOdd).Select(h => Collapse(MimeMessageMapper.DecodeHeaderBytes(h.RawField) + (h.Field.Length == 0 ? ":" + MimeMessageMapper.DecodeHeaderBytes(h.RawValue) : "")))
+        var kept = MimeMessageMapper.InOriginalOrder(mime).Where(IsOdd).Select(h => Collapse(MimeMessageMapper.DecodeHeaderBytes(h.RawField) + (h.Field.Length == 0 ? ":" + MimeMessageMapper.DecodeHeaderBytes(h.RawValue) : "")))
             .Where(l => l != ":" && !l.StartsWith("X-Mozilla-", StringComparison.OrdinalIgnoreCase)).ToList();
         // Before 0.4.0 the import left out the line of an mbox file in front of the fields. The original has it.
         if (!kept.SequenceEqual(odd) && !kept.SkipWhile(l => l.TrimStart('>').StartsWith("From ", StringComparison.Ordinal)).SequenceEqual(odd) && !(reported.Contains("transport-headers-omitted") && kept.TrueForAll(odd.Contains))) Differs(kept.Count > odd.Count ? MboxReadback.Added : MboxReadback.Changed);

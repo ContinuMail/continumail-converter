@@ -6,6 +6,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text;
+using Mail2Pst.Core;
 using Mail2Pst.Core.Mapping;
 using Mail2Pst.Core.Parsing;
 using Mail2Pst.Core.Reporting;
@@ -30,6 +31,8 @@ public class OriginalBytesTests
 
     internal sealed record Result(byte[] Mbox, ExportReport Report, ConversionReport Import, List<string> Pst)
     {
+        /// <summary>What the import held against the mail when it read it, before any PST was written.</summary>
+        internal List<string> Reading { get; init; } = [];
         internal string Text => Encoding.Latin1.GetString(Mbox);
         /// <summary>The first mail, as a program finds it, without the state of the mailbox.</summary>
         internal string First => string.Join('\n', Text.Split('\n').Skip(1).Where(l => !l.StartsWith("X-Mozilla-Status") && !l.StartsWith("X-Mozilla-Keys")));
@@ -60,7 +63,7 @@ public class OriginalBytesTests
                 finally { file.CloseFile(); }
             }
             var report = new PstExportRunner().Run(pst, Path.Combine(dir.FullName, "out"), false);
-            return new(File.ReadAllBytes(Assert.Single(report.MboxFiles)), report, import, []);
+            return new(File.ReadAllBytes(Assert.Single(report.MboxFiles)), report, import, []) { Reading = parsed.Warnings.Classified().Where(w => w.Origin == IssueOrigin.Converter).Select(w => w.Code).ToList() };
         }
         finally { dir.Delete(true); }
     }

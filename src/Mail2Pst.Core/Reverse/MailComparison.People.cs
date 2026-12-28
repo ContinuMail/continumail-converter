@@ -87,6 +87,8 @@ internal sealed partial class MailComparison
         string kind = _receipt ? "disposition-notification" : "delivery-status";
         if (mime.Body is Multipart whole && whole.ContentType.IsMimeType("multipart", "report") && (Same(whole.ContentType.Parameters["report-type"], kind) || noted.Count > 0 && whole.ContentType.Parameters["report-type"] is null))
             _details = whole.OfType<MimePart>().FirstOrDefault(p => p.ContentType.IsMimeType("message", kind));
+        // Outlook knows a receipt by its part, also when the mail names another kind of report.
+        if (_receipt && Proven) _details ??= ReceiptForm.Of(mime)?.Part as MimePart;
         if (_details?.Content is null) { if (known) Differs(MboxReadback.Omitted); return; }
         using var bytes = new MemoryStream();
         _details.Content.DecodeTo(bytes, token);
@@ -181,7 +183,7 @@ internal sealed partial class MailComparison
     // Compare() is strict about the address of everybody, so this only says that the PST has none.
     private void NoAddressFor()
     {
-        if (!exact && !asSource) Lost(MboxReadback.Address, NoAddress);
+        if (!Proven) Lost(MboxReadback.Address, NoAddress);
     }
 
     private void People()
@@ -193,7 +195,9 @@ internal sealed partial class MailComparison
 
         // Somebody whom the PST names has no other address than the one in the PST.
         List<Person> from = author is not null || !string.IsNullOrWhiteSpace(authorName) ? [new(author ?? "", authorName ?? "")] : FromStored("From");
-        if (from.Count == 0 && nobody && (sender is not null || !string.IsNullOrWhiteSpace(senderName))) from = [new(sender ?? "", senderName ?? "")];
+        // An original without an author names only the sender.
+        if (from.Count == 0 && nobody && Proven && AddressField.Mailboxes(mime, HeaderId.From).Count == 0) { }
+        else if (from.Count == 0 && nobody && (sender is not null || !string.IsNullOrWhiteSpace(senderName))) from = [new(sender ?? "", senderName ?? "")];
         else if (from.Count == 0 && nobody && Text(0x0C1F) is { } place && place.StartsWith("/o=", StringComparison.OrdinalIgnoreCase)) from = [new("", place)];
         if (from.Count == 0 && !nobody) Lost(MboxReadback.Address, "address-reconstruction-failed", "sender-omitted");
         else if (from.Any(p => p.Address.Length == 0)) NoAddressFor();
@@ -201,13 +205,15 @@ internal sealed partial class MailComparison
         // A PST names one author. The stored field has all of them, as long as it still belongs to the mail.
         if (Read(() => (bool?)Writing.AuthorsMark.IsProof(_pc, names.Authors)) == true)
         {
-            if (Listed("From") is { Count: > 1 } all) from = all;
+            // The stored text has a damaged encoded name as it was sent. Only the first author has values of his own.
+            if (Listed("From") is { Count: > 1 } all) from = Proven && from.Count == 1 && PeopleOf(AddressField.Mailboxes(mime, HeaderId.From)) is var there && there.Count == all.Count ? [from[0], .. there.Skip(1)] : all;
             else Lost(MboxReadback.Address, "stored-value-unverified");
         }
         Check(HeaderId.From, from);
 
         bool same = Same(AddressField.OnWire(sender), AddressField.OnWire(from.FirstOrDefault()?.Address));
         List<Person> written = PeopleOf(AddressField.Mailboxes(mime, HeaderId.Sender));
+        if (Proven) written = written.Take(1).ToList();     // the import takes the first, and says when there are more
         if (sender is null)
         {
             string? stored = Text(0x0C1F);
@@ -339,6 +345,9 @@ internal sealed partial class MailComparison
     private void Check(HeaderId field, List<Person> expected)
     {
         List<Person> written = PeopleOf(AddressField.Mailboxes(mime, field));
+        // An address without a domain can stand in the PST as a name.
+        if (Proven && Same(written.ConvertAll(Named), expected.ConvertAll(Named))) return;
+        static Person Named(Person p) => Label(p).Length == 0 && !p.Address.Contains('@') ? new("", p.Address.Length > 0 ? p.Address : p.Name) : p;
         // Outlook has no groups. The mail has them again when the stored field says so.
         if (Stored(field.ToHeaderName()) is not null && mime.Headers.Where(h => h.Id == field).ToList() is [var one] && AddressField.TryParse(one.RawValue, out var people) && people.OfType<GroupAddress>().Any())
         {

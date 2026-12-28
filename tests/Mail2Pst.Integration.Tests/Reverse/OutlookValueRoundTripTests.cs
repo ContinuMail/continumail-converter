@@ -388,6 +388,36 @@ public sealed class OutlookValueRoundTripTests : IDisposable
         Assert.NotEqual(before, Values(again));
     }
 
+    /// <summary>
+    /// A fault of the disk can put other bytes over the start of a mail. What is left of its first line is no field, and the
+    /// library reads no mail that starts so. One such mail stopped the conversion of all others.
+    /// </summary>
+    [Theory]
+    [InlineData("Qx7f/92b+k no field here")]
+    [InlineData("Qx7f92bk")]
+    [InlineData("Qx7f\nW3w/4+=\nb2pkwzilla-Status2: 00000000")]
+    [InlineData(": 1")]
+    public void MailWithADamagedStart_StopsNoOther_AndKeepsItsValues(string start)
+    {
+        const string hop = "Received: from a.example.com by b.example.org; Tue, 5 Jan 2027 10:00:05 +0100\n";
+        string Entry(string id, string first) => $"From - Tue Jan 05 10:00:00 2027\nX-Mozilla-Status: 0001\nX-Mozilla-Status2: 00000000\n{first}{hop}From: a@example.com\nSubject: {id}\nMessage-ID: <{id}@example.com>\nDate: Tue, 5 Jan 2027 09:59:00 +0100\n\nText {id}\n\n";
+        string profile = Path.Combine(_dir, "tb"), box = Path.Combine(Directory.CreateDirectory(Path.Combine(profile, "Mail", "Local Folders")).FullName, "Inbox");
+        File.WriteAllText(box, Entry("one", "") + Entry("two", start + "\n") + Entry("three", ""));
+        var (pst, report) = Import(profile);
+        Assert.DoesNotContain("readback-mismatch", Codes(report));
+        Assert.Equal(3, Values(pst).Length);
+        Edit(pst, (file, m) => { Set(file, m.PC, "billing"); m.PC.SetDateTimeProperty((PropertyID)0x0E06, new DateTime(2027, 1, 6, 9, 0, 5, DateTimeKind.Utc)); });
+        foreach (bool original in new[] { true, false })
+        {
+            if (!original) Edit(pst, (_, m) => m.PC.RemoveProperty(Mail2Pst.Core.Parsing.Mime.KeptSource.Property));
+            string[] before = Values(pst);
+            Assert.All(before, Assert.NotEmpty);
+            var (root, back) = Export(pst);
+            Assert.DoesNotContain(back.Issues, i => i.Code == "outlook-values-omitted");
+            Assert.Equal(before, Values(Import(root).Pst));
+        }
+    }
+
     /// <summary>The empty lines behind a mail belong to the mail file, and without a text nothing separates them from the mail.</summary>
     [Theory]
     [InlineData("")]
