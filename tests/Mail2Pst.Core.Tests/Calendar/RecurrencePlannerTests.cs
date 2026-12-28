@@ -228,6 +228,32 @@ public class RecurrencePlannerTests(Xunit.Abstractions.ITestOutputHelper testOut
         Assert.Equal(2, plan.Pieces.Count);
     }
 
+    [Fact]
+    public void An_event_without_rule_and_extra_date_has_no_plan() =>
+        Assert.Null(RecurrencePlanner.Plan(new[] { "EXDATE:20270601T080000Z" }, new DateTime(2027, 6, 1), Copenhagen, false));
+
+    /// <summary>A rule by the hour goes through every hour of many years. It once took 1.8 GB of memory for one appointment.</summary>
+    [Fact]
+    public void ARuleByTheHour_TakesLittleMemory()
+    {
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        var plan = RecurrencePlanner.Plan(new[] { "RRULE:FREQ=HOURLY;BYDAY=MO" }, new DateTime(2026, 1, 5, 9, 0, 0), TimeZoneInfo.Utc, false);
+        long used = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        Assert.Equal(24, plan!.Pieces.Count);
+        Assert.InRange(used, 0, 400_000_000);
+    }
+}
+
+/// <summary>Runs after the other tests, on its own. Beside them the rule by the hour took 5.1 s on a Mac in place of 0.8 s.</summary>
+[CollectionDefinition("Time of strange rules", DisableParallelization = true)]
+public class TimeOfStrangeRules { }
+
+[Collection("Time of strange rules")]
+public class StrangeRuleTests
+{
+    private static readonly TimeZoneInfo Copenhagen = TimeZoneInfo.FindSystemTimeZoneById("Europe/Copenhagen");
+
     [Theory]
     [InlineData("RRULE:FREQ=DAILY;COUNT=2000000000")]
     [InlineData("RRULE:FREQ=HOURLY;UNTIL=99991231T000000Z")]
@@ -245,21 +271,5 @@ public class RecurrencePlannerTests(Xunit.Abstractions.ITestOutputHelper testOut
         RecurrencePlan plan = RecurrencePlanner.Plan(new[] { line }, start, Copenhagen, false)!;
         Assert.Contains(plan.Pieces, p => p.Shows(start));
         Assert.True(clock.Elapsed < TimeSpan.FromSeconds(5), clock.Elapsed.ToString());
-    }
-
-    [Fact]
-    public void An_event_without_rule_and_extra_date_has_no_plan() =>
-        Assert.Null(RecurrencePlanner.Plan(new[] { "EXDATE:20270601T080000Z" }, new DateTime(2027, 6, 1), Copenhagen, false));
-
-    /// <summary>A rule by the hour goes through every hour of many years. It once took 1.8 GB of memory for one appointment.</summary>
-    [Fact]
-    public void ARuleByTheHour_TakesLittleMemory()
-    {
-        long before = GC.GetAllocatedBytesForCurrentThread();
-        var plan = RecurrencePlanner.Plan(new[] { "RRULE:FREQ=HOURLY;BYDAY=MO" }, new DateTime(2026, 1, 5, 9, 0, 0), TimeZoneInfo.Utc, false);
-        long used = GC.GetAllocatedBytesForCurrentThread() - before;
-
-        Assert.Equal(24, plan!.Pieces.Count);
-        Assert.InRange(used, 0, 400_000_000);
     }
 }
