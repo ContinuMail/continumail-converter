@@ -1,4 +1,9 @@
 <Project>
+  <!-- What Windows shows in the details of the program. -->
+  <PropertyGroup>
+    <Company>ContinuMail</Company>
+    <Product>ContinuMail Converter</Product>
+  </PropertyGroup>
   <!-- Without this a release build names the folder on the computer that built it, in the programs and in crash reports. -->
   <PropertyGroup Condition="'$(Configuration)' == 'Release'">
     <PathMap>$(MSBuildThisFileDirectory)=/_/</PathMap>
