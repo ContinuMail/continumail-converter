@@ -59,8 +59,8 @@ public sealed class DiscoverIcsCalendarsTests : IDisposable
         Ics("profile/other.ics");
         CalendarDiscoveryResult moved = Discover("file:///C:/no/such/folder/family.ics");
         Assert.Equal((path, "calendar-file-moved"), (Assert.Single(moved.Calendars).StorePath, Assert.Single(moved.Warnings).Code));
-        Assert.Equal("calendar-not-in-profile", Assert.Single(Discover("file:///C:/no/such/folder/other.ics").Warnings).Code);
-        Assert.Equal("calendar-not-in-profile", Assert.Single(Discover("file:///C:/no/such/folder/..%5Cother.ics").Warnings).Code);
+        Assert.Equal("calendar-file-not-read", Assert.Single(Discover("file:///C:/no/such/folder/other.ics").Warnings).Code);
+        Assert.Equal("calendar-file-not-read", Assert.Single(Discover("file:///C:/no/such/folder/..%5Cother.ics").Warnings).Code);
     }
 
     /// <summary>Two calendars can have files of one name in different folders. Nobody knows whose file is in the profile.</summary>
@@ -75,7 +75,7 @@ public sealed class DiscoverIcsCalendarsTests : IDisposable
         CalendarDiscoveryResult found = Discover("file:///C:/no/such/folder/family.ics", $"{Key}name\", \"Work\");\n{Key}type\", \"ics\");\n{Key}uri\", \"{Address(other.Replace("{profile}", _profile))}\");\n");
         Assert.Equal(calendars, found.Calendars.Count);
         Assert.All(found.Calendars, c => Assert.Equal((path, other.Contains("other") ? "c1" : "c2"), (c.StorePath, c.CalId)));
-        Assert.Equal(2 - calendars, found.Warnings.Count(w => w.Code == "calendar-not-in-profile"));
+        Assert.Equal(2 - calendars, found.Warnings.Count(w => w.Code == "calendar-file-not-read"));
     }
 
     /// <summary>Thunderbird shows both calendars then, each with everything in the file.</summary>
@@ -108,7 +108,8 @@ public sealed class DiscoverIcsCalendarsTests : IDisposable
         Ics("profile/Calendars/family.ics");
         CalendarDiscoveryResult found = Discover(uri);
         Assert.Empty(found.Calendars);
-        Assert.Equal("calendar-not-in-profile", Assert.Single(found.Warnings).Code);
+        // Only a calendar that is certainly online is a known limitation. A file that was not read can have entries that nobody else has.
+        Assert.Equal(uri.StartsWith("http") || uri.StartsWith("webcal") ? "calendar-not-in-profile" : "calendar-file-not-read", Assert.Single(found.Warnings).Code);
     }
 
     [Fact]

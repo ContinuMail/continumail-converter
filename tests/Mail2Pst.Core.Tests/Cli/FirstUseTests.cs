@@ -175,7 +175,7 @@ public sealed class FirstUseTests : IDisposable
     }
 
     [Theory]
-    [InlineData("// copied")]
+    [InlineData("user_pref(\"mail.shell.checkDefaultClient\", false);\n")]
     [InlineData(null)]
     public async Task StoreWithSettingsBesideIt_IsRead(string? settings)
     {
@@ -352,7 +352,8 @@ public sealed class FirstUseTests : IDisposable
         Write("p/prefs.js", Server(1, "../X") + Server(2, "../Y") + Account(1) + Account(2) + $"user_pref(\"mail.accountmanager.accounts\", \"{list}\");\n");
         JsonElement found = await Discover();
         Assert.Empty(found.GetProperty("sources").EnumerateArray());
-        Assert.Equal(["removed-account-folder", "removed-account-folder"], Warnings(found));
+        Assert.Equal(["removed-account-folder", "removed-account-folder"], Warnings(found).Where(w => w != "settings-damaged"));
+        Assert.Equal(list.Length > 0, Warnings(found).Contains("settings-damaged"));      // it can be one of the two
         var run = await RunCliAsync("convert", "--profile", At("p"), "--output", At("out"));
         Assert.Equal(1, run.exit);
         Assert.Contains("choose that folder itself", run.stderr);
@@ -512,6 +513,20 @@ public sealed class FirstUseTests : IDisposable
         Assert.True((await Discover()).GetProperty("sources").EnumerateArray().Single(x => x.GetProperty("type").GetString() == "index").GetProperty("removedAccount").GetBoolean());
     }
 
+    /// <summary>Without the file nothing is known to be wrong. An empty one lost what it said.</summary>
+    [Theory]
+    [InlineData(false, null, 0, "profile-settings-missing", "notice")]
+    [InlineData(true, null, 0, "profile-settings-missing", "notice")]
+    [InlineData(false, "", 4, "profile-settings-damaged", "unavailable")]
+    [InlineData(true, "", 4, "profile-settings-damaged", "unavailable")]
+    public async Task MailInAProfileWithoutSettings_IsConverted_AndTheReportSaysSo(bool app, string? settings, int exit, string code, string origin)
+    {
+        Box("p/Mail/Local Folders/Inbox", "one");
+        if (settings is not null) Write("p/prefs.js", settings);
+        var run = await Whole(app);
+        Assert.Equal((exit, (origin, 1)), (run.Exit, run.Issues[code]));
+    }
+
     [Fact]
     public async Task OldFolder_WhoseSettingsAreStillThere_IsOnlyANote()
     {
@@ -527,6 +542,7 @@ public sealed class FirstUseTests : IDisposable
     [InlineData("no list")]
     [InlineData("list without accounts")]
     [InlineData("damaged settings")]
+    [InlineData("damaged line of the account")]
     [InlineData("account without settings")]
     [InlineData("account without a place")]
     [InlineData("no settings")]
@@ -542,6 +558,7 @@ public sealed class FirstUseTests : IDisposable
             "no list" => One,
             "list without accounts" => "user_pref(\"mail.accountmanager.accounts\", \"\");\n" + One,
             "damaged settings" => OnlyTheFirst + One + "user_pref(\"mail.server.server2.direc",
+            "damaged line of the account" => both + One + InStore(2, "imap", "ImapMail/imap.example.com").Replace("user_pref(\"mail.account.", "user_pref(mail.account."),
             "account without settings" => both + One,
             "account without a place" => both + One + Account(2) + "user_pref(\"mail.server.server2.type\", \"imap\");\n",
             _ => OnlyTheFirst + One,
@@ -746,6 +763,19 @@ public sealed class FirstUseTests : IDisposable
         var warnings = (await Discover()).GetProperty("warnings").EnumerateArray().Where(w => w.GetProperty("code").GetString() == "calendar-not-in-profile").ToList();
         Assert.Equal(["Holidays", "Secret work"], warnings.Select(w => w.GetProperty("segment").GetString()).Order(StringComparer.Ordinal));
         Assert.All(warnings, w => Assert.DoesNotContain("aaaa", w.GetProperty("message").GetString()));
+    }
+
+    /// <summary>A calendar in a file is nowhere else. Its file is gone, or on a drive that is not connected.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task CalendarWhoseFileIsNotThere_MakesTheResultPartial(bool app)
+    {
+        Box("p/Mail/pop.example.com/Inbox", "one");
+        Write("p/prefs.js", OnlyTheFirst + One + Online("aaaa", "Secret work").Replace("caldav", "ics").Replace("https://cal.example.com/aaaa", "file:///C:/no/such/folder/secret.ics"));
+        var run = await Whole(app);
+        Assert.Equal((4, ("unavailable", 1)), (run.Exit, run.Issues["profile-calendar-file-not-read"]));
+        Assert.DoesNotContain("ecret", File.ReadAllText(At("out/conversion-report.txt")) + File.ReadAllText(At("out/conversion-report.json")));
     }
 
     [Fact]

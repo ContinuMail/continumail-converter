@@ -25,7 +25,7 @@ public sealed class DestinationTests : IDisposable
     {
         string profile = Path.Combine(_dir, "profile");
         Directory.CreateDirectory(Path.Combine(profile, "Mail", "a"));
-        File.WriteAllText(Path.Combine(profile, "prefs.js"), "");
+        File.WriteAllText(Path.Combine(profile, "prefs.js"), "user_pref(\"mail.shell.checkDefaultClient\", false);\n");
         File.WriteAllText(Path.Combine(profile, "Mail", "a", "Inbox"), "From - Tue Dec 23 10:00:00 2026\r\nFrom: bo@example.org\r\nSubject: a\r\n\r\nx\r\n");
         return profile;
     }

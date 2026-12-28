@@ -54,7 +54,7 @@ public class DiscoverCalendarsTests
             }
             string Calendar(string id, string name, string type, string more = "") => $"user_pref(\"calendar.registry.{id}.name\", \"{name}\");\nuser_pref(\"calendar.registry.{id}.type\", \"{type}\");\n{more}";
             File.WriteAllText(Path.Combine(profile, "prefs.js"), Calendar("a", "Work/Home", "storage") + Calendar("b", "Work/Home", "storage", "user_pref(\"calendar.registry.b.suppressAlarms\", true);\n")
-                + Calendar("c", "Web", "ics") + Calendar("d", "Synced", "caldav", "user_pref(\"calendar.registry.d.cache.enabled\", true);\n") + Calendar("e", "Empty", "storage")
+                + Calendar("c", "Web", "ics", "user_pref(\"calendar.registry.c.uri\", \"https://example.com/web.ics\");\n") + Calendar("d", "Synced", "caldav", "user_pref(\"calendar.registry.d.cache.enabled\", true);\n") + Calendar("e", "Empty", "storage")
                 + "user_pref(\"ldap_2.servers.pab2.filename\", \"abook-1.sqlite\");\nuser_pref(\"ldap_2.servers.pab2.description\", \"A/B: friends\");\n"
                 + "user_pref(\"ldap_2.servers.pab3.filename\", \"abook-2.sqlite\");\nuser_pref(\"ldap_2.servers.pab3.description\", \"A/B: friends\");\n"
                 + "user_pref(\"ldap_2.servers.dir.uri\", \"ldap://ldap.example.com/dc=example\");\nuser_pref(\"ldap_2.servers.dir.description\", \"Directory\");\n");

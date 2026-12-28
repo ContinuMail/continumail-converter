@@ -61,6 +61,7 @@ public class MailProfileDiscoveryTests : IDisposable
         Touch("Mail/pop.example/Inbox.msf");
         Touch("Mail/pop.example/Inbox/cur/message");
         Directory.CreateDirectory(Path.Combine(_root, "Mail/pop.example/Inbox/tmp"));
+        File.WriteAllText(Path.Combine(_root, "prefs.js"), "user_pref(\"mail.shell.checkDefaultClient\", false);\n");
         var result = MailProfileDiscovery.Discover(_root);
         DiscoveredSource inbox = Assert.Single(result.Sources);
         Assert.Equal(("maildir", FolderState.Ok, true), (inbox.Type, inbox.State, inbox.MsfPath is not null));

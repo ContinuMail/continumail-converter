@@ -249,6 +249,7 @@ public sealed class DamagedMailboxStartTests : IDisposable
     public async Task AWholeMailbox_HasNoSuchNote()
     {
         Write("p/Mail/Local Folders/Archive", Mail(1) + Rest);
+        Write("p/prefs.js", "user_pref(\"mail.shell.checkDefaultClient\", false);\n");
         var run = await Convert("--profile", Path.Combine(_dir, "p"));
         Assert.Equal((0, "complete", 3), (run.Exit, run.Outcome, run.Converted));
         Assert.Empty(run.Issues);

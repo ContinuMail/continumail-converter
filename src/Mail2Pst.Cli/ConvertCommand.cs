@@ -292,7 +292,7 @@ internal static class ConvertCommand
             report.RecordIssue(new(ConversionReport.AccountNotHere, note.AccountId is null || origin == IssueOrigin.Unavailable ? origin : taken?.Invoke(note.AccountId) == true ? IssueOrigin.Unavailable : IssueOrigin.Notice, "", "Thunderbird has an account whose mail is not on this computer."));
     }
 
-    private const string NothingStored = "calendar-nothing-stored", NotStored = "calendar-not-in-profile", BookMissing = "addressbook-file-missing";
+    private const string NothingStored = "calendar-nothing-stored", NotStored = "calendar-not-in-profile", FileNotRead = "calendar-file-not-read", BookMissing = "addressbook-file-missing";
 
     // The name that Outlook shows is a nearer one. Nothing is missing while the PST has the exact one.
     private static IssueOrigin OriginOf(DiscoveryWarning warning, ConversionConfig config) =>
@@ -302,8 +302,8 @@ internal static class ConvertCommand
     {
         "folder-name-recovered" or "folder-name-may-differ" => IssueOrigin.Notice,
         "folder-name-unverified" or "calendar-file-moved" => IssueOrigin.Source,      // converted, but nothing proves that it is the right one
-        NotStored => IssueOrigin.Destination,       // Thunderbird shows it, and only its server or file has it
-        NothingStored or BookMissing or "settings-unreadable" or "settings-damaged" or "place-file-unreadable" => IssueOrigin.Unavailable,
+        NotStored => IssueOrigin.Destination,       // Thunderbird shows it, and only its server has it
+        NothingStored or FileNotRead or BookMissing or "settings-unreadable" or "settings-damaged" or "place-file-unreadable" => IssueOrigin.Unavailable,
         _ => IssueOrigin.Converter,
     };
 
@@ -341,7 +341,7 @@ internal static class ConvertCommand
         foreach (var warning in found.Warnings)
             if (warning.Code is "settings-unreadable" or "settings-damaged")
                 report.RecordIssue(new("profile-" + warning.Code, rest == IssueOrigin.Converter ? IssueOrigin.Unavailable : IssueOrigin.Notice, "", warning.Message));
-            else if (warning.Code is "account-folder-shared" or "folder-read-once" or "place-files-left-out" or "place-file-unreadable" && Taken(warning.Path) || warning.Code == "removed-account-folder" && !Taken(warning.Path))      // it was in the list when the user chose
+            else if (warning.Code == "settings-missing" && rest == IssueOrigin.Converter || warning.Code is "account-folder-shared" or "folder-read-once" or "place-files-left-out" or "place-file-unreadable" && Taken(warning.Path) || warning.Code == "removed-account-folder" && !Taken(warning.Path))      // it was in the list when the user chose
                 report.RecordIssue(new("profile-" + warning.Code, warning.Code == "place-file-unreadable" ? IssueOrigin.Unavailable : IssueOrigin.Notice, "", warning.Message));
         foreach (var warning in found.Warnings)
         {
@@ -378,8 +378,8 @@ internal static class ConvertCommand
 
         // Where no calendar has an entry, the config can lack them all without a choice of the user.
         if (config.Outputs.Any(o => o.Calendars.Count > 0) || found.Calendars.All(c => c.EventCount + c.TaskCount == 0))
-            foreach (var warning in found.Warnings.Where(w => w.Code == NotStored))
-                report.RecordIssue(new("profile-" + NotStored, OriginOfName(NotStored), "", warning.Message));
+            foreach (var warning in found.Warnings.Where(w => w.Code is NotStored or FileNotRead))
+                report.RecordIssue(new("profile-" + warning.Code, OriginOfName(warning.Code), "", warning.Message));
 
         static bool IsAtOrBelow(string path, string folder) =>
             (Path.GetFullPath(path) + Path.DirectorySeparatorChar).StartsWith(Path.GetFullPath(folder) + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);

@@ -121,6 +121,11 @@ public sealed class SharedPlacesTests : IDisposable
     [InlineData("\"pop3\"", "\"pop3")]                               // a quote is missing
     [InlineData("user_pref(\"mail.server.server2.type\", \"pop3\");\n", "")]
     [InlineData("server2.directory-rel\", \"[ProfD]../X\");\n", "server2.direc")]       // the file ends too early
+    [InlineData("user_pref(\"mail.server.server2.directory-rel\", \"[ProfD]../X\");", "\0\0\0\0\0\0\0\0")]       // the line has only zero bytes
+    [InlineData("user_pref(\"mail.server.server2.directory-rel\"", "user_pref(mail.server.server2.directory-rel\"")]
+    [InlineData("user_pref(\"mail.server.server2.directory-rel\"", "user_pre\0(\"mail.server.server2.directory-rel\"")]
+    [InlineData("user_pref(\"mail.server.server2.directory-rel\"", "user_pref(\"mail.ser\0er.server2.directory-rel\"")]
+    [InlineData("[ProfD]../X", "[ProfD]\0\0\0\0")]
     public void DamagedSettings_AreNamed(string good, string bad)
     {
         Write("p/Mail/a/Inbox"); Write("X/Inbox");
@@ -128,8 +133,73 @@ public sealed class SharedPlacesTests : IDisposable
         Assert.Contains(good, second);
         Write("p/prefs.js", "// Mozilla User Preferences\nuser_pref(\"mail.server.server1.port\", 993);\nuser_pref(\"mail.server.server1.ssl\", true);\n" + Server(1, "Mail/a") + second);
         Assert.DoesNotContain(Find().Warnings, w => w.Code == "settings-damaged");
-        Write("p/prefs.js", Server(1, "Mail/a") + second.Replace(good, bad));
+        Write("p/prefs.js", Server(1, "Mail/a") + second.Replace(good, bad) + (bad.EndsWith("direc") ? "" : "user_pref(\"mail.shell.checkDefaultClient\", false);\n"));
         Assert.Contains(Find().Warnings, w => w.Code == "settings-damaged");
+    }
+
+    /// <summary>The line with the place is gone, or has another name now. Only an account that Thunderbird shows and that has mail needs one.</summary>
+    [Theory]
+    [InlineData("account1,account2", "pop3", true)]
+    [InlineData("account1,account2", "imap", true)]
+    [InlineData("account1,account2", "im", false)]
+    [InlineData("account1", "pop3", false)]
+    public void AnAccountWithoutAPlace_IsNamed(string list, string type, bool said)
+    {
+        Write("p/Mail/a/Inbox"); Write("X/Inbox");
+        string second = Server(2, "../X", type) + "user_pref(\"mail.account.account1.server\", \"server1\");\nuser_pref(\"mail.account.account2.server\", \"server2\");\n";
+        Write("p/prefs.js", $"user_pref(\"mail.accountmanager.accounts\", \"{list}\");\n" + Server(1, "Mail/a") + second);
+        Assert.DoesNotContain(Find().Warnings, w => w.Code == "settings-damaged");
+        Write("p/prefs.js", $"user_pref(\"mail.accountmanager.accounts\", \"{list}\");\n" + Server(1, "Mail/a") + second.Replace("server2.directory-rel", "server2.dirextory-rel"));
+        Assert.Equal(said, Find().Warnings.Any(w => w.Code == "settings-damaged"));
+    }
+
+    /// <summary>The lines of a server are beside each other in the file, so one damaged part can take them all.</summary>
+    [Theory]
+    [InlineData("account1,account2", true)]
+    [InlineData("account1", false)]
+    public void AnAccountWhoseServerIsGone_IsNamed(string list, bool said)
+    {
+        Write("p/Mail/a/Inbox"); Write("X/Inbox");
+        Write("p/prefs.js", $"user_pref(\"mail.accountmanager.accounts\", \"{list}\");\n" + Server(1, "Mail/a") + "user_pref(\"mail.account.account1.server\", \"server1\");\nuser_pref(\"mail.account.account2.server\", \"server2\");\n");
+        Assert.Equal(said, Find().Warnings.Any(w => w.Code == "settings-damaged"));
+    }
+
+    /// <summary>An account in the list that lost its own line. A name in the list with nothing behind it says something only when there is a server that no account has.</summary>
+    [Theory]
+    [InlineData("user_pref(\"mail.account.account2.identities\", \"id2\");\n", true, true)]
+    [InlineData("user_pref(\"mail.account.account2.identities\", \"id2\");\n", false, true)]
+    [InlineData("", true, true)]
+    [InlineData("", false, false)]
+    public void AnAccountWithoutItsOwnLine_IsNamed(string left, bool server, bool said)
+    {
+        Write("p/Mail/a/Inbox"); Write("X/Inbox");
+        string start = "user_pref(\"mail.accountmanager.accounts\", \"account1,account2\");\n" + Server(1, "Mail/a") + "user_pref(\"mail.account.account1.server\", \"server1\");\n";
+        Write("p/prefs.js", start + Server(2, "../X") + "user_pref(\"mail.account.account2.server\", \"server2\");\n" + left);
+        Assert.DoesNotContain(Find().Warnings, w => w.Code == "settings-damaged");
+        Write("p/prefs.js", start + (server ? Server(2, "../X") : "") + left);
+        Assert.Equal(said, Find().Warnings.Any(w => w.Code == "settings-damaged"));
+    }
+
+    /// <summary>Thunderbird always writes settings, so a file without any lost them.</summary>
+    [Theory]
+    [InlineData("")]
+    [InlineData("\r\n \n")]
+    [InlineData("// Mozilla User Preferences\n\n// If you make changes to this file while the application is running,\n")]
+    public void SettingsWithNothingInThem_AreDamaged(string text)
+    {
+        Write("p/Mail/a/Inbox"); Write("p/prefs.js", text);
+        Assert.Contains(Find().Warnings, w => w.Code == "settings-damaged");
+    }
+
+    /// <summary>A line that names another setting says nothing about mail, and neither do comments.</summary>
+    [Fact]
+    public void DamageElsewhereInTheSettings_IsNotNamed()
+    {
+        Write("p/Mail/a/Inbox"); Write("X/Inbox");
+        Write("p/prefs.js", "# Mozilla User Preferences\n\n/* Do not edit this file.\n *\n * It is made by the program.\n */\n\nuser_pref(\"font.name\", \"a);\n" + Server(1, "Mail/a") + Server(2, "../X"));
+        DiscoveryResult found = Find();
+        Assert.DoesNotContain(found.Warnings, w => w.Code == "settings-damaged");
+        Assert.Equal(2, Owners(found).Length);
     }
 
     [Theory]
