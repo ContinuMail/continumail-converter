@@ -1,7 +1,8 @@
 name: CI
 
-# Runs on every pull request to main and every push to it. The converter is built and tested on Windows, Linux and
-# macOS, and the packaged command-line program converts the sample mail there and back. The jobs for the app run on
+# Runs on every pull request to main and every push to it. The converter is built and tested on Windows and Linux,
+# and the packaged command-line program converts the sample mail there and back. GitHub often has no Mac free, so its Mac
+# runs once a week and by hand; for a pull request the same tests run on a Mac of our own. The jobs for the app run on
 # Windows only, because the app is for Windows. What each job checks is in documentation/TESTING.md.
 
 on:
@@ -9,6 +10,9 @@ on:
     branches: [master, main]
   pull_request:
     branches: [master, main]
+  schedule:
+    - cron: '17 3 * * 1'
+  workflow_dispatch:
 
 # Avoid piling up redundant runs on rapid pushes to the same ref.
 concurrency:
@@ -21,13 +25,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - os: windows-latest
-            rid: win-x64
-          - os: ubuntu-latest
-            rid: linux-x64
-          - os: macos-latest
-            rid: osx-arm64
+        os: ${{ fromJSON((github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && '["windows-latest","ubuntu-latest","macos-latest"]' || '["windows-latest","ubuntu-latest"]') }}
     runs-on: ${{ matrix.os }}
     steps:
       - name: Checkout
@@ -63,7 +61,7 @@ jobs:
       - name: Scan and round-trip mail with the packaged CLI
         shell: pwsh
         env:
-          RID: ${{ matrix.rid }}
+          RID: ${{ matrix.os == 'windows-latest' && 'win-x64' || matrix.os == 'ubuntu-latest' && 'linux-x64' || 'osx-arm64' }}
         run: |
           dotnet publish src/Mail2Pst.Cli -c Release -r $env:RID `
             --self-contained true `

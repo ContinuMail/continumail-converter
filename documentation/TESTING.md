@@ -68,9 +68,9 @@ Every fault that they find gets a test of its own.
 
 ### On GitHub
 
-Each change runs the .NET tests and a packaged command-line program on Windows, Linux and macOS, the fidelity corpus, the tests of the app, and the independent PST validation. A change to documents alone skips only the independent PST validation. A separate [check](../.githooks/LEAK_CHECK.md) looks for common signs of private data in every commit.
+Each change runs the .NET tests and a packaged command-line program on Windows and Linux, the fidelity corpus, the tests of the app, and the independent PST validation. A change to documents alone skips only the independent PST validation. A separate [check](../.githooks/LEAK_CHECK.md) looks for common signs of private data in every commit.
 
-A red macOS job does not always mean a failed test. GitHub sometimes has no Mac free and cancels the job before a test has run. The log of the job says so.
+GitHub often has no Mac free, so a pull request gets its macOS tests on a Mac of our own. The result is the check "Full tests on a Mac (M1)", and main requires it. It is started by hand. The macOS job of GitHub runs once a week and by hand.
 
 ## Before a release (by hand)
 
