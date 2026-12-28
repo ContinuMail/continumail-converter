@@ -4,7 +4,7 @@ All notable changes to ContinuMail Converter are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.4.1] — 2026-12-28
 
 ### Fixed
 - Mail that Thunderbird keeps outside the profile is found and converted by itself: in another folder, on another drive or network share, or behind a link of Windows. Before, the program showed the empty old folders with 0 messages. Only mail is read there. An old folder that is still in the profile is in the list, but not selected, because it often has copies of the same mail. When the place is not connected, the program says so, and the other mail can still be converted ([#121](https://github.com/ContinuMail/continumail-converter/issues/121)).
