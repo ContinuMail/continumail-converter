@@ -30,6 +30,10 @@ export interface SourceRow {
   place?: string | null;
   /** The scan could not read it, so its numbers say nothing. */
   failed?: boolean;
+  /** When it was written last, before the scan read it. */
+  modified?: string | null;
+  /** How many of the messages were deleted in Thunderbird and are still in the file. */
+  deleted?: number;
 }
 
 /** Why a folder or an account shows the mail that it shows. Only "empty" means that there is none. */
@@ -53,6 +57,8 @@ export interface SourceConfigEntry {
   targetFolder?: string;
   targetFolderPath?: string[];
   msfPath?: string;
+  /** What the scan saw, so that the run can tell when it has changed since. */
+  scanned?: { bytes: number; modified: string | null; messages: number; deleted?: number };
 }
 
 export interface CalendarSourceConfigTS {

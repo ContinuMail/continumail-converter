@@ -99,6 +99,8 @@ internal static class ConvertInput
                 ConversionConfig config = ConfigFromDiscovery.Build(discovery, template,
                     includeContacts: !noContacts, includeTasks: !noTasks, includeAppointments: !noAppointments);
                 TakeOptions(args, detachedFrom, config);
+                if (config.Outputs.All(o => o.Sources.Count + o.Contacts.Count + o.Calendars.Count == 0) && discovery.Warnings.FirstOrDefault(w => w.Code == "removed-account-folder") is { } old)
+                    return new(null, null, null, $"Thunderbird shows no account with mail in this profile. {old.Message} It is: {old.Path}");
                 if (MissingFolder(config) is { } missing) return new(null, null, null, missing);
                 return new(config, outputDir, profileDir, null, expectedTotal, NoTasks: noTasks, NoAppointments: noAppointments, NoContacts: noContacts, Discovery: discovery);
             }

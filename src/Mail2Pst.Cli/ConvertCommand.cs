@@ -49,7 +49,7 @@ internal static class ConvertCommand
             long mail = MailBytes(config);
             // A mailbox can hold deleted mail, and a PST holds files without the text form that mail gives them. Less than a
             // quarter of the size is never enough.
-            outputDir = Destination.Check(outputDir, config.DropExpunged ? 0 : mail / 4);
+            outputDir = Destination.Check(outputDir, config.DropExpunged ? 0 : mail / 4, resolved.Discovery?.Root ?? config.ProfilePath);
             Directory.CreateDirectory(outputDir);
             onFat = Destination.IsFat(outputDir) && mail > Destination.FatPartMB << 20;
             if (Destination.IsFat(outputDir))
@@ -277,7 +277,7 @@ internal static class ConvertCommand
                 if (warning.Code == "calendar-reader-warning" && storesRead.Contains(Path.GetFullPath(warning.Path))) continue;
                 // Imported in full, only without a name or an account to file it under.
                 bool harmless = warning.Code is "unregistered-calendar" or "calendar-ambiguous-account" or "addressbook-ambiguous-account"
-                    or "calendar-reminders-off" or "settings-missing" or "addressbook-not-in-profile" or "account-folder-shared" or "folder-read-once";   // a server for looking people up, with nothing of the user in it
+                    or "calendar-reminders-off" or "settings-missing" or "addressbook-not-in-profile" or "account-folder-shared" or "folder-read-once" or "place-files-left-out" or "removed-account-folder";   // a server for looking people up, with nothing of the user in it
                 report.RecordIssue(new("profile-" + warning.Code, harmless ? IssueOrigin.Notice : OriginOf(warning, resolved.Config!), "", warning.Message));
             }
         }
@@ -302,7 +302,7 @@ internal static class ConvertCommand
     {
         "folder-name-recovered" or "folder-name-may-differ" => IssueOrigin.Notice,
         "folder-name-unverified" or "calendar-file-moved" => IssueOrigin.Source,      // converted, but nothing proves that it is the right one
-        NothingStored or BookMissing or "settings-unreadable" or "settings-damaged" => IssueOrigin.Unavailable,
+        NothingStored or BookMissing or "settings-unreadable" or "settings-damaged" or "place-file-unreadable" => IssueOrigin.Unavailable,
         _ => IssueOrigin.Converter,
     };
 
@@ -340,8 +340,8 @@ internal static class ConvertCommand
         foreach (var warning in found.Warnings)
             if (warning.Code is "settings-unreadable" or "settings-damaged")
                 report.RecordIssue(new("profile-" + warning.Code, rest == IssueOrigin.Converter ? IssueOrigin.Unavailable : IssueOrigin.Notice, "", warning.Message));
-            else if (warning.Code is "account-folder-shared" or "folder-read-once" && Taken(warning.Path))
-                report.RecordIssue(new("profile-" + warning.Code, IssueOrigin.Notice, "", warning.Message));
+            else if (warning.Code is "account-folder-shared" or "folder-read-once" or "place-files-left-out" or "place-file-unreadable" && Taken(warning.Path) || warning.Code == "removed-account-folder" && !Taken(warning.Path))      // it was in the list when the user chose
+                report.RecordIssue(new("profile-" + warning.Code, warning.Code == "place-file-unreadable" ? IssueOrigin.Unavailable : IssueOrigin.Notice, "", warning.Message));
         foreach (var warning in found.Warnings)
         {
             if (warning.Code is not ("folder-name-recovered" or "folder-name-unverified" or "folder-name-may-differ" or "invalid-folder-name" or "duplicate-target-folder-path")

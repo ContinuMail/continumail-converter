@@ -81,7 +81,7 @@ public sealed class PstExportRunner
         bool allowEmptyDestination = Directory.Exists(fullOutput);
         if (allowEmptyDestination && Directory.EnumerateFileSystemEntries(fullOutput).Any())
             throw new IOException(
-                $"Output directory '{fullOutput}' already exists and is not empty; refusing to export into it.").Shown();
+                $"Output directory '{fullOutput}' already exists and is not empty. Choose an empty or new folder.").Shown();
 
         var report = new ExportReport(fullOutput);
 

@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Aksel Visby (ContinuMail)
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import { isReadable } from "./folderState";
+import { isReadable, scannedOf } from "./folderState";
 import { folderLabel } from "./folderLabel";
 import type {
   DiscoveredSource, ProfileSourceRow, ConversionConfig, SourceConfigEntry, OutputTarget, OutputGroupConfig,
@@ -81,6 +81,8 @@ export function mergeProfileSources(
       dateTo: s.dateTo,
       warnings: s.warnings,
       skipped: s.skipped,
+      modified: s.modified,
+      deleted: s.deleted,
       targetFolderPath: d.targetFolderPath,
       msfPath: d.msfPath,
       accountId: d.accountId,
@@ -113,7 +115,7 @@ export function buildProfileConfig(
   }
 
   const sources: SourceConfigEntry[] = eff.map((r) => {
-    const entry: SourceConfigEntry = { path: r.path, type: r.type ?? "mbox" };
+    const entry: SourceConfigEntry = { path: r.path, type: r.type ?? "mbox", ...scannedOf(r) };
     if (folderMapping === "mirror") entry.targetFolderPath = r.targetFolderPath;
     if (r.msfPath != null) entry.msfPath = r.msfPath;
     return entry;
@@ -186,7 +188,7 @@ export function buildProfileConfigMulti({
     if (eff.length === 0) continue; // drop group with no effective sources
 
     const sources: SourceConfigEntry[] = eff.map((r) => {
-      const entry: SourceConfigEntry = { path: r.path, type: r.type ?? "mbox" };
+      const entry: SourceConfigEntry = { path: r.path, type: r.type ?? "mbox", ...scannedOf(r) };
       if (folderMapping === "mirror") {
         // An account that could not be read at all has no folder below it.
         const stripped = r.type === "unreadable" && r.targetFolderPath.length === 1 ? r.targetFolderPath : r.targetFolderPath.slice(1);

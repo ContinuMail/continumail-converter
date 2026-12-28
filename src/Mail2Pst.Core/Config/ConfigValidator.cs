@@ -81,6 +81,7 @@ public static class ConfigValidator
                     FolderNameValidator.ValidatePath(contact.TargetFolderPath);
             }
 
+            var given = new HashSet<string>(OperatingSystem.IsLinux() ? StringComparer.Ordinal : StringComparer.OrdinalIgnoreCase);
             foreach (SourceConfig source in output.Sources ?? new List<SourceConfig>())
             {
                 // Empty path is a config mistake that would otherwise crash with an
@@ -89,6 +90,10 @@ public static class ConfigValidator
                 // ConversionRunnerTests.Run_MissingSourceFile_RecordsSkipInsteadOfThrowing).
                 if (string.IsNullOrWhiteSpace(source.Path))
                     throw new ConfigValidationException($"Output '{output.Name}' has a source with an empty path.");
+
+                // Its mail would be in the PST twice, and the scan counts it once.
+                if (!given.Add(System.IO.Path.GetFullPath(source.Path)))
+                    throw new ConfigValidationException($"Output '{output.Name}' has the source '{source.Path}' more than once. List it once.");
 
                 // Exactly one of targetFolder / targetFolderPath may be set. The engine —
                 // not only the GUI — enforces folder-name safety; hand-written/CLI configs

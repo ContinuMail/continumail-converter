@@ -39,11 +39,11 @@ describe("routeAlsoConvert", () => {
     expect(r.needsLocalFoldersGroup).toBe(true);
   });
 
-  it("deselected/unmatched account falls back to LF and warns", () => {
+  it("account without a PST of its own falls back to LF and warns", () => {
     const r = routeAlsoConvert([cal("/acc/deleted")], [], [G("/acc/gmail"), G("/acc/lf", true)], opts);
     expect(r.perGroup.get("/acc/lf")!.calendars).toHaveLength(1);
     expect(r.warnings.length).toBe(1);
-    expect(r.warnings[0]).toMatch(/isn't part of this split|Local Folders/i);
+    expect(r.warnings[0]).toMatch(/will be written to Local Folders/);
   });
 
   it("keeps an empty calendar and book, unless empty folders are skipped", () => {

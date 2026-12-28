@@ -103,7 +103,7 @@ public class ConversionRunner
                 report.NameSource(mapping.Source.Path, FolderPathDisplay.Join(mapping.TargetFolderPath));
             }
             // Files are written in a folder of their own, so look for taken names here and before any work.
-            PstPartManager.EnsureOutputDoesNotExist(plan.Name, outputDirectory);
+            PstPartManager.EnsureOutputDoesNotExist(plan.Name, outputDirectory, plan.PartMark);
         }
 
         int total = 0;
@@ -598,6 +598,29 @@ public class ConversionRunner
 
     private const string InvalidTable = "The file with the tag colours of this export is damaged or of another version. All tags kept their names.";
 
+    // The user chose from a list, and Thunderbird or a backup can have written since. The PST has what was read, so new mail
+    // is only good to know. With fewer mails than in the list, only the user knows whether that is right.
+    /// <param name="before">Null when nobody could tell its size and time. Then the number of mails still counts.</param>
+    /// <param name="deleted">How many of the mails that were read have the mark of a deleted one. Null when the user wants those too.</param>
+    private static void CompareWithTheList(SourceConfig source, SourceState? before, int read, int? deleted, ConversionReport report)
+    {
+        SourceState? after = SourceState.Of(source.Path);
+        bool changed = after != before;
+        int missing = 0;
+        if (source.Scanned is { } seen && (before is null || before.Bytes != seen.Bytes || seen.Modified is { } at && before.Modified != at.ToUniversalTime()))
+        {
+            (changed, missing) = (changed || before is not null, seen.Messages - read);
+            // Thunderbird can have cleared deleted mail out of the file. That is no loss when nobody asked for it.
+            if (deleted is { } now && seen.Deleted is { } then) missing = Math.Min(missing, seen.Messages - then - (read - now));
+        }
+        if (before is not null && (after is null || after.Bytes < before.Bytes))
+            report.RecordIssue(new("source-changed-while-read", IssueOrigin.Unavailable, "", "Another program made this folder smaller while it was read. Close Thunderbird and convert again."));
+        else if (missing > 0)
+            report.RecordIssue(new("source-lost-mail", IssueOrigin.Unavailable, "", "This folder has fewer messages than when it was scanned. Close Thunderbird and scan again.") { Count = missing });
+        else if (changed)
+            report.RecordIssue(new("source-changed", IssueOrigin.Notice, "", "This folder changed after the scan. The PST has what was in it when it was read."));
+    }
+
     private static IEnumerable<PlannedMessage> EnumeratePlannedMessages(
         PstOutputPlan plan, ConversionReport report, IReadOnlyDictionary<string, MsfEnrichmentOptions> options, FollowUpReturn followUps,
         DetachedFiles? detached, bool keepOriginals, Action<ConversionProgressEvent>? onProgress = null)
@@ -624,13 +647,14 @@ public class ConversionRunner
 
             bool finished = false, brokenOff = false;
             string? indexPath = onlyIndex is null ? mapping.Source.MsfPath : mapping.Source.Path;
-            int taken = 0, notRead = 0, unindexed = 0, unknownLabels = 0, unverifiedLabels = 0, deletedKept = 0, deletedDropped = 0, droppedByIndex = 0, reattached = 0, notInPlace = 0;
+            int read = 0, marked = 0, taken = 0, notRead = 0, unindexed = 0, unknownLabels = 0, unverifiedLabels = 0, deletedKept = 0, deletedDropped = 0, droppedByIndex = 0, reattached = 0, notInPlace = 0;
 
             // finally (not the natural foreach end) folds the per-message counts, so they survive early
             // disposal of this iterator (cancellation / split-cap stop / producer fault in the writer).
             try
             {
                 IMailSourceParser parser = ParserRegistry.Get(mapping.Source.Type, keepOriginals);
+                SourceState? before = onlyIndex is null ? SourceState.Of(mapping.Source.Path) : null;
                 using IEnumerator<ParseResult> results = parser.Parse(mapping.Source.Path, null, enrichment is null ? null : enrichment.Lists).Concat(FromOtherFolders()).GetEnumerator();
                 // Asked for only when the file was read to its end.
                 IEnumerable<ParseResult> FromOtherFolders() { foreach (ParseResult mail in enrichment is null ? [] : others.Take(indexPath!, mapping.Source.Path, enrichment.RowsWithoutMail())) yield return mail; }
@@ -667,7 +691,7 @@ public class ConversionRunner
                         break;
                     }
 
-                    if (result.Message?.ListedBy is null) found = true; else taken++;
+                    if (result.Message?.ListedBy is null) (found, read) = (true, read + 1); else taken++;
 
                     if (!result.Success)
                     {
@@ -689,6 +713,7 @@ public class ConversionRunner
                     }
 
                     MailMessage message = result.Message!;
+                    if (message.IsExpunged && message.ListedBy is null) marked++;
                     if (keepOriginals && message.Kept is null && attached.Count == 0 && !result.Warnings.Classified().Any(w => w.Code == "header-size-limit"))
                         report.RecordWarning(result.Source, "The original bytes of this mail could not be kept. It can only come back in another form.", "original-not-kept");
                     enrichment?.Found(message);
@@ -790,6 +815,8 @@ public class ConversionRunner
                     };
                 }
                 finished = true;
+                // The index of a Maildir folder can say that a mail with the mark is not deleted.
+                if (onlyIndex is null && !brokenOff) CompareWithTheList(mapping.Source, before, read, enrichmentOptions.DropExpunged && !isMaildir ? marked : null, report);
                 if (onlyIndex is not null) FolderWithoutMail.Report(mapping.Source.Type, mapping.Source.Path, report, taken);
                 if (mapping.Source.Type.Equals("mbox", StringComparison.OrdinalIgnoreCase) && Parsing.Mbox.MboxShape.IsDamagedAtStart(mapping.Source.Path))
                     report.RecordCount(mapping.Source.Path, "mailbox-start-damaged", IssueOrigin.Source, 1);

@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Aksel Visby (ContinuMail)
 // SPDX-License-Identifier: GPL-3.0-or-later
 import type { OptionsState } from "./options";
-import type { DiscoveredCalendar, DiscoveredAddressBook } from "./types";
+import type { Account, DiscoveredCalendar, DiscoveredAddressBook } from "./types";
 
 export interface AlsoConvertInfo {
   appointments: { count: number; disabled: boolean };
@@ -38,4 +38,10 @@ export function calendarParts(c: DiscoveredCalendar, options: OptionsState, skip
 /** A book that could not be counted may hold contacts, so it always stays. */
 export function keepsBook(b: DiscoveredAddressBook, skipEmpty: boolean): boolean {
   return b.contactCount !== 0 || !skipEmpty;
+}
+
+/** Who leaves out an account leaves out its calendars and address books too. What belongs to no account always stays. */
+export function ofSelectedAccounts<T extends { accountId: string | null; displayName: string }>(items: T[], accounts: Account[], selected: Set<string>): { kept: T[]; leftOut: string[] } {
+  const isOut = (i: T) => i.accountId !== null && !selected.has(i.accountId) && accounts.some((a) => a.id === i.accountId);
+  return { kept: items.filter((i) => !isOut(i)), leftOut: items.filter(isOut).map((i) => i.displayName) };
 }

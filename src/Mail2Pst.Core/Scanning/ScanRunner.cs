@@ -57,6 +57,7 @@ public class ScanRunner
         // throws FileNotFoundException here (before any parsing) for a missing path, preserving the
         // existing missing-file behavior exactly. SEQUENTIAL and first, as before.
         long[] sourceSizes = new long[paths.Count];
+        var modified = new DateTime?[paths.Count];
         long scanTotalBytes = 0;
         var folders = new Dictionary<int, List<MaildirStore.MailFile>>();
         var contexts = paths.Select(p => new MboxParser.FolderContext(p)).ToList();
@@ -64,6 +65,7 @@ public class ScanRunner
         for (int i = 0; i < paths.Count; i++)
         {
             long length;
+            modified[i] = SourceState.Of(paths[i])?.Modified;
             try
             {
                 // Where every mail is a file of its own, the source is a folder.
@@ -177,7 +179,7 @@ public class ScanRunner
             int rawOrdinal = 0;
             long estBytes = 0;
             int warningCount = 0;
-            int skippedCount = 0;
+            int skippedCount = 0, deletedCount = 0;
             DateTimeOffset? dateFrom = null;
             DateTimeOffset? dateTo = null;
 
@@ -199,6 +201,7 @@ public class ScanRunner
                     }
 
                     estBytes += m.EstimatedBytes;
+                    if (m.IsDeleted) deletedCount++;
                     if (m.Date.HasValue)
                     {
                         if (dateFrom is null || m.Date < dateFrom) dateFrom = m.Date;
@@ -222,7 +225,7 @@ public class ScanRunner
             sources.Add(new SourceScanResult(
                 ids[i], path, Mapping.MappingEngine.MailFolderName(path),
                 rawOrdinal, estBytes, sourceBytes,
-                dateFrom, dateTo, warningCount, skippedCount));
+                dateFrom, dateTo, warningCount, skippedCount) { Modified = modified[i], Deleted = deletedCount });
 
             totalMessages += rawOrdinal;
             totalBytes += estBytes;

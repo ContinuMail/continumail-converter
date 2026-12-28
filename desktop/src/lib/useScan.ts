@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Aksel Visby (ContinuMail)
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import { accountNoteText, isReadable, oldFolders } from "./folderState";
+import { withScanState, accountNoteText, isReadable, oldFolders } from "./folderState";
 import { useCallback, useMemo, useRef, useState } from "react";
 import { scan as runScan, describeProfiles, discoverProfile } from "./engine";
 import { mergeProfileSources } from "./profileConfig";
@@ -364,7 +364,7 @@ export function useScan() {
       setState((s) => ({
         ...s,
         stage: "review",
-        scan: result,
+        scan: { ...result, sources: result.sources.map(withScanState) },
         profileRows: [],
         discoverWarnings: [],
         checkedIds: new Set(result.sources.map((x) => x.id)),

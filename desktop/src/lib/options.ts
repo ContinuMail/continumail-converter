@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Aksel Visby (ContinuMail)
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+import { scannedOf } from "./folderState";
 import type { SourceRow, SourceConfigEntry, ConversionConfig } from "./types";
 import { effectiveRows } from "./review";
 import { deriveOutputTarget, ConvertConfigError } from "./convert";
@@ -214,12 +215,12 @@ export function buildConfigFromOptions(
   let configSources: SourceConfigEntry[];
   if (options.folderMapping === "flatten") {
     const folder = preview.folders[0].name; // validated above
-    configSources = rows.map((r) => ({ path: r.path, type: "mbox" as const, targetFolder: folder }));
+    configSources = rows.map((r) => ({ path: r.path, type: "mbox" as const, targetFolder: folder, ...scannedOf(r) }));
   } else {
     configSources = rows.map((r) => {
       const hasRename = Object.prototype.hasOwnProperty.call(options.renames, r.id);
       const name = hasRename ? options.renames[r.id] : r.displayName;
-      const entry: SourceConfigEntry = { path: r.path, type: "mbox" as const };
+      const entry: SourceConfigEntry = { path: r.path, type: "mbox" as const, ...scannedOf(r) };
       // Only send targetFolder when the name differs from the default stem.
       if (name !== r.displayName) entry.targetFolder = name;
       return entry;

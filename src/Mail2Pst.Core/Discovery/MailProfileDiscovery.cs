@@ -32,6 +32,20 @@ public static class MailProfileDiscovery
     public static DiscoveryResult Discover(string path)
     {
         path = Path.GetFullPath(path);
+        DiscoveryResult found = DiscoverPlace(path);
+        // Somebody can have put the settings beside the folders of the accounts. A profile can also be called "Mail", so the mail decides.
+        string plain = Path.TrimEndingDirectorySeparator(path);
+        if (!StoreNames.Contains(Path.GetFileName(plain), StringComparer.OrdinalIgnoreCase) || !File.Exists(Path.Combine(path, "prefs.js"))) return found;
+        // A profile has stores or a key file of its own. Mail in another place alone proves nothing, because a copy has these settings too.
+        bool isProfile = StoreNames.Any(s => Directory.Exists(Path.Combine(path, s))) || File.Exists(Path.Combine(path, "key4.db")) || File.Exists(Path.Combine(path, "times.json"));
+        if (isProfile && found.Sources.Count > 0) return found;
+        string? above = Path.GetDirectoryName(plain);
+        DiscoveryResult store = DiscoverStores(path, [plain], "thunderbird-store-root", above is not null && File.Exists(Path.Combine(above, "prefs.js")) ? above : path);
+        return store.Sources.Any(s => s.State == FolderState.Ok) ? store : found;
+    }
+
+    private static DiscoveryResult DiscoverPlace(string path)
+    {
         // A folder with a file for every mail can have the name of a store, and an account can have such a folder.
         if (MaildirStore.Is(Path.TrimEndingDirectorySeparator(path))) return MailTreeDiscovery.Discover(path);
         string ownName = new DirectoryInfo(path.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)).Name;
@@ -61,8 +75,8 @@ public static class MailProfileDiscovery
         bool hasSettings = File.Exists(settings);
         IReadOnlyDictionary<string, PrefsAccount> known = hasSettings ? PrefsAccountReader.Read(settings, out _) : new Dictionary<string, PrefsAccount>();
         // All mail can be somewhere else. Then only the settings know of it, and an empty file here says nothing.
-        if (known.Values.Any(a => a.IsMailStore) && (tree.Sources.All(s => s.State == FolderState.Empty)
-            || known.Values.Any(a => FullPlace(a)?.Equals(Path.TrimEndingDirectorySeparator(path), StringComparison.OrdinalIgnoreCase) == true)))
+        if (known.Values.Any(a => a.IsMailStore && !a.IsRemoved) && (tree.Sources.All(s => s.State == FolderState.Empty)
+            || known.Values.Any(a => !a.IsRemoved && FullPlace(a)?.Equals(Path.TrimEndingDirectorySeparator(path), StringComparison.OrdinalIgnoreCase) == true)))
             return DiscoverStores(path, [], "thunderbird-profile", path);
         if (tree.Sources.Count == 0)
         {
@@ -73,7 +87,7 @@ public static class MailProfileDiscovery
             if (ProfilesBelow.IsCache(path))
                 return tree with { Warnings = [new("cache-folder", path, null, null, null, null, "This is the cache of Thunderbird, which has no mail. The profile with the mail has the same name and is in another folder, usually AppData\\Roaming\\Thunderbird\\Profiles.")] };
         }
-        if (known.Any(IsCustomMailLocation))
+        if (known.Any(a => !a.Value.IsRemoved && IsCustomMailLocation(a)))
             return tree with { Warnings = tree.Warnings.Append(CustomLocationWarning(path, "was not read, because this folder has mail of its own")).ToList() };
         return tree;
     }
@@ -108,6 +122,9 @@ public static class MailProfileDiscovery
             warnings.Add(settings == SettingsState.Unreadable
                 ? new("settings-unreadable", prefsRoot!, null, null, null, null, "The settings file of this profile (prefs.js) could not be read. If Thunderbird keeps mail in another place, that mail is not in this list. Close Thunderbird and scan again.")
                 : new("settings-damaged", prefsRoot!, null, null, null, null, "A part of the settings file of this profile (prefs.js) is damaged. If Thunderbird keeps mail in another place, that mail may not be in this list."));
+        // Thunderbird does not show these, so neither do we. Whoever wants that old mail can choose the folder itself.
+        var gone = prefs.Where(p => p.Value.IsRemoved && IsCustomMailLocation(p)).ToList();
+        if (gone.Count > 0) prefs = prefs.Except(gone).ToDictionary(StringComparer.Ordinal);
         // Our own export has one account, which stands for the PST and not for a folder in it.
         bool isExport = layout == "thunderbird-profile" && prefs.Count == 1 && Reverse.ThunderbirdProfileWriter.IsExport(prefs.Values.Single().Host);
 
@@ -165,6 +182,7 @@ public static class MailProfileDiscovery
 
                 if ((attr & FileAttributes.Directory) == 0)
                 {
+                    if (Path.GetFileName(entry).Equals("prefs.js", StringComparison.OrdinalIgnoreCase)) continue;
                     // The index that Thunderbird keeps for the account itself. It has no mail.
                     if (Path.GetExtension(entry).Equals(".msf", StringComparison.OrdinalIgnoreCase) && Directory.Exists(entry[..^4])) continue;
                     // The numbers of the messages that were read in each newsgroup.
@@ -216,6 +234,9 @@ public static class MailProfileDiscovery
             if (!results.ContainsKey(place)) results[place] = ReadPlace(place, pref.Value);
             else if (moved.Contains(place)) Claim(place, pref.Value);
         }
+        foreach (string old in gone.Select(p => FullPlace(p.Value)).OfType<string>().Distinct(StringComparer.OrdinalIgnoreCase))
+            if (!results.ContainsKey(old) && !indexed.Any(x => x.OriginKey.Equals(old, StringComparison.OrdinalIgnoreCase)) && IsThere(old))
+                warnings.Add(new("removed-account-folder", old, null, null, null, null, "The settings still name the folder of an account that Thunderbird does not show anymore. It is not in this list. To convert old mail in it, choose that folder itself."));
         // A folder that only has the folder of another account in it.
         foreach (string place in results.Where(r => r.Value == PlaceResult.NotFound).Select(r => r.Key).ToList())
             if (indexed.Any(x => IsInside(place, x.Source.Path))) results[place] = PlaceResult.Read;
@@ -271,7 +292,7 @@ public static class MailProfileDiscovery
             // Where the walk above came past it, it is no folder that was left out.
             warnings.RemoveAll(w => w.Path.Equals(place, StringComparison.OrdinalIgnoreCase));
             skipped.RemoveAll(s => s.Path.Equals(place, StringComparison.OrdinalIgnoreCase));
-            if (found.Sources.Count == 0) return PlaceResult.NotFound;
+            if (found.Sources.Count == 0) return found.Warnings.Any(w => w.Code == MailTreeDiscovery.PlaceFileUnreadable) ? PlaceResult.Unreadable : PlaceResult.NotFound;
             moved.Add(place);
             Add(found.Sources, place, account);
             // Other folders there belong to the user, and are not named.
@@ -318,7 +339,7 @@ public static class MailProfileDiscovery
             {
                 if (above.Equals(own, StringComparison.OrdinalIgnoreCase)) return [];
                 string file = Path.Combine(above, "prefs.js");
-                if (File.Exists(file)) return PrefsAccountReader.Read(file).Values.Where(a => a.IsMailStore && FullPlace(a)?.Equals(place, StringComparison.OrdinalIgnoreCase) == true).ToList();
+                if (File.Exists(file)) return PrefsAccountReader.Read(file).Values.Where(a => a.IsMailStore && !a.IsRemoved && FullPlace(a)?.Equals(place, StringComparison.OrdinalIgnoreCase) == true).ToList();
             }
             return [];
         }
@@ -361,7 +382,7 @@ public static class MailProfileDiscovery
     private static IEnumerable<(string Key, AccountNote Note)> NotesOn(IReadOnlyDictionary<string, PrefsAccount> prefs, IReadOnlyList<Account> accounts, IReadOnlyDictionary<string, PlaceResult> results)
     {
         static string KeyOf(Account a) => $"{a.Store}/{Path.GetFileName(a.AccountPath)}".ToLowerInvariant();
-        foreach (var (key, account) in prefs)
+        foreach (var (key, account) in prefs.Where(p => !p.Value.IsRemoved))
         {
             string name = account.Email ?? account.Name ?? account.Host ?? key;
             string? id = accounts.FirstOrDefault(a => KeyOf(a) == key)?.Id;
@@ -583,7 +604,8 @@ public static class MailProfileDiscovery
                 result.Warnings.Add(new DiscoveryWarning("calendar-reminders-off", chosenPath, null, null, null, null, $"Calendar {calId} does not remind in Thunderbird. Its reminders are in the PST."));
 
             string? calUri = registry.TryGetValue(calId, out CalendarRegistryEntry? uriEntry) ? uriEntry.Uri : null;
-            AccountMatch match = PimAccountMatcher.Match(calUri, accounts);
+            // The folder of a file can have any name, also an address. It says nothing about the owner.
+            AccountMatch match = calUri?.StartsWith("file:", StringComparison.OrdinalIgnoreCase) == true ? default : PimAccountMatcher.Match(calUri, accounts);
             if (match.Ambiguous)
                 result.Warnings.Add(new DiscoveryWarning("calendar-ambiguous-account", chosenPath,
                     null, null, null, null,

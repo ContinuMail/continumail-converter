@@ -48,7 +48,7 @@ export function routeAlsoConvert(
     if (accountId != null) {
       const g = byAccountId.get(accountId);
       if (g) return g.key;                                               // matched, selected
-      warnings.push(`${label} belongs to an account that isn't part of this split; it will be written to Local Folders.`);
+      warnings.push(`${label} belongs to an account without a PST of its own. It will be written to Local Folders.`);
     }
     if (lfGroup) return lfGroup.key;                                     // local → existing LF
     needsLocalFoldersGroup = true;

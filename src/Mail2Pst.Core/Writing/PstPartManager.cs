@@ -29,6 +29,7 @@ internal readonly record struct FolderToPrecreate(IReadOnlyList<string> Path, Fo
 internal sealed class PstPartManager
 {
     private readonly string _groupName;
+    internal string PartMark { get; init; } = "-";
     private readonly string _outputDirectory;
     private readonly long? _maxSizeBytes;
     private readonly int _checkIntervalMessages;
@@ -102,7 +103,7 @@ internal sealed class PstPartManager
     public void Begin(IReadOnlyList<FolderToPrecreate> foldersToPrecreate)
     {
         ValidateFolderInventory(foldersToPrecreate);   // fail before touching the filesystem
-        EnsureOutputDoesNotExist(_groupName, _outputDirectory);                    // fail before overwriting a pre-existing output PST
+        EnsureOutputDoesNotExist(_groupName, _outputDirectory, PartMark);                    // fail before overwriting a pre-existing output PST
 
         _currentPath = StartNewFile(_groupName, null, _outputDirectory);
         _outputFiles.Add(_currentPath);
@@ -172,20 +173,19 @@ internal sealed class PstPartManager
     /// Checks the single-file name (<c>Name.pst</c>) and — because a prior run may have split into
     /// <c>Name-1.pst</c>, <c>Name-2.pst</c>, … and we cannot know up front how many parts this run
     /// makes — any converter-owned split part by pattern.</summary>
-    internal static void EnsureOutputDoesNotExist(string groupName, string outputDirectory)
+    internal static void EnsureOutputDoesNotExist(string groupName, string outputDirectory, string mark = "-")
     {
         string singlePath = ResolveOutputPath(groupName, partNumber: null, outputDirectory);
-        if (File.Exists(singlePath))
+        // Also a folder can have that name.
+        if (Path.Exists(singlePath))
             throw new ConfigValidationException(
-                $"Output file '{singlePath}' already exists. Remove it or choose a different output " +
-                "directory, then run the conversion again.");
+                $"'{singlePath}' already exists. Choose another name or an empty folder. Nothing was changed.");
 
         string dir = Path.GetDirectoryName(singlePath)!;   // = the resolved full output directory
-        string? existingPart = FindExistingSplitPart(dir, groupName);
+        string? existingPart = FindExistingSplitPart(dir, groupName, mark);
         if (existingPart is not null)
             throw new ConfigValidationException(
-                $"An output file from a previous run ('{existingPart}') already exists. Remove it or " +
-                "choose a different output directory, then run the conversion again.");
+                $"The folder already has '{existingPart}'. A part of this PST could get that name. Choose another name or an empty folder. Nothing was changed.");
     }
 
     /// <summary>Returns the path of the first existing converter-owned split part
@@ -193,17 +193,19 @@ internal sealed class PstPartManager
     /// the exact split-naming pattern (a positive integer with no leading zero — parts are numbered
     /// from 1), so unrelated files such as <c>Name-old.pst</c> or <c>Name-0.pst</c> are ignored.
     /// Case-insensitive on Windows, case-sensitive elsewhere (filesystem semantics).</summary>
-    private static string? FindExistingSplitPart(string dir, string groupName)
+    private static string? FindExistingSplitPart(string dir, string groupName, string mark)
     {
         if (!Directory.Exists(dir))
             return null;
-        RegexOptions options = OperatingSystem.IsWindows() ? RegexOptions.IgnoreCase : RegexOptions.None;
-        var partPattern = new Regex($"^{Regex.Escape(groupName)}-[1-9][0-9]*\\.pst$", options);
-        foreach (string path in Directory.EnumerateFiles(dir, "*.pst"))
-            if (partPattern.IsMatch(Path.GetFileName(path)))
+        foreach (string path in Directory.EnumerateFileSystemEntries(dir, "*.pst"))
+            if (IsPartOf(Path.GetFileNameWithoutExtension(path), groupName, mark))
                 return path;
         return null;
     }
+
+    /// <summary>Whether a file of this name is what a part of the other output is called.</summary>
+    internal static bool IsPartOf(string name, string groupName, string mark) =>
+        Regex.IsMatch(name, $"^{Regex.Escape(groupName + mark)}[1-9][0-9]*$", OperatingSystem.IsWindows() ? RegexOptions.IgnoreCase : RegexOptions.None);
 
     /// <param name="path">The folder of the next item.</param>
     /// <param name="items">How many must be in the same part.</param>
@@ -375,7 +377,7 @@ internal sealed class PstPartManager
         if (_partNumber == 1)
         {
             // First split: the initial "Name.pst" becomes part 1.
-            string part1 = ResolveOutputPath(_groupName, 1, _outputDirectory);
+            string part1 = ResolveOutputPath(_groupName, 1, _outputDirectory, PartMark);
             try
             {
                 TransientFileRetry.Run(() => File.Move(completedPath, part1));
@@ -437,15 +439,15 @@ internal sealed class PstPartManager
 
     private string StartNewFile(string groupName, int? partNumber, string outputDirectory)
     {
-        string fullPath = ResolveOutputPath(groupName, partNumber, outputDirectory);
+        string fullPath = ResolveOutputPath(groupName, partNumber, outputDirectory, PartMark);
         TransientFileRetry.Run(() => PSTFile.CreateNewStore(fullPath));
         return fullPath;
     }
 
-    private static string ResolveOutputPath(string groupName, int? partNumber, string outputDirectory)
+    private static string ResolveOutputPath(string groupName, int? partNumber, string outputDirectory, string mark = "-")
     {
         OutputNameValidator.Validate(groupName);
-        string fileName = partNumber is null ? $"{groupName}.pst" : $"{groupName}-{partNumber}.pst";
+        string fileName = partNumber is null ? $"{groupName}.pst" : $"{groupName}{mark}{partNumber}.pst";
         string fullDir = Path.GetFullPath(outputDirectory);
         string fullPath = Path.GetFullPath(Path.Combine(fullDir, fileName));
         string relative = Path.GetRelativePath(fullDir, fullPath);

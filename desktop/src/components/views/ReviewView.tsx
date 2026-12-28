@@ -6,7 +6,7 @@ import { TriangleAlert } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { subfolderMessageCounts, calculateReviewTotals, nextSort, type SortField, type SortDir, type SortableField } from "@/lib/review";
 import { formatBytes, formatDateRange } from "@/lib/format";
-import { folderStateText, isPlainlyEmpty, shownCount, unexplainedAccounts, warningsWithoutARow } from "@/lib/folderState";
+import { folderStateText, isPlainlyEmpty, shownCount, unexplainedAccounts, warningsByText, warningsWithoutARow } from "@/lib/folderState";
 import { AccountNotes, EmptyAccounts } from "@/components/ui/account-notes";
 import type { Account, AccountNote, DiscoverWarning, ProfileSourceRow, SourceRow } from "@/lib/types";
 
@@ -73,7 +73,9 @@ export function ReviewView({
           <div className="max-h-28 overflow-auto break-words">
             {warnings.length} discovery warning{warnings.length === 1 ? "" : "s"}
             <ul className="mt-1 list-disc pl-4">
-              {warnings.map((w, i) => <li key={i}>{w.message}</li>)}
+              {warningsByText(warnings, profileRoot ?? undefined).map((w) => (
+                <li key={w.message}>{w.message}{w.places.map((p) => <div key={p} className="break-all text-foreground">{p}</div>)}</li>
+              ))}
             </ul>
           </div>
         </div>

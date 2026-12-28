@@ -220,6 +220,7 @@ public partial class PstWriter
                 WriteAppointmentCore(file, folder, appointment);
             })
         {
+            PartMark = plan.PartMark,
             Categories = plan.PartCategories,
             CalendarColours = plan.CalendarColours,
             FolderNames = plan.FolderNames,
