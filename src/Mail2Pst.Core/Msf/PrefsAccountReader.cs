@@ -315,10 +315,11 @@ public static class PrefsAccountReader
     /// </summary>
     private static string NearestPlace(string relative, string usual, string? absolute, string profileRoot)
     {
-        string real = Discovery.Links.Physical(Path.TrimEndingDirectorySeparator(profileRoot), new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase));
+        var links = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        string real = Discovery.Links.Physical(Path.TrimEndingDirectorySeparator(profileRoot), links);
         string? behind = real.Equals(Path.TrimEndingDirectorySeparator(profileRoot), StringComparison.OrdinalIgnoreCase) || PlaceOf(relative, StoreApp.SeenAs(real)) is not { } way ? null : StoreApp.Real(way, real);
         string? full = absolute is null ? null : StoreApp.Real(absolute, real);
-        if (behind is not null && full is not null && Plain(behind) == Plain(full) && Directory.Exists(behind)) return behind;
+        if (behind is not null && full is not null && (Plain(behind) == Plain(full) || Path.IsPathFullyQualified(full) && Plain(Discovery.Links.Physical(behind, links)) == Plain(Discovery.Links.Physical(Path.GetFullPath(full), links))) && Directory.Exists(behind)) return behind;
         return new[] { usual, behind, full }.FirstOrDefault(Directory.Exists) ?? usual;
 
         static string Plain(string path) => path.Replace('\\', '/').TrimEnd('/').ToUpperInvariant();

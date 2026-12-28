@@ -192,7 +192,7 @@ internal sealed class PstPartManager
     /// (<c>Name-1.pst</c>, <c>Name-2.pst</c>, …) in <paramref name="dir"/>, or <c>null</c>. Matches
     /// the exact split-naming pattern (a positive integer with no leading zero — parts are numbered
     /// from 1), so unrelated files such as <c>Name-old.pst</c> or <c>Name-0.pst</c> are ignored.
-    /// Case-insensitive on Windows, case-sensitive elsewhere (filesystem semantics).</summary>
+    /// Case-insensitive on Windows and macOS, case-sensitive on Linux (filesystem semantics).</summary>
     private static string? FindExistingSplitPart(string dir, string groupName, string mark)
     {
         if (!Directory.Exists(dir))
@@ -205,7 +205,7 @@ internal sealed class PstPartManager
 
     /// <summary>Whether a file of this name is what a part of the other output is called.</summary>
     internal static bool IsPartOf(string name, string groupName, string mark) =>
-        Regex.IsMatch(name, $"^{Regex.Escape(groupName + mark)}[1-9][0-9]*$", OperatingSystem.IsWindows() ? RegexOptions.IgnoreCase : RegexOptions.None);
+        Regex.IsMatch(name, $"^{Regex.Escape(groupName + mark)}[1-9][0-9]*$", OperatingSystem.IsLinux() ? RegexOptions.None : RegexOptions.IgnoreCase);
 
     /// <param name="path">The folder of the next item.</param>
     /// <param name="items">How many must be in the same part.</param>

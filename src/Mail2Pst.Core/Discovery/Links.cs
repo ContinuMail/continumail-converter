@@ -47,7 +47,14 @@ internal static class Links
         if (known.TryGetValue(path, out string? real)) return real;
         if (Path.GetDirectoryName(path) is not { Length: > 0 } above) return known[path] = path;
         real = Path.Combine(Physical(above, known), Path.GetFileName(path));
-        try { if (Is(real, File.GetAttributes(real)) && Target(real) is { } target) real = Path.TrimEndingDirectorySeparator(target); }
+        try
+        {
+            if (Is(real, File.GetAttributes(real)) && Target(real) is { } target)
+            {
+                known[path] = real;      // so that links in a circle end here
+                real = Physical(Path.TrimEndingDirectorySeparator(Path.GetFullPath(target)), known);      // the way to it can have links too
+            }
+        }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
         return known[path] = real;
     }
