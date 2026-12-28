@@ -239,7 +239,7 @@ public class ConvertCommandColourPlanTests
         Directory.CreateDirectory(profileDir);
 
         // No overrides — resolver falls back to Thunderbird's computed hash colours.
-        File.WriteAllText(Path.Combine(profileDir, "prefs.js"), "");
+        File.WriteAllText(Path.Combine(profileDir, "prefs.js"), "user_pref(\"mail.shell.checkDefaultClient\", false);\n");
 
         string dbPath = CreateCalStoreWithCategories(dir);
         string cfg = CreateCalendarConfig(dir, dbPath, profileDir);

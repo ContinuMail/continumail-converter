@@ -118,7 +118,7 @@ public static class MailProfileDiscovery
         var prefs = string.IsNullOrEmpty(prefsRoot)
             ? new Dictionary<string, PrefsAccount>()
             : PrefsAccountReader.Read(Path.Combine(prefsRoot, "prefs.js"), out settings);
-        if (settings != SettingsState.Fine)
+        if (settings is SettingsState.Unreadable or SettingsState.Damaged)
             warnings.Add(settings == SettingsState.Unreadable
                 ? new("settings-unreadable", prefsRoot!, null, null, null, null, "The settings file of this profile (prefs.js) could not be read. If Thunderbird keeps mail in another place, that mail is not in this list. Close Thunderbird and scan again.")
                 : new("settings-damaged", prefsRoot!, null, null, null, null, "A part of the settings file of this profile (prefs.js) is damaged. If Thunderbird keeps mail in another place, that mail may not be in this list."));
@@ -276,10 +276,11 @@ public static class MailProfileDiscovery
 
         notes.AddRange(NotesOn(prefs, accounts.Where(a => !moved.Contains(a.Id)).ToList(), results).Where(n => n.Note.State != FolderState.NoFolder || !WasLeftOut(n.Key)).Select(n => n.Note));
 
-        // A zero needs a reason. Without the settings nothing says where the mail of an empty account is.
-        if (!string.IsNullOrEmpty(prefsRoot) && prefs.Count == 0 && settings == SettingsState.Fine && sources.GroupBy(s => s.AccountId).Any(a => a.All(s => s.State == FolderState.Empty)))
+        // Without the settings nothing says whether there is mail in another place. A zero needs a reason too.
+        if (settings == SettingsState.Missing && layout == "thunderbird-profile"
+            || !string.IsNullOrEmpty(prefsRoot) && prefs.Count == 0 && settings is SettingsState.Fine or SettingsState.Missing && sources.GroupBy(s => s.AccountId).Any(a => a.All(s => s.State == FolderState.Empty)))
             warnings.Add(new("settings-missing", prefsRoot, null, null, null, null,
-                "The settings file of this profile (prefs.js) is missing, damaged or without accounts. It is the only thing that says when Thunderbird keeps mail in another place."));
+                "The settings file of this profile (prefs.js) is missing or names no account. If Thunderbird keeps mail in another place, that mail is not in this list."));
 
         PlaceResult ReadPlace(string place, PrefsAccount account)
         {
@@ -543,7 +544,9 @@ public static class MailProfileDiscovery
 
         // Thunderbird reads such a calendar from its server or file each time, and keeps no copy in the profile.
         foreach (CalendarRegistryEntry entry in registry.Values.Where(e => !allCalIds.Contains(e.CalId) && !files.ContainsKey(e.CalId) && !e.Cached && !e.CalendarType.Equals("storage", StringComparison.OrdinalIgnoreCase)))
-            result.Warnings.Add(new DiscoveryWarning("calendar-not-in-profile", prefsPath, null, entry.DisplayName, null, null, "A calendar is not stored in the Thunderbird profile, so it was not converted."));
+            result.Warnings.Add(IsOnline(entry.Uri)
+                ? new DiscoveryWarning("calendar-not-in-profile", prefsPath, null, entry.DisplayName, null, null, "A calendar is not stored in the Thunderbird profile, so it was not converted.")
+                : new DiscoveryWarning("calendar-file-not-read", prefsPath, null, null, null, null, "The file of a calendar is missing, or on a drive or network that was not read, so the calendar was not converted."));
 
         var folders = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (string calId in allCalIds)
@@ -650,6 +653,8 @@ public static class MailProfileDiscovery
     /// which is not even tried.
     /// </summary>
     /// <param name="name">Of the file. Empty for an address on the network.</param>
+    private static bool IsOnline(string address) => Uri.TryCreate(address, UriKind.Absolute, out Uri? uri) && !uri.IsFile && !uri.Scheme.StartsWith("moz-", StringComparison.Ordinal);
+
     private static string? CalendarFile(string address, string profile, out string name)
     {
         name = "";

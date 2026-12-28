@@ -281,7 +281,7 @@ public sealed class ForgottenContentE2ETests : IDisposable
     [InlineData("Mail/Local Folders/Sent", "profile-unreadable")]
     public async Task AnyOtherFileThatCannotBeOpened_IsReported_AndTheRestIsConverted(string held, string code)
     {
-        string profile = Profile("");
+        string profile = Profile("user_pref(\"mail.shell.checkDefaultClient\", false);\n");
         Put("Mail/Local Folders/Sent", string.Format(Mail, "s1"));
         if (held.EndsWith(".msf", StringComparison.Ordinal)) Put(held, "// <!-- <mdb:mork:z v=\"1.4\"/> -->\n");
         if (held.EndsWith(".sqlite", StringComparison.Ordinal))

@@ -24,6 +24,7 @@ public sealed class OutcomeE2ETests : IDisposable
     {
         var profile = root.CreateSubdirectory("SentinelParent").CreateSubdirectory("profile");
         var account = profile.CreateSubdirectory("Mail").CreateSubdirectory("Local Folders");
+        File.WriteAllText(Path.Combine(profile.FullName, "prefs.js"), "user_pref(\"mail.shell.checkDefaultClient\", false);\n");
         File.WriteAllText(Path.Combine(account.FullName, "KnownFolder"),
             "From a@example.org Mon Jan  1 10:00:00 2024\r\nFrom: a@example.org\r\nTo: b@example.org\r\n" +
             "Date: Mon, 01 Jan 2024 10:00:00 +0000\r\nStatus: RO\r\nSubject: Private\r\n" + extra +
@@ -116,6 +117,7 @@ public sealed class OutcomeE2ETests : IDisposable
     {
         var profile = root.CreateSubdirectory("profile");
         File.WriteAllText(Path.Combine(profile.CreateSubdirectory("Mail").CreateSubdirectory("Local Folders").FullName, "C62d93f6b"), Mail);
+        File.WriteAllText(Path.Combine(root.FullName, "profile", "prefs.js"), "user_pref(\"mail.shell.checkDefaultClient\", false);\n");
         var run = await RunCliAsync("convert", "--profile", profile.FullName, "--output", Path.Combine(root.FullName, "out"));
         Assert.Equal(3, run.exit);
         Assert.Contains(Terminal(run.stdout, "source-damaged").GetProperty("issues").EnumerateArray(),
@@ -130,6 +132,7 @@ public sealed class OutcomeE2ETests : IDisposable
         File.WriteAllText(file, Mail);
         string config = Path.Combine(root.FullName, "config.json");
         File.WriteAllText(config, JsonSerializer.Serialize(new { profilePath = Path.Combine(root.FullName, "profile"), outputs = new[] { new { name = "A", sources = new[] { new { type = "mbox", path = file, targetFolderPath = new[] { "C62d93f6b" } } } } } }));
+        File.WriteAllText(Path.Combine(root.FullName, "profile", "prefs.js"), "user_pref(\"mail.shell.checkDefaultClient\", false);\n");
         var run = await RunCliAsync("convert", "--config", config, "--output", Path.Combine(root.FullName, "out"));
         Assert.Equal(3, run.exit);
         Assert.Contains(Terminal(run.stdout, "source-damaged").GetProperty("issues").EnumerateArray(),
@@ -152,6 +155,7 @@ public sealed class OutcomeE2ETests : IDisposable
         string profile = Path.Combine(root.FullName, "profile"), folder = Path.Combine(profile, "Mail", "Local Folders"), above = Path.Combine(folder, "f1"), below = Path.Combine(folder, "f1.sbd", "f2");
         Folder(above, "A\u0007B");
         Folder(below, "C\u0007D");
+        File.WriteAllText(Path.Combine(profile, "prefs.js"), "user_pref(\"mail.shell.checkDefaultClient\", false);\n");
         string config = Path.Combine(root.FullName, "config.json");
         // Only the folder below, so the one above it is made without being a source.
         File.WriteAllText(config, JsonSerializer.Serialize(new { profilePath = profile, outputs = new[] { new { name = "A", sources = new[] { new { type = "mbox", path = below, msfPath = below + ".msf", targetFolderPath = new[] { "A B", "C D" } } } } } }));

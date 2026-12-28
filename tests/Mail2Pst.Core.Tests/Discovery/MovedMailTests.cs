@@ -147,10 +147,11 @@ public sealed class MovedMailTests : IDisposable
         Assert.Contains(Find(profile).Warnings, w => w.Code == code);
 
     [Fact]
-    public void MailWithoutSettings_NeedsNoReason()
+    public void ProfileWithoutSettings_IsNamed_AndAChosenMailFolderIsNot()
     {
         Write("Mail/Local Folders/Inbox", Mail);
-        Assert.Empty(MailProfileDiscovery.Discover(_dir).Warnings);
+        Assert.Equal("settings-missing", Assert.Single(MailProfileDiscovery.Discover(_dir).Warnings).Code);
+        Assert.Empty(MailProfileDiscovery.Discover(At("Mail")).Warnings);
     }
 
     [Theory]

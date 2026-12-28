@@ -87,6 +87,7 @@ public sealed class SavedSearchTests : IDisposable
     {
         string mail = Directory.CreateDirectory(Path.Combine(_dir, "Mail", "Local Folders")).FullName;
         File.WriteAllText(Path.Combine(mail, "My search.msf"), Index.ReplaceLineEndings("\n"));
+        File.WriteAllText(Path.Combine(_dir, "prefs.js"), "user_pref(\"mail.shell.checkDefaultClient\", false);\n");
         if (file) File.WriteAllText(Path.Combine(mail, "My search"), ""); else Directory.CreateDirectory(Path.Combine(mail, "My search"));
         DiscoveryResult found = MailProfileDiscovery.Discover(_dir);
         DiscoveredSource search = Assert.Single(found.Sources);

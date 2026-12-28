@@ -35,7 +35,7 @@ public sealed record PrefsAccount(string? Email, string? Host, AddressResolution
 }
 
 /// <summary>How far the settings can be trusted. A part that is lost can be the one that says where mail is.</summary>
-internal enum SettingsState { Fine, Unreadable, Damaged }
+internal enum SettingsState { Fine, Missing, Unreadable, Damaged }
 
 /// <summary>
 /// Reads Thunderbird account identity from prefs.js: maps each mail-server storage directory
@@ -77,7 +77,7 @@ public static class PrefsAccountReader
         try { return ParseText(ReadText(prefsJsPath), Path.GetDirectoryName(Path.GetFullPath(prefsJsPath)), out state); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            if (ex is not (FileNotFoundException or DirectoryNotFoundException)) state = SettingsState.Unreadable;
+            state = ex is FileNotFoundException or DirectoryNotFoundException ? SettingsState.Missing : SettingsState.Unreadable;
             return new Dictionary<string, PrefsAccount>(StringComparer.Ordinal);
         }
     }
@@ -158,7 +158,7 @@ public static class PrefsAccountReader
 
     private static IReadOnlyDictionary<string, PrefsAccount> ParseText(string content, string? profileRoot, out SettingsState state)
     {
-        bool damaged = false;
+        bool damaged = !content.Contains("user_pref", StringComparison.Ordinal);     // Thunderbird always writes settings
         string last = "";
         var srvDir = new Dictionary<string, string>();   // serverId -> normalized store/name
         var srvHost = new Dictionary<string, string>();
@@ -170,6 +170,7 @@ public static class PrefsAccountReader
         var srvRelative = new Dictionary<string, string>();
         var srvDeferred = new Dictionary<string, string>();   // serverId -> accountId
         var acctServer = new Dictionary<string, string>(); // accountId -> serverId
+        var hasMore = new HashSet<string>();     // accounts with a line other than the one with their server
         string? listed = null, added = null;
         bool tookThemOver = false;
         var acctIdents = new Dictionary<string, string>(); // accountId -> "id1,id2"
@@ -178,11 +179,11 @@ public static class PrefsAccountReader
         foreach (string line in Lines(content))
         {
             if (!string.IsNullOrWhiteSpace(line)) last = line;
+            damaged |= CanBeOfALostAccount(line);
             Match m = Pref.Match(line);
             if (!m.Success)
             {
                 if (AddedVersion.Match(line) is { Success: true } v) tookThemOver = !int.TryParse(v.Groups[1].ValueSpan, out int number) || number > 1;
-                damaged |= IsOfAnAccount(line) && !Whole.IsMatch(line);
                 continue;
             }
             string key = m.Groups["key"].Value;
@@ -205,7 +206,8 @@ public static class PrefsAccountReader
             else if (p.Length == 4 && p[0] == "mail" && p[1] == "account")
             {
                 if (p[3] == "server") acctServer[p[2]] = val;
-                else if (p[3] == "identities") acctIdents[p[2]] = val;
+                else hasMore.Add(p[2]);
+                if (p[3] == "identities") acctIdents[p[2]] = val;
             }
             else if (key == "mail.accountmanager.accounts") listed = val;
             else if (key == "mail.accountmanager.appendaccounts") added = val;
@@ -219,6 +221,7 @@ public static class PrefsAccountReader
         damaged |= last.TrimStart() is { Length: > 0 } end && end[0] is not ('/' or '*' or '#') && !Whole.IsMatch(last);
         // Thunderbird shows the accounts in its list, in that order, and one for each server. Without the list, all count.
         // It adds the ones of an administrator once. Then it raises the version, and only its own list counts.
+        string[] lost = (listed ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Where(id => !acctServer.ContainsKey(id)).ToArray();
         if (added is not null && !tookThemOver) listed += "," + added;
         var shown = new Dictionary<string, string>();
         foreach (string id in (listed ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
@@ -228,6 +231,10 @@ public static class PrefsAccountReader
         // What is left of an account that was removed has no account.
         bool IsUsed(string srv) => !isListed && acctServer.Count == 0 || acctServer.ContainsValue(srv);
         damaged |= srvDir.Keys.Any(srv => string.IsNullOrEmpty(srvType.GetValueOrDefault(srv)) && IsUsed(srv));
+        // Thunderbird writes the place of each account in its list. Chat has no mail.
+        damaged |= acctServer.Values.Any(srv => srvType.GetValueOrDefault(srv) is not "im" && !srvDir.ContainsKey(srv));
+        // An account in the list without its server. When nothing else is left of it, a server that no account has can be the one.
+        damaged |= lost.Any(hasMore.Contains) || lost.Length > 0 && srvDir.Keys.Any(srv => srvType.GetValueOrDefault(srv) is not "im" && !IsUsed(srv));
         state = damaged ? SettingsState.Damaged : SettingsState.Fine;
 
         // server -> first identity email (via the account that references it)
@@ -287,6 +294,16 @@ public static class PrefsAccountReader
             };
         }
         return result;
+    }
+
+    // The name of a setting, when all of it can be read.
+    private static readonly Regex Named = new("^\\s*user_pref\\s*\\(\\s*\"[^\"\\p{C}\uFFFD]+\"\\s*,", RegexOptions.CultureInvariant);
+
+    /// <summary>A line that is damaged, unless it still says that it is about something else. Without its name it can be the one with the place of the mail.</summary>
+    private static bool CanBeOfALostAccount(string line)
+    {
+        if (string.IsNullOrWhiteSpace(line) || line.TrimStart()[0] is '/' or '*' or '#') return false;
+        return !Named.IsMatch(line) || IsOfAnAccount(line) && (!Whole.IsMatch(line) || line.Contains('\0'));
     }
 
     private static bool IsOfAnAccount(string line) => line.TrimStart().StartsWith("user_pref", StringComparison.Ordinal)
