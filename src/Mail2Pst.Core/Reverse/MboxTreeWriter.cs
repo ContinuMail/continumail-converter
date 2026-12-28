@@ -233,7 +233,7 @@ public sealed class MboxTreeWriter
     private void AppendOriginal(FileStream fs, PstMailMessage message, Stream mail, Action<string>? onWarning)
     {
         HeaderList headers;
-        try { headers = HeaderList.Load(_headerOptions, mail); }
+        try { headers = OutlookValueField.Fields(mail, _headerOptions); }
         catch (FormatException) { headers = []; }
         mail.Position = 0;
         var start = new byte[64 * 1024];

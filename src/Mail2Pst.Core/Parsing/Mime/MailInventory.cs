@@ -192,7 +192,7 @@ internal static class MailInventory
               Agrees(original, HeaderId.Cc, mapped.Cc) && Agrees(original, HeaderId.Bcc, mapped.Bcc) &&
               Agrees(original, HeaderId.ReplyTo, mapped.ReplyTo) &&
               Agrees(original, HeaderId.Sender, mapped.Sender is null ? [] : [mapped.Sender]) &&
-              (mapped.Sender is not null || original.Headers[HeaderId.Sender]?.Trim() is null or "" or "<>")))
+              (mapped.Sender is not null || original.Headers[HeaderId.Sender]?.Trim() is null or "" or "<>" || NamesNobody(original))))
             warnings.Warn("address-changed", "A sender or recipient of this message differs from the original.");
     }
 
@@ -200,6 +200,7 @@ internal static class MailInventory
     private static bool FieldsAreKept(MimeEntity part, HashSet<MimeEntity> exact, BodyLayout.Node? note, bool top)
     {
         if (MimeMessageMapper.IsWholeFile(part) || exact.Contains(part) || note is BodyLayout.File { Original: not null }) return true;   // stored with its header
+        if (top && part is Multipart { Count: 0, Preamble: null or "" }) return true;     // a mail without a body: all its fields are in the stored header
         if (note is BodyLayout.Raw copy) return copy.Content == Raw(part);
         bool body = part is TextPart { IsAttachment: false } text && (text.IsPlain || text.IsHtml), group = part is Multipart;
         // Without an exact copy it comes back as an ordinary one, and that has its own warning.
@@ -260,6 +261,10 @@ internal static class MailInventory
             original.Headers.Where(h => h.Id == field).All(h => HoldsEverything(Encoding.Latin1.GetString(h.RawValue), parsed.Concat(people)));
     }
 
+    // A group without members, such as undisclosed-recipients:;
+    private static bool NamesNobody(MimeMessage mail) =>
+        mail.Headers.Where(h => h.Id == HeaderId.Sender).All(h => InternetAddressList.TryParse(h.RawValue, out var list) && list.All(a => a is GroupAddress { Members.Count: 0 }));
+
     // A blank name counts as none.
     private sealed class AddressComparer : IEqualityComparer<(string, string)>
     {
@@ -282,7 +287,8 @@ internal static class MailInventory
             at = end;
         }
         bare.Append(field, at, field.Length - at);
-        return bare.ToString().Split(',', ';').All(piece =>
+        // The old form names the servers on the way before the address, and they do not count (RFC 5322 4.4).
+        return Regex.Replace(bare.ToString(), @"<[\s,]*@[^<>:;]*:", "<").Split(',', ';').All(piece =>
         {
             int open = piece.LastIndexOf('<'), close = piece.LastIndexOf('>');
             string person = open >= 0 && close > open ? piece[(open + 1)..close] : piece[(piece.LastIndexOf(':') + 1)..];

@@ -72,5 +72,53 @@ internal static class OutlookValueField
         field => !Is(field) && !KeptSource.IsState(field) && !field.StartsWith("X-Mozilla-", StringComparison.OrdinalIgnoreCase));
 
     /// <summary>The mail as the import will read it.</summary>
-    internal static MimeMessage Load(Stream mail) => new SourceParser(PartFields.NoLimit, mail).Read();
+    /// <remarks>
+    /// In the mailbox it has fields before it. Without one the library does not read a mail whose first line is no field,
+    /// or leaves the line out. So it gets one here, too.
+    /// </remarks>
+    internal static MimeMessage Load(Stream mail)
+    {
+        if (StartsWithField(mail)) return new SourceParser(PartFields.NoLimit, mail).Read();
+        MimeMessage read = new SourceParser(PartFields.NoLimit, new WithField(mail)).Read();
+        read.Headers.RemoveAt(0);
+        return read;
+    }
+
+    /// <summary>The fields alone, with the same care.</summary>
+    /// <exception cref="FormatException">There are none.</exception>
+    internal static HeaderList Fields(Stream mail, ParserOptions options)
+    {
+        if (StartsWithField(mail)) return HeaderList.Load(options, mail);
+        HeaderList read = HeaderList.Load(options, new WithField(mail));
+        read.RemoveAt(0);
+        return read;
+    }
+
+    // An empty mail has nothing that could be left out.
+    private static bool StartsWithField(Stream mail)
+    {
+        long start = mail.Position;
+        int length = 0, next;
+        while ((next = mail.ReadByte()) is > ' ' and <= '~' and not ':') length++;
+        mail.Position = start;
+        return length == 0 ? next < 0 : next == ':';
+    }
+
+    private sealed class WithField(Stream mail) : MboxReadback.ReadOnlyStream(First.Length + mail.Length - mail.Position)
+    {
+        private static ReadOnlySpan<byte> First => "X-First: 1\r\n"u8;
+        private readonly long _start = mail.Position;
+
+        protected override int ReadAt(long position, Span<byte> buffer)
+        {
+            if (position < First.Length)
+            {
+                int length = Math.Min(buffer.Length, First.Length - (int)position);
+                First.Slice((int)position, length).CopyTo(buffer);
+                return length;
+            }
+            mail.Position = _start + position - First.Length;
+            return mail.Read(buffer);
+        }
+    }
 }
