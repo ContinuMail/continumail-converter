@@ -74,12 +74,17 @@ A red macOS job does not always mean a failed test. GitHub sometimes has no Mac 
 
 ## Before a release (by hand)
 
-1. Convert real mailboxes that stay on the computer of the tester. Compare the counts of the source, the report and the mail programs.
-2. Open the PST in classic Outlook. Look at folders, texts, pictures, attachments, dates, people, categories, appointments, series, reminders and tasks, and at the photo of a contact.
-3. Import an export into a new Thunderbird profile. Look at the same things there.
-4. Install the app on a clean Windows, install it over the last release, and remove it.
-5. Build the files for the release with `tools/build-release.ps1`. It stops when one of them contains a folder name of the computer that built it.
-6. Do the checks below that the release touches.
+1. Set the new version in `Mail2Pst.Cli.csproj`, `tauri.conf.json`, `package.json`, `Cargo.toml` and the two lock files of the app, and in the changelog. All checks on GitHub must have passed for that commit.
+2. On GitHub, run "Build a release" by hand on `main`, with that commit as the newest. It builds and tries all files and publishes nothing. When it has passed, push the tag. The same steps then make a draft.
+3. Download the files from the draft and use them for all steps below. Check them with `SHA256SUMS.txt` and `gh attestation verify`.
+4. Scan the installer with an up-to-date Microsoft Defender, and once more on the day after the release.
+5. Convert real mailboxes that stay on the computer of the tester. Compare the counts of the source, the report and the mail programs.
+6. Open the PST in classic Outlook. Look at folders, texts, pictures, attachments, dates, people, categories, appointments, series, reminders and tasks, and at the photo of a contact.
+7. Import an export into a new Thunderbird profile. Look at the same things there.
+8. Install the app on a clean Windows, install it over the last release, and remove it.
+9. Do the checks below that the release touches.
+
+When something is wrong, delete the draft and the tag, repair it and start again. After publication, never replace a file or move the tag: make a new version.
 
 ## Classic Outlook metadata check on Windows
 
