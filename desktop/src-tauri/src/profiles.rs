@@ -101,23 +101,42 @@ fn real_place(path: &str, tb_root: &Path) -> String {
     path.to_string()
 }
 
-/// Parse mail.identity.*.useremail values from prefs.js. Pure. Case-insensitive dedupe, keep first.
+/// The addresses of the accounts that Thunderbird shows, from prefs.js. Without a list of accounts, all addresses. Pure. Case-insensitive dedupe, keep first.
 fn parse_identity_emails(prefs: &str) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
     let mut seen: std::collections::HashSet<String> = std::collections::HashSet::new();
+    let shown = shown_identities(prefs);
     for line in prefs.lines() {
         let l = line.trim_start();
         if !l.starts_with("user_pref(") { continue; }
         let Some((key_raw, val_raw)) = two_quoted(l) else { continue; };
         if !(key_raw.starts_with("mail.identity.") && key_raw.ends_with(".useremail")) { continue; }
         let mid = &key_raw["mail.identity.".len()..key_raw.len() - ".useremail".len()];
-        if mid.is_empty() || mid.contains('.') { continue; }
+        if mid.is_empty() || mid.contains('.') || shown.as_ref().is_some_and(|s| !s.contains(mid)) { continue; }
         let Some(v) = prefs_unescape(&val_raw) else { continue; };
         let v = v.trim().to_string();
         if v.is_empty() { continue; }
         if seen.insert(v.to_lowercase()) { out.push(v); }
     }
     out
+}
+
+/// The identities of the listed accounts, or None without a list. PrefsAccountReader has the same rules for the mail itself.
+fn shown_identities(prefs: &str) -> Option<std::collections::HashSet<String>> {
+    let mut values = std::collections::HashMap::new();
+    let mut took_them_over = false;
+    for line in prefs.lines().map(str::trim_start).filter(|l| l.starts_with("user_pref(")) {
+        if let Some((key, value)) = two_quoted(line) { values.insert(key, value); }
+        if let Some(rest) = line.strip_prefix("user_pref(\"mailnews.append_preconfig_accounts.version\",") {
+            took_them_over = rest.trim().trim_end_matches([')', ';', ' ']).parse::<i32>().is_ok_and(|v| v > 1);
+        }
+    }
+    let added = values.get("mail.accountmanager.appendaccounts").filter(|_| !took_them_over);
+    let listed = values.get("mail.accountmanager.accounts");
+    if listed.is_none() && added.is_none() { return None; }
+    let names = |s: &str| s.split(',').map(|n| n.trim().to_string()).filter(|n| !n.is_empty()).collect::<Vec<_>>();
+    Some([listed, added].into_iter().flatten().flat_map(|l| names(l))
+        .filter_map(|a| values.get(&format!("mail.account.{a}.identities"))).flat_map(|i| names(i)).collect())
 }
 
 /// Raw contents (escapes intact) of the first two double-quoted strings on a line, or None.
@@ -337,6 +356,26 @@ user_pref(\"mail.identity.id2.useremail\", \"alice@example.com\");\n\
 user_pref(\"mail.identity.id3.useremail\", \"bob@example.test\");\n\
 user_pref(\"mail.identity.id4.fullName\", \"Not An Email\");\n";
         assert_eq!(parse_identity_emails(p), vec!["Alice@EXAMPLE.com", "bob@example.test"]);
+    }
+
+    #[test]
+    fn emails_of_removed_accounts_are_not_named() {
+        let p = "\
+user_pref(\"mail.identity.id1.useremail\", \"a@example.com\");\n\
+user_pref(\"mail.identity.id2.useremail\", \"b@example.com\");\n\
+user_pref(\"mail.identity.id3.useremail\", \"old@example.com\");\n\
+user_pref(\"mail.identity.id4.useremail\", \"added@example.com\");\n\
+user_pref(\"mail.account.account1.identities\", \"id1, id2\");\n\
+user_pref(\"mail.account.account3.identities\", \"id3\");\n\
+user_pref(\"mail.account.account4.identities\", \"id4\");\n";
+        let all = ["a@example.com", "b@example.com", "old@example.com", "added@example.com"];
+        assert_eq!(parse_identity_emails(p), all);
+        let listed = format!("{p}user_pref(\"mail.accountmanager.accounts\", \"account1\");\n");
+        assert_eq!(parse_identity_emails(&listed), all[..2]);
+        let added = format!("{listed}user_pref(\"mail.accountmanager.appendaccounts\", \"account4\");\n");
+        assert_eq!(parse_identity_emails(&added), [all[0], all[1], all[3]]);
+        let done = format!("{added}user_pref(\"mailnews.append_preconfig_accounts.version\", 2);\n");
+        assert_eq!(parse_identity_emails(&done), all[..2]);
     }
 
     #[test]

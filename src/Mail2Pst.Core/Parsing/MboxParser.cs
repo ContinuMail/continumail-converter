@@ -335,7 +335,7 @@ public class MboxParser : IMailSourceParser
 
             messages.Add(new RangeMessage(
                 estimatedBytes, date, null,
-                warnings.Count > 0 ? warnings : Array.Empty<string>()));
+                warnings.Count > 0 ? warnings : Array.Empty<string>()) { IsDeleted = message.IsExpunged });
         }
 
         return new RangeScanResult(startOffset, messages);

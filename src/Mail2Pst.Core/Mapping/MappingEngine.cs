@@ -183,6 +183,10 @@ public static class MappingEngine
         SavedSearches.SavedSearchWriter.Prepare(config, plans);
         plans.ForEach(p => p.ToDoBar = config.IncludeToDoBar);
         Writing.OutgoingViews.Prepare(config, plans);
+        // Thunderbird puts -1 behind the name of a server for its second account, which is also the name of a first part.
+        foreach (PstOutputPlan plan in plans)
+            for (string next = "part"; plans.Any(p => p != plan && (Writing.PstPartManager.IsPartOf(p.Name, plan.Name, plan.PartMark)
+                || (p.Name + p.PartMark).Equals(plan.Name + plan.PartMark, StringComparison.OrdinalIgnoreCase))); next = "-") plan.PartMark += next;
         return plans;
     }
 }

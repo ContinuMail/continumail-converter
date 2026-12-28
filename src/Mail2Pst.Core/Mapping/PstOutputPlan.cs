@@ -16,6 +16,8 @@ public class PstOutputPlan
     internal Writing.OutgoingViews OutgoingViews { get; } = new();
     public string Name { get; set; } = string.Empty;
     public long? MaxSizeBytes { get; set; }
+    /// <summary>What stands between the name and the number of a part. Another one when an output of this run has such a name.</summary>
+    internal string PartMark { get; set; } = "-";
 
     // When true (default), a source with zero messages still produces an empty
     // folder in the PST. When false, empty sources are dropped.

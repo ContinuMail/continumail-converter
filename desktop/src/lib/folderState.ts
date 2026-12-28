@@ -12,6 +12,14 @@ const messages = (n: number) => `${n.toLocaleString()} message${n === 1 ? "" : "
 /** A folder whose file was read and has no mail, and for which Thunderbird lists none. Only then is "0" the whole truth. */
 export const isPlainlyEmpty = (r: SourceRow): boolean => r.messages === 0 && (r.state ?? "empty") === "empty";
 
+/** What the scan itself tells about a file. One that could not be read, or has data without mail, must not pass for an empty one. */
+export const withScanState = <R extends SourceRow>(r: R): R =>
+  r.failed ? { ...r, state: "unreadable" as const } : r.messages === 0 && r.sourceBytes > 0 ? { ...r, state: "no-mail" as const } : r;
+
+/** What the run compares the source with. */
+export const scannedOf = (r: SourceRow) =>
+  r.modified !== undefined && !r.failed ? { scanned: { bytes: r.sourceBytes, modified: r.modified, messages: r.messages, deleted: r.deleted } } : {};
+
 /** The count to show, or a dash when the folder may have mail that was not read. */
 export const shownCount = (r: SourceRow): string =>
   r.messages === 0 && !isPlainlyEmpty(r) && r.state !== "ok" ? "–" : r.messages.toLocaleString();
@@ -86,6 +94,17 @@ export function unexplainedAccounts(rows: ProfileSourceRow[], accounts: Account[
   return [...byKey]
     .filter(([key, own]) => own.every(isPlainlyEmpty) && !notes.some((n) => n.accountId === key) && !(accountOf(key)?.addressResolution === "local-folders" && isUnused(own)))
     .map(([key, own]) => accountOf(key)?.email ?? accountOf(key)?.folderSegment ?? own[0].targetFolderPath[0] ?? key);
+}
+
+/** Each text once, with the files or folders it is about. A settings file or database says nothing to the user. */
+export function warningsByText(warnings: DiscoverWarning[], root?: string): { message: string; places: string[] }[] {
+  const texts = new Map<string, string[]>();
+  for (const w of warnings) {
+    const places = texts.get(w.message) ?? [];
+    if (w.path && w.path !== root && !/\.(js|sqlite)$/i.test(w.path) && !w.message.includes(w.path) && !places.includes(w.path)) places.push(w.path);
+    texts.set(w.message, places);
+  }
+  return [...texts].map(([message, places]) => ({ message, places }));
 }
 
 /** The warnings that no folder or note on the page already explains. */

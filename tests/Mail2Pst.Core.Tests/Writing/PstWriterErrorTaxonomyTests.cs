@@ -201,7 +201,15 @@ public class PstWriterErrorTaxonomyTests
             // A failed split must surface as fatal but must NOT delete a completed part, and
             // must not leave a stray part behind. (Regression: the pre-fix code left _currentPath
             // pointing at the completed part 2, so the fatal cleanup deleted it.)
-            Directory.CreateDirectory(Path.Combine(outputDir, "Archive-3.pst"));
+            // It comes while the parts are written, because one that is there before stops the run at its start.
+            IEnumerable<PlannedMessage> WithADirectory(List<PlannedMessage> all)
+            {
+                foreach (PlannedMessage m in all)
+                {
+                    if (m == all[1]) Directory.CreateDirectory(Path.Combine(outputDir, "Archive-3.pst"));
+                    yield return m;
+                }
+            }
 
             var plan = new PstOutputPlan { Name = "Archive", MaxSizeBytes = templateSize + 20_000 };
             string bigBody = new string('x', 5000);
@@ -214,7 +222,7 @@ public class PstWriterErrorTaxonomyTests
             }
 
             var writer = new PstWriter();
-            Assert.ThrowsAny<Exception>(() => writer.WritePlan(plan, messages, outputDir, new ConversionReport()));
+            Assert.ThrowsAny<Exception>(() => writer.WritePlan(plan, WithADirectory(messages), outputDir, new ConversionReport()));
 
             string part1 = Path.Combine(outputDir, "Archive-1.pst");
             string part2 = Path.Combine(outputDir, "Archive-2.pst");

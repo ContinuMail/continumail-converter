@@ -15,6 +15,8 @@ public enum AddressResolution { Identity, Server, LocalFolders, NotFound }
 public sealed record PrefsAccount(string? Email, string? Host, AddressResolution Resolution)
 {
     internal bool IsMailStore { get; init; }
+    /// <summary>Only its settings are left. Thunderbird does not show it.</summary>
+    internal bool IsRemoved { get; init; }
     internal string? Name { get; init; }
     internal string? UserName { get; init; }
     internal string? Type { get; init; }
@@ -59,6 +61,8 @@ public static class PrefsAccountReader
         return OperatingSystem.IsWindows() && profileRoot is not null && m.Groups["up"].Length / 3 >= profileRoot.Split('\\', StringSplitOptions.RemoveEmptyEntries).Length
             ? @"\\" + rest.Replace('/', '\\') : null;
     }
+
+    private static readonly Regex AddedVersion = new("^\\s*user_pref\\s*\\(\\s*\"mailnews\\.append_preconfig_accounts\\.version\"\\s*,\\s*(-?\\d+)\\s*\\)", RegexOptions.CultureInvariant);
 
     // A line of the settings that is whole.
     private static readonly Regex Whole = new(
@@ -133,6 +137,8 @@ public static class PrefsAccountReader
         var srvRelative = new Dictionary<string, string>();
         var srvDeferred = new Dictionary<string, string>();   // serverId -> accountId
         var acctServer = new Dictionary<string, string>(); // accountId -> serverId
+        string? listed = null, added = null;
+        bool tookThemOver = false;
         var acctIdents = new Dictionary<string, string>(); // accountId -> "id1,id2"
         var identMail = new Dictionary<string, string>();  // identId -> email
 
@@ -142,6 +148,7 @@ public static class PrefsAccountReader
             Match m = Pref.Match(line);
             if (!m.Success)
             {
+                if (AddedVersion.Match(line) is { Success: true } v) tookThemOver = !int.TryParse(v.Groups[1].ValueSpan, out int number) || number > 1;
                 damaged |= IsOfAnAccount(line) && !Whole.IsMatch(line);
                 continue;
             }
@@ -167,6 +174,8 @@ public static class PrefsAccountReader
                 if (p[3] == "server") acctServer[p[2]] = val;
                 else if (p[3] == "identities") acctIdents[p[2]] = val;
             }
+            else if (key == "mail.accountmanager.accounts") listed = val;
+            else if (key == "mail.accountmanager.appendaccounts") added = val;
             else if (p.Length == 4 && p[0] == "mail" && p[1] == "identity" && p[3] == "useremail")
             {
                 identMail[p[2]] = val;
@@ -175,8 +184,16 @@ public static class PrefsAccountReader
 
         // A file that ends too early lost everything after it.
         damaged |= last.TrimStart() is { Length: > 0 } end && end[0] is not ('/' or '*' or '#') && !Whole.IsMatch(last);
+        // Thunderbird shows the accounts in its list, in that order, and one for each server. Without the list, all count.
+        // It adds the ones of an administrator once. Then it raises the version, and only its own list counts.
+        if (added is not null && !tookThemOver) listed += "," + added;
+        var shown = new Dictionary<string, string>();
+        foreach (string id in (listed ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+            if (acctServer.TryGetValue(id, out string? of) && !shown.ContainsValue(of)) shown.TryAdd(id, of);
+        bool isListed = listed is not null && acctServer.Count > 0;
+        if (isListed) acctServer = shown;
         // What is left of an account that was removed has no account.
-        bool IsUsed(string srv) => acctServer.Count == 0 || acctServer.ContainsValue(srv);
+        bool IsUsed(string srv) => !isListed && acctServer.Count == 0 || acctServer.ContainsValue(srv);
         damaged |= srvDir.Keys.Any(srv => string.IsNullOrEmpty(srvType.GetValueOrDefault(srv)) && IsUsed(srv));
         state = damaged ? SettingsState.Damaged : SettingsState.Fine;
 
@@ -228,6 +245,7 @@ public static class PrefsAccountReader
             {
                 IsMailStore = !string.IsNullOrEmpty(type) && type is not "im",      // add-ons have types of their own; "im" is chat
                 Sharers = sharers,
+                IsRemoved = !IsUsed(srv),
                 Name = srvName.GetValueOrDefault(srv), Type = type, UserName = srvUser.GetValueOrDefault(srv), Place = srvPlace.GetValueOrDefault(srv),
                 DeliversTo = srvDeferred.TryGetValue(srv, out string? account) && acctServer.TryGetValue(account, out string? target) && target != srv ? ShownName(target) : null,
             };

@@ -22,6 +22,10 @@ public sealed record SourceScanResult(
 {
     /// <summary>The source could not be read, so its numbers say nothing. Only when the scan was told to go on.</summary>
     public bool Failed { get; init; }
+    /// <summary>When the source was written last, before it was read.</summary>
+    public DateTime? Modified { get; init; }
+    /// <summary>How many of the messages were deleted in Thunderbird and are still in the file.</summary>
+    public int Deleted { get; init; }
 }
 
 /// <summary>Run-wide totals across every source in a <see cref="ScanReport"/>.</summary>

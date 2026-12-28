@@ -29,13 +29,15 @@ public static partial class MailTreeDiscovery
     private static readonly HashSet<string> OwnFiles = new(StringComparer.OrdinalIgnoreCase)
         { "filterlog.html", "junklog.html", "mailfilt.log", "filters.js", "feeds.rdf", "feeditems.rdf", "feeds.json", "feeditems.json",
           "rules.dat", "sort.dat", "hostinfo.dat", "panacea.dat", "training.dat", "traits.dat", "global-messages-db.sqlite",
-          "parent.lock", "Thumbs.db", "ehthumbs.db", "desktop.ini" };     // Windows writes these in any folder
+          "parent.lock", "prefs.js", "Thumbs.db", "ehthumbs.db", "desktop.ini" };     // Windows writes these in any folder
 
     // A number is added while Thunderbird writes the file again, and stays when it was stopped.
     [GeneratedRegex(@"^(popstate|msgFilterRules|rulesbackup|virtualFolders)(-\d+)?\.dat$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex OwnNumberedFile();
 
     private static bool IsOwnFile(string name) => OwnFiles.Contains(name) || OwnNumberedFile().IsMatch(name);
+
+    internal const string PlaceFileUnreadable = "place-file-unreadable";
 
     private sealed class Ctx
     {
@@ -50,6 +52,8 @@ public static partial class MailTreeDiscovery
         public bool IsAccount;
         /// <summary>Any folder of the user, which the settings name. It can have documents beside the mail.</summary>
         public bool IsPlace;
+        /// <summary>Files there that are neither mail nor in the list of Thunderbird, and those that nobody could open. Their names are private.</summary>
+        public int LeftOut, Locked;
         /// <summary>Folders of other accounts, which are read on their own.</summary>
         public IReadOnlySet<string> Others = new HashSet<string>();
         /// <summary>The links that are followed at this moment, because one can lead to a folder above it.</summary>
@@ -73,6 +77,12 @@ public static partial class MailTreeDiscovery
         }
         else ProcessEntries(rootDir, rootEntries, pathPrefix ?? Array.Empty<string>(), ctx);
         RestorePlaces(ctx);
+
+        if (ctx.Locked > 0)
+            ctx.Warnings.Add(new(PlaceFileUnreadable, rootDir, null, null, null, null, "A file beside the mail of this account could not be opened, so nobody can tell whether it is mail. Close the program that uses it and scan again."));
+        // Among the documents of the user, other files are no news.
+        if (ctx.LeftOut > 0 && ctx.IsAccount)
+            ctx.Warnings.Add(new("place-files-left-out", rootDir, null, null, null, null, "Beside the mail of this account are other files. They do not look like mail of Thunderbird, so they were left out."));
 
         if (ctx.MetadataCount > 0)
             ctx.Skipped.Add(new DiscoverySkipped("metadata-files-skipped", rootDir,
@@ -245,7 +255,9 @@ public static partial class MailTreeDiscovery
                 }
                 else if (Parsing.MaildirStore.Is(entry))
                 {
-                    AddMaildir(entry, name);
+                    // Any folder of the user can have one called "cur" in it.
+                    if (ctx.IsPlace && !msfByBase.ContainsKey(name) && !Parsing.MaildirStore.IsCertain(entry)) ctx.LeftOut++;
+                    else AddMaildir(entry, name);
                 }
                 // Thunderbird makes an empty one for a saved search, and ".mozmsgs" with copies for the search of Windows.
                 else if (!IsEmptyDirectory(entry) && !name.EndsWith(".mozmsgs", StringComparison.OrdinalIgnoreCase))
@@ -277,7 +289,12 @@ public static partial class MailTreeDiscovery
                     || (ctx.IsAccount || msfByBase.Count > 0) && (metadata || !FileType().IsMatch(ext));
                 bool own = IsOfThunderbird(entry, name);
                 isMbox = SniffIsMbox(entry, size, folder && !own);
-                if (ctx.IsPlace && !metadata && !msfByBase.ContainsKey(name) && (size == 0 ? document || !ctx.IsAccount : document && !isMbox)) continue;
+                if (ctx.IsPlace && !metadata && !msfByBase.ContainsKey(name))
+                {
+                    // Nothing in an empty file tells whose it is. Only a name of Thunderbird or folders in it do.
+                    if (size == 0 && !document && ctx.IsAccount && !MboxFolderNameSanitizer.IsStandard(name) && !names.Contains(name + ".sbd")) { ctx.LeftOut++; continue; }
+                    if (size == 0 ? document || !ctx.IsAccount : document && !isMbox) continue;
+                }
                 // Thunderbird shows any other file with such an ending as a folder, so it is named when it cannot be read.
                 if (metadata && (size == 0 || !isMbox && own))
                 {
@@ -287,7 +304,12 @@ public static partial class MailTreeDiscovery
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
-                if (document) continue;
+                if (ctx.IsPlace && !msfByBase.ContainsKey(name))
+                {
+                    // A folder of the user can be called "Receipts.pdf", so the ending proves nothing. Only Office makes files like "~$Letter.docx".
+                    if (!IsOwnFile(name) && !name.StartsWith("~$", StringComparison.Ordinal)) ctx.Locked++;
+                    continue;
+                }
                 ctx.Skipped.Add(new DiscoverySkipped("unreadable", entry, ex.Message));
                 ctx.Warnings.Add(new DiscoveryWarning("unreadable", entry, null, null, null, null,
                     $"Could not read file: {ex.Message}"));
@@ -295,6 +317,11 @@ public static partial class MailTreeDiscovery
                 continue;
             }
 
+            if (!isMbox && ctx.IsPlace && !msfByBase.ContainsKey(name))
+            {
+                ctx.LeftOut++;
+                continue;
+            }
             if (!isMbox)
             {
                 ctx.Skipped.Add(new DiscoverySkipped("not-mbox", entry, "Not a recognized mbox file."));
@@ -455,18 +482,21 @@ public static partial class MailTreeDiscovery
     {
         if (IsOwnFile(name)) return true;
         if (name.EndsWith("-wal", StringComparison.OrdinalIgnoreCase) || name.EndsWith("-shm", StringComparison.OrdinalIgnoreCase)) return File.Exists(path[..^4]);      // of the database beside it
-        using FileStream file = File.OpenRead(path);
+        using FileStream file = OpenShared(path);
         Span<byte> first = stackalloc byte[16];
         first = first[..file.ReadAtLeast(first, first.Length, throwOnEndOfStream: false)];
         return first.StartsWith("SQLite format 3"u8) || first.StartsWith("// <!-- <mdb:mor"u8);
     }
+
+    // Word and others let everybody read a file that they have open.
+    private static FileStream OpenShared(string path) => new(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
 
     /// <param name="search">A mailbox with a damaged start counts too.</param>
     private static bool SniffIsMbox(string path, long size, bool search)
     {
         if (size == 0) return true; // exactly 0 bytes = empty folder
 
-        using FileStream fs = File.OpenRead(path);
+        using FileStream fs = OpenShared(path);
         MboxShape shape = MboxShape.Read(fs, search);   // the same rule that finds the mail during conversion
         return shape.Start >= 0 || shape.StartIsDamaged;
     }

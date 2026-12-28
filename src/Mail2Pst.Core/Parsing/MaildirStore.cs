@@ -33,6 +33,21 @@ internal static partial class MaildirStore
             Directory.EnumerateFileSystemEntries(folder).Select(e => Path.GetFileName(e)).All(name => name is Seen or Fresh or Unfinished || IsOfTheSystem(name));
     }
 
+    /// <summary>Whether a mail program made it: it has more than one of its parts, or files with names that only such a program gives.</summary>
+    public static bool IsCertain(string folder)
+    {
+        try
+        {
+            return new[] { Seen, Fresh, Unfinished }.Count(p => Directory.Exists(Path.Combine(folder, p))) > 1
+                || In(folder, Seen).Concat(In(folder, Fresh)).Any(f => f.Extension.Equals(".eml", StringComparison.OrdinalIgnoreCase) || Delivered().IsMatch(f.Name));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return true; }       // reading it says what is wrong
+    }
+
+    // The second in which it was delivered.
+    [GeneratedRegex(@"^\d{9,11}\.", RegexOptions.CultureInvariant)]
+    private static partial Regex Delivered();
+
     /// <summary>The mail files in the order in which they were delivered.</summary>
     public static List<MailFile> Files(string folder)
     {

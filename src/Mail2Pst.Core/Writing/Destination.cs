@@ -10,6 +10,7 @@ using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading;
 using Mail2Pst.Core.Discovery;
+using Mail2Pst.Core.Msf;
 using Mail2Pst.Core.Reporting;
 
 namespace Mail2Pst.Core.Writing;
@@ -30,13 +31,17 @@ internal static class Destination
 
     /// <summary>The full path. Windows drops a space or a dot at the end of a name, and then every later step must do so too.</summary>
     /// <param name="atLeast">Bytes that the result needs in any case, or 0 when that is not known.</param>
-    internal static string Check(string path, long atLeast)
+    /// <param name="profile">The profile that the mail comes from, when that is known.</param>
+    internal static string Check(string path, long atLeast, string? profile = null)
     {
         string full = Path.GetFullPath(path);
         if (OperatingSystem.IsWindows() && Path.GetPathRoot(full) is { Length: > 0 } root && !IsThere(root))
             throw new IOException($"The drive or network folder of “{full}” cannot be reached. Connect it, or choose another folder.").Shown();
-        if (ProfileAround(full) is { } profile)
-            throw new IOException($"“{full}” is inside the Thunderbird profile “{profile}”. Choose a folder outside it, so that nothing is added to your mail data.").Shown();
+        if (MailOf(profile, full) is { } moved)
+            throw new IOException((Path.TrimEndingDirectorySeparator(full).Equals(Path.TrimEndingDirectorySeparator(moved), StringComparison.OrdinalIgnoreCase)
+                ? $"Thunderbird keeps mail in “{full}”. " : $"“{full}” is inside “{moved}”, where Thunderbird keeps mail. ") + "Choose a folder outside it, so that nothing is added to your mail data.").Shown();
+        if (ProfileAround(full) is { } around)
+            throw new IOException($"“{full}” is inside the Thunderbird profile “{around}”. Choose a folder outside it, so that nothing is added to your mail data.").Shown();
         if (atLeast > 0 && DiskOf(full) is { } disk && disk.Free < atLeast)
             throw new IOException($"There is not enough space for the result: {Size(disk.Free)} free, and at least {Size(atLeast)} needed. Make space, or choose another drive.").Shown();
         return full;
@@ -66,8 +71,43 @@ internal static class Destination
     {
         // The folder itself is often new, so only what is there can be a link.
         for (string? at = Links.Physical(Path.TrimEndingDirectorySeparator(full), new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)); at is not null; at = Path.GetDirectoryName(at))
-            if (File.Exists(Path.Combine(at, "prefs.js")) && new[] { "Mail", "ImapMail" }.Any(s => Directory.Exists(Path.Combine(at, s)))) return at;
+            if (IsProfile(at)) return at;
         return null;
+    }
+
+    // Other programs have a file with this name too.
+    private static bool IsProfile(string folder)
+    {
+        string settings = Path.Combine(folder, "prefs.js");
+        try
+        {
+            return File.Exists(settings) && (new[] { "Mail", "ImapMail" }.Select(s => Path.Combine(folder, s)).Any(s => Directory.Exists(s) && Directory.EnumerateDirectories(s).Any())
+                || PrefsAccountReader.Read(settings, out SettingsState state).Count > 0 || state != SettingsState.Fine);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return true; }
+    }
+
+    /// <summary>The folder with mail of this profile that the result would be in, or null.</summary>
+    private static string? MailOf(string? profile, string full)
+    {
+        if (profile is null || !File.Exists(Path.Combine(profile, "prefs.js"))) return null;
+        var links = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        string result = Links.Physical(Path.TrimEndingDirectorySeparator(full), links);
+        foreach (string place in PrefsAccountReader.Read(Path.Combine(profile, "prefs.js")).Values.Where(a => !a.IsRemoved).Select(MailProfileDiscovery.FullPlace).OfType<string>().Concat(IsProfile(profile) ? [Path.GetFullPath(profile)] : []))
+        {
+            string at = Path.TrimEndingDirectorySeparator(Links.Physical(Path.TrimEndingDirectorySeparator(place), links));
+            if (result.Equals(at, StringComparison.OrdinalIgnoreCase)
+                || !IsForEverything(at) && result.StartsWith(at + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)) return place;
+        }
+        return null;
+    }
+
+    // Somebody can keep mail straight in "Documents" or on a drive of its own. A folder in there is not a part of the mail.
+    private static bool IsForEverything(string folder)
+    {
+        string home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        return Path.GetDirectoryName(folder) is null || (home + Path.DirectorySeparatorChar).StartsWith(folder + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)
+            || new[] { Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), Path.Combine(home, "Downloads") }.Contains(folder, StringComparer.OrdinalIgnoreCase);
     }
 
     private static Disk? DiskOf(string full)

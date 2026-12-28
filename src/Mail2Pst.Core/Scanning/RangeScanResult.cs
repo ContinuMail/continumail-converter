@@ -17,6 +17,8 @@ namespace Mail2Pst.Core.Scanning;
 public sealed record RangeMessage(long EstimatedBytes, DateTimeOffset? Date, string? SkipReason, IReadOnlyList<string> Warnings)
 {
     public bool IsSkipped => SkipReason is not null;
+    /// <summary>Deleted in Thunderbird, and still in the file.</summary>
+    public bool IsDeleted { get; init; }
 }
 
 /// <summary>

@@ -17,7 +17,7 @@ import { formatBytes } from "@/lib/format";
 import { openJunkHelp, pickOutputPst } from "@/lib/engine";
 import { groupByAccount, sanitizePstName, accountKeyForRow } from "@/lib/accounts";
 import { buildAccountPreview } from "@/lib/profilePreview";
-import { alsoConvertInfo } from "@/lib/alsoConvert";
+import { alsoConvertInfo, calendarParts, keepsBook, ofSelectedAccounts } from "@/lib/alsoConvert";
 import type { OptionsState } from "@/lib/options";
 import type { ConversionConfig, ProfileSourceRow, OutputTarget, Account, DiscoveredCalendar, DiscoveredAddressBook } from "@/lib/types";
 
@@ -42,7 +42,7 @@ interface ProfileOptionsViewProps {
 
 export function ProfileOptionsView({
   rows, outputTarget, onOutputTargetChange, profileRoot, checkedIds, skipEmpty, options, onSetOptions, onStart, onBack,
-  accounts, selectedAccountKeys, pstNames, calendars, addressBooks,
+  accounts, selectedAccountKeys, pstNames, calendars: allCalendars, addressBooks: allBooks,
 }: ProfileOptionsViewProps) {
   const [startError, setStartError] = useState<string | null>(null);
   const [splitOk, setSplitOk] = useState(true);
@@ -53,6 +53,14 @@ export function ProfileOptionsView({
   // Multi-account is determined ONLY by the discovered account count — never by
   // outputTarget.kind. Both split and combine keep outputTarget as the folder.
   const isMultiAccount = (accounts?.length ?? 0) >= 2;
+
+  // With one account nothing can be left out.
+  const { calendars, addressBooks, leftOut } = useMemo(() => {
+    if (!isMultiAccount) return { calendars: allCalendars, addressBooks: allBooks, leftOut: [] };
+    const selected = selectedAccountKeys ?? new Set<string>();
+    const c = ofSelectedAccounts(allCalendars, accounts ?? [], selected), b = ofSelectedAccounts(allBooks, accounts ?? [], selected);
+    return { calendars: c.kept, addressBooks: b.kept, leftOut: [...c.leftOut, ...b.leftOut] };
+  }, [isMultiAccount, allCalendars, allBooks, accounts, selectedAccountKeys]);
 
   const eff = useMemo(
     () => effectiveRows(rows, checkedIds, skipEmpty) as ProfileSourceRow[],
@@ -209,6 +217,11 @@ export function ProfileOptionsView({
             <ChoiceNote>
               Each calendar, task list and address book becomes a folder in the PST. What you clear here is not in the PST.
             </ChoiceNote>
+            {leftOut.length > 0 && (
+              <p className="mt-1 text-xs text-light-gray">
+                Not converted, because their account is not selected: {leftOut.join(", ")}.
+              </p>
+            )}
             {isMultiAccount && !combine && (
               <p className="mt-1 text-xs text-light-gray">
                 Each list is written to its account's PST; local items go to Local Folders.
@@ -330,6 +343,12 @@ export function ProfileOptionsView({
                     </div>
                   ))}
                   {eff.length === 0 && <div className="pl-3 text-xs text-light-gray">No folders selected.</div>}
+                  {calendars.filter((c) => { const p = calendarParts(c, options, skipEmpty); return p.appointments || p.tasks; }).map((c) => (
+                    <div key={`c${c.storePath}${c.calId}`} className="pl-3 text-foreground">🗓 {c.displayName}</div>
+                  ))}
+                  {options.includeContacts && addressBooks.filter((b) => keepsBook(b, skipEmpty)).map((b) => (
+                    <div key={`k${b.path}`} className="pl-3 text-foreground">👤 {b.displayName}</div>
+                  ))}
                 </div>
               </>
             )}
