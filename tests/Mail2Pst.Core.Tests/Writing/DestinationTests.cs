@@ -1,0 +1,97 @@
+// SPDX-FileCopyrightText: 2026 Aksel Visby (ContinuMail)
+// SPDX-License-Identifier: GPL-3.0-or-later
+#nullable enable
+using System;
+using System.IO;
+using System.Linq;
+using System.Threading.Tasks;
+using Mail2Pst.Core.Writing;
+using Xunit;
+using static Mail2Pst.Core.Tests.Cli.ExportCommandE2ETests;
+
+namespace Mail2Pst.Core.Tests.Writing;
+
+/// <summary>What is wrong with the place for the result is said before the work starts, and with the next step.</summary>
+public sealed class DestinationTests : IDisposable
+{
+    private readonly string _dir = Directory.CreateTempSubdirectory("cm-dest-").FullName;
+    public void Dispose()
+    {
+        Destination.Look.Value = null;
+        Directory.Delete(_dir, true);
+    }
+
+    private string Profile()
+    {
+        string profile = Path.Combine(_dir, "profile");
+        Directory.CreateDirectory(Path.Combine(profile, "Mail", "a"));
+        File.WriteAllText(Path.Combine(profile, "prefs.js"), "");
+        File.WriteAllText(Path.Combine(profile, "Mail", "a", "Inbox"), "From - Tue Dec 23 10:00:00 2026\r\nFrom: bo@example.org\r\nSubject: a\r\n\r\nx\r\n");
+        return profile;
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("out")]
+    [InlineData("Mail/a/new/out")]
+    public async Task InsideAProfile_IsRefused_AndNothingIsAdded(string place)
+    {
+        string profile = Profile();
+        string[] before = Directory.GetFileSystemEntries(profile, "*", SearchOption.AllDirectories);
+        var run = await RunCliAsync("convert", "--profile", profile, "--output", Path.Combine(profile, place));
+        Assert.Equal(1, run.exit);
+        Assert.Contains("Choose a folder outside it", run.stderr);
+        Assert.Equal(before, Directory.GetFileSystemEntries(profile, "*", SearchOption.AllDirectories));
+    }
+
+    [Theory]
+    [InlineData("out ")]
+    [InlineData("out.")]
+    public async Task NameThatWindowsShortens_IsOnePlaceForAllFiles(string name)
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        var run = await RunCliAsync("convert", "--profile", Profile(), "--output", _dir + "\\" + name);
+        Assert.Equal(0, run.exit);
+        Assert.Equal(["conversion-report.json", "conversion-report.txt", "profile.pst"], Directory.GetFiles(Path.Combine(_dir, "out")).Select(f => Path.GetFileName(f)).Order());
+    }
+
+    [Fact]
+    public void DriveThatIsNotThere_IsSaid()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        char free = "ZYXWVUTSRQ".First(c => !Directory.Exists(c + ":\\"));
+        Assert.Contains("Connect it", Assert.ThrowsAny<IOException>(() => Destination.Check(free + @":\out", 0)).Message);
+    }
+
+    [Fact]
+    public void Space_IsRefusedOnlyWhenItIsCertainlyTooLittle()
+    {
+        Destination.Look.Value = _ => new("NTFS", 3L << 30);
+        Assert.Contains("3 GB free, and at least 4 GB needed", Assert.ThrowsAny<IOException>(() => Destination.Check(Path.Combine(_dir, "new", "out"), 4L << 30)).Message);
+        Assert.Equal(Path.Combine(_dir, "out"), Destination.Check(Path.Combine(_dir, "out"), 3L << 30));
+        Assert.Equal(Path.Combine(_dir, "out"), Destination.Check(Path.Combine(_dir, "out"), 0));
+        Destination.Look.Value = _ => null;       // nobody can tell
+        Destination.Check(_dir, long.MaxValue);
+    }
+
+    [Theory]
+    [InlineData("FAT32", true)]
+    [InlineData("exFAT", false)]
+    [InlineData("NTFS", false)]
+    public void FullDisk_NamesTheLimitOfTheDrive(string format, bool limited)
+    {
+        Destination.Look.Value = _ => new(format, 1);
+        Assert.Equal(limited, Destination.IsFat(_dir));
+        var full = new IOException("x", OperatingSystem.IsWindows() ? unchecked((int)0x80070070) : 28);
+        string text = Destination.Explain(full, _dir, "Failed.");
+        Assert.Contains("disk is full", text);
+        Assert.Equal(limited, text.Contains("FAT32"));
+    }
+
+    [Fact]
+    public void ThisDisk_CanBeRead()
+    {
+        Assert.ThrowsAny<IOException>(() => Destination.Check(_dir, long.MaxValue));
+        Assert.False(Destination.IsFat(_dir));
+    }
+}

@@ -21,6 +21,8 @@ internal static class CleanCopyCommand
         if (!File.Exists(input)) return Fail($"Input PST not found: {input}");
         try
         {
+            // The copy is as large as the PST.
+            output = Destination.Check(output, new FileInfo(input).Length);
             CliArgs.WriteJsonLine(new { type = "started", command = Command, input, output });
             CleanCopy.Result made = CleanCopy.Make(input, output, token);
             CliArgs.WriteJsonLine(new { type = "done", command = Command, outputs = new[] { Path.GetFullPath(output) }, mailsCleaned = made.Mails, bytesWiped = made.Wiped, leftovers = CleanCopy.Leftovers(output) });
@@ -31,7 +33,7 @@ internal static class CleanCopyCommand
             CliArgs.WriteJsonLine(new { type = "cancelled", command = Command });
             return 2;
         }
-        catch (Exception ex) { return Fail(UserMessage.ForError(ex, "The copy was not made.")); }
+        catch (Exception ex) { return Fail(Destination.Explain(ex, output, "The copy was not made.")); }
     }
 
     private static int Fail(string message)
