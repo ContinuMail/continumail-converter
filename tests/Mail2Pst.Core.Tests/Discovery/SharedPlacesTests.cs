@@ -250,7 +250,8 @@ public sealed class SharedPlacesTests : IDisposable
     {
         Write($"p/Mail/{folder}/Inbox");
         Write("p/prefs.js", Server(1, "Mail/a") + Server(2, "Mail/b"));
-        using (var made = Process.Start(new ProcessStartInfo("cmd", ["/c", "mklink", "/J", At("p/Mail/" + link), At("p/Mail/" + folder)]) { RedirectStandardOutput = true })!)
+        if (!OperatingSystem.IsWindows()) Directory.CreateSymbolicLink(At("p/Mail/" + link), At("p/Mail/" + folder));
+        else using (var made = Process.Start(new ProcessStartInfo("cmd", ["/c", "mklink", "/J", At("p/Mail/" + link), At("p/Mail/" + folder)]) { RedirectStandardOutput = true })!)
         {
             made.StandardOutput.ReadToEnd(); made.WaitForExit();
             Assert.Equal(0, made.ExitCode);

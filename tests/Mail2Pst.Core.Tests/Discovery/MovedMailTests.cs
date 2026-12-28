@@ -79,6 +79,7 @@ public sealed class MovedMailTests : IDisposable
     [Fact]
     public void DocumentsOfWindows_ItsLinksAreNoReasonForAWarning()
     {
+        if (!OperatingSystem.IsWindows()) return;     // no other system has these links
         Write("profile/prefs.js", "user_pref(\"mail.server.s.type\", \"pop3\");\nuser_pref(\"mail.server.s.hostname\", \"pop.example.com\");\nuser_pref(\"mail.server.s.directory-rel\", \"[ProfD]../Documents\");\n");
         Write("Documents/Inbox", Mail);
         Junction("Documents/My Music", "Music");

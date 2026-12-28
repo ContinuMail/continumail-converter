@@ -3,9 +3,13 @@
 
 #nullable enable
 using System;
+using System.Globalization;
 using System.Reflection;
 using System.Text;
 using Mail2Pst.Cli;
+
+// Dates and numbers go into the files, and must be the same everywhere. In Thailand the year would be 2570.
+CultureInfo.CurrentCulture = CultureInfo.DefaultThreadCurrentCulture = CultureInfo.InvariantCulture;
 
 // Emit UTF-8 on stdout/stderr so non-ASCII folder names, subjects, and outputDirectory
 // survive the JSON-Lines contract (the Rust GUI decodes stdout as UTF-8). Separate guards:
