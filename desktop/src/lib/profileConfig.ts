@@ -54,7 +54,7 @@ export function mergeProfileSources(
   return discovered.map((d) => {
     const s = byPath.get(d.path);
     const displayName = folderLabel(d.targetFolderPath);
-    const found = { type: d.type, state: d.state, listedMessages: d.listedMessages, place: d.place };
+    const found = { type: d.type, state: d.state, listedMessages: d.listedMessages, place: d.place, removedAccount: d.removedAccount };
     if (!isReadable(d.type)) {
       // There is nothing to scan. The run makes the folder and reports what is missing.
       return {

@@ -94,4 +94,17 @@ public sealed class DestinationTests : IDisposable
         Assert.ThrowsAny<IOException>(() => Destination.Check(_dir, long.MaxValue));
         Assert.False(Destination.IsFat(_dir));
     }
+
+    /// <summary>Other programs have a file "prefs.js" too. Settings of Thunderbird that are damaged still count.</summary>
+    [Theory]
+    [InlineData("export const colour = 'red';\n", false)]
+    [InlineData("", false)]
+    [InlineData("user_pref(\"mail.accountmanager.accounts\", \"acc", true)]
+    public void SettingsOfAnotherProgram_AreNoProfile(string text, bool refused)
+    {
+        string project = Directory.CreateDirectory(Path.Combine(_dir, "project")).FullName;
+        File.WriteAllText(Path.Combine(project, "prefs.js"), text);
+        Exception? error = Record.Exception(() => Destination.Check(Path.Combine(project, "out"), 0));
+        Assert.Equal(refused, error is IOException);
+    }
 }

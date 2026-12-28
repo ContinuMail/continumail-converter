@@ -5,6 +5,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using Mail2Pst.Core.Discovery;
 using Mail2Pst.Core.Msf;
 using Mail2Pst.Core.Reporting;
 
@@ -38,11 +39,12 @@ internal sealed class FolderWithoutMail : IMailSourceParser
         {
             case Index:
                 MsfFolderSummary? index = MsfFolderSummary.Read(path);
-                if (index is { Mails: > 0 }) { report.RecordMissingMail(path, index.Mails - taken, CanDownload(path, index)); return true; }
+                if (index is { Mails: > 0 }) { report.RecordMissingMail(path, index.Mails - taken, CanDownload(path, index), index.Stored > 0); return true; }
                 if (index is { NeverOpened: true }) { ReportNotOpened(path, report); return true; }
                 // Thunderbird makes the file of a server folder with its first mail. A local folder always has one.
                 if (index is { OnServer: true }) return false;
-                report.RecordSourceSkipped(path, "The mail file of a folder is missing. Its index lists no mail, or cannot be read.", "profile-orphan-msf");
+                if (index is { SaysEmpty: true }) { report.RecordCount(path, "empty-folder-file-missing", IssueOrigin.Notice, 1); return true; }
+                report.RecordSourceSkipped(path, "The mail file of a folder is missing, and its index does not say whether it had mail.", "profile-orphan-msf");
                 return true;
             case NotMbox:
                 report.RecordSourceSkipped(path, "A file in a mail folder does not begin with a mail. It was not converted.", "profile-not-mbox");
@@ -57,7 +59,51 @@ internal sealed class FolderWithoutMail : IMailSourceParser
     }
 
     /// <summary>Nobody knows whether mail is missing, so this does not pass for an empty folder.</summary>
-    public static void ReportNotOpened(string path, ConversionReport report) => report.RecordCount(path, ConversionReport.FolderNotOpened, OriginOfMissing(path), 1);
+    public static void ReportNotOpened(string path, ConversionReport report, string code = ConversionReport.FolderNotOpened)
+    {
+        // Without an index nobody knows what the folder had. With one, it was only never opened.
+        if (OldFolderOf(path, mayHaveMail: code == ConversionReport.FolderNotOpened) is { } old) report.RecordOldFolder(path, old, 0);
+        else report.RecordCount(path, code, OriginOfMissing(path), 1);
+    }
+
+    /// <summary>
+    /// The folder of an account that the user removed. Thunderbird leaves the folder and forgets the account, so nobody expects more
+    /// mail from it than there is. Null wherever that is not certain, because then mail can be missing.
+    /// </summary>
+    /// <param name="mayHaveMail">Also when some of its mail is on this computer. Only for mail that was never here.</param>
+    internal static string? OldFolderOf(string path, bool mayHaveMail)
+    {
+        for (string? at = Path.GetDirectoryName(Path.GetFullPath(path)); at is not null; at = Path.GetDirectoryName(at))
+            if (Path.GetDirectoryName(at) is { } store && Path.GetFileName(store).Equals("ImapMail", StringComparison.OrdinalIgnoreCase) && Path.GetDirectoryName(store) is { } profile)
+                return PrefsAccountReader.HasForgotten(Path.Combine(profile, "prefs.js"), at) && (mayHaveMail || IsWithoutMail(at)) ? at : null;
+        return null;
+    }
+
+    private static bool IsWithoutMail(string folder)
+    {
+        var open = new Stack<string>([folder]);
+        try
+        {
+            while (open.TryPop(out string? next))
+                foreach (FileSystemInfo entry in new DirectoryInfo(next).EnumerateFileSystemInfos())
+                {
+                    if (entry.Attributes.HasFlag(FileAttributes.ReparsePoint)) return false;
+                    if (entry is DirectoryInfo) open.Push(entry.FullName);
+                    // The index, the filters and their log.
+                    else if (entry is FileInfo { Length: > 0 } && entry.Extension.ToLowerInvariant() is not (".msf" or ".dat" or ".html")) return false;
+                }
+            return true;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return false; }
+    }
+
+    /// <summary>For a folder in the list, before anything is converted.</summary>
+    internal static bool IsOfRemovedAccount(DiscoveredSource s) => s.State switch
+    {
+        FolderState.NotOpened => OldFolderOf(s.Path, true) is not null,
+        FolderState.IndexOnly => OldFolderOf(s.Path, MsfFolderSummary.Read(s.MsfPath ?? s.Path) is { Stored: 0 }) is not null,
+        _ => false,
+    };
 
     /// <summary>Whether a mail server can still give the mail. A local folder had all of its mail, and lost it.</summary>
     public static bool CanDownload(string path, MsfFolderSummary? index) => IsInServerStore(path) || IsInNewsStore(path) || index is { OnServer: true };

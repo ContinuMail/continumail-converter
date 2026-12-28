@@ -81,7 +81,7 @@ public abstract class FidelityReport
 
     public void RecordIssue(FidelityIssue issue) => RecordIssue(issue, "");
 
-    protected void RecordIssue(FidelityIssue issue, string source)
+    protected internal void RecordIssue(FidelityIssue issue, string source)
     {
         var severity = issue.Origin switch
         {

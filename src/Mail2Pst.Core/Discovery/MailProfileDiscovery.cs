@@ -189,6 +189,11 @@ public static class MailProfileDiscovery
                     if (Path.GetFileName(store).Equals(NewsStore, StringComparison.OrdinalIgnoreCase)
                         && (Path.GetExtension(entry).Equals(".rc", StringComparison.OrdinalIgnoreCase) || Path.GetFileName(entry).StartsWith("newsrc", StringComparison.OrdinalIgnoreCase))) continue;
                     // Loose file directly under Mail/ or ImapMail/ — accounts are directories only.
+                    if (IsForeign(entry))
+                    {
+                        warnings.Add(new DiscoveryWarning(ForeignFile.Code, entry, null, null, null, null, "A file beside the mail is no mail file, so it was left out."));
+                        continue;
+                    }
                     skipped.Add(new DiscoverySkipped("unexpected-file-in-store-root", entry, "Not an account directory."));
                     warnings.Add(new DiscoveryWarning("unexpected-file-in-store-root", entry, null, null, null, null,
                         "Unexpected file directly under a mail store; skipped."));
@@ -381,6 +386,7 @@ public static class MailProfileDiscovery
     /// <summary>What the settings say about accounts whose folders here do not show their mail. </summary>
     private static IEnumerable<(string Key, AccountNote Note)> NotesOn(IReadOnlyDictionary<string, PrefsAccount> prefs, IReadOnlyList<Account> accounts, IReadOnlyDictionary<string, PlaceResult> results)
     {
+        var taken = new HashSet<string>(StringComparer.OrdinalIgnoreCase);      // each old folder explains one account
         static string KeyOf(Account a) => $"{a.Store}/{Path.GetFileName(a.AccountPath)}".ToLowerInvariant();
         foreach (var (key, account) in prefs.Where(p => !p.Value.IsRemoved))
         {
@@ -390,9 +396,10 @@ public static class MailProfileDiscovery
             {
                 // Thunderbird names the directory after the server, with a number when there is one already.
                 string? store = account.Type switch { "imap" => "ImapMail", "nntp" => NewsStore, "pop3" or "none" or "rss" => "Mail", _ => null };
-                id = account.Host is not { Length: > 0 } host ? null : accounts.Where(a => !prefs.ContainsKey(KeyOf(a)) && (store is null || store.Equals(a.Store, StringComparison.OrdinalIgnoreCase)))
+                id = account.Host is not { Length: > 0 } host ? null : accounts.Where(a => !taken.Contains(a.Id) && !prefs.ContainsKey(KeyOf(a)) && (store is null || store.Equals(a.Store, StringComparison.OrdinalIgnoreCase)))
                     .FirstOrDefault(a => Path.GetFileName(a.AccountPath) is var leaf && (leaf.Equals(host, StringComparison.OrdinalIgnoreCase)
                         || leaf.StartsWith(host + "-", StringComparison.OrdinalIgnoreCase) && leaf[(host.Length + 1)..].All(char.IsAsciiDigit)))?.Id;
+                if (id is not null) taken.Add(id);
                 PlaceResult result = FullPlace(account) is { } place ? results.GetValueOrDefault(place) : PlaceResult.Unknown;
                 // Once it was read, only an old folder needs an explanation.
                 if (result != PlaceResult.Read || id is not null) yield return (key, new(FolderState.Moved, name, id, account.Place) { Result = result });
@@ -407,6 +414,12 @@ public static class MailProfileDiscovery
     {
         var look = System.Threading.Tasks.Task.Run(() => Directory.Exists(place));
         return look.Wait(TimeSpan.FromSeconds(15)) && look.Result;
+    }
+
+    private static bool IsForeign(string file)
+    {
+        try { return ForeignFile.IsCertain(file, new FileInfo(file).Length, null); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return false; }
     }
 
     /// <summary>Whether Thunderbird has written its own files there. Then every other file is a folder that it shows.</summary>
@@ -530,7 +543,7 @@ public static class MailProfileDiscovery
 
         // Thunderbird reads such a calendar from its server or file each time, and keeps no copy in the profile.
         foreach (CalendarRegistryEntry entry in registry.Values.Where(e => !allCalIds.Contains(e.CalId) && !files.ContainsKey(e.CalId) && !e.Cached && !e.CalendarType.Equals("storage", StringComparison.OrdinalIgnoreCase)))
-            result.Warnings.Add(new DiscoveryWarning("calendar-not-in-profile", prefsPath, null, null, null, null, $"Calendar {entry.CalId} is not stored in the profile, so it was not converted."));
+            result.Warnings.Add(new DiscoveryWarning("calendar-not-in-profile", prefsPath, null, entry.DisplayName, null, null, "A calendar is not stored in the Thunderbird profile, so it was not converted."));
 
         var folders = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (string calId in allCalIds)

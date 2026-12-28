@@ -82,7 +82,8 @@ internal static class Destination
         try
         {
             return File.Exists(settings) && (new[] { "Mail", "ImapMail" }.Select(s => Path.Combine(folder, s)).Any(s => Directory.Exists(s) && Directory.EnumerateDirectories(s).Any())
-                || PrefsAccountReader.Read(settings, out SettingsState state).Count > 0 || state != SettingsState.Fine);
+                || PrefsAccountReader.Read(settings, out SettingsState state).Count > 0 || state == SettingsState.Unreadable
+                || state == SettingsState.Damaged && File.ReadAllText(settings) is var text && (text.Contains("user_pref") || text.Contains('\0')));
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return true; }
     }

@@ -75,7 +75,10 @@ export function routeAlsoConvert(
     for (const b of addressBooks) {
       if (!keepsBook(b, skipEmpty)) continue;
       const key = targetKey(b.accountId, `Address book "${b.displayName}"`);
-      (bucket(key).contacts ??= []).push({ path: b.path, format: b.format });
+      (bucket(key).contacts ??= []).push({
+        path: b.path, format: b.format,
+        ...(b.defaultFolderPath?.length ? { targetFolderPath: b.defaultFolderPath } : {}),
+      });
     }
   }
 

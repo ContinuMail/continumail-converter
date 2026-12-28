@@ -26,6 +26,11 @@ describe("routeAlsoConvert", () => {
     expect(r.warnings).toEqual([]);
   });
 
+  it("keeps the name of an address book", () => {
+    const r = routeAlsoConvert([], [{ ...book("/acc/gmail"), defaultFolderPath: ["Contacts", "Friends"] }], [G("/acc/gmail")], opts);
+    expect(r.perGroup.get("/acc/gmail")!.contacts![0].targetFolderPath).toEqual(["Contacts", "Friends"]);
+  });
+
   it("routes a local item to an existing Local Folders group (no synthetic)", () => {
     const r = routeAlsoConvert([cal(null)], [book(null)], [G("/acc/gmail"), G("/acc/lf", true)], opts);
     expect(r.perGroup.get("/acc/lf")!.calendars).toHaveLength(1);

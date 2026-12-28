@@ -71,7 +71,8 @@ export function AccountsView({
           const host = group.account?.host;
           const notFound = group.account?.addressResolution === "not-found";
           const notes = accountNotes.filter((n) => n.accountId === group.key);
-          const unread = group.rows.filter((r) => r.type !== "search" && folderStateText(r) !== null);
+          const unread = group.rows.filter((r) => r.type !== "search" && folderStateText(r) !== null && !r.removedAccount);
+          const old = group.rows.length > 0 && group.rows.every((r) => r.removedAccount || (r.messages === 0 && r.state === "empty")) && group.rows.some((r) => r.removedAccount);
           const listed = unread.reduce((n, r) => n + (r.listedMessages ?? 0), 0);
           const currentName = pstNames[group.key] ?? group.defaultPstName;
 
@@ -101,6 +102,7 @@ export function AccountsView({
                       .join(" · ")}
                   </div>
                   {notes.filter((n) => !isMissing(n)).map((n, i) => <p key={i} className="mt-1 text-xs text-muted-foreground">{accountNoteText(n, group.messageCount)}</p>)}
+                  {old && <p className="mt-1 text-xs text-muted-foreground">This account was removed from Thunderbird. No mail of it is on this computer.</p>}
                   {unread.length > 0 && (
                     <p className="mt-1 text-xs text-muted-foreground">
                       {unread.length === 1 ? "The mail of 1 folder" : `The mail of ${unread.length.toLocaleString()} folders`} cannot be converted

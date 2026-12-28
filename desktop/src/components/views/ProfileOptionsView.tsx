@@ -38,11 +38,13 @@ interface ProfileOptionsViewProps {
   pstNames?: Record<string, string>;
   calendars: DiscoveredCalendar[];
   addressBooks: DiscoveredAddressBook[];
+  /** The calendars that are not on this computer. */
+  online?: string[];
 }
 
 export function ProfileOptionsView({
   rows, outputTarget, onOutputTargetChange, profileRoot, checkedIds, skipEmpty, options, onSetOptions, onStart, onBack,
-  accounts, selectedAccountKeys, pstNames, calendars: allCalendars, addressBooks: allBooks,
+  accounts, selectedAccountKeys, pstNames, calendars: allCalendars, addressBooks: allBooks, online = [],
 }: ProfileOptionsViewProps) {
   const [startError, setStartError] = useState<string | null>(null);
   const [splitOk, setSplitOk] = useState(true);
@@ -217,6 +219,11 @@ export function ProfileOptionsView({
             <ChoiceNote>
               Each calendar, task list and address book becomes a folder in the PST. What you clear here is not in the PST.
             </ChoiceNote>
+            {online.length > 0 && (
+              <p className="mt-1 text-xs text-muted-foreground">
+                Not in the Thunderbird profile, so not converted: {online.join(", ")}. To include {online.length === 1 ? "it" : "them"}, turn on Offline Support in the properties of the calendar in Thunderbird and scan again.
+              </p>
+            )}
             {leftOut.length > 0 && (
               <p className="mt-1 text-xs text-light-gray">
                 Not converted, because their account is not selected: {leftOut.join(", ")}.

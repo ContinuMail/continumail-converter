@@ -61,7 +61,8 @@ public class ConversionRunner
 
         DetachedFiles? detached = string.IsNullOrWhiteSpace(config.DetachedFilesFolder) ? null : new(config.DetachedFilesFolder);
 
-        IReadOnlySet<string> ownAddresses = PrefsAccountReader.OwnAddresses(config.ProfilePath);
+        string? settings = PrefsAccountReader.FolderOfSettings(config.ProfilePath);
+        IReadOnlySet<string> ownAddresses = PrefsAccountReader.OwnAddresses(settings);
 
         // Mail that we exported from a PST can lie next to a table with the colours of its tags.
         var byTable = new Dictionary<string, (TagTable? Table, MsfEnrichmentOptions Options)>(StringComparer.Ordinal);
@@ -70,7 +71,7 @@ public class ConversionRunner
         for (int i = 0; i < plans.Count; i++)
         {
             report.CurrentOutput = i;
-            plans[i].PartCategories = new(config.ProfilePath, report, config.IncludeAllCategories);
+            plans[i].PartCategories = new(settings, report, config.IncludeAllCategories);
             foreach (var group in plans[i].SourceMappings.Select(m => m.Source.Path).Distinct().GroupBy(s => TagTable.PathFor(s) ?? "").ToList())
             {
                 if (!byTable.TryGetValue(group.Key, out var known))
@@ -79,7 +80,7 @@ public class ConversionRunner
                     report.ExportedTags.AddRange(table?.Entries ?? []);
                     byTable[group.Key] = known = (table, new()
                     {
-                        TagResolver = MsfTagResolverFactory.Create(config.ProfilePath),
+                        TagResolver = MsfTagResolverFactory.Create(settings),
                         OwnAddresses = ownAddresses,
                         JunkHandling = config.JunkHandling,
                         DropExpunged = config.DropExpunged,
@@ -165,9 +166,9 @@ public class ConversionRunner
 
         try
         {
-            FollowUpReturn followUps = FollowUpReturn.Find(plans, enrichmentOptions, config.ProfilePath, report, cancellationToken);
-            Dictionary<string, CalendarRegistryEntry> calendars = string.IsNullOrEmpty(config.ProfilePath) ? []
-                : CalendarRegistryReader.Read(Path.Combine(config.ProfilePath, "prefs.js")).ToDictionary(c => c.CalId);
+            FollowUpReturn followUps = FollowUpReturn.Find(plans, enrichmentOptions, settings, report, cancellationToken);
+            Dictionary<string, CalendarRegistryEntry> calendars = string.IsNullOrEmpty(settings) ? []
+                : CalendarRegistryReader.Read(Path.Combine(settings, "prefs.js")).ToDictionary(c => c.CalId);
             void AddSettings(PstOutputPlan plan, IReadOnlyList<string> path, string calendar)
             {
                 CalendarRegistryEntry? entry = calendars.GetValueOrDefault(calendar);
@@ -529,7 +530,7 @@ public class ConversionRunner
     // store isn't under the expected calendar-data shape → local-file attachments become link-only (safe).
     internal static string? ResolveCalendarAttachmentRoot(CalendarSourceConfig source, ConversionConfig config)
     {
-        if (!string.IsNullOrWhiteSpace(config.ProfilePath)) return config.ProfilePath;
+        if (!string.IsNullOrWhiteSpace(config.ProfilePath)) return PrefsAccountReader.FolderOfSettings(config.ProfilePath);
         string? calDataDir = Path.GetDirectoryName(source.StorePath);
         if (calDataDir is null ||
             !string.Equals(Path.GetFileName(calDataDir), "calendar-data", StringComparison.OrdinalIgnoreCase))
@@ -614,11 +615,11 @@ public class ConversionRunner
             if (deleted is { } now && seen.Deleted is { } then) missing = Math.Min(missing, seen.Messages - then - (read - now));
         }
         if (before is not null && (after is null || after.Bytes < before.Bytes))
-            report.RecordIssue(new("source-changed-while-read", IssueOrigin.Unavailable, "", "Another program made this folder smaller while it was read. Close Thunderbird and convert again."));
+            report.RecordIssue(new("source-changed-while-read", IssueOrigin.Unavailable, "", "Another program made this folder smaller while it was read. Close Thunderbird and convert again."), source.Path);
         else if (missing > 0)
-            report.RecordIssue(new("source-lost-mail", IssueOrigin.Unavailable, "", "This folder has fewer messages than when it was scanned. Close Thunderbird and scan again.") { Count = missing });
+            report.RecordIssue(new("source-lost-mail", IssueOrigin.Unavailable, "", "This folder has fewer messages than when it was scanned. Close Thunderbird and scan again.") { Count = missing }, source.Path);
         else if (changed)
-            report.RecordIssue(new("source-changed", IssueOrigin.Notice, "", "This folder changed after the scan. The PST has what was in it when it was read."));
+            report.RecordIssue(new("source-changed", IssueOrigin.Notice, "", "This folder changed after the scan. The PST has what was in it when it was read."), source.Path);
     }
 
     private static IEnumerable<PlannedMessage> EnumeratePlannedMessages(
@@ -825,7 +826,7 @@ public class ConversionRunner
                     report.RecordCount(mapping.Source.Path, "folder-index-missing", IssueOrigin.Notice, 1);
                 // Only the index says what the mail server has. Without it nobody knows whether all of that is here.
                 if (onlyIndex is null && string.IsNullOrWhiteSpace(mapping.Source.MsfPath) && (FolderWithoutMail.IsInServerStore(mapping.Source.Path) || FolderWithoutMail.IsInNewsStore(mapping.Source.Path)) && !File.Exists(mapping.Source.Path + ".msf"))
-                    report.RecordCount(mapping.Source.Path, ConversionReport.FolderListMissing, FolderWithoutMail.OriginOfMissing(mapping.Source.Path), 1);
+                    FolderWithoutMail.ReportNotOpened(mapping.Source.Path, report, ConversionReport.FolderListMissing);
                 if (!found && !unread && mapping.Source.MsfPath is { Length: > 0 } index && MsfFolderSummary.Read(index) is { NeverOpened: true })
                     FolderWithoutMail.ReportNotOpened(mapping.Source.Path, report);
                 else if (onlyIndex is null && !unread && notInPlace == 0 && enrichment?.NotInFile is null or 0) empty.Add(folder);
@@ -835,7 +836,7 @@ public class ConversionRunner
                 report.RecordCount(mapping.Source.Path, "unindexed-mail-kept", IssueOrigin.Notice, unindexed);
                 int elsewhere = finished && !brokenOff && onlyIndex is null ? enrichment?.Missing(notRead) ?? 0 : 0;     // a mail that could not be read is in the report
                 if (elsewhere > 0)
-                    report.RecordMissingMail(mapping.Source.Path, elsewhere, FolderWithoutMail.CanDownload(mapping.Source.Path, MsfFolderSummary.Read(indexPath!)));
+                    report.RecordMissingMail(mapping.Source.Path, elsewhere, FolderWithoutMail.CanDownload(mapping.Source.Path, MsfFolderSummary.Read(indexPath!)), enrichment!.LostStoredMail());
                 report.RecordCount(mapping.Source.Path, "mail-taken-from-other-folder", IssueOrigin.Notice, taken);
                 // Nothing proves that it is the same mail, so it stays missing.
                 if (finished && !brokenOff && enrichment is { NotInFile: > 0 })

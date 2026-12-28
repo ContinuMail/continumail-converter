@@ -112,9 +112,11 @@ public class MailTreeDiscoveryTests : IDisposable
     public void NonMboxFile_SkippedAndWarned()
     {
         File_("notmail.txt", "just some text\r\nmore text\r\n");
+        File_("notmail", "just some text\r\nmore text\r\n");       // without an ending it can be a folder that is damaged
         var r = MailTreeDiscovery.Discover(_root);
         Assert.Empty(r.Sources);
-        Assert.Contains(r.Skipped, s => s.Code == "not-mbox");
+        Assert.EndsWith("notmail", Assert.Single(r.Skipped, s => s.Code == "not-mbox").Path);
+        Assert.EndsWith("notmail.txt", Assert.Single(r.Warnings, w => w.Code == "foreign-file").Path);
     }
 
     // An export has no index files yet, and a folder can have any name.
