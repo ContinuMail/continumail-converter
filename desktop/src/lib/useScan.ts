@@ -1,15 +1,15 @@
 // SPDX-FileCopyrightText: 2026 Aksel Visby (ContinuMail)
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import { accountNoteText, isReadable } from "./folderState";
+import { accountNoteText, isReadable, oldFolders } from "./folderState";
 import { useCallback, useMemo, useRef, useState } from "react";
-import { scan as runScan, discoverProfile } from "./engine";
+import { scan as runScan, describeProfiles, discoverProfile } from "./engine";
 import { mergeProfileSources } from "./profileConfig";
 import { checkSchemaVersion } from "./schema";
 import { defaultOptions, type OptionsState, FLATTEN_SOURCE_ID } from "./options";
 import { sortSources, type SortField, type SortDir } from "./review";
 import { groupByAccount, accountKeyForRow } from "./accounts";
-import type { FileStat, SourceRow, ProfileSourceRow, DiscoverWarning, DiscoverResult, OutputTarget, Account, AccountNote, DiscoveredCalendar, DiscoveredAddressBook } from "./types";
+import type { FileStat, ProfileEntry, SourceRow, ProfileSourceRow, DiscoverWarning, DiscoverResult, OutputTarget, Account, AccountNote, DiscoveredCalendar, DiscoveredAddressBook } from "./types";
 import type { ScanResult } from "./parse";
 import { isDiscoveryBackedMode } from "./inputMode";
 import type { InputMode } from "./inputMode";
@@ -27,10 +27,13 @@ export type FlowStage = "select" | "scanning" | "review" | "options" | "scanErro
 export function computeAccountRouting(
   rows: ProfileSourceRow[],
   accounts: Account[],
+  notes: AccountNote[] = [],
 ): { stage: "accounts" | "review"; selectedAccountKeys: Set<string>; pstNames: Record<string, string> } {
   if (accounts.length >= 2) {
     const groups = groupByAccount(rows, accounts);
     const selectedAccountKeys = new Set(groups.map((g) => g.key));
+    // The user can select them, and their note says so.
+    for (const old of oldFolders(rows, notes)) selectedAccountKeys.delete(old);
     const pstNames: Record<string, string> = {};
     for (const g of groups) pstNames[g.key] = g.defaultPstName;
     return { stage: "accounts", selectedAccountKeys, pstNames };
@@ -75,6 +78,8 @@ export interface PreConvertState {
   folderTreeRequestId: number;
   profileRows: ProfileSourceRow[];
   discoverWarnings: DiscoverWarning[];
+  /** Profiles below the folder that the user chose, to choose from. */
+  foundProfiles: ProfileEntry[];
   sourceError: string | null; // parent-owned discover-time error, shown on the Source screen
   // Account selection (multi-account profile mode)
   accounts: Account[];
@@ -106,6 +111,7 @@ export function initialState(): PreConvertState {
     folderTreeRequestId: 0,
     profileRows: [],
     discoverWarnings: [],
+    foundProfiles: [],
     sourceError: null,
     accounts: [],
     accountNotes: [],
@@ -165,10 +171,24 @@ const nothingScanned: ScanResult = { kind: "scan", totals: { messages: 0, bytes:
 function noMailboxMessage(discovery: DiscoverResult): string {
   const notes = (discovery.accountNotes ?? []).map(accountNoteText);
   if (notes.length > 0) return "No mail folders found. " + notes.join(" ");
-  const codes = ["custom-mail-location", "unreadable", "orphan-msf", "not-mbox"];
+  const codes = ["cache-folder", "custom-mail-location", "unreadable", "orphan-msf", "not-mbox"];
   const hint = codes.map(code => discovery.warnings.find(w => w.code === code)).find(Boolean);
   return "No mail folders found. " + (hint?.message ??
     "Check the account's Local Directory in Thunderbird and select the folder containing the mail files.");
+}
+
+/** The state after the user chose a profile, or cleared the choice. The profiles found in a folder stay only while one of them is chosen. */
+export function chooseProfileState(state: PreConvertState, profileRoot: string | null): PreConvertState {
+  const next = profileRoot === null ? { ...state, profileRoot: null, sourceError: null } : selectDiscoveryRootState(state, profileRoot);
+  return next.foundProfiles.some((p) => p.path === profileRoot) ? next : { ...next, foundProfiles: [] };
+}
+
+/** The state when the chosen folder has several profiles in it. Only the user knows which one is meant. */
+export function offerProfiles(state: PreConvertState, foundProfiles: ProfileEntry[]): PreConvertState {
+  return {
+    ...state, stage: "select", scanProgress: null, inputMode: "profile", profileRoot: null, folderTreeDiscovery: null, folderTreeDiscovering: false,
+    foundProfiles, sourceError: "There are several profiles in this folder. Choose one of them.",
+  };
 }
 
 /** Apply an async folder-tree result only when it still belongs to the active root. */
@@ -227,11 +247,7 @@ export function useScan() {
     [],
   );
   const setProfileRoot = useCallback(
-    (profileRoot: string | null) => setState((s) => (
-      profileRoot === null
-        ? { ...s, profileRoot: null, sourceError: null }
-        : selectDiscoveryRootState(s, profileRoot)
-    )),
+    (profileRoot: string | null) => setState((s) => chooseProfileState(s, profileRoot)),
     [],
   );
   const setAutomaticProfileRoot = useCallback(
@@ -242,7 +258,11 @@ export function useScan() {
     const requestId = ++folderTreeRequestId.current;
     setState((s) => selectFolderTreeRootState(s, profileRoot, requestId));
     void discoverProfile(profileRoot).then(
-      (discovery) => setState((s) => applyFolderTreeDiscovery(s, profileRoot, requestId, discovery)),
+      async (discovery) => {
+        const found = discovery.sources.length === 0 && discovery.profiles?.length ? await describeProfiles(discovery.profiles) : [];
+        setState((s) => found.length > 0 && s.inputMode === "folderTree" && s.folderTreeRequestId === requestId
+          ? offerProfiles(s, found) : applyFolderTreeDiscovery(s, profileRoot, requestId, discovery));
+      },
       (e: unknown) => setState((s) => applyFolderTreeDiscoveryError(
         s,
         profileRoot,
@@ -279,7 +299,8 @@ export function useScan() {
         }
       }
       if (disc.sources.length === 0) {
-        setState((s) => ({ ...s, stage: "select", sourceError: noMailboxMessage(disc), scanProgress: null }));
+        const found = disc.profiles?.length ? await describeProfiles(disc.profiles) : [];
+        setState((s) => found.length > 0 ? offerProfiles(s, found) : { ...s, stage: "select", sourceError: noMailboxMessage(disc), scanProgress: null });
         return;
       }
 
@@ -294,14 +315,17 @@ export function useScan() {
         const schemaMsg = checkSchemaVersion(result.schemaVersion);
         if (schemaMsg) console.warn(`[mail2pst] ${schemaMsg}`);
         const profileRows = mergeProfileSources(disc.sources, result);
-        const { stage: nextStage, selectedAccountKeys, pstNames } = computeAccountRouting(profileRows, disc.accounts);
+        const { stage: nextStage, selectedAccountKeys, pstNames } = computeAccountRouting(profileRows, disc.accounts, disc.accountNotes);
         setState((s) => ({
           ...s,
           stage: nextStage,
+          // It can be a profile in the folder that the user chose.
+          profileRoot: disc.root || s.profileRoot,
           scan: result,
           profileRows,
           discoverWarnings: disc.warnings,
-          checkedIds: new Set(profileRows.map((r) => r.id)),
+          // The other mode has no page for accounts, so there the folders themselves are left out.
+          checkedIds: new Set(profileRows.filter((r) => s.inputMode !== "folderTree" || !oldFolders(profileRows, disc.accountNotes ?? []).has(accountKeyForRow(r))).map((r) => r.id)),
           skipEmpty: false,
           options: defaultOptions(),
           scanProgress: null,

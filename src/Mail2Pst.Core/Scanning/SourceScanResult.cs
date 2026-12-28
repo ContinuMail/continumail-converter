@@ -18,7 +18,11 @@ public sealed record SourceScanResult(
     DateTimeOffset? DateFrom,
     DateTimeOffset? DateTo,
     int Warnings,
-    int Skipped);
+    int Skipped)
+{
+    /// <summary>The source could not be read, so its numbers say nothing. Only when the scan was told to go on.</summary>
+    public bool Failed { get; init; }
+}
 
 /// <summary>Run-wide totals across every source in a <see cref="ScanReport"/>.</summary>
 public sealed record ScanTotals(int Messages, long Bytes, long SourceBytes, int Sources);

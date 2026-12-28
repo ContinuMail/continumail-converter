@@ -29,7 +29,7 @@ public static partial class MailTreeDiscovery
     private static readonly HashSet<string> OwnFiles = new(StringComparer.OrdinalIgnoreCase)
         { "filterlog.html", "junklog.html", "mailfilt.log", "filters.js", "feeds.rdf", "feeditems.rdf", "feeds.json", "feeditems.json",
           "rules.dat", "sort.dat", "hostinfo.dat", "panacea.dat", "training.dat", "traits.dat", "global-messages-db.sqlite",
-          "Thumbs.db", "ehthumbs.db", "desktop.ini" };     // Windows writes these in any folder
+          "parent.lock", "Thumbs.db", "ehthumbs.db", "desktop.ini" };     // Windows writes these in any folder
 
     // A number is added while Thunderbird writes the file again, and stays when it was stopped.
     [GeneratedRegex(@"^(popstate|msgFilterRules|rulesbackup|virtualFolders)(-\d+)?\.dat$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
@@ -48,11 +48,18 @@ public static partial class MailTreeDiscovery
         public string Root = "";
         public IReadOnlyDictionary<string, FolderNameEntry>? Names;
         public bool IsAccount;
+        /// <summary>Any folder of the user, which the settings name. It can have documents beside the mail.</summary>
+        public bool IsPlace;
+        /// <summary>Folders of other accounts, which are read on their own.</summary>
+        public IReadOnlySet<string> Others = new HashSet<string>();
+        /// <summary>The links that are followed at this moment, because one can lead to a folder above it.</summary>
+        public readonly HashSet<string> Open = new(StringComparer.OrdinalIgnoreCase);
     }
 
-    public static DiscoveryResult Discover(string rootDir, IReadOnlyList<string>? pathPrefix = null, bool isAccount = false)
+    public static DiscoveryResult Discover(string rootDir, IReadOnlyList<string>? pathPrefix = null, bool isAccount = false, bool isPlace = false, IReadOnlySet<string>? others = null)
     {
-        var ctx = new Ctx { Root = rootDir, Names = FolderNameTable.Read(Path.Combine(rootDir, FolderNameTable.FileName)), IsAccount = isAccount };
+        var ctx = new Ctx { Root = rootDir, Names = FolderNameTable.Read(Path.Combine(rootDir, FolderNameTable.FileName)), IsAccount = isAccount, IsPlace = isPlace };
+        if (others is not null) ctx.Others = others;
 
         // Root enumeration failure propagates (caller treats as fatal). Sub-directory failures
         // are caught inside Walk and recorded.
@@ -145,7 +152,7 @@ public static partial class MailTreeDiscovery
                 ctx.Warnings.Add(new DiscoveryWarning("unreadable", e, null, null, null, null, $"Could not read entry: {ex.Message}"));
                 continue;
             }
-            if ((a & FileAttributes.ReparsePoint) != 0)
+            if (Links.Is(e, a))
             {
                 ctx.Skipped.Add(new DiscoverySkipped("symlink-skipped", e, "Symlink/reparse-point not followed."));
                 ctx.Warnings.Add(new DiscoveryWarning("symlink-skipped", e, null, null, null, null, "Symlink/reparse-point skipped."));
@@ -188,9 +195,10 @@ public static partial class MailTreeDiscovery
         var names = entries.Select(e => Path.GetFileName(e)).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var withoutMail = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
-        foreach (string entry in entries)
+        foreach (string item in entries)
         {
-            string name = Path.GetFileName(entry);
+            string entry = item, name = Path.GetFileName(entry);
+            string? link = null;
 
             // .msf entries were fully classified by the pre-pass — skip every .msf-named entry here.
             if (name.EndsWith(".msf", StringComparison.OrdinalIgnoreCase) && !name.StartsWith(".", StringComparison.Ordinal) && !mailNamedMsf.Contains(name))
@@ -206,9 +214,20 @@ public static partial class MailTreeDiscovery
                 continue;
             }
 
-            // 1) Symlink / reparse-point FIRST — never followed, never classified further.
-            if ((attr & FileAttributes.ReparsePoint) != 0)
+            // Beside mail, a document of the user is nobody's business. Only its own index or mail in it makes it a folder.
+            bool document = ctx.IsPlace && !msfByBase.ContainsKey(name) && FileType().IsMatch(Path.GetExtension(name)) && Path.GetExtension(name).ToLowerInvariant() is not (".sbd" or ".mbox" or ".mbx");
+
+            // 1) A link FIRST. Thunderbird follows it, and so do we, unless it leads nowhere or to a folder that it is in.
+            if (Links.Is(entry, attr) && !Follow(ref entry, attr, out link))
             {
+                if (document) continue;
+                // Thunderbird shows a folder here.
+                if (!name.StartsWith(".", StringComparison.Ordinal) && !IsOwnFile(name) && !MetadataExtensions.Contains(Path.GetExtension(name))
+                    && (ctx.IsAccount || msfByBase.ContainsKey(name) || name.EndsWith(".sbd", StringComparison.OrdinalIgnoreCase)))
+                {
+                    AddWithoutMail(entry, name.EndsWith(".sbd", StringComparison.OrdinalIgnoreCase) ? name[..^4] : name, FolderWithoutMail.Link, FolderState.Moved, null);
+                    ctx.Sources[^1] = ctx.Sources[^1] with { Place = link };
+                }
                 ctx.Skipped.Add(new DiscoverySkipped("symlink-skipped", entry, "Symlink/reparse-point not followed."));
                 ctx.Warnings.Add(new DiscoveryWarning("symlink-skipped", entry, null, null, null, null,
                     "Symlink/reparse-point skipped."));
@@ -217,10 +236,12 @@ public static partial class MailTreeDiscovery
 
             if ((attr & FileAttributes.Directory) != 0)
             {
+                if (ctx.Others.Contains(entry) || link is not null && ctx.Others.Contains(link)) { if (link is not null) ctx.Open.Remove(link); continue; }
                 if (name.EndsWith(".sbd", StringComparison.OrdinalIgnoreCase))
                 {
                     ctx.SawSbd = true;
                     Walk(entry, [.. prefix, SegmentOf(name[..^4], Display(name[..^4]))], ctx);
+                    if (link is not null) ctx.Open.Remove(link);
                 }
                 else if (Parsing.MaildirStore.Is(entry))
                 {
@@ -256,6 +277,7 @@ public static partial class MailTreeDiscovery
                     || (ctx.IsAccount || msfByBase.Count > 0) && (metadata || !FileType().IsMatch(ext));
                 bool own = IsOfThunderbird(entry, name);
                 isMbox = SniffIsMbox(entry, size, folder && !own);
+                if (ctx.IsPlace && !metadata && !msfByBase.ContainsKey(name) && (size == 0 ? document || !ctx.IsAccount : document && !isMbox)) continue;
                 // Thunderbird shows any other file with such an ending as a folder, so it is named when it cannot be read.
                 if (metadata && (size == 0 || !isMbox && own))
                 {
@@ -265,6 +287,7 @@ public static partial class MailTreeDiscovery
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
+                if (document) continue;
                 ctx.Skipped.Add(new DiscoverySkipped("unreadable", entry, ex.Message));
                 ctx.Warnings.Add(new DiscoveryWarning("unreadable", entry, null, null, null, null,
                     $"Could not read file: {ex.Message}"));
@@ -337,6 +360,17 @@ public static partial class MailTreeDiscovery
         // unless the folder without it is there as well.
         string Display(string name) => name.EndsWith(".mbox", StringComparison.OrdinalIgnoreCase) && name.Length > 5 && !names.Contains(name[..^5]) && !names.Contains(name[..^5] + ".msf")
             ? name[..^5] : name;
+
+        bool Follow(ref string entry, FileAttributes attr, out string? target)
+        {
+            target = Links.Target(entry);
+            if (target is null) return false;
+            bool isFile = (attr & FileAttributes.Directory) == 0;
+            // The size of a link to a file is 0, so the file itself is the source.
+            if (isFile) { if (!File.Exists(target)) return false; entry = target; return true; }
+            if (!Directory.Exists(target) || (entry + Path.DirectorySeparatorChar).StartsWith(target + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)) return false;
+            return !entry.EndsWith(".sbd", StringComparison.OrdinalIgnoreCase) || ctx.Open.Add(target);
+        }
 
         void AddMaildir(string folder, string name)
         {
@@ -438,7 +472,7 @@ public static partial class MailTreeDiscovery
     }
 
     /// <summary>An unreadable directory with the folders inside a folder. It has the name of that folder, and is no second one.</summary>
-    internal static bool IsDirectoryOfChildren(DiscoveredSource source) => source.Type == FolderWithoutMail.Unreadable && source.Path.EndsWith(".sbd", StringComparison.OrdinalIgnoreCase);
+    internal static bool IsDirectoryOfChildren(DiscoveredSource source) => source.Type is FolderWithoutMail.Unreadable or FolderWithoutMail.Link && source.Path.EndsWith(".sbd", StringComparison.OrdinalIgnoreCase);
 
     private static void AddDuplicateWarnings(Ctx ctx)
     {

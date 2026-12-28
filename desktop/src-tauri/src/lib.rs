@@ -115,6 +115,7 @@ fn scan_args(input_list_path: &str) -> Vec<String> {
         "--input-list".into(),
         input_list_path.into(),
         "--progress".into(),
+        "--keep-going".into(),
     ]
 }
 
@@ -625,7 +626,8 @@ pub fn run() {
             open_folder,
             open_junk_help,
             profiles::default_thunderbird_profiles_dir,
-            profiles::list_thunderbird_profiles
+            profiles::list_thunderbird_profiles,
+            profiles::describe_profiles
         ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application");
@@ -669,7 +671,7 @@ mod tests {
     fn scan_args_passes_input_list_file_and_progress_flag() {
         assert_eq!(
             scan_args("C:/tmp/inputs.txt"),
-            vec!["scan", "--input-list", "C:/tmp/inputs.txt", "--progress"]
+            vec!["scan", "--input-list", "C:/tmp/inputs.txt", "--progress", "--keep-going"]
         );
     }
 

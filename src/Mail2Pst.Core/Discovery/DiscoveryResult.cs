@@ -16,6 +16,8 @@ public sealed record DiscoveredSource(
     public bool IsReadable => !Parsing.FolderWithoutMail.Is(Type);
     /// <summary>How many mails Thunderbird lists here, where that is worth saying: the file has none, or cannot be read. Null when it is not known.</summary>
     public int? ListedMessages { get; init; }
+    /// <summary>For a link that was not followed: where it leads.</summary>
+    public string? Place { get; init; }
 }
 
 /// <summary>Why a folder or an account shows the mail that it shows. Only <see cref="Empty"/> means that there is none.</summary>
@@ -43,7 +45,21 @@ public enum FolderState
 /// <summary>Something to know about an account that its folders do not show.</summary>
 /// <param name="AccountId">The account in this profile that it is about. Null when none of its folders was found.</param>
 /// <param name="Place">Where the mail is: a folder on this computer, or the name of another account.</param>
-public sealed record AccountNote(FolderState State, string Name, string? AccountId, string? Place);
+public sealed record AccountNote(FolderState State, string Name, string? AccountId, string? Place)
+{
+    /// <summary>For moved mail. It is read by itself. The note then says so, for the old folder that is still there.</summary>
+    public PlaceResult Result { get; init; }
+}
+
+public enum PlaceResult
+{
+    /// <summary>The settings do not say it in a way that can be followed.</summary>
+    Unknown,
+    Read,
+    /// <summary>The place is not there, such as a drive that is not connected, or it has no mail.</summary>
+    NotFound,
+    Unreadable,
+}
 
 public sealed record DiscoveryWarning(
     string Code, string Path, IReadOnlyList<string>? TargetFolderPath,
@@ -96,6 +112,8 @@ public sealed record DiscoveryResult(
     DiscoveryPairingSummary Pairing)
 {
     public IReadOnlyList<Account> Accounts { get; init; } = System.Array.Empty<Account>();
+    /// <summary>The profiles below the chosen folder, when there is no mail in the folder itself and it is not clear which one is meant.</summary>
+    public IReadOnlyList<string> Profiles { get; init; } = System.Array.Empty<string>();
     public IReadOnlyList<AccountNote> AccountNotes { get; init; } = System.Array.Empty<AccountNote>();
     public List<DiscoveredAddressBook> AddressBooks { get; init; } = new();
     public List<DiscoveredCalendarSource> Calendars { get; init; } = new();

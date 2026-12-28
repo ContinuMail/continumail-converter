@@ -6,14 +6,16 @@ import { Button } from "@/components/ui/button";
 import { groupByAccount } from "@/lib/accounts";
 import { formatBytes } from "@/lib/format";
 import { pickOutputFolder } from "@/lib/engine";
-import { accountNoteText, folderStateText, isPlainlyEmpty } from "@/lib/folderState";
-import { AccountNotes } from "@/components/ui/account-notes";
-import type { ProfileSourceRow, OutputTarget, Account, AccountNote } from "@/lib/types";
+import { accountNoteText, folderStateText, isMissing, unexplainedAccounts } from "@/lib/folderState";
+import { AccountNotes, EmptyAccounts } from "@/components/ui/account-notes";
+import type { ProfileSourceRow, OutputTarget, Account, AccountNote, DiscoverWarning } from "@/lib/types";
 
 interface AccountsViewProps {
   rows: ProfileSourceRow[];
   accounts: Account[];
   accountNotes?: AccountNote[];
+  profileRoot?: string | null;
+  warnings?: DiscoverWarning[];
   selectedAccountKeys: Set<string>;
   pstNames: Record<string, string>;
   outputTarget: OutputTarget | null;
@@ -28,6 +30,8 @@ export function AccountsView({
   rows,
   accounts,
   accountNotes = [],
+  profileRoot,
+  warnings = [],
   selectedAccountKeys,
   pstNames,
   outputTarget,
@@ -57,7 +61,8 @@ export function AccountsView({
       <p className="mt-1 text-sm text-muted-foreground">
         Select the accounts to convert. Each account produces one PST file.
       </p>
-      <AccountNotes notes={accountNotes.filter((n) => !groups.some((g) => g.key === n.accountId))} />
+      <AccountNotes notes={accountNotes.filter((n) => isMissing(n) || !groups.some((g) => g.key === n.accountId))} />
+      <EmptyAccounts names={unexplainedAccounts(rows, accounts, accountNotes)} root={profileRoot} noSettings={warnings.some((w) => w.code.startsWith("settings-"))} />
 
       <div className="mt-3 min-h-0 flex-1 overflow-auto flex flex-col gap-2">
         {groups.map((group) => {
@@ -95,18 +100,15 @@ export function AccountsView({
                       .filter(Boolean)
                       .join(" · ")}
                   </div>
-                  {notes.map((n, i) => <p key={i} className="mt-1 text-xs text-muted-foreground">{accountNoteText(n)}</p>)}
+                  {notes.filter((n) => !isMissing(n)).map((n, i) => <p key={i} className="mt-1 text-xs text-muted-foreground">{accountNoteText(n, group.messageCount)}</p>)}
                   {unread.length > 0 && (
                     <p className="mt-1 text-xs text-muted-foreground">
                       {unread.length === 1 ? "The mail of 1 folder" : `The mail of ${unread.length.toLocaleString()} folders`} cannot be converted
                       {listed > 0 && `, ${listed.toLocaleString()} message${listed === 1 ? "" : "s"} by Thunderbird's own count`}. The next page says why.
                     </p>
                   )}
-                  {group.rows.every(isPlainlyEmpty) && notes.length === 0 && (
-                    <p className="mt-1 text-xs text-muted-foreground">
-                      No messages found in the scanned files. If you expected mail, check this account's
-                      Local Directory in Thunderbird and use Select folder tree to scan it directly.
-                    </p>
+                  {group.account && profileRoot && !group.account.accountPath.toLowerCase().startsWith(profileRoot.toLowerCase()) && (
+                    <p className="mt-1 break-all text-xs text-muted-foreground">Read from “{group.account.accountPath}”</p>
                   )}
                   {notFound && notes.length === 0 && (
                     <div className="mt-1 text-xs text-muted-foreground italic">

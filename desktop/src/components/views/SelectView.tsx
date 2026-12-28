@@ -7,7 +7,7 @@ import { FileText, FolderOpen, Save, Search, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { pickMboxFiles, pickFolder, statFiles, pickOutputPst, listThunderbirdProfiles } from "@/lib/engine";
-import { visibleProfiles, hiddenNote, profileAccountLabels, profileSubtext, pickDefaultProfile } from "@/lib/profiles";
+import { visibleProfiles, hiddenNote, sharedAddressNote, profileAccountLabels, profileFacts, profileSubtext, pickDefaultProfile } from "@/lib/profiles";
 import { splitPath } from "@/lib/convert";
 import { formatBytes } from "@/lib/format";
 import { canScan } from "@/lib/outputTarget";
@@ -23,6 +23,8 @@ interface SelectViewProps {
   folderTreeDiscovery: DiscoverResult | null;
   folderTreeDiscovering: boolean;
   sourceError?: string | null;
+  /** Profiles in the folder that the user chose. They take the place of the list of this computer. */
+  foundProfiles?: ProfileEntry[];
   onFilesChange: (files: FileStat[]) => void;
   onOutputTargetChange: (target: OutputTarget | null) => void;
   onInputModeChange: (m: InputMode) => void;
@@ -33,7 +35,7 @@ interface SelectViewProps {
 }
 
 export function SelectView({
-  files, outputTarget, inputMode, profileRoot, folderTreeDiscovery, folderTreeDiscovering, sourceError,
+  files, outputTarget, inputMode, profileRoot, folderTreeDiscovery, folderTreeDiscovering, sourceError, foundProfiles = [],
   onFilesChange, onOutputTargetChange, onInputModeChange, onProfileRootChange,
   onFolderTreeRootChange, onAutomaticProfileRootChange, onContinue,
 }: SelectViewProps) {
@@ -49,6 +51,7 @@ export function SelectView({
   >({ k: "idle" });
 
   async function runScan() {
+    if (foundProfiles.length > 0) onProfileRootChange(null);      // the list of this computer takes their place
     setScan({ k: "scanning" });
     try {
       const entries = await listThunderbirdProfiles();
@@ -113,7 +116,7 @@ export function SelectView({
   const canContinue = canScan(inputMode, files.map((f) => f.path), profileRoot, outputTarget, folderTreeDiscovery, folderTreeDiscovering);
 
   // For the "manual path shown when not a scanned profile" check.
-  const scannedEntries = scan.k === "done" ? scan.entries : [];
+  const scannedEntries = foundProfiles.length > 0 ? foundProfiles : scan.k === "done" ? scan.entries : null;
 
   return (
     <div className="flex flex-1 flex-col">
@@ -156,9 +159,9 @@ export function SelectView({
             </p>
           )}
 
-          {scan.k === "done" && (() => {
-            const vis = visibleProfiles(scan.entries);
-            const note = hiddenNote(scan.entries);
+          {scannedEntries !== null && (() => {
+            const vis = visibleProfiles(scannedEntries);
+            const note = hiddenNote(scannedEntries);
             if (vis.length === 0) {
               return (
                 <p className="mb-3 text-sm text-muted-foreground">
@@ -206,10 +209,12 @@ export function SelectView({
                           )}
                         </div>
                         <div className="mt-1.5 truncate text-xs text-light-gray">{profileSubtext(e)}</div>
+                        {profileFacts(e) && <div className="mt-0.5 text-xs text-muted-foreground">{profileFacts(e)}</div>}
                       </div>
                     </label>
                   ))}
                 </div>
+                {sharedAddressNote(scannedEntries) && <p className="mt-2 text-sm text-muted-foreground">{sharedAddressNote(scannedEntries)}</p>}
                 {note && (
                   <p className="mt-1 text-xs italic text-light-gray">{note}</p>
                 )}
@@ -230,7 +235,7 @@ export function SelectView({
             </Button>
           </div>
 
-          {profileRoot && scannedEntries.every((e) => e.path !== profileRoot) && (
+          {profileRoot && (scannedEntries ?? []).every((e) => e.path !== profileRoot) && (
             <div className="mt-1 text-xs text-light-gray">{profileRoot}</div>
           )}
           <p className="mt-2 text-xs text-light-gray">

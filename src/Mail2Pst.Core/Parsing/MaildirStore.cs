@@ -81,7 +81,7 @@ internal static partial class MaildirStore
         return !place.Exists || IsLink(place) ? [] : place.EnumerateFiles("*", new EnumerationOptions { AttributesToSkip = 0, IgnoreInaccessible = false }).Where(f => !IsLink(f) && !IsOfTheSystem(f.Name));
     }
 
-    private static bool IsLink(FileSystemInfo entry) => (entry.Attributes & FileAttributes.ReparsePoint) != 0;
+    private static bool IsLink(FileSystemInfo entry) => Discovery.Links.Is(entry);
 
     // Windows and macOS write these into any folder.
     private static bool IsOfTheSystem(string name) => name is "Thumbs.db" or "ehthumbs.db" or "desktop.ini" or ".DS_Store" || name.StartsWith("._", StringComparison.Ordinal);

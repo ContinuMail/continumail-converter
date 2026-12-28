@@ -217,7 +217,14 @@ export function openJunkHelp(): Promise<void> {
   return invoke<void>("open_junk_help");
 }
 
-/** List installed Thunderbird profiles from profiles.ini. Resolves [] if none found; rejects on unexpected failure. */
+/** What the list shows about profiles that were found in a chosen folder. */
+export async function describeProfiles(paths: string[]): Promise<ProfileEntry[]> {
+  // Without the details the profiles can still be chosen.
+  return invoke<ProfileEntry[]>("describe_profiles", { paths })
+    .catch(() => paths.map((path) => ({ name: path, path, isDefault: false, accounts: [], convertible: true })));
+}
+
+/** List the Thunderbird profiles on this computer, also those of the Microsoft Store version. Resolves [] if none found; rejects on unexpected failure. */
 export async function listThunderbirdProfiles(): Promise<ProfileEntry[]> {
   return invoke<ProfileEntry[]>("list_thunderbird_profiles");
 }

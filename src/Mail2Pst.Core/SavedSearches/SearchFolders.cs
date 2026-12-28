@@ -7,6 +7,7 @@ using System.IO;
 using System.Linq;
 using System.Text;
 using Mail2Pst.Core.Config;
+using Mail2Pst.Core.Discovery;
 using Mail2Pst.Core.Mapping;
 using Mail2Pst.Core.Msf;
 
@@ -17,6 +18,12 @@ internal sealed class SearchFolders(string? profile)
 {
     private readonly IReadOnlyDictionary<string, PrefsAccount>? _accounts = profile is null ? null
         : PrefsAccountReader.Read(Path.Combine(profile, "prefs.js"));
+    private List<(string Folder, PrefsAccount Account)>? _places;
+
+    /// <summary>The folder of each account. It can be anywhere. A folder inside another one comes first.</summary>
+    internal IReadOnlyList<(string Folder, PrefsAccount Account)> Places => _places ??= (_accounts ?? new Dictionary<string, PrefsAccount>())
+        .Select(a => (Folder: a.Key.StartsWith("../", StringComparison.Ordinal) ? MailProfileDiscovery.FullPlace(a.Value) : MailProfileDiscovery.FullPlace(a.Value) ?? Path.Combine(Path.GetFullPath(profile!), a.Key.Replace('/', Path.DirectorySeparatorChar)), a.Value))
+        .Where(a => a.Folder is not null).Select(a => (a.Folder!, a.Value)).OrderByDescending(a => a.Item1.Length).ToList();
 
     internal static string Encode(string segment)
     {
@@ -30,13 +37,15 @@ internal sealed class SearchFolders(string? profile)
     internal string? Address(SourceConfig source)
     {
         if (_accounts is null || profile is null) return null;
-        string[] parts = Path.GetRelativePath(profile, source.Path).Replace(Path.DirectorySeparatorChar, '/').Split('/');
-        if (parts.Length < 3 || !_accounts.TryGetValue($"{parts[0]}/{parts[1]}".ToLowerInvariant(), out var account)
-            || account.Host is not { Length: > 0 } host || account.UserName is not { Length: > 0 } user) return null;
+        string file = Path.GetFullPath(source.Path);
+        var (folder, account) = Places.FirstOrDefault(p => file.StartsWith(Path.TrimEndingDirectorySeparator(p.Folder) + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase));
+        if (account is null) return null;
+        string[] parts = Path.GetRelativePath(folder, file).Split(Path.DirectorySeparatorChar);
+        if (account.Host is not { Length: > 0 } host || account.UserName is not { Length: > 0 } user) return null;
         string? scheme = account.Type switch { "imap" => "imap", "none" or "pop3" or "rss" => "mailbox", _ => null };
         if (scheme is null) return null;
         var path = new List<string>();
-        for (int i = 2; i < parts.Length - 1; i++)
+        for (int i = 0; i < parts.Length - 1; i++)
         {
             if (!parts[i].EndsWith(".sbd", StringComparison.OrdinalIgnoreCase)) return null;
             path.Add(Encode(parts[i][..^4]));

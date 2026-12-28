@@ -44,7 +44,7 @@ public class ScanRunner
 
     /// <summary>Scans one or more sources (all of <paramref name="sourceType"/>) and
     /// returns per-source rows plus run-wide totals.</summary>
-    public ScanReport Scan(IReadOnlyList<string> paths, string sourceType, Action<ScanProgress>? onProgress = null)
+    public ScanReport Scan(IReadOnlyList<string> paths, string sourceType, Action<ScanProgress>? onProgress = null, bool keepGoing = false)
     {
         if (paths.Count == 0)
             throw new ArgumentException("At least one input path is required.", nameof(paths));
@@ -60,11 +60,17 @@ public class ScanRunner
         long scanTotalBytes = 0;
         var folders = new Dictionary<int, List<MaildirStore.MailFile>>();
         var contexts = paths.Select(p => new MboxParser.FolderContext(p)).ToList();
+        var failed = new HashSet<int>();
         for (int i = 0; i < paths.Count; i++)
         {
-            // Where every mail is a file of its own, the source is a folder.
-            if (Directory.Exists(paths[i])) folders[i] = MaildirStore.Files(paths[i]);
-            long length = folders.ContainsKey(i) ? MaildirStore.Size(paths[i]) : new FileInfo(paths[i]).Length;
+            long length;
+            try
+            {
+                // Where every mail is a file of its own, the source is a folder.
+                if (Directory.Exists(paths[i])) folders[i] = MaildirStore.Files(paths[i]);
+                length = folders.ContainsKey(i) ? MaildirStore.Size(paths[i]) : new FileInfo(paths[i]).Length;
+            }
+            catch (Exception ex) when (keepGoing && ex is IOException or UnauthorizedAccessException) { folders.Remove(i); failed.Add(i); length = 0; }
             sourceSizes[i] = length;
             scanTotalBytes += length;
         }
@@ -81,14 +87,16 @@ public class ScanRunner
         var workItems = new List<(int sourceIndex, string path, long start, long end, int rangeIndex)>();
         for (int i = 0; i < paths.Count; i++)
         {
+            if (failed.Contains(i)) continue;
             if (folders.TryGetValue(i, out var files))
             {
                 for (int from = 0; from < files.Count; from += FilesInARange)
                     workItems.Add((i, paths[i], from, Math.Min(files.Count, from + FilesInARange), workItems.Count));
                 continue;
             }
-            IReadOnlyList<(long Start, long End)> ranges =
-                MboxMessageSplitter.ComputeRanges(paths[i], sourceSizes[i], _options.TargetChunkBytes);
+            IReadOnlyList<(long Start, long End)> ranges;
+            try { ranges = MboxMessageSplitter.ComputeRanges(paths[i], sourceSizes[i], _options.TargetChunkBytes); }
+            catch (Exception ex) when (keepGoing && ex is IOException or UnauthorizedAccessException) { failed.Add(i); continue; }
             foreach ((long start, long end) in ranges)
                 workItems.Add((i, paths[i], start, end, workItems.Count));
         }
@@ -127,6 +135,7 @@ public class ScanRunner
         foreach (var e in errors)
         {
             if (e is null) continue;
+            if (keepGoing) { failed.Add(e.Value.sourceIndex); continue; }
             if (lowest is null
                 || e.Value.sourceIndex < lowest.Value.sourceIndex
                 || (e.Value.sourceIndex == lowest.Value.sourceIndex && e.Value.offset < lowest.Value.offset))
@@ -153,6 +162,11 @@ public class ScanRunner
         for (int i = 0; i < paths.Count; i++)
         {
             string path = paths[i];
+            if (failed.Contains(i))
+            {
+                sources.Add(new SourceScanResult(ids[i], path, Mapping.MappingEngine.MailFolderName(path), 0, 0, sourceSizes[i], null, null, 0, 0) { Failed = true });
+                continue;
+            }
 
             // This source's range results, sorted by StartOffset (file order).
             IEnumerable<RangeScanResult> sourceRanges = workItems
