@@ -196,6 +196,25 @@ public sealed class SavedSearchConversionTests : IDisposable
         Assert.Contains("saved-search-kept", run.stdout);
     }
 
+    /// <summary>The address of a search has the account in it, wherever Thunderbird keeps that account.</summary>
+    [Theory]
+    [InlineData("../away/Local Folders")]
+    [InlineData("MyMail/deep/er/Local Folders")]
+    [InlineData("../Documents")]
+    public async Task SearchOfAMovedAccount_IsConverted(string place)
+    {
+        string profile = Profile(Read), to = Path.GetFullPath(Path.Combine(profile, place)), prefs = Path.Combine(profile, "prefs.js");
+        Directory.CreateDirectory(Path.GetDirectoryName(to)!);
+        Directory.Move(Path.Combine(profile, "Mail", "Local Folders"), to);
+        File.WriteAllText(prefs, File.ReadAllText(prefs).Replace("[ProfD]Mail/Local Folders", "[ProfD]" + place));
+        var run = await RunCliAsync("convert", "--profile", profile, "--output", Path.Combine(_dir, "out"));
+        Assert.True(run.exit == 0, run.stdout);
+        Assert.Empty(Events(run.stdout).Last().GetProperty("issues").EnumerateArray());
+        var file = new PSTFile(Events(run.stdout).Last().GetProperty("outputs")[0].GetString()!);
+        try { Assert.Equal(1, PSTFolder.GetFolder(file, new NodeID(0x8042)).AssociatedMessageCount); }
+        finally { file.CloseFile(); }
+    }
+
     [Fact]
     public async Task ProfileListWinsOverStaleIndex()
     {

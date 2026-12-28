@@ -18,7 +18,7 @@ import {
   initialState,
   selectAutomaticDiscoveryRootState,
   selectDiscoveryRootState,
-  selectFolderTreeRootState,
+  selectFolderTreeRootState, offerProfiles, chooseProfileState,
   applyFolderTreeDiscovery,
   applyFolderTreeDiscoveryError,
 } from "./useScan";
@@ -354,5 +354,34 @@ describe("folder-tree discovery state", () => {
     const accepted = applyFolderTreeDiscoveryError(newest, "C:/export/a", 21, "new error");
     expect(accepted.sourceError).toBe("new error");
     expect(accepted.folderTreeDiscovering).toBe(false);
+  });
+});
+
+describe("moved mail and several profiles", () => {
+  it("does not select an old folder whose mail was found in another place, also when it still has mail", () => {
+    const rows = [row("old", "OLD", ["OLD", "Inbox"]), { ...row("new", "D:/a", ["a", "Inbox"]), messages: 5 }];
+    rows[0].messages = 0;
+    const found = [{ ...accounts2[0], id: "OLD" }, { ...accounts2[1], id: "D:/a" }];
+    const note = { state: "moved" as const, name: "a", accountId: "OLD", place: "D:/a" };
+    expect([...computeAccountRouting(rows, found, [{ ...note, result: "read" }]).selectedAccountKeys]).toEqual(["D:/a"]);
+    expect([...computeAccountRouting(rows, found, [{ ...note, result: "not-found" }]).selectedAccountKeys]).toEqual(["OLD", "D:/a"]);
+    rows[0].messages = 312;
+    expect([...computeAccountRouting(rows, found, [{ ...note, result: "read" }]).selectedAccountKeys]).toEqual(["D:/a"]);
+    // An empty new place is no reason to leave out the only mail.
+    rows[1].messages = 0;
+    expect([...computeAccountRouting(rows, found, [{ ...note, result: "read" }]).selectedAccountKeys]).toEqual(["OLD", "D:/a"]);
+    rows[1].messages = 5;
+    // Without the other place in the list, nothing may be left out.
+    expect([...computeAccountRouting(rows, found, [{ ...note, result: "read", place: "D:/b" }]).selectedAccountKeys]).toEqual(["OLD", "D:/a"]);
+  });
+
+  it("offers the profiles of a chosen folder and takes none by itself", () => {
+    const profile = { name: "a", path: "C:/T/a", isDefault: false, accounts: [], convertible: true };
+    const state = offerProfiles(selectFolderTreeRootState(initialState(), "C:/T"), [profile]);
+    expect([state.inputMode, state.profileRoot, state.foundProfiles]).toEqual(["profile", null, [profile]]);
+    const chosen = chooseProfileState(state, "C:/T/a");
+    expect([chosen.profileRoot, chosen.foundProfiles.length, chosen.sourceError]).toEqual(["C:/T/a", 1, null]);
+    expect(chooseProfileState(chosen, "D:/other").foundProfiles).toEqual([]);
+    expect(chooseProfileState(chosen, null)).toMatchObject({ profileRoot: null, foundProfiles: [] });
   });
 });

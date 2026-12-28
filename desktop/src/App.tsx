@@ -115,6 +115,7 @@ function ForwardView({ reverse, cleanCopy }: { reverse: () => void; cleanCopy: (
           folderTreeDiscovery={f.folderTreeDiscovery}
           folderTreeDiscovering={f.folderTreeDiscovering}
           sourceError={f.sourceError}
+          foundProfiles={f.foundProfiles}
           onFilesChange={flow.setInputFiles}
           onOutputTargetChange={flow.setOutputTarget}
           onInputModeChange={flow.setInputMode}
@@ -130,6 +131,8 @@ function ForwardView({ reverse, cleanCopy }: { reverse: () => void; cleanCopy: (
           rows={f.profileRows}
           accounts={f.accounts}
           accountNotes={f.accountNotes}
+          profileRoot={f.profileRoot}
+          warnings={f.discoverWarnings}
           selectedAccountKeys={f.selectedAccountKeys}
           pstNames={f.pstNames}
           outputTarget={f.outputTarget}
@@ -155,6 +158,8 @@ function ForwardView({ reverse, cleanCopy }: { reverse: () => void; cleanCopy: (
           pairedIds={isDiscoveryBackedMode(f.inputMode) ? flow.pairedIds : undefined}
           warnings={isDiscoveryBackedMode(f.inputMode) ? f.discoverWarnings : undefined}
           accountNotes={isDiscoveryBackedMode(f.inputMode) ? f.accountNotes : undefined}
+          accounts={isDiscoveryBackedMode(f.inputMode) ? f.accounts : undefined}
+          profileRoot={isDiscoveryBackedMode(f.inputMode) ? f.profileRoot : undefined}
         />
       )}
       {f.stage === "options" && (

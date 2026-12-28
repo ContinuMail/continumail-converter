@@ -255,7 +255,7 @@ internal static class ConvertCommand
                 if (warning.Code == "calendar-reader-warning" && storesRead.Contains(Path.GetFullPath(warning.Path))) continue;
                 // Imported in full, only without a name or an account to file it under.
                 bool harmless = warning.Code is "unregistered-calendar" or "calendar-ambiguous-account" or "addressbook-ambiguous-account"
-                    or "calendar-reminders-off" or "addressbook-not-in-profile";   // a server for looking people up, with nothing of the user in it
+                    or "calendar-reminders-off" or "settings-missing" or "addressbook-not-in-profile" or "account-folder-shared" or "folder-read-once";   // a server for looking people up, with nothing of the user in it
                 report.RecordIssue(new("profile-" + warning.Code, harmless ? IssueOrigin.Notice : OriginOf(warning, resolved.Config!), "", warning.Message));
             }
         }
@@ -263,10 +263,11 @@ internal static class ConvertCommand
         if (resolved.Discovery is { } own) RecordAccountsWithoutAFolder(own, IssueOrigin.Unavailable, report);
     }
 
-    private static void RecordAccountsWithoutAFolder(DiscoveryResult found, IssueOrigin origin, ConversionReport report)
+    private static void RecordAccountsWithoutAFolder(DiscoveryResult found, IssueOrigin origin, ConversionReport report, Func<string, bool>? taken = null)
     {
-        foreach (AccountNote _ in found.AccountNotes.Where(n => n.State == FolderState.NoFolder))
-            report.RecordIssue(new(ConversionReport.AccountNotHere, origin, "", "Thunderbird has an account whose mail is not on this computer."));
+        // A place that is not there now, such as a drive that is not connected, is no fault of the run. The old folder of the account must not pass for it.
+        foreach (AccountNote note in found.AccountNotes.Where(n => n.State == FolderState.NoFolder || n.Result == PlaceResult.NotFound))
+            report.RecordIssue(new(ConversionReport.AccountNotHere, note.AccountId is null || origin == IssueOrigin.Unavailable ? origin : taken?.Invoke(note.AccountId) == true ? IssueOrigin.Unavailable : IssueOrigin.Notice, "", "Thunderbird has an account whose mail is not on this computer."));
     }
 
     private const string NothingStored = "calendar-nothing-stored", BookMissing = "addressbook-file-missing";
@@ -279,7 +280,7 @@ internal static class ConvertCommand
     {
         "folder-name-recovered" or "folder-name-may-differ" => IssueOrigin.Notice,
         "folder-name-unverified" or "calendar-file-moved" => IssueOrigin.Source,      // converted, but nothing proves that it is the right one
-        NothingStored or BookMissing => IssueOrigin.Unavailable,
+        NothingStored or BookMissing or "settings-unreadable" or "settings-damaged" => IssueOrigin.Unavailable,
         _ => IssueOrigin.Converter,
     };
 
@@ -299,11 +300,11 @@ internal static class ConvertCommand
         // The app can leave out empty folders, so an account that has no others does not count.
         IssueOrigin rest = found.Sources.Where(s => s.State != FolderState.Empty && s.AccountId is not null).All(s => Taken(s.AccountId!)) ? IssueOrigin.Converter : IssueOrigin.Notice;
         // The old folder of an account that is elsewhere now must not pass for the account.
-        var moved = found.AccountNotes.Where(n => n.State == FolderState.Moved && (n.AccountId is null || Taken(n.AccountId)))
+        var moved = found.AccountNotes.Where(n => n.State == FolderState.Moved && n.Result is PlaceResult.Unknown or PlaceResult.Unreadable && (n.AccountId is null || Taken(n.AccountId)))
             .Select(n => n.AccountId is null ? rest : IssueOrigin.Converter).ToList();
         if (moved.Count > 0)
             report.RecordIssue(new("profile-custom-mail-location", moved.Contains(IssueOrigin.Converter) ? IssueOrigin.Converter : IssueOrigin.Notice, "", "Thunderbird keeps the mail of an account in another folder, which was not read."));
-        RecordAccountsWithoutAFolder(found, rest == IssueOrigin.Converter ? IssueOrigin.Unavailable : rest, report);
+        RecordAccountsWithoutAFolder(found, rest == IssueOrigin.Converter ? IssueOrigin.Unavailable : rest, report, Taken);
         // The run reports the folders that it makes itself. Of the other places that were not read, it knows nothing.
         var folders = found.Sources.Where(s => !s.IsReadable).Select(s => s.Path).ToHashSet(StringComparer.OrdinalIgnoreCase);
         foreach (var skip in found.Skipped.Where(s => s.Code is "symlink-skipped" or "unreadable" or "unexpected-subdirectory" && !folders.Contains(s.Path)))
@@ -313,6 +314,12 @@ internal static class ConvertCommand
             if (account is not null && !Taken(account)) continue;
             report.RecordIssue(new("profile-" + skip.Code, account is null ? rest : IssueOrigin.Converter, "", "Profile entry skipped."));
         }
+        // Nobody knows what these settings said, so mail can be missing. That an account shares its folder is only good to know.
+        foreach (var warning in found.Warnings)
+            if (warning.Code is "settings-unreadable" or "settings-damaged")
+                report.RecordIssue(new("profile-" + warning.Code, rest == IssueOrigin.Converter ? IssueOrigin.Unavailable : IssueOrigin.Notice, "", warning.Message));
+            else if (warning.Code is "account-folder-shared" or "folder-read-once" && Taken(warning.Path))
+                report.RecordIssue(new("profile-" + warning.Code, IssueOrigin.Notice, "", warning.Message));
         foreach (var warning in found.Warnings)
         {
             if (warning.Code is not ("folder-name-recovered" or "folder-name-unverified" or "folder-name-may-differ" or "invalid-folder-name" or "duplicate-target-folder-path")

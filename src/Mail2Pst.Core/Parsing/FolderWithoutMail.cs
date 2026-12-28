@@ -21,8 +21,10 @@ internal sealed class FolderWithoutMail : IMailSourceParser
     /// <summary>A saved search. It gets no folder.</summary>
     public const string Search = "search";
     public const string NotMbox = "not-mbox", Unreadable = "unreadable";
+    /// <summary>A link to a place that is not there.</summary>
+    public const string Link = "link";
 
-    public static readonly string[] Types = [Index, Search, NotMbox, Unreadable];
+    public static readonly string[] Types = [Index, Search, NotMbox, Unreadable, Link];
     public static bool Is(string type) => Types.Contains(type, StringComparer.OrdinalIgnoreCase);
 
     public IEnumerable<ParseResult> Parse(string path, Action<long>? onBytesRead = null) => [];
@@ -44,6 +46,9 @@ internal sealed class FolderWithoutMail : IMailSourceParser
                 return true;
             case NotMbox:
                 report.RecordSourceSkipped(path, "A file in a mail folder does not begin with a mail. It was not converted.", "profile-not-mbox");
+                return true;
+            case Link:
+                report.RecordCount(path, "profile-symlink-skipped", IssueOrigin.Unavailable, 1);      // such as a drive that is not connected
                 return true;
             default:
                 report.RecordSourceSkipped(path, "A folder could not be read. It was not converted.", "profile-unreadable");

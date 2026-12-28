@@ -142,8 +142,8 @@ public sealed class FolderStateE2ETests : IDisposable
     [InlineData(true)]
     public async Task OldFolderOfAMovedAccount_DoesNotPassForTheAccount(bool app)
     {
-        var run = await Convert(Profile("moved"), app);
-        Assert.Equal((4, 1), (run.Exit, run.Issues.GetValueOrDefault("profile-custom-mail-location")));
+        var run = await Convert(Profile("moved-away"), app);
+        Assert.Equal((4, 1), (run.Exit, run.Issues.GetValueOrDefault("profile-account-not-on-this-computer")));
     }
 
     [Fact]
@@ -209,9 +209,11 @@ public sealed class FolderStateE2ETests : IDisposable
     [Theory]
     [InlineData("no-folder", "profile-account-not-on-this-computer", false)]
     [InlineData("no-folder", "profile-account-not-on-this-computer", true)]
-    [InlineData("moved", "profile-custom-mail-location", true)]
+    [InlineData("moved-away", "profile-account-not-on-this-computer", false)]
+    [InlineData("moved-away", "profile-account-not-on-this-computer", true)]
     [InlineData("inside", "profile-unexpected-subdirectory", true)]
-    [InlineData("link", "profile-custom-mail-location", true)]
+    [InlineData("link", "profile-account-not-on-this-computer", false)]
+    [InlineData("link", "profile-account-not-on-this-computer", true)]
     public async Task AccountThatWasNotRead_IsInTheReport(string name, string code, bool app)
     {
         if (name == "link" && !OperatingSystem.IsWindows()) return;
@@ -227,6 +229,7 @@ public sealed class FolderStateE2ETests : IDisposable
             Directory.CreateDirectory(Path.Combine(_dir, "away"));
             using var made = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("cmd", ["/c", "mklink", "/J", pop, Path.Combine(_dir, "away")]) { RedirectStandardOutput = true })!;
             made.WaitForExit();
+            Directory.Delete(Path.Combine(_dir, "away"));      // a drive that is not connected
         }
         try
         {
@@ -249,6 +252,24 @@ public sealed class FolderStateE2ETests : IDisposable
 
     private static string Mails(int count) => string.Concat(Enumerable.Range(1, count).Select(i =>
         $"From - Tue Dec 01 10:00:00 2026\r\nMessage-ID: <m{i}@example.com>\r\nX-Mozilla-Status: 0001\r\nDate: 01 Dec 2026 10:00:00 +0000\r\nFrom: bo@example.org\r\nSubject: Mail {i}\r\n\r\nText\r\n\r\n"));
+
+    [Theory]
+    [InlineData("moved", "pop.example.com/Inbox", false)]
+    [InlineData("moved", "pop.example.com/Inbox", true)]
+    [InlineData("moved-local", "Local Folders/Work/2025", false)]
+    [InlineData("moved-local", "Local Folders/Work/2025", true)]
+    [InlineData("moved-all", "Local Folders/Work", false)]
+    [InlineData("moved-documents", "documents/Inbox", false)]
+    [InlineData("moved-documents", "documents/Inbox", true)]
+    [InlineData("moved-inside", "pop.example.com/Inbox", true)]
+    [InlineData("moved-deeper", "pop.example.com/Inbox", true)]
+    public async Task MovedMail_IsConverted_AndTheRunIsComplete(string profile, string folder, bool app)
+    {
+        var run = await Convert(Profile(profile), app);
+        Assert.True(run.Exit == 0, string.Join(", ", run.Issues));
+        Assert.Contains(folder, run.Folders);
+        Assert.DoesNotContain(run.Folders, f => f.Contains("Taxes") || f.Contains("Diary") || f.Contains("Photos"));
+    }
 
     [Theory]
     [InlineData("delivers-elsewhere")]

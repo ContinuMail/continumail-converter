@@ -53,6 +53,8 @@ export function parseDiscover(stdout: string): DiscoverResult {
 
   const accountNotes = (Array.isArray(obj.accountNotes) ? obj.accountNotes : []).map((n) => n as AccountNote);
 
+  const profiles = (Array.isArray(obj.profiles) ? obj.profiles : []).map(String);
+
   const calendars: DiscoveredCalendar[] = (Array.isArray(obj.calendars) ? obj.calendars : []).map((c) => {
     const cc = c as Record<string, unknown>;
     return {
@@ -93,6 +95,7 @@ export function parseDiscover(stdout: string): DiscoverResult {
     pairing,
     accounts,
     accountNotes,
+    profiles,
     calendars,
     addressBooks,
     schemaVersion: obj.schemaVersion as number | undefined,

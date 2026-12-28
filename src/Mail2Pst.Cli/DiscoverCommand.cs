@@ -41,9 +41,10 @@ internal static class DiscoverCommand
                 {
                     path = s.Path, type = s.Type, targetFolderPath = s.TargetFolderPath,
                     displayName = s.DisplayName, sourceBytes = s.SourceBytes, msfPath = s.MsfPath,
-                    accountId = s.AccountId, state = StateString(s.State), listedMessages = s.ListedMessages,
+                    accountId = s.AccountId, state = StateString(s.State), listedMessages = s.ListedMessages, place = s.Place,
                 }),
-                accountNotes = r.AccountNotes.Select(n => new { state = StateString(n.State), name = n.Name, accountId = n.AccountId, place = n.Place }),
+                accountNotes = r.AccountNotes.Select(n => new { state = StateString(n.State), name = n.Name, accountId = n.AccountId, place = n.Place, result = ResultString(n.Result) }),
+                profiles = r.Profiles,
                 accounts = r.Accounts.Select(a => new
                 {
                     id = a.Id, folderSegment = a.FolderSegment, accountPath = a.AccountPath, store = a.Store,
@@ -89,6 +90,14 @@ internal static class DiscoverCommand
             return 1;
         }
     }
+
+    private static string? ResultString(PlaceResult result) => result switch
+    {
+        PlaceResult.Read => "read",
+        PlaceResult.NotFound => "not-found",
+        PlaceResult.Unreadable => "unreadable",
+        _ => null,
+    };
 
     private static string StateString(FolderState state) => state switch
     {

@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Aksel Visby (ContinuMail)
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+import { folderStateText, isPlainlyEmpty } from "./folderState";
 import { describe, it, expect } from "vitest";
 import { mergeProfileSources, buildProfileConfig, buildProfileConfigMulti } from "./profileConfig";
 import type { DiscoveredSource, ProfileSourceRow, DiscoveredCalendar, DiscoveredAddressBook, Account } from "./types";
@@ -45,17 +46,20 @@ describe("mergeProfileSources", () => {
     expect(rows[1].msfPath).toBeNull();
   });
 
-  it("reports a missing scan result before skip-empty can drop the folder", () => {
-    expect(() => mergeProfileSources([
+  it("keeps a folder that the scan could not read, and does not call it empty", () => {
+    const rows = mergeProfileSources([
       disc("C:/p/A", ["A"], null), disc("C:/p/Z", ["Local Folders", "Z"], null),
-    ], scan)).toThrow(/Local Folders \/ Z.*scan again/i);
+    ], scan);
+    expect(rows.map((r) => [r.messages, r.state])).toEqual([[5, undefined], [0, "unreadable"]]);
+    expect(mergeProfileSources([disc("C:/p/A", ["A"], null)], { ...scan, sources: [{ ...scan.sources[0], messages: 0, failed: true }] })[0].state).toBe("unreadable");
   });
 
-  it("reports a nonempty folder with no detected messages", () => {
+  it("says that a folder has data and no mail, while the others go on", () => {
     const source = { ...scan.sources[0], messages: 0 };
-    expect(() => mergeProfileSources([disc(source.path, ["A"], null)], {
-      ...scan, sources: [source],
-    })).toThrow(/no messages.*A.*mbox/i);
+    const [bad, good] = mergeProfileSources([disc(source.path, ["A"], null), disc("C:/p/B", ["B"], null)], { ...scan, sources: [source, scan.sources[1]] });
+    expect([bad.state, good.messages]).toEqual(["no-mail", 3]);
+    expect(folderStateText(bad)).toContain("no mail was found in it");
+    expect(isPlainlyEmpty(bad)).toBe(false);
   });
 
   it("preserves a measured zero for an empty folder", () => {

@@ -134,12 +134,19 @@ internal sealed class SavedSearchWriter
         {
             try
             {
-                var options = new EnumerationOptions { RecurseSubdirectories = true };
-                return new[] { "Mail", "ImapMail" }.Select(d => Path.Combine(profile, d)).Where(Directory.Exists)
-                    .SelectMany(d => Directory.EnumerateFiles(d, "*.msf", options)).Where(f => SavedSearch.Read(f) is not null)
+                return new[] { "Mail", "ImapMail" }.Select(d => Path.Combine(profile, d)).Where(Directory.Exists).SelectMany(Directory.EnumerateDirectories)
+                    .Concat(folders.Places.Select(p => p.Folder).Where(Directory.Exists)).Distinct(StringComparer.OrdinalIgnoreCase)
+                    .SelectMany(Indexes).Where(f => SavedSearch.Read(f) is not null)
                     .Select(f => folders.Address(new() { Path = f, Type = Parsing.FolderWithoutMail.Search })).ToHashSet();
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return []; }
+        }
+
+        // Only in the folders of Thunderbird. An account can be in a folder that has other things too.
+        static IEnumerable<string> Indexes(string folder)
+        {
+            var options = new EnumerationOptions();      // skips what cannot be opened
+            return Directory.EnumerateFiles(folder, "*.msf", options).Concat(Directory.EnumerateDirectories(folder, "*.sbd", options).SelectMany(Indexes));
         }
 
         static void Missing(PstOutputPlan plan) => plan.PlanningWarnings.Warn("saved-search-not-converted", "A saved search could not be converted.");

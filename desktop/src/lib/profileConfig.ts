@@ -54,7 +54,7 @@ export function mergeProfileSources(
   return discovered.map((d) => {
     const s = byPath.get(d.path);
     const displayName = folderLabel(d.targetFolderPath);
-    const found = { type: d.type, state: d.state, listedMessages: d.listedMessages };
+    const found = { type: d.type, state: d.state, listedMessages: d.listedMessages, place: d.place };
     if (!isReadable(d.type)) {
       // There is nothing to scan. The run makes the folder and reports what is missing.
       return {
@@ -62,13 +62,14 @@ export function mergeProfileSources(
         targetFolderPath: d.targetFolderPath, msfPath: null, accountId: d.accountId, ...found,
       };
     }
-    // Skip-empty is enabled by default. Never silently discard an unverified folder.
-    if (!s) {
-      throw new Error(`Missing scan result for “${displayName}”. Close Thunderbird and scan again.`);
+    // One bad folder must not end the scan of all others, and must not pass for an empty one either.
+    if (!s || s.failed) {
+      return {
+        id: d.path, path: d.path, displayName, messages: 0, bytes: 0, sourceBytes: d.sourceBytes, dateFrom: null, dateTo: null, warnings: 0, skipped: 0,
+        targetFolderPath: d.targetFolderPath, msfPath: d.msfPath, accountId: d.accountId, ...found, state: "unreadable" as const,
+      };
     }
-    if (s.messages === 0 && (s.sourceBytes > 0 || d.sourceBytes > 0)) {
-      throw new Error(`No messages detected in “${displayName}”, but the file contained data. Check the folder in Thunderbird and try scanning ${d.type === "mbox" ? "its mbox file directly" : "it again"}.`);
-    }
+    if (s.messages === 0 && (s.sourceBytes > 0 || d.sourceBytes > 0)) found.state = "no-mail";
     return {
       id: d.path,
       path: d.path,

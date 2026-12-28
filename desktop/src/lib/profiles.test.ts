@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { visibleProfiles, hiddenProfiles, hiddenNote, profileAccountLabels, profileSubtext, pickDefaultProfile } from "./profiles";
+import { visibleProfiles, hiddenProfiles, hiddenNote, profileAccountLabels, profileFacts, profileSubtext, sharedAddressNote, pickDefaultProfile } from "./profiles";
 import type { ProfileEntry } from "./types";
 
 const p = (o: Partial<ProfileEntry>): ProfileEntry =>
@@ -33,6 +33,28 @@ describe("pickDefaultProfile", () => {
     expect(pickDefaultProfile([p({ path: "/a", convertible: true })], null)).toBe("/a"));
   it("the isDefault convertible wins", () =>
     expect(pickDefaultProfile([p({ path: "/a", convertible: true }), p({ path: "/b", isDefault: true, convertible: true })], null)).toBe("/b"));
+  it("does not pick a default when another profile has more mail and was used later", () => {
+    const old = p({ path: "/old", isDefault: true, mailBytes: 0, lastUsed: 1000 });
+    expect(pickDefaultProfile([old, p({ path: "/new", mailBytes: 5000, lastUsed: 2000 })], null)).toBeNull();
+    expect(pickDefaultProfile([{ ...old, mailElsewhere: true }, p({ path: "/new", mailBytes: 5000, lastUsed: 2000 })], null)).toBe("/old");
+    expect(pickDefaultProfile([old, p({ path: "/copy", mailBytes: 5000, lastUsed: 500 })], null)).toBe("/old");
+  });
+  it("takes the profile in use when an old copy of the same account is a default too", () => {
+    const partial = p({ path: "/exe", isDefault: true, accounts: ["a@b.c"], mailBytes: 900, lastUsed: 1000 }), full = p({ path: "/store", isDefault: true, accounts: ["A@b.c"], mailBytes: 5000, lastUsed: 2000 });
+    expect(pickDefaultProfile([partial, full], null)).toBe("/store");
+    expect(pickDefaultProfile([partial, { ...full, lastUsed: 500 }], null)).toBeNull();      // more mail, but older: not clear
+    expect(sharedAddressNote([partial, full])).toContain("no mail is doubled");
+    expect(sharedAddressNote([partial, { ...full, accounts: ["x@b.c"] }])).toBeNull();
+  });
+  it("tells an old profile from the one in use", () => {
+    expect(profileFacts(p({ mailBytes: 0 }))).toBe("No mail in this folder");
+    expect(profileFacts(p({ mailBytes: 5000, lastUsed: Date.UTC(2026, 11, 28, 12) }))).toMatch(/of mail · last used .*2026/);
+    expect(profileFacts(p({}))).toBe("");
+    // The size cannot count what lies in another place, so it must not look like an unused profile.
+    expect(profileFacts(p({ mailBytes: 0, mailElsewhere: true }))).toBe("Mail is in another folder");
+    expect(profileFacts(p({ mailBytes: 5000, mailElsewhere: true }))).toMatch(/of mail, and more in another folder$/);
+    expect(profileFacts(p({ path: "C:\\Users\\a\\AppData\\Local\\Packages\\MozillaThunderbird.MozillaThunderbirdRelease_h5892qc0xkpca\\LocalCache\\Roaming\\Thunderbird\\Profiles\\x", mailBytes: 0 }))).toBe("Microsoft Store version · No mail in this folder");
+  });
   it("never picks a non-convertible default", () =>
     expect(pickDefaultProfile([p({ path: "/esr", isDefault: true, convertible: false }), p({ path: "/a", convertible: true })], null)).toBe("/a"));
 });

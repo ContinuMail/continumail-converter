@@ -94,6 +94,8 @@ internal static class ConvertInput
             try
             {
                 DiscoveryResult discovery = MailProfileDiscovery.Discover(profileDir);
+                if (discovery.Profiles.Count > 0)
+                    return new(null, null, null, "This folder is no profile, but there are profiles to choose from. Use --profile with one of them: " + string.Join("; ", discovery.Profiles));
                 ConversionConfig config = ConfigFromDiscovery.Build(discovery, template,
                     includeContacts: !noContacts, includeTasks: !noTasks, includeAppointments: !noAppointments);
                 TakeOptions(args, detachedFrom, config);

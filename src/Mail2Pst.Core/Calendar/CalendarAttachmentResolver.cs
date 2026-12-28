@@ -103,7 +103,7 @@ public sealed class CalendarAttachmentResolver
     {
         if (_exportRoot is null) return (CalendarAttachmentKind.LinkOnly, null, "local file outside export root");
         string full;
-        try { full = Path.GetFullPath(new Uri(fileUri).LocalPath); }
+        try { full = Path.GetFullPath(Discovery.StoreApp.Real(new Uri(fileUri).LocalPath, _exportRoot)); }
         catch (Exception) { return (CalendarAttachmentKind.LinkOnly, null, "local file path unreadable"); }
 
         string rootWithSep = _exportRoot!.EndsWith(Path.DirectorySeparatorChar)

@@ -234,7 +234,7 @@ public class MailTreeDiscoveryTests : IDisposable
     }
 
     [SkippableFact]
-    public void SymlinkNamedSbd_SkippedNotRecursed()
+    public void SymlinkNamedSbd_IsFollowed()
     {
         File_("Inbox.sbd/RealChild", Msg);   // a real .sbd tree to point the symlink at
         string link = Path.Combine(_root, "Link.sbd");
@@ -246,9 +246,9 @@ public class MailTreeDiscoveryTests : IDisposable
         }
 
         var r = MailTreeDiscovery.Discover(_root);
-        Assert.Contains(r.Skipped, s => s.Code == "symlink-skipped");
-        // The link's target children must NOT be discovered via the link (no "Link" segment).
-        Assert.DoesNotContain(r.Sources, s => s.TargetFolderPath.Count > 0 && s.TargetFolderPath[0] == "Link");
+        Assert.True(HasSource(r, "Link", "RealChild"));      // as in Thunderbird
+        Assert.True(HasSource(r, "Inbox", "RealChild"));
+        Assert.Empty(r.Warnings);
     }
 
     [Fact]

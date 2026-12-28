@@ -8,7 +8,8 @@ namespace Mail2Pst.TestSupport;
 public static class FolderStateProfiles
 {
     public static readonly string[] Names =
-        ["empty-file", "no-file", "moved", "delivers-elsewhere", "same-names", "unsupported", "no-folder"];
+        ["empty-file", "no-file", "moved", "delivers-elsewhere", "same-names", "unsupported", "no-folder",
+         "moved-local", "moved-all", "moved-away", "moved-documents", "moved-other-type", "moved-inside", "moved-deeper", "no-settings", "damaged-settings"];
 
     /// <summary>Writes the profile to an empty directory, which it makes, and returns that directory.</summary>
     public static string Write(string name, string root)
@@ -33,6 +34,7 @@ public static class FolderStateProfiles
             case "moved":
                 profile.Account(2, "pop3", "../elsewhere/pop.example.com", "pop.example.com", "alice@example.com");
                 profile.Mail("Mail/pop.example.com/Inbox", 0);
+                profile.Mail("../elsewhere/pop.example.com/Inbox", 5, listed: 5);
                 break;
             case "delivers-elsewhere":
                 profile.Account(2, "pop3", "Mail/pop.example.com", "pop.example.com", "alice@example.com");
@@ -54,6 +56,46 @@ public static class FolderStateProfiles
             case "no-folder":
                 profile.Account(2, "imap", "ImapMail/imap.example.com", "imap.example.com", "alice@example.com");
                 break;
+            case "moved-local":     // most accounts keep their old empty folders, as in the report
+                profile.Account(1, "none", "../elsewhere/Local Folders", "Local Folders");
+                profile.Mail("../elsewhere/Local Folders/Work", 4, listed: 4);
+                profile.Mail("../elsewhere/Local Folders/Work.sbd/2025", 2, listed: 2);
+                break;
+            case "moved-all":
+                Directory.Delete(Path.Combine(root, "Mail"), true);
+                profile.Account(1, "none", "../elsewhere/Local Folders", "Local Folders");
+                profile.Mail("../elsewhere/Local Folders/Work", 4);
+                break;
+            case "moved-away":      // a drive that is not connected
+                profile.Account(2, "pop3", "../nowhere/pop.example.com", "pop.example.com", "alice@example.com");
+                profile.Mail("Mail/pop.example.com/Inbox", 0);
+                break;
+            case "moved-documents":
+                profile.Account(2, "pop3", "../documents", "pop.example.com", "alice@example.com");
+                profile.Mail("../documents/Inbox", 2);
+                profile.Text("../documents/Taxes.docx", "private");
+                profile.Text("../documents/Diary", "private");
+                profile.Text("../documents/Photos/a.jpg", "private");
+                break;
+            case "moved-other-type":
+                profile.Account(2, "owl", "../elsewhere/mail.example.com", "mail.example.com", "alice@example.com");
+                profile.Mail("../elsewhere/mail.example.com/Inbox", 2, listed: 2);
+                break;
+            case "moved-inside":
+                profile.Account(2, "pop3", "MyMail/pop.example.com", "pop.example.com", "alice@example.com");
+                profile.Mail("MyMail/pop.example.com/Inbox", 2, listed: 2);
+                break;
+            case "moved-deeper":
+                profile.Account(2, "pop3", "Mail/Home/pop.example.com", "pop.example.com", "alice@example.com");
+                profile.Mail("Mail/Home/pop.example.com/Inbox", 2, listed: 2);
+                break;
+            case "no-settings":
+                profile.Mail("Mail/pop.example.com/Inbox", 0);
+                return root;
+            case "damaged-settings":
+                profile.Mail("Mail/pop.example.com/Inbox", 0);
+                profile.Text("prefs.js", "\0\0\0\0\0\0");
+                return root;
             default: throw new ArgumentOutOfRangeException(nameof(name), name, null);
         }
         profile.Finish();

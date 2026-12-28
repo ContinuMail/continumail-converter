@@ -26,17 +26,25 @@ export interface SourceRow {
   /** Only from a profile or a folder tree. */
   state?: FolderState;
   listedMessages?: number | null;
+  /** For a link that leads nowhere. */
+  place?: string | null;
+  /** The scan could not read it, so its numbers say nothing. */
+  failed?: boolean;
 }
 
 /** Why a folder or an account shows the mail that it shows. Only "empty" means that there is none. */
 export type FolderState =
-  | "ok" | "empty" | "index-only" | "not-opened" | "not-read" | "moved" | "delivers-elsewhere" | "unreadable" | "unsupported" | "no-folder";
+  | "ok" | "empty" | "index-only" | "not-opened" | "not-read" | "moved" | "delivers-elsewhere" | "unreadable" | "unsupported" | "no-folder"
+  /** Only from the scan: it has data, and no mail was found in it. */
+  | "no-mail";
 
 export interface AccountNote {
   state: FolderState;
   name: string;
   accountId: string | null;
   place: string | null;
+  /** For moved mail. "read": it is in the list, and the note is about the old folder. */
+  result?: "read" | "not-found" | "unreadable" | null;
 }
 
 export interface SourceConfigEntry {
@@ -181,6 +189,7 @@ export interface DiscoveredSource {
   accountId: string | null;
   state?: FolderState;
   listedMessages?: number | null;
+  place?: string | null;
 }
 
 export interface DiscoverWarning {
@@ -237,6 +246,8 @@ export interface DiscoverResult {
   pairing: DiscoverPairing;
   accounts: Account[];
   accountNotes?: AccountNote[];
+  /** Profiles below the chosen folder, when it is not clear which one is meant. */
+  profiles?: string[];
   calendars: DiscoveredCalendar[];
   addressBooks: DiscoveredAddressBook[];
   schemaVersion?: number;
@@ -250,6 +261,6 @@ export interface ProfileSourceRow extends SourceRow {
   accountId: string | null;
 }
 
-export interface ProfileEntry { name: string; path: string; isDefault: boolean; accounts: string[]; convertible: boolean }
+export interface ProfileEntry { name: string; path: string; isDefault: boolean; accounts: string[]; convertible: boolean; mailBytes?: number | null; mailElsewhere?: boolean; lastUsed?: number | null }
 
 export type OutputTarget = { kind: "pstFile"; path: string } | { kind: "folder"; dir: string };

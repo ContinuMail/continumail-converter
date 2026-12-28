@@ -98,7 +98,7 @@ public sealed class OutcomeE2ETests : IDisposable
     }
 
     [Fact]
-    public async Task Convert_TwoAccountsMergedIntoOneFolder_IsIncomplete()
+    public async Task Convert_TwoAccountsOfOneServer_AreComplete()
     {
         var profile = root.CreateSubdirectory("profile");
         foreach (string store in new[] { "Mail", "ImapMail" })
@@ -108,9 +108,7 @@ public sealed class OutcomeE2ETests : IDisposable
             if (store == "ImapMail") File.WriteAllText(inbox + ".msf", TestSupport.FolderStateProfiles.Index(0));
         }
         var run = await RunCliAsync("convert", "--profile", profile.FullName, "--output", Path.Combine(root.FullName, "out"));
-        Assert.Equal(4, run.exit);
-        Assert.Equal("profile-duplicate-target-folder-path",
-            Assert.Single(Terminal(run.stdout, "incomplete").GetProperty("issues").EnumerateArray()).GetProperty("code").GetString());
+        Assert.True(run.exit == 0, run.stdout);
     }
 
     [Fact]

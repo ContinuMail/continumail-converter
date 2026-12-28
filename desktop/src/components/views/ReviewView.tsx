@@ -6,9 +6,9 @@ import { TriangleAlert } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { subfolderMessageCounts, calculateReviewTotals, nextSort, type SortField, type SortDir, type SortableField } from "@/lib/review";
 import { formatBytes, formatDateRange } from "@/lib/format";
-import { folderStateText, isPlainlyEmpty, shownCount, warningsWithoutARow } from "@/lib/folderState";
-import { AccountNotes } from "@/components/ui/account-notes";
-import type { AccountNote, DiscoverWarning, SourceRow } from "@/lib/types";
+import { folderStateText, isPlainlyEmpty, shownCount, unexplainedAccounts, warningsWithoutARow } from "@/lib/folderState";
+import { AccountNotes, EmptyAccounts } from "@/components/ui/account-notes";
+import type { Account, AccountNote, DiscoverWarning, ProfileSourceRow, SourceRow } from "@/lib/types";
 
 interface ReviewViewProps {
   sources: SourceRow[];
@@ -24,11 +24,13 @@ interface ReviewViewProps {
   pairedIds?: Set<string>;
   warnings?: DiscoverWarning[];
   accountNotes?: AccountNote[];
+  accounts?: Account[];
+  profileRoot?: string | null;
 }
 
 export function ReviewView({
   sources, checkedIds, skipEmpty, sortBy, sortDir, onSortChange,
-  onToggle, onSkipEmptyChange, onContinue, onBack, pairedIds, warnings: allWarnings = [], accountNotes = [],
+  onToggle, onSkipEmptyChange, onContinue, onBack, pairedIds, warnings: allWarnings = [], accountNotes = [], accounts = [], profileRoot,
 }: ReviewViewProps) {
   const totals = useMemo(
     () => calculateReviewTotals(sources, checkedIds, skipEmpty),
@@ -61,14 +63,9 @@ export function ReviewView({
         Click a column header to sort. Sorting changes this view only — it doesn't affect the converted file.
       </p>
 
-      {pairedIds && sources.length > 0 && sources.every(isPlainlyEmpty) && accountNotes.length === 0 && (
-        <p role="status" className="mt-2 text-sm text-muted-foreground">
-          All scanned mailbox files are empty. If Thunderbird shows mail, check the account's Local
-          Directory and use Select folder tree to scan it directly.
-        </p>
-      )}
+      {pairedIds && <EmptyAccounts names={unexplainedAccounts(sources as ProfileSourceRow[], accounts, accountNotes)} root={profileRoot} noSettings={allWarnings.some((w) => w.code.startsWith("settings-"))} />}
 
-      <AccountNotes notes={accountNotes} />
+      <AccountNotes notes={accountNotes} rows={sources as ProfileSourceRow[]} />
 
       {warnings.length > 0 && (
         <div className="mt-2 flex items-start gap-2 rounded-lg border border-border bg-card px-3 py-2 text-xs text-muted-foreground">

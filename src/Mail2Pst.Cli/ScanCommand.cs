@@ -20,6 +20,8 @@ internal static class ScanCommand
         string? inputListPath = CliArgs.Flag(args, "--input-list");
         string sourceType = CliArgs.Flag(args, "--type") ?? "mbox";
         bool streaming = CliArgs.HasFlag(args, "--progress");
+        // One file that cannot be read then only counts for itself.
+        bool keepGoing = CliArgs.HasFlag(args, "--keep-going");
 
         // --input-list: one path per line, used verbatim (blank lines ignored). Lets
         // callers with hundreds of sources stay under the Windows 32,767-char
@@ -77,13 +79,13 @@ internal static class ScanCommand
 
         if (inputPaths.Count == 0)
         {
-            Console.Error.WriteLine("Usage: continumail-convert scan --input <path> [--input <path> ...] [--input-list <file>] [--type mbox]");
+            Console.Error.WriteLine("Usage: continumail-convert scan --input <path> [--input <path> ...] [--input-list <file>] [--type mbox] [--keep-going]");
             return 1;
         }
 
         foreach (string inputPath in inputPaths)
         {
-            if (!File.Exists(inputPath) && !Directory.Exists(Path.Combine(inputPath, "cur")))
+            if (!keepGoing && !File.Exists(inputPath) && !Directory.Exists(Path.Combine(inputPath, "cur")))
             {
                 Console.Error.WriteLine($"Input file not found: {inputPath}");
                 return 1;
@@ -98,7 +100,7 @@ internal static class ScanCommand
                 ? p => CliArgs.WriteJsonLine(new { type = "scanProgress", bytes = p.Bytes, totalBytes = p.TotalBytes })
                 : null;
 
-            ScanReport report = scanRunner.Scan(inputPaths, sourceType, onProgress);
+            ScanReport report = scanRunner.Scan(inputPaths, sourceType, onProgress, keepGoing);
 
             static string? Iso(DateTimeOffset? d) =>
                 d?.UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture);
@@ -125,6 +127,7 @@ internal static class ScanCommand
                     dateTo = Iso(s.DateTo),
                     warnings = s.Warnings,
                     skipped = s.Skipped,
+                    failed = s.Failed,
                 }),
                 skipped = report.Skipped.Select(s => new { source = s.SourcePath, identifier = s.Identifier, reason = s.Reason }),
                 warnings = report.Warnings.Select(w => new { source = w.SourcePath, identifier = w.Identifier, reason = w.Reason }),

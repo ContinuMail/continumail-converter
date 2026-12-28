@@ -33,11 +33,11 @@ public class MailProfileDiscoveryTests : IDisposable
             user_pref("mail.server.server1.directory", "{{root}}/Mail/Local Folders");
             """);
         var result = MailProfileDiscovery.Discover(_root);
-        Assert.Equal(redirected, result.Warnings.Any(w => w.Code == "custom-mail-location"));
+        Assert.Equal(redirected, result.AccountNotes.Any(n => n is { State: FolderState.Moved, Result: PlaceResult.NotFound }));
     }
 
     [Fact]
-    public void PopAndLocalFolders_ReportsCustomLocationAndUnpairedSummary()
+    public void PopAndLocalFolders_ReportsMovedPlaceAndUnpairedSummary()
     {
         Touch("Mail/pop.example/Inbox");
         Touch("Mail/Local Folders/Archives");
@@ -50,8 +50,8 @@ public class MailProfileDiscoveryTests : IDisposable
             """);
         var result = MailProfileDiscovery.Discover(_root);
         Assert.Equal(["index", "mbox", "mbox"], result.Sources.Select(s => s.Type).Order());
-        var warning = Assert.Single(result.Warnings, w => w.Code == "custom-mail-location");
-        Assert.DoesNotContain("PrivateStorage", warning.Message);
+        Assert.EndsWith("Local", Assert.Single(result.AccountNotes).Place);
+        Assert.DoesNotContain(result.Warnings, w => w.Message.Contains("PrivateStorage"));      // the message goes into the report
         Assert.Contains(result.Warnings, w => w.Code == "orphan-msf" && w.Message.Contains("Work"));
     }
 
@@ -111,12 +111,14 @@ public class MailProfileDiscoveryTests : IDisposable
     }
 
     [Fact]
-    public void CrossAccountDuplicate_EmitsOneWarning()
+    public void AccountsOfOneServer_StayApart()
     {
-        // Same account dir name "Dup" under both Mail/ and ImapMail/ -> same prefixed path ["Dup","Inbox"].
+        // A POP and an IMAP account of one server have a directory with the same name.
         Touch("Mail/Dup/Inbox");
         Touch("ImapMail/Dup/Inbox");
         DiscoveryResult r = MailProfileDiscovery.Discover(_root);
-        Assert.Single(r.Warnings, w => w.Code == "duplicate-target-folder-path");
+        Assert.DoesNotContain(r.Warnings, w => w.Code == "duplicate-target-folder-path");
+        Assert.Equal(2, r.Sources.Select(s => string.Join('/', s.TargetFolderPath)).Distinct().Count());
+        Assert.All(r.Sources, s => Assert.Equal("Dup", FolderSegment.Name(s.TargetFolderPath[0])));
     }
 }

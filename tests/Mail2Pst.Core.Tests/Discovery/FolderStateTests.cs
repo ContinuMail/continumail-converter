@@ -65,9 +65,12 @@ public sealed class FolderStateTests : IDisposable
     {
         DiscoveryResult found = Find("moved");
         AccountNote note = Assert.Single(found.AccountNotes);
-        Assert.Equal((FolderState.Moved, "alice@example.com"), (note.State, note.Name));
-        Assert.Equal(Path.Combine(_dir, "elsewhere", "pop.example.com"), note.Place);
-        Assert.Equal(At(found, "pop.example.com/Inbox").AccountId, note.AccountId);
+        Assert.Equal((FolderState.Moved, "alice@example.com", PlaceResult.Read), (note.State, note.Name, note.Result));
+        string place = Path.Combine(_dir, "elsewhere", "pop.example.com"), old = Path.Combine(_dir, "profile", "Mail", "pop.example.com");
+        Assert.Equal((place, old), (note.Place, note.AccountId));
+        Assert.Equal([FolderState.Ok, FolderState.Empty], new[] { place, old }.Select(a => Assert.Single(found.Sources, s => s.AccountId == a).State));
+        Assert.Equal("alice@example.com", Assert.Single(found.Accounts, a => a.Id == place).Email);
+        Assert.Empty(found.Warnings);
     }
 
     [Fact]
@@ -142,7 +145,7 @@ public sealed class FolderStateTests : IDisposable
     private static extern SafeFileHandle CreateFileW(string name, uint access, uint share, nint security, uint creation, uint flags, nint template);
 
     [Fact]
-    public void LinkedFolder_IsNotFollowed_ButShownWithItsPlace()
+    public void LinkedFolder_IsRead()
     {
         if (!OperatingSystem.IsWindows()) return;
         Write("away/Inbox", "");
@@ -151,9 +154,10 @@ public sealed class FolderStateTests : IDisposable
         try
         {
             DiscoveryResult found = MailProfileDiscovery.Discover(_dir);
-            Assert.Single(found.Sources);
-            AccountNote note = Assert.Single(found.AccountNotes);
-            Assert.Equal((FolderState.Moved, "pop.example.com", Path.Combine(_dir, "away")), (note.State, note.Name, note.Place));
+            At(found, "pop.example.com/Inbox");
+            Assert.Equal(2, found.Sources.Count);
+            Assert.Empty(found.AccountNotes);
+            Assert.DoesNotContain(found.Warnings, w => w.Code == "symlink-skipped");
         }
         finally { Directory.Delete(Path.Combine(_dir, "Mail", "pop.example.com")); }
     }
@@ -168,7 +172,7 @@ public sealed class FolderStateTests : IDisposable
         Directory.CreateDirectory(Path.Combine(_dir, "ImapMail"));
         string link = Path.Combine(_dir, "ImapMail", "imap.example.com");
         Run("cmd", "/c", "mklink", "/J", link, Path.Combine(_dir, "away"));
-        try { Assert.Equal(FolderState.Moved, Assert.Single(MailProfileDiscovery.Discover(_dir).AccountNotes).State); }
+        try { Assert.Empty(MailProfileDiscovery.Discover(_dir).AccountNotes); }
         finally { Directory.Delete(link); }
     }
 
@@ -272,7 +276,7 @@ public sealed class FolderStateTests : IDisposable
         Write("Mail/Local Folders/Unread.msf", FolderStateProfiles.Index(0, search: true));
         Write("ImapMail/imap.example.com/INBOX.mozmsgs/1.wdseml", "x");              // copies for the search of Windows
         Directory.CreateDirectory(Path.Combine(_dir, "Mail", "Local Folders", "Unread"));      // Thunderbird makes it for a search
-        DiscoveryWarning warning = Assert.Single(MailProfileDiscovery.Discover(_dir).Warnings);
+        DiscoveryWarning warning = Assert.Single(MailProfileDiscovery.Discover(_dir).Warnings, w => w.Code != "settings-missing");
         Assert.EndsWith("other.msf", warning.Path);
     }
 

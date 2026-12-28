@@ -73,8 +73,11 @@ it("needs no scan of a folder without a mail file", () => {
 
 it("says where the mail of an account is", () => {
   const note = { name: "alice@example.com", accountId: null, place: null };
-  expect(accountNoteText({ ...note, state: "moved", place: "D:\\Post" })).toBe(
-    "Thunderbird keeps the mail of alice@example.com in “D:\\Post”. That place was not read. Use Select folder tree to convert that folder.");
+  const moved = { ...note, state: "moved" as const, place: "D:\\Post" };
+  expect(accountNoteText({ ...moved, result: "read" })).toBe("This is an old folder. Thunderbird now keeps the mail of alice@example.com in “D:\\Post”, which is in this list too.");
+  expect(accountNoteText({ ...moved, result: "read" }, 312)).toContain("312 messages that Thunderbird no longer shows");
+  expect(accountNoteText({ ...moved, result: "not-found" })).toContain("in “D:\\Post”, but no mail was found there");
+  expect(accountNoteText({ ...moved, result: "unreadable" })).toContain("could not be read");
   expect(accountNoteText({ ...note, state: "delivers-elsewhere", place: "Local Folders" })).toBe(
     "Thunderbird puts new mail of alice@example.com in “Local Folders”. Look there for its messages.");
   expect(accountNoteText({ ...note, state: "no-folder" })).toBe("Thunderbird has the account alice@example.com, but no mail of it is on this computer.");

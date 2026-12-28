@@ -21,8 +21,8 @@ mail2pst-cli scan --input "archives/Inbox.mbox" --input "archives/Sent.mbox"
 mail2pst-cli convert --profile "profiles/example.default" --output "out/profile"
 ```
 
-- `discover` lists sources, folder mappings and discovery warnings as JSON. It does not count messages.
-- `scan` parses mbox files without creating a PST. The JSON result includes message counts, date ranges, raw file sizes (`sourceBytes`) and estimated output sizes (`bytes`). For long lists, use `--input-list paths.txt` with one path per line.
+- `discover` lists sources, folder mappings and discovery warnings as JSON. It does not count messages. Mail that the settings of Thunderbird or a link place outside the profile is included. `accountNotes` names each such place, and `result` says whether it was read. An old folder that such an account left in the profile is included too, so the same mail can be there twice; the Windows app leaves it out unless you select it. When you give it a folder above a profile, it uses that profile, or lists several in `profiles`.
+- `scan` parses mbox files without creating a PST. The JSON result includes message counts, date ranges, raw file sizes (`sourceBytes`) and estimated output sizes (`bytes`). For long lists, use `--input-list paths.txt` with one path per line. With `--keep-going`, a file that cannot be read has `failed: true` and the others are still scanned.
 - `convert --profile` discovers the profile and uses one output group by default. Use `--config` to specify conversion options.
 
 ### Conversion and export results

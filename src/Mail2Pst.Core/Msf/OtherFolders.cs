@@ -132,7 +132,7 @@ internal sealed class OtherFolders(bool keepOriginals)
             try
             {
                 files = Directory.GetFiles(folder, "*.msf");
-                below = new DirectoryInfo(folder).GetDirectories("*.sbd").Where(d => (d.Attributes & FileAttributes.ReparsePoint) == 0).Select(d => d.FullName).ToArray();
+                below = new DirectoryInfo(folder).GetDirectories("*.sbd").Where(d => !Discovery.Links.Is(d)).Select(d => d.FullName).ToArray();
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { continue; }
             foreach (string file in files.Where(f => f.EndsWith(".msf", StringComparison.OrdinalIgnoreCase)).Order(StringComparer.Ordinal)) yield return file;

@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Aksel Visby (ContinuMail)
 // SPDX-License-Identifier: GPL-3.0-or-later
 #nullable enable
+using Mail2Pst.Core.Discovery;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -21,7 +22,18 @@ public sealed record PrefsAccount(string? Email, string? Host, AddressResolution
     internal string? Place { get; init; }
     /// <summary>The account that gets the new mail of this one.</summary>
     internal string? DeliversTo { get; init; }
+    /// <summary>The other accounts that the settings give the same directory.</summary>
+    internal IReadOnlyList<PrefsAccount> Sharers { get; init; } = [];
+
+    /// <summary>Whether both are for one person. An account can be in two profiles, and one without an address cannot give a wrong one.</summary>
+    internal bool IsSameUser(PrefsAccount other) =>
+        Email is null && other.Email is null
+        || Email is not null && Email.Equals(other.Email, StringComparison.OrdinalIgnoreCase)
+        || Host is { Length: > 0 } && UserName is { Length: > 0 } && Host.Equals(other.Host, StringComparison.OrdinalIgnoreCase) && UserName.Equals(other.UserName, StringComparison.OrdinalIgnoreCase);
 }
+
+/// <summary>How far the settings can be trusted. A part that is lost can be the one that says where mail is.</summary>
+internal enum SettingsState { Fine, Unreadable, Damaged }
 
 /// <summary>
 /// Reads Thunderbird account identity from prefs.js: maps each mail-server storage directory
@@ -33,12 +45,47 @@ public static class PrefsAccountReader
         "^\\s*user_pref\\s*\\(\\s*\"(?<key>[^\"]+)\"\\s*,\\s*\"(?<val>(?:\\\\.|[^\"\\\\])*)\"\\s*\\)\\s*;?\\s*$",
         RegexOptions.CultureInvariant);
 
-    public static IReadOnlyDictionary<string, PrefsAccount> Read(string prefsJsPath)
+    private static readonly Regex Upwards = new(@"^\[ProfD\](?<up>(\.\./)+)(?<rest>.*)$", RegexOptions.CultureInvariant);
+
+    /// <summary>
+    /// The place on another drive or computer, or null. Windows has no relative path to one. Thunderbird writes "[ProfD]../../../D:/Mail",
+    /// with more steps up than there are, cannot follow it, and takes the absolute path.
+    /// </summary>
+    private static string? OtherDrive(string value, string? profileRoot)
     {
-        try { return ParseText(File.ReadAllText(prefsJsPath), Path.GetDirectoryName(Path.GetFullPath(prefsJsPath))); }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        { return new Dictionary<string, PrefsAccount>(StringComparer.Ordinal); }
+        if (Upwards.Match(value) is not { Success: true } m) return null;
+        string rest = m.Groups["rest"].Value;
+        if (rest.Length > 1 && char.IsAsciiLetter(rest[0]) && rest[1] == ':') return rest;
+        return OperatingSystem.IsWindows() && profileRoot is not null && m.Groups["up"].Length / 3 >= profileRoot.Split('\\', StringSplitOptions.RemoveEmptyEntries).Length
+            ? @"\\" + rest.Replace('/', '\\') : null;
     }
+
+    // A line of the settings that is whole.
+    private static readonly Regex Whole = new(
+        "^\\s*user_pref\\s*\\(\\s*\"(?:\\\\.|[^\"\\\\])+\"\\s*,\\s*(?:\"(?:\\\\.|[^\"\\\\])*\"|-?\\d+|true|false)\\s*\\)\\s*;?\\s*$",
+        RegexOptions.CultureInvariant);
+
+    public static IReadOnlyDictionary<string, PrefsAccount> Read(string prefsJsPath) => Read(prefsJsPath, out _);
+
+    internal static IReadOnlyDictionary<string, PrefsAccount> Read(string prefsJsPath, out SettingsState state)
+    {
+        state = SettingsState.Fine;
+        try { return ParseText(ReadText(prefsJsPath), Path.GetDirectoryName(Path.GetFullPath(prefsJsPath)), out state); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            if (ex is not (FileNotFoundException or DirectoryNotFoundException)) state = SettingsState.Unreadable;
+            return new Dictionary<string, PrefsAccount>(StringComparer.Ordinal);
+        }
+    }
+
+    // Another program can have the file open to write to it.
+    private static string ReadText(string path)
+    {
+        using var file = new StreamReader(new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete));
+        return file.ReadToEnd();
+    }
+
+    private static string[] Lines(string content) => content.Split(["\r\n", "\r", "\n"], StringSplitOptions.None);
 
     /// <summary>
     /// The addresses of the user: those of all identities, and those that the user logs in with at a mail server or a calendar.
@@ -50,7 +97,7 @@ public static class PrefsAccountReader
         if (string.IsNullOrWhiteSpace(profile)) return own;
         try
         {
-            foreach (string line in File.ReadLines(Path.Combine(profile, "prefs.js")))
+            foreach (string line in Lines(ReadText(Path.Combine(profile, "prefs.js"))))
                 if (Pref.Match(line) is { Success: true } m && m.Groups["key"].Value.Split('.') is ["mail", "identity", _, "useremail"] or ["mail", "server", _, "userName"] or ["calendar", "registry", _, "username"] && PrefsJsEscape.TryUnescape(m.Groups["val"].Value, out string address) && address.Contains('@')) own.Add(address.Trim());
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
@@ -63,42 +110,51 @@ public static class PrefsAccountReader
         var texts = new Dictionary<string, string>(StringComparer.Ordinal);
         try
         {
-            foreach (string line in File.ReadLines(prefsJsPath))
+            foreach (string line in Lines(ReadText(prefsJsPath)))
                 if (Pref.Match(line) is { Success: true } m && PrefsJsEscape.TryUnescape(m.Groups["val"].Value, out string value)) texts[m.Groups["key"].Value] = value;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
         return texts;
     }
 
-    public static IReadOnlyDictionary<string, PrefsAccount> ParseText(string content) => ParseText(content, null);
+    public static IReadOnlyDictionary<string, PrefsAccount> ParseText(string content) => ParseText(content, null, out _);
 
-    private static IReadOnlyDictionary<string, PrefsAccount> ParseText(string content, string? profileRoot)
+    private static IReadOnlyDictionary<string, PrefsAccount> ParseText(string content, string? profileRoot, out SettingsState state)
     {
+        bool damaged = false;
+        string last = "";
         var srvDir = new Dictionary<string, string>();   // serverId -> normalized store/name
         var srvHost = new Dictionary<string, string>();
         var srvUser = new Dictionary<string, string>();
         var srvType = new Dictionary<string, string>();
         var srvName = new Dictionary<string, string>();
         var srvPlace = new Dictionary<string, string?>();
+        var srvAbsolute = new Dictionary<string, string>();
+        var srvRelative = new Dictionary<string, string>();
         var srvDeferred = new Dictionary<string, string>();   // serverId -> accountId
         var acctServer = new Dictionary<string, string>(); // accountId -> serverId
         var acctIdents = new Dictionary<string, string>(); // accountId -> "id1,id2"
         var identMail = new Dictionary<string, string>();  // identId -> email
 
-        foreach (string line in content.Split(new[] { "\r\n", "\r", "\n" }, StringSplitOptions.None))
+        foreach (string line in Lines(content))
         {
+            if (!string.IsNullOrWhiteSpace(line)) last = line;
             Match m = Pref.Match(line);
-            if (!m.Success) continue;
+            if (!m.Success)
+            {
+                damaged |= IsOfAnAccount(line) && !Whole.IsMatch(line);
+                continue;
+            }
             string key = m.Groups["key"].Value;
-            if (!PrefsJsEscape.TryUnescape(m.Groups["val"].Value, out string val)) continue; // bad escape -> skip line
+            if (!PrefsJsEscape.TryUnescape(m.Groups["val"].Value, out string val)) { damaged |= IsOfAnAccount(line); continue; } // bad escape -> skip line
             string[] p = key.Split('.');
             if (p.Length == 4 && p[0] == "mail" && p[1] == "server")
             {
                 string id = p[2];
                 switch (p[3])
                 {
-                    case "directory-rel": srvDir[id] = NormalizeRel(val); srvPlace[id] = PlaceOf(val, profileRoot); break;
-                    case "directory": if (!srvDir.ContainsKey(id)) { srvDir[id] = NormalizeAbs(val, profileRoot); srvPlace[id] = val; } break;
+                    case "directory-rel": srvDir[id] = NormalizeRel(val); srvRelative[id] = val; break;
+                    case "directory": srvAbsolute[id] = val; if (!srvDir.ContainsKey(id)) { srvDir[id] = NormalizeAbs(StoreApp.Real(val, profileRoot), profileRoot); srvPlace[id] = val; } break;
                     case "deferred_to_account": srvDeferred[id] = val; break;
                     case "hostname": srvHost[id] = val; break;
                     case "userName": srvUser[id] = val; break;
@@ -117,6 +173,13 @@ public static class PrefsAccountReader
             }
         }
 
+        // A file that ends too early lost everything after it.
+        damaged |= last.TrimStart() is { Length: > 0 } end && end[0] is not ('/' or '*' or '#') && !Whole.IsMatch(last);
+        // What is left of an account that was removed has no account.
+        bool IsUsed(string srv) => acctServer.Count == 0 || acctServer.ContainsValue(srv);
+        damaged |= srvDir.Keys.Any(srv => string.IsNullOrEmpty(srvType.GetValueOrDefault(srv)) && IsUsed(srv));
+        state = damaged ? SettingsState.Damaged : SettingsState.Fine;
+
         // server -> first identity email (via the account that references it)
         var srvEmail = new Dictionary<string, string>();
         foreach (var (acct, srv) in acctServer)
@@ -130,10 +193,17 @@ public static class PrefsAccountReader
             }
         }
 
+        var used = new HashSet<string>(StringComparer.Ordinal);
+        string? seen = profileRoot is null ? null : StoreApp.SeenAs(profileRoot);
+        foreach (var (srv, relative) in srvRelative)
+            srvPlace[srv] = OtherDrive(relative, seen) is { } other ? srvAbsolute.GetValueOrDefault(srv) ?? other : PlaceOf(relative, seen);
+        foreach (string srv in srvPlace.Keys.ToList())
+            if (srvPlace[srv] is { } place) srvPlace[srv] = StoreApp.Real(place, profileRoot);
+
         string? ShownName(string srv) => new[] { srvName.GetValueOrDefault(srv), srvEmail.GetValueOrDefault(srv), srvHost.GetValueOrDefault(srv) }.FirstOrDefault(n => !string.IsNullOrWhiteSpace(n));
 
         var result = new Dictionary<string, PrefsAccount>(StringComparer.Ordinal);
-        foreach (var (srv, dirKey) in srvDir)
+        foreach (var (srv, dirKey) in srvDir.OrderBy(s => IsUsed(s.Key)))
         {
             srvHost.TryGetValue(srv, out string? host);
             srvType.TryGetValue(srv, out string? type);
@@ -152,14 +222,21 @@ public static class PrefsAccountReader
                 email = user; res = AddressResolution.Server;
             }
             else { res = AddressResolution.NotFound; }
-            result[dirKey] = new PrefsAccount(email, host, res) 
+            IReadOnlyList<PrefsAccount> sharers = IsUsed(srv) && result.TryGetValue(dirKey, out PrefsAccount? before) && used.Contains(dirKey) ? [before with { Sharers = [] }, .. before.Sharers] : [];
+            if (IsUsed(srv)) used.Add(dirKey);
+            result[dirKey] = new PrefsAccount(email, host, res)
             {
-                IsMailStore = type is "pop3" or "imap" or "none" or "ews" or "rss" or "nntp", Name = srvName.GetValueOrDefault(srv), Type = type, UserName = srvUser.GetValueOrDefault(srv), Place = srvPlace.GetValueOrDefault(srv),
+                IsMailStore = !string.IsNullOrEmpty(type) && type is not "im",      // add-ons have types of their own; "im" is chat
+                Sharers = sharers,
+                Name = srvName.GetValueOrDefault(srv), Type = type, UserName = srvUser.GetValueOrDefault(srv), Place = srvPlace.GetValueOrDefault(srv),
                 DeliversTo = srvDeferred.TryGetValue(srv, out string? account) && acctServer.TryGetValue(account, out string? target) && target != srv ? ShownName(target) : null,
             };
         }
         return result;
     }
+
+    private static bool IsOfAnAccount(string line) => line.TrimStart().StartsWith("user_pref", StringComparison.Ordinal)
+        && (line.Contains("\"mail.server.", StringComparison.Ordinal) || line.Contains("\"mail.account.", StringComparison.Ordinal) || line.Contains("\"mail.identity.", StringComparison.Ordinal));
 
     private static string? PlaceOf(string value, string? profileRoot)
     {
