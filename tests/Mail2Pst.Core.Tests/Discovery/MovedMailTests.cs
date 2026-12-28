@@ -98,6 +98,16 @@ public sealed class MovedMailTests : IDisposable
     }
 
     [Fact]
+    public void LinkThatLeadsThroughAnotherLink_IsTheSameFolder()
+    {
+        Write("real/a/Inbox", Mail);
+        if (OperatingSystem.IsWindows()) { Junction("way", "real"); Junction("b", "way/a"); }
+        else { Directory.CreateSymbolicLink(At("way"), At("real")); Directory.CreateSymbolicLink(At("b"), At("way/a")); _links.Add(At("way")); _links.Add(At("b")); }
+        var known = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        Assert.Equal(Links.Physical(Path.GetFullPath(At("real/a/Inbox")), known), Links.Physical(Path.GetFullPath(At("b/Inbox")), known));
+    }
+
+    [Fact]
     public void NoteOfAMovedAccount_IsAtItsOwnOldFolder()
     {
         string Server(string id, string type) => $"user_pref(\"mail.server.{id}.type\", \"{type}\");\nuser_pref(\"mail.server.{id}.hostname\", \"mail.example.com\");\nuser_pref(\"mail.server.{id}.directory-rel\", \"[ProfD]../away/{type}\");\n";

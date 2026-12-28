@@ -597,7 +597,9 @@ public sealed class FirstUseTests : IDisposable
         else { Directory.CreateDirectory(At("a/p/Mail/Local Folders")); File.Copy(At("deep/er/p/prefs.js"), At("a/p/prefs.js")); File.Copy(At("deep/er/p/Mail/Local Folders/Work"), At("a/p/Mail/Local Folders/Work")); }
         var found = await DiscoverIn("a/p");
         string expected = mail == "both" ? At("X/Inbox") : At("deep/X/Inbox");
-        Assert.Contains(found.GetProperty("sources").EnumerateArray(), x => string.Equals(x.GetProperty("path").GetString(), expected, StringComparison.OrdinalIgnoreCase));
+        // On a Mac the folder for temporary files is behind a link.
+        string Real(string path) => Mail2Pst.Core.Discovery.Links.Physical(Path.GetFullPath(path), []);
+        Assert.Contains(found.GetProperty("sources").EnumerateArray(), x => string.Equals(Real(x.GetProperty("path").GetString()!), Real(expected), StringComparison.OrdinalIgnoreCase));
         Assert.Empty(found.GetProperty("accountNotes").EnumerateArray());
         Assert.Equal(0, Read(await RunCliAsync("convert", "--profile", At("a/p"), "--output", At("out"))).Item1);
         if (how == "link") Directory.Delete(At("a/p"));
