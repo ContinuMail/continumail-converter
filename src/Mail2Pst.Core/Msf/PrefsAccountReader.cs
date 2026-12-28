@@ -108,6 +108,39 @@ public static class PrefsAccountReader
         return own;
     }
 
+    /// <summary>
+    /// Whether no account of these settings uses the folder. False when that is not certain: the settings are damaged, there is no
+    /// list of accounts, or it names one whose place is not known.
+    /// </summary>
+    internal static bool HasForgotten(string prefsJsPath, string folder)
+    {
+        IReadOnlyDictionary<string, PrefsAccount> accounts = Read(prefsJsPath, out SettingsState state);
+        if (state != SettingsState.Fine) return false;
+        IReadOnlyDictionary<string, string> texts = Texts(prefsJsPath);
+        string[] listed = new[] { "accounts", "appendaccounts" }.SelectMany(k => texts.GetValueOrDefault("mail.accountmanager." + k, "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)).ToArray();
+        if (!texts.ContainsKey("mail.accountmanager.accounts") || listed.Length == 0 || !accounts.Values.Any(a => !a.IsRemoved)) return false;
+        if (listed.Any(id => !texts.TryGetValue($"mail.account.{id}.server", out string? server)
+            || !texts.ContainsKey($"mail.server.{server}.directory-rel") && !texts.ContainsKey($"mail.server.{server}.directory"))) return false;
+        var links = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        string own = Links.Physical(Path.TrimEndingDirectorySeparator(Path.GetFullPath(folder)), links);
+        foreach (PrefsAccount account in accounts.Values.Where(a => !a.IsRemoved))
+        {
+            if (Discovery.MailProfileDiscovery.FullPlace(account) is not { } place) return false;
+            string at = Links.Physical(Path.TrimEndingDirectorySeparator(place), links);
+            if ((own + Path.DirectorySeparatorChar).StartsWith(at + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)
+                || (at + Path.DirectorySeparatorChar).StartsWith(own + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)) return false;
+        }
+        return true;
+    }
+
+    /// <summary>The folder that has the settings. Somebody can choose the folder with the mail in it, "Mail" or "ImapMail", in place of the profile.</summary>
+    internal static string? FolderOfSettings(string? chosen)
+    {
+        if (string.IsNullOrWhiteSpace(chosen) || File.Exists(Path.Combine(chosen, "prefs.js"))) return chosen;
+        string full = Path.TrimEndingDirectorySeparator(Path.GetFullPath(chosen));
+        return Path.GetFileName(full).ToLowerInvariant() is "mail" or "imapmail" && Path.GetDirectoryName(full) is { } above && File.Exists(Path.Combine(above, "prefs.js")) ? above : chosen;
+    }
+
     /// <summary>All settings that are a text.</summary>
     internal static IReadOnlyDictionary<string, string> Texts(string prefsJsPath)
     {
@@ -216,6 +249,9 @@ public static class PrefsAccountReader
             srvPlace[srv] = OtherDrive(relative, seen) is { } other ? srvAbsolute.GetValueOrDefault(srv) ?? other : PlaceOf(relative, seen);
         foreach (string srv in srvPlace.Keys.ToList())
             if (srvPlace[srv] is { } place) srvPlace[srv] = StoreApp.Real(place, profileRoot);
+        if (profileRoot is not null)
+            foreach (var (srv, relative) in srvRelative)
+                if (Upwards.IsMatch(relative) && OtherDrive(relative, seen) is null && srvPlace[srv] is { } usual) srvPlace[srv] = NearestPlace(relative, usual, srvAbsolute.GetValueOrDefault(srv), profileRoot);
 
         string? ShownName(string srv) => new[] { srvName.GetValueOrDefault(srv), srvEmail.GetValueOrDefault(srv), srvHost.GetValueOrDefault(srv) }.FirstOrDefault(n => !string.IsNullOrWhiteSpace(n));
 
@@ -255,6 +291,21 @@ public static class PrefsAccountReader
 
     private static bool IsOfAnAccount(string line) => line.TrimStart().StartsWith("user_pref", StringComparison.Ordinal)
         && (line.Contains("\"mail.server.", StringComparison.Ordinal) || line.Contains("\"mail.account.", StringComparison.Ordinal) || line.Contains("\"mail.identity.", StringComparison.Ordinal));
+
+    /// <summary>
+    /// The way up from the profile leads elsewhere when somebody opens the profile through a link, or copied it to another depth.
+    /// Then it counts from where the profile really is, or the full path does, which Thunderbird writes at the same time.
+    /// </summary>
+    private static string NearestPlace(string relative, string usual, string? absolute, string profileRoot)
+    {
+        string real = Discovery.Links.Physical(Path.TrimEndingDirectorySeparator(profileRoot), new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase));
+        string? behind = real.Equals(Path.TrimEndingDirectorySeparator(profileRoot), StringComparison.OrdinalIgnoreCase) || PlaceOf(relative, StoreApp.SeenAs(real)) is not { } way ? null : StoreApp.Real(way, real);
+        string? full = absolute is null ? null : StoreApp.Real(absolute, real);
+        if (behind is not null && full is not null && Plain(behind) == Plain(full) && Directory.Exists(behind)) return behind;
+        return new[] { usual, behind, full }.FirstOrDefault(Directory.Exists) ?? usual;
+
+        static string Plain(string path) => path.Replace('\\', '/').TrimEnd('/').ToUpperInvariant();
+    }
 
     private static string? PlaceOf(string value, string? profileRoot)
     {

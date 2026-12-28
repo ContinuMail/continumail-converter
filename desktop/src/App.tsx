@@ -8,6 +8,7 @@ import { Shell } from "@/components/Shell";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { SelectView } from "@/components/views/SelectView";
 import { ScanningView } from "@/components/views/ScanningView";
+import { onlineCalendars } from "@/lib/folderState";
 import { ReviewView } from "@/components/views/ReviewView";
 import { OptionsView } from "@/components/views/OptionsView";
 import { ProfileOptionsView } from "@/components/views/ProfileOptionsView";
@@ -180,6 +181,7 @@ function ForwardView({ reverse, cleanCopy }: { reverse: () => void; cleanCopy: (
             pstNames={f.pstNames}
             calendars={flow.calendars}
             addressBooks={flow.addressBooks}
+            online={onlineCalendars(f.discoverWarnings)}
           />
         ) : f.scan && f.outputTarget?.kind === "pstFile" ? (
           <OptionsView

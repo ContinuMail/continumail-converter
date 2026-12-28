@@ -277,7 +277,7 @@ internal static class ConvertCommand
                 if (warning.Code == "calendar-reader-warning" && storesRead.Contains(Path.GetFullPath(warning.Path))) continue;
                 // Imported in full, only without a name or an account to file it under.
                 bool harmless = warning.Code is "unregistered-calendar" or "calendar-ambiguous-account" or "addressbook-ambiguous-account"
-                    or "calendar-reminders-off" or "settings-missing" or "addressbook-not-in-profile" or "account-folder-shared" or "folder-read-once" or "place-files-left-out" or "removed-account-folder";   // a server for looking people up, with nothing of the user in it
+                    or "calendar-reminders-off" or "settings-missing" or "addressbook-not-in-profile" or "account-folder-shared" or "folder-read-once" or "place-files-left-out" or "removed-account-folder" or "foreign-file";   // a server for looking people up, with nothing of the user in it
                 report.RecordIssue(new("profile-" + warning.Code, harmless ? IssueOrigin.Notice : OriginOf(warning, resolved.Config!), "", warning.Message));
             }
         }
@@ -292,7 +292,7 @@ internal static class ConvertCommand
             report.RecordIssue(new(ConversionReport.AccountNotHere, note.AccountId is null || origin == IssueOrigin.Unavailable ? origin : taken?.Invoke(note.AccountId) == true ? IssueOrigin.Unavailable : IssueOrigin.Notice, "", "Thunderbird has an account whose mail is not on this computer."));
     }
 
-    private const string NothingStored = "calendar-nothing-stored", BookMissing = "addressbook-file-missing";
+    private const string NothingStored = "calendar-nothing-stored", NotStored = "calendar-not-in-profile", BookMissing = "addressbook-file-missing";
 
     // The name that Outlook shows is a nearer one. Nothing is missing while the PST has the exact one.
     private static IssueOrigin OriginOf(DiscoveryWarning warning, ConversionConfig config) =>
@@ -302,6 +302,7 @@ internal static class ConvertCommand
     {
         "folder-name-recovered" or "folder-name-may-differ" => IssueOrigin.Notice,
         "folder-name-unverified" or "calendar-file-moved" => IssueOrigin.Source,      // converted, but nothing proves that it is the right one
+        NotStored => IssueOrigin.Destination,       // Thunderbird shows it, and only its server or file has it
         NothingStored or BookMissing or "settings-unreadable" or "settings-damaged" or "place-file-unreadable" => IssueOrigin.Unavailable,
         _ => IssueOrigin.Converter,
     };
@@ -355,6 +356,11 @@ internal static class ConvertCommand
             if (used) report.RecordIssue(new("profile-" + warning.Code, OriginOf(warning, config), "", warning.Message));
         }
 
+        // Thunderbird does not show a file that lies beside the accounts, but the user can have put mail in it.
+        foreach (var warning in found.Warnings.Where(w => w.Code is "foreign-file" or "unexpected-file-in-store-root"))
+            if (found.Accounts.Select(a => a.Id).FirstOrDefault(a => IsAtOrBelow(warning.Path, a)) is not { } account || Taken(account))
+                report.RecordIssue(new("profile-" + warning.Code, IssueOrigin.Notice, "", warning.Message));
+
         // The config cannot name the calendars of a file that could not be read. When it does name one, the run reads the file again and reports it.
         var stores = config.Outputs.SelectMany(o => o.Calendars).Select(c => Path.GetFullPath(c.StorePath)).ToHashSet(StringComparer.OrdinalIgnoreCase);
         foreach (var warning in found.Warnings.Where(w => w.Code == MailProfileDiscovery.StoreReadFailed && !stores.Contains(Path.GetFullPath(w.Path))))
@@ -369,6 +375,11 @@ internal static class ConvertCommand
         if (config.Outputs.Any(o => o.Calendars.Count > 0))
             foreach (var warning in found.Warnings.Where(w => w.Code == NothingStored))
                 report.RecordIssue(new("profile-" + NothingStored, OriginOfName(NothingStored), "", warning.Message));
+
+        // Where no calendar has an entry, the config can lack them all without a choice of the user.
+        if (config.Outputs.Any(o => o.Calendars.Count > 0) || found.Calendars.All(c => c.EventCount + c.TaskCount == 0))
+            foreach (var warning in found.Warnings.Where(w => w.Code == NotStored))
+                report.RecordIssue(new("profile-" + NotStored, OriginOfName(NotStored), "", warning.Message));
 
         static bool IsAtOrBelow(string path, string folder) =>
             (Path.GetFullPath(path) + Path.DirectorySeparatorChar).StartsWith(Path.GetFullPath(folder) + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);

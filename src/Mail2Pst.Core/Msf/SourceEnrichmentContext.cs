@@ -99,6 +99,9 @@ internal sealed class SourceEnrichmentContext
         return rows;
     }
 
+    /// <summary>Whether a missing mail was on this computer once, by the marks of Thunderbird. Where a mark cannot be tied to one mail, the answer is yes.</summary>
+    public bool LostStoredMail() => _missingWithoutId > 0 || _filesGone > 0 || _listed.Any(l => _missing.GetValueOrDefault(l.Id) > 0 && (l.Row.RawFlags & MsfMessageFlags.Offline) != 0);
+
     /// <summary>How many of the missing mails have a Message-ID for which this is true.</summary>
     public int CountMissing(Func<string, bool> of) => _missing.Where(m => of(m.Key)).Sum(m => m.Value);
 

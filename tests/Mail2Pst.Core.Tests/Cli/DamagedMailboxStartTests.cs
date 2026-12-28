@@ -174,16 +174,16 @@ public sealed class DamagedMailboxStartTests : IDisposable
 
     // A document can quote a mail. Taking the quote for a mail would cut the document and make a mail that never was.
     [Theory]
-    [InlineData("Letter.eml", "")]
-    [InlineData("Notes.txt", "My notes\r\n\r\n")]
-    [InlineData("Doc.pdf", "%PDF-1.4\r\nstream\r\n\r\n")]
-    public async Task ADocumentInAnAccount_IsNotCutAtAQuotedMail(string name, string before)
+    [InlineData("Letter.eml", "", 4)]
+    [InlineData("Notes.txt", "My notes\r\n\r\n", 4)]
+    [InlineData("Doc.pdf", "%PDF-1.4\r\nstream\r\n\r\n", 0)]      // its start leaves no doubt
+    public async Task ADocumentInAnAccount_IsNotCutAtAQuotedMail(string name, string before, int exit)
     {
         Write("p/Mail/Local Folders/Inbox", Mail(5));
         Write("p/Mail/Local Folders/" + name, before + Mail(1, "", "\r\nSee this:\r\n\r\n" + Mail(8) + "after\r\n"));
         var run = await Convert("--profile", Path.Combine(_dir, "p"));
-        Assert.Equal((4, "incomplete", 1), (run.Exit, run.Outcome, run.Converted));
-        Assert.Contains("profile-not-mbox", run.Issues);
+        Assert.Equal((exit, 1), (run.Exit, run.Converted));
+        Assert.Contains(exit == 0 ? "profile-foreign-file" : "profile-not-mbox", run.Issues);
     }
 
     [Fact]

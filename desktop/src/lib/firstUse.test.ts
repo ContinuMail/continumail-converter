@@ -56,3 +56,12 @@ describe("notes about old folders", () => {
     ]);
   });
 });
+
+describe("a folder of a removed account", () => {
+  const old = { state: "not-opened" as const, type: "index", messages: 0, removedAccount: true };
+  it("does not send the user to the mail server", () => {
+    expect(folderStateText(row("a", old))).toBe("This is an old folder of an account that was removed from Thunderbird. No mail is on this computer.");
+    expect(folderStateText(row("a", { ...old, state: "index-only", listedMessages: 3 }))).toBe("This is an old folder of an account that was removed from Thunderbird. It lists 3 messages, but none of its mail is on this computer.");
+    expect(folderStateText(row("a", { ...old, removedAccount: false }))).toContain("on the mail server");
+  });
+});

@@ -18,6 +18,11 @@ namespace Mail2Pst.Core.Msf;
 internal sealed record MsfFolderSummary(int Mails, bool IsSearch, bool NeverOpened, bool OnServer)
 {
     // nsMsgFolderFlags. Thunderbird sets ImapBox on every folder that the server lists, and ImapNoselect on one that only holds others.
+    /// <summary>Its rows and its own number both say that there is no mail. A new or repaired index can lack the number.</summary>
+    public bool SaysEmpty { get; private init; }
+    /// <summary>The mails that Thunderbird had stored on this computer, by its own marks.</summary>
+    public int Stored { get; private init; }
+
     private const long ImapBox = 0x2000, ImapNoselect = 0x1000000;
 
     /// <summary>What Thunderbird uses the folder for (nsMsgFolderFlags). Null when the index does not say it.</summary>
@@ -41,13 +46,18 @@ internal sealed record MsfFolderSummary(int Mails, bool IsSearch, bool NeverOpen
             if (!document.TryGetSingleTable("ns:msg:db:row:scope:dbfolderinfo:all", "ns:msg:db:table:kind:dbfolderinfo", out MorkTable info)
                 || !info.Rows.TryGetValue("1", out MorkRow? row)) return null;      // cut off, or not an index
             string? Cell(string name) => row.TryGetCell(name, out string value) && value.Length > 0 ? value : null;
-            int mails = MsfMessageReader.Read(document).Messages.Count(m => !m.IsExpunged);
+            var listedMails = MsfMessageReader.Read(document).Messages.Where(m => !m.IsExpunged).ToList();
+            int mails = listedMails.Count;
             // Without readable flags, only the place says whether it is a folder of a server.
             bool known = long.TryParse(Cell("flags"), NumberStyles.HexNumber, CultureInfo.InvariantCulture, out long flags);
             bool place = FolderWithoutMail.IsInServerStore(msfPath), listed = known ? (flags & ImapBox) != 0 : place;
             // Opening a folder brings its UIDValidity.
             bool neverOpened = mails == 0 && listed && (flags & ImapNoselect) == 0 && Cell("UIDValidity") is null;
-            return new(mails, Cell("searchStr") is not null, neverOpened, listed || place);
+            return new(mails, Cell("searchStr") is not null, neverOpened, listed || place)
+            {
+                SaysEmpty = mails == 0 && (Cell("numMsgs") is not { } number || number.All(c => c == '0')),
+                Stored = listedMails.Count(m => (m.RawFlags & MsfMessageFlags.Offline) != 0),
+            };
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or MorkFormatException) { return null; }
     }

@@ -231,6 +231,8 @@ public static partial class MailTreeDiscovery
             if (Links.Is(entry, attr) && !Follow(ref entry, attr, out link))
             {
                 if (document) continue;
+                // Windows keeps hidden links such as "My Music" in the documents, and they can lead nowhere.
+                if (ctx.IsPlace && !msfByBase.ContainsKey(name) && attr.HasFlag(FileAttributes.Hidden | FileAttributes.System)) continue;
                 // Thunderbird shows a folder here.
                 if (!name.StartsWith(".", StringComparison.Ordinal) && !IsOwnFile(name) && !MetadataExtensions.Contains(Path.GetExtension(name))
                     && (ctx.IsAccount || msfByBase.ContainsKey(name) || name.EndsWith(".sbd", StringComparison.OrdinalIgnoreCase)))
@@ -322,6 +324,12 @@ public static partial class MailTreeDiscovery
                 ctx.LeftOut++;
                 continue;
             }
+            if (!isMbox && !names.Contains(name + ".sbd") && ForeignFile.IsCertain(entry, size, msfByBase.GetValueOrDefault(name)))
+            {
+                pairedBases.Add(name);
+                ctx.Warnings.Add(new DiscoveryWarning(ForeignFile.Code, entry, null, null, null, null, "A file beside the mail is no mail file, so it was left out."));
+                continue;
+            }
             if (!isMbox)
             {
                 ctx.Skipped.Add(new DiscoverySkipped("not-mbox", entry, "Not a recognized mbox file."));
@@ -372,8 +380,8 @@ public static partial class MailTreeDiscovery
                         AddWithoutMail(kv.Value, kv.Key, FolderWithoutMail.Search, FolderState.Unsupported, null);
                     continue;
                 }
-                // Thunderbird makes the file of a server folder with its first mail. A local folder always has one.
-                bool neverOpened = index is { NeverOpened: true }, empty = !neverOpened && index is { Mails: 0, OnServer: true };
+                // Thunderbird makes the file of a server folder with its first mail. A local folder has one, but without mail it is no loss.
+                bool neverOpened = index is { NeverOpened: true }, empty = !neverOpened && (index is { Mails: 0, OnServer: true } || index is { SaysEmpty: true });
                 AddWithoutMail(kv.Value, kv.Key, FolderWithoutMail.Index,
                     neverOpened ? FolderState.NotOpened : empty ? FolderState.Empty : FolderState.IndexOnly, neverOpened ? null : index?.Mails);
                 if (!neverOpened && !empty) ctx.Warnings.Add(new DiscoveryWarning("orphan-msf", kv.Value, null, null, null, null,

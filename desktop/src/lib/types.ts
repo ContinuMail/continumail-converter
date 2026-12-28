@@ -26,6 +26,8 @@ export interface SourceRow {
   /** Only from a profile or a folder tree. */
   state?: FolderState;
   listedMessages?: number | null;
+  /** Left behind by an account that was removed from Thunderbird, without any mail on this computer. */
+  removedAccount?: boolean;
   /** For a link that leads nowhere. */
   place?: string | null;
   /** The scan could not read it, so its numbers say nothing. */
@@ -195,6 +197,8 @@ export interface DiscoveredSource {
   accountId: string | null;
   state?: FolderState;
   listedMessages?: number | null;
+  /** Left behind by an account that was removed from Thunderbird, without any mail on this computer. */
+  removedAccount?: boolean;
   place?: string | null;
 }
 

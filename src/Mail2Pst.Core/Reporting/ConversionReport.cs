@@ -298,17 +298,31 @@ public class ConversionReport : FidelityReport
 
     private int _lostLocally;
 
-    internal void RecordMissingMail(string path, int count, bool canDownload)
+    internal void RecordMissingMail(string path, int count, bool canDownload, bool wasStored)
     {
         if (count <= 0) return;
+        if (Parsing.FolderWithoutMail.OldFolderOf(path, mayHaveMail: !wasStored) is { } old) { RecordOldFolder(path, old, count); return; }
         RecordCount(path, MailNotHere, Parsing.FolderWithoutMail.OriginOfMissing(path), count);
         if (!canDownload) Interlocked.Add(ref _lostLocally, count);
+    }
+
+    private readonly SortedDictionary<string, int> _oldFolders = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>A folder of an account that the user removed, whose mail is not or not all on this computer.</summary>
+    /// <param name="count">How many mails its index lists, or 0 when that is not known.</param>
+    internal void RecordOldFolder(string path, string accountFolder, int count)
+    {
+        lock (ReportLock) _oldFolders[accountFolder] = _oldFolders.GetValueOrDefault(accountFolder) + count;
+        RecordCount(path, count > 0 ? "removed-account-mail-not-here" : "removed-account-folder-not-here", IssueOrigin.Notice, Math.Max(count, 1));
     }
 
     private string UnavailableText()
     {
         UnavailableMail missing = Unavailable;
         var text = new StringBuilder();
+        lock (ReportLock)
+            foreach (var (folder, count) in _oldFolders)
+                text.AppendLine($"Old folder of a removed account: {folder}" + (count > 0 ? $" ({count} of the mails it lists are not on this computer)" : " (no mail of it, or of a folder in it, is on this computer)"));
         if (missing.LostLocally > 0)
             text.AppendLine($"Messages missing from local folders: {missing.LostLocally}").AppendLine("Thunderbird lists them, but their mail file does not have them. They cannot be downloaded again. Look for the folder in a backup.");
         if (missing with { LostLocally = 0 } == new UnavailableMail(0, 0, 0)) return text.ToString();

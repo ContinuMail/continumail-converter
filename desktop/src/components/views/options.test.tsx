@@ -103,3 +103,14 @@ describe.each(views)("the original form of the mail in the options for %s", (_, 
     expect(html).toContain("clean copy");
   });
 });
+
+describe("calendars that are only online", () => {
+  const page = (online?: string[]) => renderToStaticMarkup(
+    <ProfileOptionsView rows={[]} outputTarget={null} onOutputTargetChange={none} profileRoot="" checkedIds={new Set()} skipEmpty={false}
+      options={defaultOptions()} onSetOptions={none} onStart={none} onBack={none} calendars={[]} addressBooks={[]} online={online} />);
+  it("are named before the start, with the way to include them", () => {
+    expect(page(["Work", "Holidays"])).toContain("not converted: Work, Holidays.");
+    expect(page(["Work"])).toContain("Offline Support");
+    expect(page()).not.toContain("Offline Support");
+  });
+});

@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { describe, expect, it } from "vitest";
-import { accountNoteText, folderStateText, isPlainlyEmpty, shownCount, warningsWithoutARow } from "./folderState";
+import { accountNoteText, folderStateText, isPlainlyEmpty, shownCount, onlineCalendars, warningsWithoutARow } from "./folderState";
 import { effectiveRows, subfolderMessageCounts } from "./review";
 import { mergeProfileSources } from "./profileConfig";
 import type { DiscoveredSource, SourceRow } from "./types";
@@ -88,4 +88,13 @@ it("does not repeat a warning that a folder or a note already shows", () => {
   const kept = warningsWithoutARow([warning("not-mbox", "a"), warning("custom-mail-location", "root"), warning("symlink-skipped", "b")],
     [row({ path: "a", type: "not-mbox", state: "unsupported" })], [{ state: "moved", name: "x", accountId: null, place: null }]);
   expect(kept.map((w) => w.code)).toEqual(["symlink-skipped"]);
+});
+
+describe("calendars that are only online", () => {
+  const w = (code: string, segment: string | null) => ({ code, path: "prefs.js", targetFolderPath: null, segment, segmentIndex: null, relatedPaths: null, message: "m" });
+  it("names them once, on the page where calendars are chosen", () => {
+    const all = [w("calendar-not-in-profile", "Holidays"), w("calendar-not-in-profile", null), w("invalid-folder-name", "x")];
+    expect(onlineCalendars(all)).toEqual(["Holidays", "a calendar without a name"]);
+    expect(warningsWithoutARow(all, [], []).map((x) => x.code)).toEqual(["invalid-folder-name"]);
+  });
 });

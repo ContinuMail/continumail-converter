@@ -42,6 +42,7 @@ internal static class DiscoverCommand
                     path = s.Path, type = s.Type, targetFolderPath = s.TargetFolderPath,
                     displayName = s.DisplayName, sourceBytes = s.SourceBytes, msfPath = s.MsfPath,
                     accountId = s.AccountId, state = StateString(s.State), listedMessages = s.ListedMessages, place = s.Place,
+                    removedAccount = Mail2Pst.Core.Parsing.FolderWithoutMail.IsOfRemovedAccount(s),
                 }),
                 accountNotes = r.AccountNotes.Select(n => new { state = StateString(n.State), name = n.Name, accountId = n.AccountId, place = n.Place, result = ResultString(n.Result) }),
                 profiles = r.Profiles,

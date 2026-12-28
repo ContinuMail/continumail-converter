@@ -75,6 +75,17 @@ public sealed class FirstUseTests : IDisposable
         Assert.Contains("source-lost-mail=unavailable", Issues(run.Last));
     }
 
+    [Theory]
+    [InlineData("source-lost-mail", "one")]
+    [InlineData("source-changed", "one", "two", "three")]
+    public async Task ChangeAfterTheScan_NamesTheFolder(string code, params string[] now)
+    {
+        await ChangeAfterTheScan(() => Box("Inbox", now));
+        using var report = JsonDocument.Parse(File.ReadAllText(Directory.GetFiles(_dir, "conversion-report.json", SearchOption.AllDirectories).Single()));
+        string reference = report.RootElement.GetProperty("issues").EnumerateArray().Single(i => i.GetProperty("code").GetString() == code).GetProperty("sourceReference").GetString()!;
+        Assert.EndsWith("Inbox", report.RootElement.GetProperty("sources").EnumerateArray().Single(s => s.GetProperty("reference").GetString() == reference).GetProperty("name").GetString());
+    }
+
     [Fact]
     public async Task OtherMailOfTheSameSize_IsSaid()
     {
@@ -458,5 +469,313 @@ public sealed class FirstUseTests : IDisposable
         Assert.Equal(1, same.Exit);
         Assert.DoesNotContain("is inside", same.Text);
         Assert.Contains("Thunderbird keeps mail in", same.Text);
+    }
+
+    // The folder of a mail server that is still there after its account was removed. Thunderbird leaves it, and forgets the account.
+    private void WithAnOldFolder(string settings, int listed, bool opened = true)
+    {
+        Box("p/Mail/pop.example.com/Inbox", "one");
+        Write("p/ImapMail/imap.example.com/INBOX.msf", global::Mail2Pst.TestSupport.FolderStateProfiles.Index(listed, opened: opened));
+        Write("p/prefs.js", settings);
+    }
+    private static string InStore(int n, string type, string place) => Server(n, place).Replace("pop3", type) + Account(n);
+    private static readonly string One = InStore(1, "pop3", "Mail/pop.example.com");
+
+    private async Task<(int Exit, Dictionary<string, (string Origin, int Count)> Issues)> Whole(bool app)
+    {
+        (int Exit, string Text, JsonElement Last) run;
+        if (app)
+        {
+            var found = await Discover();
+            run = await Convert(new { profilePath = At("p"), outputs = new[] { new { name = "A", folderMapping = "mirror", sources = found.GetProperty("sources").EnumerateArray().Select(x =>
+                new { path = x.GetProperty("path").GetString(), type = x.GetProperty("type").GetString(), msfPath = x.GetProperty("msfPath").GetString(), targetFolderPath = x.GetProperty("targetFolderPath").EnumerateArray().Select(n => n.GetString()).ToArray() }).ToArray() } } });
+        }
+        else run = Read(await RunCliAsync("convert", "--profile", At("p"), "--output", At("out")));
+        return (run.Exit, run.Last.GetProperty("issues").EnumerateArray().ToDictionary(x => x.GetProperty("code").GetString()!, x => (x.GetProperty("origin").GetString()!, x.GetProperty("count").GetInt32())));
+    }
+
+    [Theory]
+    [InlineData(false, 0, false, "removed-account-folder-not-here", 1)]
+    [InlineData(true, 0, false, "removed-account-folder-not-here", 1)]
+    [InlineData(false, 3, true, "removed-account-mail-not-here", 3)]
+    [InlineData(true, 3, true, "removed-account-mail-not-here", 3)]
+    public async Task OldFolderOfARemovedAccount_WithoutMail_IsOnlyANote(bool app, int listed, bool opened, string code, int count)
+    {
+        WithAnOldFolder(OnlyTheFirst + One, listed, opened);
+        var run = await Whole(app);
+        Assert.Equal((0, ("notice", count)), (run.Exit, run.Issues[code]));
+        Assert.DoesNotContain("folder-not-opened", run.Issues.Keys);
+        Assert.DoesNotContain("mail-not-on-this-computer", run.Issues.Keys);
+        string report = File.ReadAllText(At("out/conversion-report.txt"));
+        Assert.Contains(At("p/ImapMail/imap.example.com"), report);
+        Assert.DoesNotContain("Synchronization", report);
+        Assert.True((await Discover()).GetProperty("sources").EnumerateArray().Single(x => x.GetProperty("type").GetString() == "index").GetProperty("removedAccount").GetBoolean());
+    }
+
+    [Fact]
+    public async Task OldFolder_WhoseSettingsAreStillThere_IsOnlyANote()
+    {
+        WithAnOldFolder(OnlyTheFirst + One + InStore(2, "imap", "ImapMail/imap.example.com"), 3);
+        Assert.Equal(0, (await Whole(false)).Exit);
+    }
+
+    [Theory]
+    [InlineData("in use")]
+    [InlineData("in use, other capitals")]
+    [InlineData("in use by an account of another name")]
+    [InlineData("damaged mail file")]
+    [InlineData("no list")]
+    [InlineData("list without accounts")]
+    [InlineData("damaged settings")]
+    [InlineData("account without settings")]
+    [InlineData("account without a place")]
+    [InlineData("no settings")]
+    [InlineData("local folder")]
+    public async Task OldFolder_WhereMailCanBeMissing_IsStillReported(string why)
+    {
+        const string both = "user_pref(\"mail.accountmanager.accounts\", \"account1,account2\");\n";
+        WithAnOldFolder(why switch
+        {
+            "in use" => both + One + InStore(2, "imap", "ImapMail/imap.example.com"),
+            "in use, other capitals" => both + One + InStore(2, "imap", "imapmail/IMAP.example.com"),
+            "in use by an account of another name" => both + One + InStore(2, "owl", "ImapMail/imap.example.com"),
+            "no list" => One,
+            "list without accounts" => "user_pref(\"mail.accountmanager.accounts\", \"\");\n" + One,
+            "damaged settings" => OnlyTheFirst + One + "user_pref(\"mail.server.server2.direc",
+            "account without settings" => both + One,
+            "account without a place" => both + One + Account(2) + "user_pref(\"mail.server.server2.type\", \"imap\");\n",
+            _ => OnlyTheFirst + One,
+        }, 3);
+        if (why == "no settings") File.Delete(At("p/prefs.js"));
+        if (why == "damaged mail file") Write("p/ImapMail/imap.example.com/Archive", "\0\0\0 no mail");
+        if (why == "local folder") { Directory.CreateDirectory(At("p/Mail/old.example.com")); File.Move(At("p/ImapMail/imap.example.com/INBOX.msf"), At("p/Mail/old.example.com/Inbox.msf")); }
+        var run = await Whole(false);
+        Assert.Equal(4, run.Exit);
+        if (why != "damaged mail file") Assert.Contains("mail-not-on-this-computer", run.Issues.Keys);
+    }
+
+    private void Link(string link, string target)
+    {
+        if (!OperatingSystem.IsWindows()) { Directory.CreateSymbolicLink(At(link), At(target)); return; }
+        using var made = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("cmd", ["/c", "mklink", "/J", At(link), At(target)]) { RedirectStandardOutput = true })!;
+        made.WaitForExit();
+        Assert.Equal(0, made.ExitCode);
+    }
+
+    /// <summary>The settings have both forms of the place. The relative one counts from where the profile really is.</summary>
+    [Theory]
+    [InlineData("link", "far")]
+    [InlineData("link", "wrong")]
+    [InlineData("copy", "far")]
+    [InlineData("copy", "both")]
+    public async Task MovedMail_OfAProfileAtAnotherDepth_IsFound(string how, string mail)
+    {
+        Box("deep/er/p/Mail/Local Folders/Work", "here");
+        Box("deep/X/Inbox", "moved");
+        Write("deep/er/p/prefs.js", OnlyTheFirst + InStore(1, "pop3", "../../X") + $"user_pref(\"mail.server.server1.directory\", \"{At("deep/X").Replace("\\", "\\\\")}\");\n");
+        // "a/p" and "../../X" lead to this one. Thunderbird uses it for a copy, and the link has nothing to do with it.
+        if (mail is "wrong" or "both") Box("X/Inbox", "other");
+        Directory.CreateDirectory(At("a"));
+        if (how == "link") Link("a/p", "deep/er/p");
+        else { Directory.CreateDirectory(At("a/p/Mail/Local Folders")); File.Copy(At("deep/er/p/prefs.js"), At("a/p/prefs.js")); File.Copy(At("deep/er/p/Mail/Local Folders/Work"), At("a/p/Mail/Local Folders/Work")); }
+        var found = await DiscoverIn("a/p");
+        string expected = mail == "both" ? At("X/Inbox") : At("deep/X/Inbox");
+        Assert.Contains(found.GetProperty("sources").EnumerateArray(), x => string.Equals(x.GetProperty("path").GetString(), expected, StringComparison.OrdinalIgnoreCase));
+        Assert.Empty(found.GetProperty("accountNotes").EnumerateArray());
+        Assert.Equal(0, Read(await RunCliAsync("convert", "--profile", At("a/p"), "--output", At("out"))).Item1);
+        if (how == "link") Directory.Delete(At("a/p"));
+    }
+
+    [Fact]
+    public async Task MovedMail_ThatIsNowhere_IsStillReported()
+    {
+        Box("p/Mail/Local Folders/Work", "here");
+        Write("p/prefs.js", OnlyTheFirst + InStore(1, "pop3", "../X") + $"user_pref(\"mail.server.server1.directory\", \"{At("gone").Replace("\\", "\\\\")}\");\n");
+        Assert.Equal(4, Read(await RunCliAsync("convert", "--profile", At("p"), "--output", At("out"))).Item1);
+    }
+
+    /// <summary>Windows keeps hidden links such as "My Music" in the documents. A link of the user can lead to mail on a drive that is not connected.</summary>
+    [Theory]
+    [InlineData(true, 0)]
+    [InlineData(false, 4)]
+    public async Task DeadLinkBesideMovedMail_CountsUnlessWindowsMadeIt(bool ofWindows, int exit)
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        Box("Docs/Inbox", "one");
+        Write("Docs/msgFilterRules.dat", "");
+        Directory.CreateDirectory(At("away"));
+        Link("Docs/My Music", "away");
+        Directory.Delete(At("away"));
+        if (ofWindows) File.SetAttributes(At("Docs/My Music"), File.GetAttributes(At("Docs/My Music")) | FileAttributes.Hidden | FileAttributes.System);
+        Write("p/prefs.js", OnlyTheFirst + InStore(1, "pop3", "../Docs"));
+        var run = Read(await RunCliAsync("convert", "--profile", At("p"), "--output", At("out")));
+        Directory.Delete(At("Docs/My Music"));
+        Assert.Equal((exit, !ofWindows), (run.Item1, Issues(run.Item3).Contains("profile-symlink-skipped=unavailable")));
+    }
+
+    // With the domain that the index of these tests has.
+    private void Listed(string folder, string id) { string box = Box("p/ImapMail/imap.example.com/" + folder, id); File.WriteAllText(box, File.ReadAllText(box).Replace($"<{id}@example.org>", $"<{id}@example.com>")); }
+
+    /// <summary>The rest was never downloaded, and nobody can download it now.</summary>
+    [Theory]
+    [InlineData("another folder", false)]
+    [InlineData("another folder", true)]
+    [InlineData("the same folder", false)]
+    [InlineData("the same folder", true)]
+    [InlineData("a folder never opened", false)]
+    [InlineData("a folder never opened", true)]
+    public async Task OldFolderOfARemovedAccount_WithSomeMail_IsConverted_WithANote(string missing, bool app)
+    {
+        WithAnOldFolder(OnlyTheFirst + One, missing == "a folder never opened" ? 0 : 3, missing != "a folder never opened");
+        Listed(missing == "the same folder" ? "INBOX" : "Archive", missing == "the same folder" ? "m1" : "old1");
+        if (missing != "the same folder") Write("p/ImapMail/imap.example.com/Archive.msf", global::Mail2Pst.TestSupport.FolderStateProfiles.Index(1, offline: 1, id: "old"));
+        var run = await Whole(app);
+        Assert.Equal(0, run.Exit);
+        Assert.Equal("notice", run.Issues[missing == "a folder never opened" ? "removed-account-folder-not-here" : "removed-account-mail-not-here"].Origin);
+        Assert.Contains(At("p/ImapMail/imap.example.com"), File.ReadAllText(At("out/conversion-report.txt")));
+    }
+
+    /// <summary>The index says that this mail was here once. Then it was lost, and not left on the server.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task OldFolderOfARemovedAccount_ThatLostItsMail_IsStillReported(bool sameFolder)
+    {
+        WithAnOldFolder(OnlyTheFirst + One, 0);
+        Write("p/ImapMail/imap.example.com/INBOX.msf", global::Mail2Pst.TestSupport.FolderStateProfiles.Index(3, offline: 3));
+        Listed(sameFolder ? "INBOX" : "Archive", "m1");
+        var run = await Whole(false);
+        Assert.Equal((4, "unavailable"), (run.Exit, run.Issues["mail-not-on-this-computer"].Origin));
+    }
+
+    private const string Zip = "PK\u0003\u0004\u0014\0\0\0rest";
+
+    [Theory]
+    [InlineData("backup.zip", Zip, false)]
+    [InlineData("backup.zip", Zip, true)]
+    [InlineData("Offer.PDF", "%PDF-1.7\nrest", false)]
+    [InlineData("notes.txt", "Call Bo on Monday.\r\nBuy milk.\r\n", false)]
+    [InlineData("notes.txt", "Call Bo on Monday.\r\nBuy milk.\r\n", true)]
+    [InlineData("list.csv", "a;b\r\n1;2\r\n", false)]
+    public async Task FileOfTheUserBesideTheMail_IsOnlyANote(string name, string text, bool app)
+    {
+        foreach (bool index in new[] { false, true })
+            foreach (string folder in new[] { "Mail/pop.example.com/", "Mail/" })
+            {
+                foreach (string old in new[] { "p", "out" }) if (Directory.Exists(At(old))) Directory.Delete(At(old), true);
+                Box("p/Mail/pop.example.com/Inbox", "one");
+                Write("p/prefs.js", OnlyTheFirst + One);
+                Write("p/" + folder + name, text);
+                // Thunderbird takes the file for a folder, and writes an index for it.
+                if (index && folder != "Mail/") Write("p/" + folder + name + ".msf", global::Mail2Pst.TestSupport.FolderStateProfiles.Index(0, flags: 4));
+                var run = await Whole(app);
+                Assert.Equal((0, ("notice", 1)), (run.Exit, run.Issues["profile-foreign-file"]));
+                Assert.Single((await Discover()).GetProperty("sources").EnumerateArray());
+            }
+    }
+
+    [Theory]
+    [InlineData("backup.zip", "\0\0\0\0damaged", null)]                  // the ending proves nothing
+    [InlineData("backup", Zip, null)]
+    [InlineData("notes.txt", "x\r\nFrom - Tue Dec 23 10:00:00 2026\r\nSubject: a\r\n\r\nb\r\n", null)]
+    [InlineData("notes.txt", "ect: a\r\nMessage-ID: <a@example.org>\r\n\r\nb\r\n", null)]
+    [InlineData("notes.txt", "text\0\0\0", null)]
+    [InlineData("notes.txt", "The end of a mail.\r\n", 2)]                  // Thunderbird lists mail in it
+    [InlineData("backup.zip", Zip, 2)]
+    [InlineData("Archive", "The end of a mail.\r\n", null)]
+    public async Task FileThatCanBeDamagedMail_IsStillReported(string name, string text, int? listed)
+    {
+        Box("p/Mail/pop.example.com/Inbox", "one");
+        Write("p/prefs.js", OnlyTheFirst + One);
+        Write("p/Mail/pop.example.com/" + name, text);
+        if (listed is { } mails) Write("p/Mail/pop.example.com/" + name + ".msf", global::Mail2Pst.TestSupport.FolderStateProfiles.Index(mails));
+        var run = await Whole(false);
+        Assert.Equal(4, run.Exit);
+        Assert.Contains("profile-not-mbox", run.Issues.Keys);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task LooseFileBesideTheAccounts_IsNamedByTheAppToo(bool app)
+    {
+        Box("p/Mail/pop.example.com/Inbox", "one");
+        Write("p/prefs.js", OnlyTheFirst + One);
+        Box("p/Mail/Old", "lost");
+        Assert.Contains("profile-unexpected-file-in-store-root", (await Whole(app)).Issues.Keys);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task LocalFolderThatListsNoMail_WithoutItsFile_IsOnlyANote(bool app)
+    {
+        Box("p/Mail/pop.example.com/Inbox", "one");
+        Write("p/prefs.js", OnlyTheFirst + One);
+        Write("p/Mail/pop.example.com/Old.msf", global::Mail2Pst.TestSupport.FolderStateProfiles.Index(0));
+        var run = await Whole(app);
+        Assert.Equal((0, ("notice", 1)), (run.Exit, run.Issues["empty-folder-file-missing"]));
+    }
+
+    [Theory]
+    [InlineData("cut off")]
+    [InlineData("another number")]
+    public async Task LocalFolderWithoutItsFile_IsStillReported_WhenItsIndexIsNotClear(string how)
+    {
+        Box("p/Mail/pop.example.com/Inbox", "one");
+        Write("p/prefs.js", OnlyTheFirst + One);
+        string index = global::Mail2Pst.TestSupport.FolderStateProfiles.Index(0);
+        Write("p/Mail/pop.example.com/Old.msf", how == "cut off" ? index[..60] : index.Replace("(^8A=0)", "(^8A=5)"));
+        var run = await Whole(false);
+        Assert.Equal((4, "converter"), (run.Exit, run.Issues["profile-orphan-msf"].Origin));
+    }
+
+    private static string Online(string id, string name) => $"user_pref(\"calendar.registry.{id}.type\", \"caldav\");\nuser_pref(\"calendar.registry.{id}.uri\", \"https://cal.example.com/{id}\");\nuser_pref(\"calendar.registry.{id}.name\", \"{name}\");\n";
+
+    /// <summary>Thunderbird shows the calendar, so the result must not pass for a complete one. It is no fault of the run either.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task CalendarThatIsOnlyOnline_IsAKnownLimitation(bool app)
+    {
+        Box("p/Mail/pop.example.com/Inbox", "one");
+        Write("p/prefs.js", OnlyTheFirst + One + Online("aaaa", "Secret work") + Online("bbbb", "Holidays"));
+        var run = await Whole(app);
+        Assert.Equal((0, ("destination", 2)), (run.Exit, run.Issues["profile-calendar-not-in-profile"]));
+        Assert.DoesNotContain("Secret", File.ReadAllText(At("out/conversion-report.txt")) + File.ReadAllText(At("out/conversion-report.json")));
+        var warnings = (await Discover()).GetProperty("warnings").EnumerateArray().Where(w => w.GetProperty("code").GetString() == "calendar-not-in-profile").ToList();
+        Assert.Equal(["Holidays", "Secret work"], warnings.Select(w => w.GetProperty("segment").GetString()).Order(StringComparer.Ordinal));
+        Assert.All(warnings, w => Assert.DoesNotContain("aaaa", w.GetProperty("message").GetString()));
+    }
+
+    [Fact]
+    public async Task CalendarThatIsOnlyOnline_IsNotNamed_WhenCalendarsAreLeftOut()
+    {
+        Box("p/Mail/pop.example.com/Inbox", "one");
+        Write("p/prefs.js", OnlyTheFirst + One + Online("aaaa", "Work"));
+        var run = Read(await RunCliAsync("convert", "--profile", At("p"), "--output", At("out"), "--no-appointments", "--no-tasks"));
+        Assert.DoesNotContain("calendar", string.Join(" ", Issues(run.Item3)));
+    }
+
+    /// <summary>Somebody can choose the folder with the mail in place of the profile above it, which has the names of the tags.</summary>
+    [Theory]
+    [InlineData("p")]
+    [InlineData("p/Mail")]
+    public async Task TagsHaveTheirNames_WhenTheFolderWithTheMailIsChosen(string chosen)
+    {
+        File.WriteAllText(Box("p/Mail/pop.example.com/Inbox", "one"), File.ReadAllText(At("p/Mail/pop.example.com/Inbox")).Replace("Subject:", "X-Mozilla-Keys: proj\r\nSubject:"));
+        Write("p/prefs.js", OnlyTheFirst + One + "user_pref(\"mailnews.tags.proj.tag\", \"Project X\");\nuser_pref(\"mailnews.tags.proj.color\", \"#FF0000\");\n");
+        var run = Read(await RunCliAsync("convert", "--profile", At(chosen), "--output", At("out")));
+        Assert.Equal((0, ""), (run.Item1, string.Join(" ", Issues(run.Item3).Where(x => x.StartsWith("category-name")))));
+    }
+
+    [Fact]
+    public async Task TwoOldFoldersOfOneServer_HaveANoteEach()
+    {
+        foreach (string n in new[] { "", "-2" }) Box("p/Mail/mx.example.com" + n + "/Inbox", "old" + n);
+        Box("X/Inbox", "a"); Box("Y/Inbox", "b");
+        Write("p/prefs.js", "user_pref(\"mail.accountmanager.accounts\", \"account1,account2\");\n" + InStore(1, "pop3", "../X") + InStore(2, "pop3", "../Y"));
+        var notes = (await Discover()).GetProperty("accountNotes").EnumerateArray().ToList();
+        Assert.Equal([At("p/Mail/mx.example.com"), At("p/Mail/mx.example.com-2")], notes.Select(n => n.GetProperty("accountId").GetString()).Order(StringComparer.Ordinal));
     }
 }

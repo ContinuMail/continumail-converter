@@ -260,17 +260,17 @@ public sealed class OutcomeE2ETests : IDisposable
     }
 
     // Thunderbird makes the file of a server folder with its first mail. When the index lists none, none is missing.
-    // For a local folder the same thing means that the mail itself is gone or stored elsewhere.
+    // A local folder always has a file. Without it, an index that lists no mail is noted, and one that contradicts itself is a loss.
     [Theory]
     [InlineData("ImapMail", 0)]
     [InlineData("Mail", 4)]
-    public async Task Convert_IndexWithoutMail_IsALossOnlyForALocalFolder(string store, int exit)
+    public async Task Convert_IndexWithoutMail_IsALossOnlyForALocalFolderThatIsNotClear(string store, int exit)
     {
         var profile = root.CreateSubdirectory("profile");
         var account = profile.CreateSubdirectory(store).CreateSubdirectory("mail.example.com").FullName;
         File.WriteAllText(Path.Combine(account, "Inbox"), Mail);
         if (store == "ImapMail") File.WriteAllText(Path.Combine(account, "Inbox.msf"), TestSupport.FolderStateProfiles.Index(0));
-        File.WriteAllText(Path.Combine(account, "Archive.msf"), TestSupport.FolderStateProfiles.Index(0));     // a folder that Thunderbird has opened
+        File.WriteAllText(Path.Combine(account, "Archive.msf"), TestSupport.FolderStateProfiles.Index(0).Replace("(^8A=0)", exit == 0 ? "(^8A=0)" : "(^8A=5)"));     // a folder that Thunderbird has opened
         var run = await RunCliAsync("convert", "--profile", profile.FullName, "--output", Path.Combine(root.FullName, "out"));
         Assert.Equal(exit, run.exit);
         var issues = Events(run.stdout).Last().GetProperty("issues").EnumerateArray()

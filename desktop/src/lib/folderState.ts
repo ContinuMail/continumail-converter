@@ -30,6 +30,8 @@ export const isReadable = (type: string): boolean => type === "mbox" || type ===
 /** Why a folder shows no mail. Null when it was read. Nothing on this computer proves where missing mail is, so no text says that it is somewhere. */
 export function folderStateText(r: SourceRow): string | null {
   const listed = r.listedMessages ?? null;
+  if (r.removedAccount)
+    return `This is an old folder of an account that was removed from Thunderbird. ${listed ? `It lists ${messages(listed)}, but none of its` : "No"} mail is on this computer.`;
   switch (r.state) {
     case "index-only": {
       const file = r.type === "index" ? "there is no mail file on this computer" : "the file on this computer is empty";
@@ -107,9 +109,13 @@ export function warningsByText(warnings: DiscoverWarning[], root?: string): { me
   return [...texts].map(([message, places]) => ({ message, places }));
 }
 
+/** The calendars that Thunderbird shows and that are not on this computer. The options page names them, where calendars are chosen. */
+export const onlineCalendars = (warnings: DiscoverWarning[]): string[] =>
+  warnings.filter((w) => w.code === "calendar-not-in-profile").map((w) => w.segment || "a calendar without a name");
+
 /** The warnings that no folder or note on the page already explains. */
 export function warningsWithoutARow(warnings: DiscoverWarning[], rows: SourceRow[], notes: AccountNote[]): DiscoverWarning[] {
   const explained = new Set(rows.filter((r) => r.state && r.state !== "ok" && r.state !== "empty").map((r) => r.path));
   const moved = notes.some((n) => n.state === "moved");
-  return warnings.filter((w) => !explained.has(w.path) && !(moved && w.code === "custom-mail-location") && w.code !== "settings-missing");
+  return warnings.filter((w) => !explained.has(w.path) && !(moved && w.code === "custom-mail-location") && w.code !== "settings-missing" && w.code !== "calendar-not-in-profile");
 }

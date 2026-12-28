@@ -201,7 +201,7 @@ public sealed class FolderStateTests : IDisposable
     {
         Write("Work.msf", FolderStateProfiles.Index(0, opened: false));
         Assert.Equal(FolderState.NotOpened, Assert.Single(MailTreeDiscovery.Discover(_dir).Sources).State);
-        Write("ImapMail/p/Mail/Local Folders/Old.msf", FolderStateProfiles.Index(0));       // a whole profile below a folder of that name
+        Write("ImapMail/p/Mail/Local Folders/Old.msf", FolderStateProfiles.Index(0).Replace("(^8A=0)", "(^8A=5)"));       // a whole profile below a folder of that name
         Assert.Equal(FolderState.IndexOnly, Assert.Single(MailProfileDiscovery.Discover(Path.Combine(_dir, "ImapMail", "p")).Sources).State);
     }
 
@@ -224,7 +224,7 @@ public sealed class FolderStateTests : IDisposable
         Write("Broken.msf", FolderStateProfiles.Index(3));
         DiscoveryResult found = MailTreeDiscovery.Discover(_dir);
         Assert.Equal(["Broken", "Inbox"], found.Sources.Select(s => s.DisplayName).Order());
-        Assert.Contains(found.Warnings, w => w.Code == "not-mbox" && w.Path.EndsWith("Bill.pdf"));
+        Assert.Contains(found.Warnings, w => w.Code == "foreign-file" && w.Path.EndsWith("Bill.pdf"));
     }
 
     // Thunderbird writes these beside the mail and does not show them as folders.
@@ -260,10 +260,13 @@ public sealed class FolderStateTests : IDisposable
     }
 
     [Fact]
-    public void LocalIndexWithoutAFile_IsNotCalledEmpty()
+    public void LocalIndexWithoutAFile_IsEmptyOnlyWhenItSaysSo()
     {
         Write("Mail/Local Folders/Old.msf", FolderStateProfiles.Index(0));
         DiscoveredSource old = Assert.Single(MailProfileDiscovery.Discover(_dir).Sources);
+        Assert.Equal((FolderState.Empty, 0), (old.State, old.ListedMessages));
+        Write("Mail/Local Folders/Old.msf", FolderStateProfiles.Index(0).Replace("(^8A=0)", "(^8A=5)"));      // no row, but a number
+        old = Assert.Single(MailProfileDiscovery.Discover(_dir).Sources);
         Assert.Equal((FolderState.IndexOnly, 0), (old.State, old.ListedMessages));
     }
 
