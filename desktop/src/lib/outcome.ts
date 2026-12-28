@@ -382,6 +382,7 @@ const ISSUES: Record<string, string> = {
   "profile-invalid-folder-name": "Name of a folder was changed, because it has characters that Outlook cannot have. The exact name is kept and comes back, unless folders were put together or the index of the folder is missing",
   "profile-not-mbox": "A whole file in a mail folder was left out, because no mail was found in it. If it is a mail folder, all of its mail is missing",
   "profile-orphan-msf": "Index of a folder was found, but the mail file is missing. If it is elsewhere, its mail was not converted",
+  "output-split-for-drive": "The drive cannot hold files of 4 GB, so a larger PST is split into parts",
   "profile-account-folder-shared": "More than one account of Thunderbird uses the same folder. Its mail is converted once, without the address of one of them",
   "profile-folder-read-once": "A link leads to a folder that is in the list already. Its mail is converted once",
   "profile-settings-damaged": "A part of the settings of the profile is damaged. If Thunderbird keeps mail in another place, that mail may be missing",

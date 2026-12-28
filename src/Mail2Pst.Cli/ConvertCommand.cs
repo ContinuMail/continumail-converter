@@ -43,14 +43,23 @@ internal static class ConvertCommand
         string outputDir = resolved.OutputDir!;
         ConversionConfig config = resolved.Config!;
 
+        bool onFat;
         try
         {
+            long mail = MailBytes(config);
+            // A mailbox can hold deleted mail, and a PST holds files without the text form that mail gives them. Less than a
+            // quarter of the size is never enough.
+            outputDir = Destination.Check(outputDir, config.DropExpunged ? 0 : mail / 4);
             Directory.CreateDirectory(outputDir);
+            onFat = Destination.IsFat(outputDir) && mail > Destination.FatPartMB << 20;
+            if (Destination.IsFat(outputDir))
+                foreach (OutputGroupConfig group in config.Outputs) group.MaxSizeMB = Math.Min(group.MaxSizeMB ?? long.MaxValue, Destination.FatPartMB);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
         {
-            CliArgs.WriteJsonLine(new { type = "error", stage = "convert", message = $"Failed to create output directory: {ex.Message}", fatal = true });
-            Console.Error.WriteLine($"Failed to create output directory: {ex.Message}");
+            string message = ex.Data.Count > 0 ? ex.Message : $"Failed to create output directory: {ex.Message}";
+            CliArgs.WriteJsonLine(new { type = "error", stage = "convert", message, fatal = true });
+            Console.Error.WriteLine(message);
             return 1;
         }
 
@@ -130,7 +139,11 @@ internal static class ConvertCommand
                             reason = UserMessage.ForWarning(w.Code, w.Reason, "Conversion warning"), code = w.Code });
                         break;
                 }
-            }, cts.Token, precomputedTotalMessages: resolved.ExpectedTotal, skipTasks: resolved.NoTasks, skipAppointments: resolved.NoAppointments, prepare: r => RecordDiscovery(resolved, r));
+            }, cts.Token, precomputedTotalMessages: resolved.ExpectedTotal, skipTasks: resolved.NoTasks, skipAppointments: resolved.NoAppointments, prepare: r =>
+            {
+                RecordDiscovery(resolved, r);
+                if (onFat) r.RecordIssue(new("output-split-for-drive", IssueOrigin.Notice, "", "The drive cannot hold files of 4 GB, so a larger PST is split into parts."));
+            });
 
             stopwatch.Stop();
 
@@ -212,7 +225,7 @@ internal static class ConvertCommand
         }
         catch (Exception ex)
         {
-            string message = UserMessage.ForError(ex, "Conversion failed.");
+            string message = Destination.Explain(ex, outputDir, "Conversion failed.");
             var outputs = ex.Data["CompletedOutputs"] as string[] ?? completed;
             var partials = ex.Data["Partials"] as string[] ?? kept;
             CliArgs.WriteJsonLine(new { type = "error", stage = "convert", message, fatal = true, outputs,
@@ -225,6 +238,15 @@ internal static class ConvertCommand
         {
             // No temp template to clean up — output is created from scratch.
         }
+    }
+
+    private static long MailBytes(ConversionConfig config)
+    {
+        long total = 0;
+        foreach (string path in config.Outputs.SelectMany(o => o.Sources).Select(s => s.Path).Distinct(StringComparer.OrdinalIgnoreCase))
+            try { if (File.Exists(path)) total += new FileInfo(path).Length; }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException) { }      // reported when it is read
+        return total;
     }
 
     // Runs before the conversion, because what discovery left out decides whether anything is published.

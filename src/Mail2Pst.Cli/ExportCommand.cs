@@ -109,6 +109,7 @@ internal static class ExportCommand
                     throw new ArgumentException("No folders selected or the PST has changed. Preview it again.").Shown();
                 selected = selection.Ids;
             }
+            output = Destination.Check(output!, 0);
             CliArgs.WriteJsonLine(new { type = "started", command = "export", input, outputDirectory = output, includeEmpty, followUpCalendar = followUp });
             string target = Path.TrimEndingDirectorySeparator(Path.GetFullPath(output!));
             leftovers = StagedOutput.FindLeftovers(Path.GetDirectoryName(target) ?? target, Path.GetFileName(target));
@@ -126,7 +127,7 @@ internal static class ExportCommand
         }
         catch (Exception ex)
         {
-            string message = UserMessage.ForError(ex, "Export failed.");
+            string message = Destination.Explain(ex, output ?? ".", "Export failed.");
             CliArgs.WriteJsonLine(new { type = "error", command = "export", stage = "export", message, fatal = true,
                 partial = (ex.Data["Partials"] as string[])?.FirstOrDefault(), leftovers });
             Console.Error.WriteLine(message);
