@@ -217,7 +217,7 @@ const ISSUES: Record<string, string> = {
   "calendar-zone-unknown": "Time zone in a calendar file is unknown, so the time counts as the time of this computer, as in Thunderbird",
   "calendar-zone-omitted": "Time of an appointment is right, but its time zone is missing",
   "category-color-approximated": "Tag has a colour that Outlook does not have, so it got the nearest of Outlook's 25",
-  "category-color-conflict": "Conflicting category names or colours could not be represented in one PST",
+  "category-color-conflict": "Tags or categories with one name and different colours. Outlook shows them all in one colour",
   "category-name-may-differ": "Standard Thunderbird tags have their English names",
   "category-name-changed": "Name of a category has a comma or semicolon, where Outlook would divide it. It got a character that looks the same. The exact name is kept and comes back",
   "category-name-unsupported": "Name of a category has a control character, or is longer than 255 characters and begins like another one. Outlook cannot show it right",

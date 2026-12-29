@@ -215,7 +215,8 @@ public sealed class PstExportRunner
             if (writer.Tags.Entries.Count > 0)
             {
                 var originals = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-                writer.Tags.Colour(PstMailReader.CategoryColours(pstPath, warnings, originals), originals);
+                var shared = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                writer.Tags.Colour(PstMailReader.CategoryColours(pstPath, warnings, originals, shared), originals, shared);
                 writer.Tags.Write(Path.Combine(mailRoot, TagTable.FileName));
                 int plain = writer.Tags.Entries.Count(e => e.OutlookColor is null);
                 if (plain > 0)

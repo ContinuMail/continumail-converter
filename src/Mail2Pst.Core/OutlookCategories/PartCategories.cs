@@ -152,7 +152,12 @@ internal sealed class PartCategories(string? profile, ConversionReport report, b
     {
         candidate = Shown(candidate);
         if (!_used.TryGetValue(candidate.Name, out var old)) _used[candidate.Name] = candidate;
-        else if (old.OutlookColor != candidate.OutlookColor) _conflicts.Add(candidate.Name);
+        else if (old.OutlookColor != candidate.OutlookColor)
+        {
+            // Outlook has one colour for both. It is the one of the first, and rather a colour than none.
+            _conflicts.Add(candidate.Name);
+            if (old.OutlookColor is null) _used[candidate.Name] = candidate;
+        }
         else if (!string.Equals(old.Hex, candidate.Hex, StringComparison.OrdinalIgnoreCase)) _near.Add(candidate.Name);    // Outlook shows both alike, but only the first colour can be kept
     }
 
@@ -165,14 +170,13 @@ internal sealed class PartCategories(string? profile, ConversionReport report, b
                 if (_used.TryGetValue(candidate.Name, out var mail) && mail.OutlookColor is null && !_conflicts.Contains(candidate.Name)) _used.Remove(candidate.Name);
                 Include(candidate);
             }
-        report.RecordCount("", "category-color-conflict", IssueOrigin.Converter, _conflicts.Union(_near, _near.Comparer).Count());
+        report.RecordCount("", "category-color-conflict", IssueOrigin.Destination, _conflicts.Union(_near, _near.Comparer).Count());
         if (all)
             foreach (var candidate in CategoryFaiPlanner.BuildPlan(profile, report.CalendarCategoryNames, report.ExportedTags).Select(Shown)) _used.TryAdd(candidate.Name, candidate);
-        foreach (var name in _conflicts) _used[name] = new(name, null, null, "skipped-conflict");
         report.UsedColours.UnionWith(_used.Values);
         report.OutputColours.UnionWith(_used.Values);
-        (byte[], string?, ExpectedCategories)? finished = CategoryFaiPlanner.XmlFor(_used.Values) is { } xml ? (xml, OriginalColours.Write(_used.Values), new(
-            _used.Values.Where(c => c is { Action: "would-add", OutlookColor: not null }).ToDictionary(c => c.Name, c => c.OutlookColor!.Value, StringComparer.Ordinal), OriginalColours.Of(_used.Values))) : null;
+        (byte[], string?, ExpectedCategories)? finished = CategoryFaiPlanner.XmlFor(_used.Values) is { } xml ? (xml, OriginalColours.Write(_used.Values, _conflicts), new(
+            _used.Values.Where(c => c is { Action: "would-add", OutlookColor: not null }).ToDictionary(c => c.Name, c => c.OutlookColor!.Value, StringComparer.Ordinal), OriginalColours.Of(_used.Values, _conflicts))) : null;
         _conflicts.Clear();
         _near.Clear();
         _used.Clear();

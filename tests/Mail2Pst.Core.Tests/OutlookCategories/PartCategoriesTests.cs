@@ -5,6 +5,7 @@ using System.Text.RegularExpressions;
 using Mail2Pst.Core.Config;
 using Mail2Pst.Core.Mapping;
 using Mail2Pst.Core.Models;
+using Mail2Pst.Core.Msf;
 using Mail2Pst.Core.OutlookCategories;
 using Mail2Pst.Core.Reporting;
 using Mail2Pst.Core.Reverse;
@@ -60,7 +61,7 @@ public sealed class PartCategoriesTests : IDisposable
     {
         var (colours, codes) = Convert(Tag("a", "Kunde", Blue) + Tag("b", second, colour), "a b");
         Assert.Equal(conflict, codes.Contains("category-color-conflict"));
-        Assert.Equal(conflict ? "" : "Kunde=8", colours);
+        Assert.Equal("Kunde=8", colours);       // Outlook has one colour for both, the one of the first
         Assert.DoesNotContain("unused-categories-omitted", codes);
     }
 
@@ -290,7 +291,6 @@ public sealed class PartCategoriesTests : IDisposable
 
     // Each output has its own report before it gets its name, so the ones that are right are still published.
     [Theory]
-    [InlineData("Kunde", "Kunde", "category-color-conflict")]
     [InlineData("Kunde\\x07 ny", "Other", "category-name-unsupported")]
     public void OutputWithAChangedCategory_IsNotPublished(string name, string second, string code)
     {
@@ -307,6 +307,43 @@ public sealed class PartCategoriesTests : IDisposable
         Assert.Equal(2, report.Partials.Count);
         Assert.Equal(2, report.Issues.Count(i => i.Code == code));
         Assert.Equal(RunOutcome.Incomplete, report.Outcome);
+    }
+
+    /// <summary>Nothing is lost: both names are there, and each mail notes the colour of its own tag.</summary>
+    [Fact]
+    public void OneColourForTwoTags_IsALimitOfOutlook()
+    {
+        File.WriteAllText(Path.Combine(_dir, "prefs.js"), Account + Tag("a", "Kunde", Blue) + Tag("b", "Kunde", Red));
+        string mbox = Path.Combine(_dir, "One");
+        File.WriteAllText(mbox, "From - Tue Dec 23 10:00:00 2025\r\nX-Mozilla-Status: 0001\r\nX-Mozilla-Keys: a b\r\nFrom: a@example.com\r\nSubject: s\r\nDate: Tue, 23 Dec 2025 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nHi\r\n");
+        ConversionReport report = new ConversionRunner().Run(new() { ProfilePath = _dir, Outputs = { new() { Name = "One", Sources = { new() { Path = mbox, Type = "mbox" } } } } }, Directory.CreateDirectory(Path.Combine(_dir, "out")).FullName);
+        Assert.Equal(RunOutcome.CompleteWithLimitations, report.Outcome);
+        Assert.Equal("category-color-conflict", Assert.Single(report.Issues).Code);
+        var originals = new Dictionary<string, string>();
+        Assert.Equal(8, PstMailReader.CategoryColours(Assert.Single(report.OutputFiles), null, originals)["Kunde"]);
+        Assert.Empty(originals);
+    }
+
+    [Theory]
+    [InlineData(null, Red, 1)]       // a colour rather than none
+    [InlineData(Red, null, 1)]
+    [InlineData(Blue, Red, 8)]
+    public void OneColourForTwoTags_IsTheFirstOne(string? first, string? second, int expected) =>
+        Assert.Equal($"Kunde={expected}", Convert(Tag("a", "Kunde", first) + Tag("b", "Kunde", second), "a b").Colours);
+
+    /// <summary>Thunderbird has a tag and a calendar category that are both called Personal, in other colours.</summary>
+    [Fact]
+    public void PersonalOnAMailAndInTheCalendar_HasTheColourOfTheTag()
+    {
+        File.WriteAllText(Path.Combine(_dir, "prefs.js"), Account);
+        var report = new ConversionReport();
+        var part = new PartCategories(_dir, report);
+        part.Register(["s"], null);
+        part.Add(new() { Source = new() { SourcePath = "s" }, Categories = ["Personal"], TagKeys = [("Personal", "$label3")] });
+        part.AddCalendar(["Personal"]);
+        var expected = part.FinishPart()!.Value.Expected;
+        Assert.Equal(OlCategoryColorMap.TryNearestIndex(MsfTagDefaults.BuiltinColors["$label3"], out int own) ? own : 0, expected.Colours["Personal"]);
+        Assert.Equal(("category-color-conflict", IssueOrigin.Destination), (Assert.Single(report.Issues).Code, report.Issues[0].Origin));
     }
 
     // The nearest colour is all that Outlook can show. The exact one is in the file, so the output counts as finished.

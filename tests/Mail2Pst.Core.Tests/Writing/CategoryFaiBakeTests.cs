@@ -60,7 +60,7 @@ public class CategoryFaiBakeTests
             if (mode == "conflict")
             {
                 Assert.Contains(report.Issues, i => i.Code == "category-color-conflict");
-                Assert.Empty(report.OutputFiles);
+                Assert.Contains("Shared", ReadList(Assert.Single(report.OutputFiles)));
                 return;
             }
             Assert.Equal(2, report.OutputFiles.Count);

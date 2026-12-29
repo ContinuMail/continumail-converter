@@ -36,6 +36,7 @@ public sealed class TagTable
 
     private readonly Dictionary<string, string?> _keys = new(StringComparer.Ordinal);                   // by name
     private readonly Dictionary<string, string> _colours = new(StringComparer.Ordinal);                // from the mail, by key
+    private readonly HashSet<string> _noted = new(StringComparer.Ordinal);      // the keys that a mail noted
     private readonly List<TagEntry> _entries = [];
 
     public IReadOnlyList<TagEntry> Entries => _entries;
@@ -51,6 +52,7 @@ public sealed class TagTable
             string own = tag.Id is null ? plain : plain + Separator + tag.Id;
             if (tag.Id is null) KeyFor(category, null);
             else if (!_entries.Exists(e => e.Key == own)) _entries.Add(new(own, category, null));
+            _noted.Add(own);
             if (tag.Hex is not null) _colours.TryAdd(own, tag.Hex);
             return own;
         }
@@ -113,15 +115,18 @@ public sealed class TagTable
     internal static bool IsNoColour(string key, string colour) =>
         colour == NoColour && Decode(key) is not null;
 
-    internal void Colour(IReadOnlyDictionary<string, int> colours, IReadOnlyDictionary<string, string>? originals = null)
+    internal void Colour(IReadOnlyDictionary<string, int> colours, IReadOnlyDictionary<string, string>? originals = null, IReadOnlySet<string>? shared = null)
     {
         for (int i = 0; i < _entries.Count; i++)
             // 0 is a category that has no colour in Outlook. A colour that Outlook has now counts, unless it is the one that Outlook showed for the tag.
             if (_colours.TryGetValue(_entries[i].Key, out string? hex) && OlCategoryColorMap.TryNearestIndex(hex, out int own) &&
-                (!Has(_entries[i].Name, out int now) || now == own))
+                (!Has(_entries[i].Name, out int now) || now == own || Ours(_entries[i].Name)))
                 _entries[i] = _entries[i] with { OutlookColor = own, Original = hex.Equals(OlCategoryColorMap.Hex(own), StringComparison.OrdinalIgnoreCase) ? null : hex };
+            else if (_noted.Contains(_entries[i].Key) && Ours(_entries[i].Name)) continue;     // a tag without a colour
             else if (Has(_entries[i].Name, out int colour)) _entries[i] = _entries[i] with { OutlookColor = colour == 0 ? null : colour, Original = (originals?.GetValueOrDefault(_entries[i].Name) ?? originals?.GetValueOrDefault(TagIdentity.Shown(_entries[i].Name))) };
 
+        // The colour of another tag with this name, which the import gave to both.
+        bool Ours(string name) => shared is not null && (shared.Contains(name) || shared.Contains(TagIdentity.Shown(name)));
         // Outlook's list has the name that Outlook got.
         bool Has(string name, out int colour) => colours.TryGetValue(name, out colour) || colours.TryGetValue(TagIdentity.Shown(name), out colour);
     }

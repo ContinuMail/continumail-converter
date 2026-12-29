@@ -171,6 +171,26 @@ public sealed class TagNameRoundTripTests : IDisposable
         Assert.Equal(keys, again.Keys);
     }
 
+    /// <summary>Outlook shows both in the colour of the first. A mail that gets the category in Outlook has that colour, and a tag without a colour stays without.</summary>
+    [Theory]
+    [InlineData("Kunde", "#3267b8", "Kunde", null)]
+    [InlineData("Kunde", "#3267b8", "KUNDE", null)]
+    [InlineData("Kunde", "#3267b8", "KUNDE", "#d6252e")]
+    public void TheSharedColour_IsNotTakenForAChoiceOfTheUser(string first, string colour, string second, string? other)
+    {
+        string pst = ToPst(Pref("a", first, colour) + (other is null ? $"user_pref(\"mailnews.tags.b.tag\", \"{second}\");\n" : Pref("b", second, other)) + Pref("c", "Home", "#4ab63f"), "a", "b", "c").Pst;
+        Assert.Equal(8, PstMailReader.CategoryColours(pst, null)["Kunde"]);
+        Edit(pst, file =>
+        {
+            Note mail = ((MailFolder)file.TopOfPersonalFolders.GetChildFolders().Single(f => f.DisplayName == "Inbox")).GetNote(2);
+            mail.PC.SetMultiStringProperty((PropertyID)PropertyNameToIDMap.ResolveStringNamedProperty(file, 2, "Keywords")!.Value, ["Kunde"]);
+            mail.SaveChanges();
+        });
+        string[] shown = ToThunderbird(pst).Shown;
+        Assert.Equal([first + colour, second + (other ?? TagTable.NoColour)], shown[..2]);
+        Assert.Equal("Kunde#3267b8", shown[2]);
+    }
+
     [Fact]
     public void TagsWithOneName_FollowWhatWasChangedInOutlook()
     {
@@ -182,9 +202,10 @@ public sealed class TagNameRoundTripTests : IDisposable
             Note renamed = folder.GetNote(2);
             renamed.PC.SetMultiStringProperty(id, ["Other"]);
             renamed.SaveChanges();
-            PSTFolder calendar = file.TopOfPersonalFolders.CreateChildFolder("Calendar", FolderItemTypeName.Appointment);
-            CategoryListFaiWriter.Stamp(file, calendar, Encoding.UTF8.GetBytes(CategoryListXml.Append("", [("Kunde", 1), ("Other", 5)])));
-            calendar.SaveChanges();
+            // Outlook changes its list and leaves our note beside it.
+            MessageObject list = file.TopOfPersonalFolders.FindChildFolder("Calendar").GetAssociatedMessage(0);
+            list.PC.SetBytesProperty(PropertyID.PidTagRoamingXmlStream, Encoding.UTF8.GetBytes(CategoryListXml.Append("", [("Kunde", 1), ("Other", 5)])));
+            list.SaveChanges();
         });
         // Red (1) is what Outlook would show for the second tag. The first was another colour, so somebody chose red for it.
         Assert.Equal(["Kunde#d6252e", "Kunde#d6252f", "Other#4ab63f"], ToThunderbird(pst).Shown);

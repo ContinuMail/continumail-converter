@@ -132,7 +132,7 @@ public static partial class PstMailReader
     /// The colours in Outlook's list of categories, by name. Outlook keeps the list as a hidden item in the calendar.
     /// Damaged folders are not reported here, because the export has done so already.
     /// </summary>
-    internal static IReadOnlyDictionary<string, int> CategoryColours(string pstPath, Action<string>? onWarning, Dictionary<string, string>? originals = null)
+    internal static IReadOnlyDictionary<string, int> CategoryColours(string pstPath, Action<string>? onWarning, Dictionary<string, string>? originals = null, HashSet<string>? shared = null)
     {
         var colours = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
         var pst = new PSTFile(pstPath, FileAccess.Read);
@@ -157,6 +157,7 @@ public static partial class PstMailReader
                     string? stored = Optional(() => PropertyNameToIDMap.ResolveStringNamedProperty(pst, 2, OriginalColours.PropertyName) is { } id
                         ? folder.GetAssociatedMessage(i).PC.GetStringProperty((PropertyID)id) : null, "the colours of the categories", onWarning);
                     foreach (var (name, hex) in OriginalColours.Read(stored, added)) originals.TryAdd(name, hex);
+                    shared?.UnionWith(OriginalColours.Shared(stored, added));
                 }
             }
         }
