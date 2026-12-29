@@ -411,7 +411,7 @@ SEARCHES = [
 
 KINDS = {
     # Outlook divides the name of a category at a comma, so it gets a character that looks the same.
-    "calendar": {"events": EVENTS, "me": OLGA["mail"], "outcome": "incomplete", "issues": {"category-name-changed": 1, "category-color-approximated": 2}},
+    "calendar": {"events": EVENTS, "me": OLGA["mail"], "issues": {"category-name-changed": 1, "category-color-approximated": 2}},
     "tasks": {"tasks": TASKS, "issues": {"category-color-approximated": 2}},
     "contacts": {"cards": CARDS, "lists": LISTS, "issues": {"category-name-changed": 1}},
     "searches": {"searches": SEARCHES, "folders": [ALPHA[1:], DEEP[1:], BETA[1:]], "tags": [["own", "Blåbær", "#3333FF"]],

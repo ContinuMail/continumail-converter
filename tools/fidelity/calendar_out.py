@@ -1058,6 +1058,9 @@ def says_field(name, value, parts):
         return any(value in items_of(v) for p in parts for _, _, v in p.all("CATEGORIES"))
     if name == "Attendee details":
         return form(split_line(value)) in [form(line) for p in parts for line in p.lines]
+    if name in ("Start time", "Due time") and (hour := re.fullmatch(r"(\d{4})-(\d\d)-(\d\d) (\d\d):(\d\d)", value)):
+        # A task that Outlook copied has its hour only here, on the clock of this computer. The file says it as the time itself.
+        return any((part.value("DTSTART" if name == "Start time" else "DUE") or "") == "{}{}{}T{}{}00".format(*hour.groups()) for part in parts)
     if name == "Reminder":
         return any(collections.Counter(split_line(line) == own for line in value.split("\r\n") for own in a.lines)[True] == len(a.lines) == len(value.split("\r\n")) for p in parts for a in p.parts)
     lines = [(n, plain(v)) for p in parts for n, _, v in p.lines]
