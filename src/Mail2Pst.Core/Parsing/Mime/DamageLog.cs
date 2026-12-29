@@ -1,7 +1,9 @@
 // SPDX-FileCopyrightText: 2026 Aksel Visby (ContinuMail)
 // SPDX-License-Identifier: GPL-3.0-or-later
 #nullable enable
+using System;
 using System.Collections.Generic;
+using Mail2Pst.Core.Models;
 using Mail2Pst.Core.Reporting;
 using MimeKit;
 
@@ -35,6 +37,11 @@ public sealed class DamageLog : IMimeComplianceLogger
 
     /// <summary>For damage that was found before the MIME parser saw the mail.</summary>
     internal void Note() => _damaged = true;
+
+    /// <summary>A crash leaves zeros where a part of the mailbox was. No text has so many in a row. Files may, so they do not count.</summary>
+    internal static bool HasHole(MailMessage mail) => Hole(mail.TextBody) || Hole(mail.HtmlBody) || Hole(mail.TransportHeaders);
+    private static bool Hole(string? text) => text is not null && text.AsSpan().IndexOf(Zeros) >= 0;
+    private static readonly string Zeros = new('\0', 32);
 
     internal void Report(List<string> warnings)
     {

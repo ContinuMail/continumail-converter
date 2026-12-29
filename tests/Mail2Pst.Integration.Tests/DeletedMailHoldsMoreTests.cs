@@ -52,6 +52,20 @@ public sealed class DeletedMailHoldsMoreTests : IDisposable
         Assert.Equal((2, RunOutcome.SourceDamaged), (report.ConvertedCount, report.Outcome));
     }
 
+    /// <summary>A crash can leave zeros over the end of one mail and the start of the next. A single zero is only an odd letter.</summary>
+    [Theory]
+    [InlineData(1, false)]
+    [InlineData(200, true)]
+    public void ZerosOverMails_AreDamage(int zeros, bool damaged)
+    {
+        string first = Mail(1, "0001"), second = Start + Mail(2, "0001");
+        string box = zeros == 1 ? first.Insert(first.Length - 6, "\0") + second : first[..^10] + new string('\0', zeros) + second[60..];
+        ConversionReport report = Convert(Start + box + Start + Mail(3, "0001"), drop: false);
+
+        Assert.Equal(damaged ? 1 : 0, report.Issues.Count(i => i.Code == "source-data-damaged" && i.Origin == IssueOrigin.Source));
+        Assert.Equal(damaged ? RunOutcome.SourceDamaged : RunOutcome.Complete, report.Outcome);
+    }
+
     /// <summary>An attached mail can have marks of its own. The export writes them. It is no other mail of the folder.</summary>
     [Theory]
     [InlineData("0001", false, 2)]
