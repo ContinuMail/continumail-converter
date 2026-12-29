@@ -500,5 +500,7 @@ authoritative description of the local PSTFileFormat modifications.
     asked for it again. Guarded by `tests/Mail2Pst.Core.Tests/Vendor/ReadOnceTests.cs`.
 - `ListsTablesAndProperties/Tables/TableContext.cs` (`GetRowToRead`): in a file that is only read, the cells of a row come from one copy of it.
     Guarded by `tests/Mail2Pst.Core.Tests/Vendor/ReadOnceTests.cs`.
+- `ListsTablesAndProperties/PropertyContext/PropertyContext.cs` (`GetRecordByPropertyID`): the ID is compared as a number, without an array for each lookup.
+    Guarded by `tests/Mail2Pst.Core.Tests/Vendor/PropertyLeafTests.cs`.
 
 See the project git history (`git log -- vendor/PSTFileFormat`) for the full diffs.

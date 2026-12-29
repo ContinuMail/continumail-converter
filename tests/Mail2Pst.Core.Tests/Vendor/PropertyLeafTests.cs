@@ -66,4 +66,33 @@ public class PropertyLeafTests : IDisposable
         long each = (GC.GetAllocatedBytesForCurrentThread() - before) / 100;
         Assert.True(each < 5_000, $"{each} bytes for each change");
     }
+
+    // 100 is one leaf, 1000 has an index above.
+    [Theory]
+    [InlineData(100)]
+    [InlineData(1000)]
+    public void A_property_is_found_by_its_ID(int count)
+    {
+        PropertyContext properties = PropertyContext.CreateNewPropertyContext(_file);
+        Assert.Null(properties.GetRecordByPropertyID((PropertyID)0x1000));
+        for (int i = 0; i < count; i++) properties.SetInt32Property((PropertyID)(0x1000 + 2 * i), i);
+        for (int i = 0; i < count; i++)
+        {
+            Assert.Equal(i, properties.GetInt32Property((PropertyID)(0x1000 + 2 * i)));
+            Assert.Null(properties.GetRecordByPropertyID((PropertyID)(0x1001 + 2 * i)));
+        }
+        Assert.Null(properties.GetRecordByPropertyID((PropertyID)0x0FFF));
+        Assert.Same(properties.GetRecordByPropertyID((PropertyID)0x1010), properties.GetRecordByPropertyID((PropertyID)0x1010));
+    }
+
+    [Fact]
+    public void Looking_for_a_property_makes_nothing()
+    {
+        PropertyContext properties = PropertyContext.CreateNewPropertyContext(_file);
+        for (int i = 0; i < 60; i++) properties.SetInt32Property((PropertyID)(0x1000 + i), i);
+        properties.GetRecordByPropertyID((PropertyID)0x1000);
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        for (int i = 0; i < 80; i++) properties.GetRecordByPropertyID((PropertyID)(0x1000 + i));
+        Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
+    }
 }

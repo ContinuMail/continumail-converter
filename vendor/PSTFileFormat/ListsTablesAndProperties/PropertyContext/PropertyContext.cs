@@ -53,6 +53,23 @@ namespace PSTFileFormat
 
         public PropertyContextRecord GetRecordByPropertyID(PropertyID propertyID)
         {
+            // ContinuMail modification: about 150 lookups for each mail. With one leaf the IDs are compared as they are. The first
+            // record counts, in order, also if a damaged file has an ID twice.
+            if (BTreeHeader.bIdxLevels == 0 && BTreeHeader.cbKey == PropertyContextRecord.RecordKeyLength)
+            {
+                BTreeOnHeapLeaf<PropertyContextRecord> leaf = GetLeaf(BTreeHeader.hidRoot, null);
+                if (leaf != null)
+                {
+                    foreach (PropertyContextRecord candidate in leaf.Records)
+                    {
+                        if (candidate.wPropId == propertyID)
+                        {
+                            return candidate;
+                        }
+                    }
+                }
+                return null;
+            }
             byte[] key = LittleEndianConverter.GetBytes((ushort)propertyID);
             PropertyContextRecord record = FindRecord(key);
             return record;
