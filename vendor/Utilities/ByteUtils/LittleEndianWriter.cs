@@ -1,15 +1,16 @@
 using System;
+using System.Buffers.Binary;
 using System.IO;
 using System.Text;
 
 namespace Utilities
 {
+    // ContinuMail modification: a number is written without an array of its own. Saving a mail writes thousands of them.
     public class LittleEndianWriter
     {
         public static void WriteUInt16(byte[] buffer, int offset, ushort value)
         {
-            byte[] bytes = LittleEndianConverter.GetBytes(value);
-            Array.Copy(bytes, 0, buffer, offset, bytes.Length);
+            BinaryPrimitives.WriteUInt16LittleEndian(buffer.AsSpan(offset), value);
         }
 
         public static void WriteUInt16(byte[] buffer, ref int offset, ushort value)
@@ -20,8 +21,7 @@ namespace Utilities
 
         public static void WriteInt16(byte[] buffer, int offset, short value)
         {
-            byte[] bytes = LittleEndianConverter.GetBytes(value);
-            Array.Copy(bytes, 0, buffer, offset, bytes.Length);
+            BinaryPrimitives.WriteInt16LittleEndian(buffer.AsSpan(offset), value);
         }
 
         public static void WriteInt16(byte[] buffer, ref int offset, short value)
@@ -32,8 +32,7 @@ namespace Utilities
 
         public static void WriteUInt32(byte[] buffer, int offset, uint value)
         {
-            byte[] bytes = LittleEndianConverter.GetBytes(value);
-            Array.Copy(bytes, 0, buffer, offset, bytes.Length);
+            BinaryPrimitives.WriteUInt32LittleEndian(buffer.AsSpan(offset), value);
         }
 
         public static void WriteUInt32(byte[] buffer, ref int offset, uint value)
@@ -44,8 +43,7 @@ namespace Utilities
 
         public static void WriteInt32(byte[] buffer, int offset, int value)
         {
-            byte[] bytes = LittleEndianConverter.GetBytes(value);
-            Array.Copy(bytes, 0, buffer, offset, bytes.Length);
+            BinaryPrimitives.WriteInt32LittleEndian(buffer.AsSpan(offset), value);
         }
 
         public static void WriteInt32(byte[] buffer, ref int offset, int value)
@@ -56,8 +54,7 @@ namespace Utilities
 
         public static void WriteUInt64(byte[] buffer, int offset, ulong value)
         {
-            byte[] bytes = LittleEndianConverter.GetBytes(value);
-            Array.Copy(bytes, 0, buffer, offset, bytes.Length);
+            BinaryPrimitives.WriteUInt64LittleEndian(buffer.AsSpan(offset), value);
         }
 
         public static void WriteUInt64(byte[] buffer, ref int offset, ulong value)
@@ -68,8 +65,7 @@ namespace Utilities
 
         public static void WriteInt64(byte[] buffer, int offset, long value)
         {
-            byte[] bytes = LittleEndianConverter.GetBytes(value);
-            Array.Copy(bytes, 0, buffer, offset, bytes.Length);
+            BinaryPrimitives.WriteInt64LittleEndian(buffer.AsSpan(offset), value);
         }
 
         public static void WriteInt64(byte[] buffer, ref int offset, long value)

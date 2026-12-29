@@ -119,9 +119,7 @@ namespace Utilities
         public static byte[] GetBytes(ulong value)
         {
             byte[] result = new byte[8];
-            Array.Copy(GetBytes((uint)(value & 0xFFFFFFFF)), 0, result, 0, 4);
-            Array.Copy(GetBytes((uint)(value >> 32)), 0, result, 4, 4);
-
+            LittleEndianWriter.WriteUInt64(result, 0, value);
             return result;
         }
 
