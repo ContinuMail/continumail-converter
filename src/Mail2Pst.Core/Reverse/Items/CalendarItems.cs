@@ -354,7 +354,7 @@ internal static class ItemIssues
     {
         "calendar-item-damaged" or "calendar-item-without-start" or "calendar-item-times-wrong" or "calendar-item-incomplete" or "calendar-people-damaged" => IssueOrigin.Source,
         "calendar-day-derived" or "calendar-id-repeated" or "calendar-value-internal" or "calendar-task-time-local" or SafeTimes.Without => IssueOrigin.Notice,
-        "calendar-value-kept" or "calendar-attachment-inside" or "calendar-picture-hidden" or "calendar-workbook-hidden" => IssueOrigin.Destination,
+        "calendar-value-kept" or "calendar-attachment-inside" or "calendar-picture-hidden" or "calendar-workbook-hidden" or "calendar-text-converted" => IssueOrigin.Destination,
         _ => IssueOrigin.Converter,
     };
 
@@ -389,6 +389,7 @@ internal static class ItemIssues
             "calendar-text-omitted" => $"{items}: a text cannot be read and is missing.",
             "calendar-text-other" => $"{items}: Outlook has a second text that says something else. Only the one that Outlook shows is exported.",
             "calendar-text-converted" => $"{items}: the formatted text was converted and can look different.",
+            "calendar-text-uncompared" => $"{items}: the formatted text was converted, and a part of it may be missing.",
             "calendar-picture-hidden" => $"{items}: Thunderbird does not show a picture in the text. The picture and its place are kept in the file.",
             "calendar-picture-omitted" => $"{items}: a picture in the text is missing.",
             "calendar-characters-omitted" => $"{items}: characters that a calendar file cannot hold are missing.",

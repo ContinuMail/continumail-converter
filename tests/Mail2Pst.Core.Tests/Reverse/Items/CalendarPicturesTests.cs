@@ -124,13 +124,15 @@ public class CalendarPicturesTests
     public void AWordInTheTextIsNoPicture() => Assert.Empty(Out((_, n) => Page(n, "<p>The link cid:x is written like this</p>")).Codes);
 
     /// <summary>Outlook writes appointments in RTF, with the pictures inside.</summary>
-    [Fact]
-    public void APictureInsideRtfIsAFileOfTheCalendar()
+    [Theory]
+    [InlineData("Before after", "calendar-text-converted")]
+    [InlineData("Before", "calendar-text-uncompared")]
+    public void APictureInsideRtfIsAFileOfTheCalendar(string plain, string code)
     {
         byte[] body = Encoding.ASCII.GetBytes(@"{\rtf1\ansi\deff0{\fonttbl{\f0 Calibri;}}\f0 Before {\pict\pngblip\picw26\pich26\picwgoal300\pichgoal300 " + Convert.ToHexString(Png).ToLowerInvariant() + @"} after\par}");
         byte[] data = [.. BitConverter.GetBytes(body.Length + 12), .. BitConverter.GetBytes(body.Length), .. BitConverter.GetBytes(0x414C454D), 0, 0, 0, 0, .. body];
-        var back = Out((_, n) => n.PC.SetBytesProperty((PropertyID)0x1009, data));
-        Assert.Equal(["calendar-picture-hidden", "calendar-text-converted"], back.Codes.Order());
+        var back = Out((_, n) => { n.PC.SetBytesProperty((PropertyID)0x1009, data); n.PC.SetStringProperty((PropertyID)0x1000, plain); });
+        Assert.Equal(["calendar-picture-hidden", code], back.Codes.Order());
         string line = Assert.Single(Attached(back)), page = Uri.UnescapeDataString(Ics.Parameters(back.Events[0].Lines.Single(l => l.StartsWith("DESCRIPTION")))[0].Value);
         Assert.Equal(Png, Convert.FromBase64String(Ics.ValueOf(line)));
 

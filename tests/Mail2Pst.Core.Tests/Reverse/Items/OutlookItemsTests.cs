@@ -652,17 +652,25 @@ public class OutlookItemsTests
     [Fact]
     public void AnotherKindOfItemIsCounted() => Nothing(Run((_, n) => n.PC.SetStringProperty(PropertyID.PidTagMessageClass, "IPM.StickyNote")), "calendar-other-item-omitted");
 
-    [Fact]
-    public void FormattedTextFromRtf()
+    /// <summary>All the words are certain when the plain text of Outlook has them too. Then the result is published.</summary>
+    [Theory]
+    [InlineData("Some bold text", "", true)]
+    [InlineData("Some bold text", @"\sl-400 ", true)]                                // only the height of the lines
+    [InlineData("Some bold text and more", "", false)]
+    [InlineData(null, "", false)]                                                    // nothing to compare with
+    [InlineData("Some bold text", @"{\object\objemb{\*\objdata 00}}", false)]
+    [InlineData("Some bold text", @"{\v secret}", false)]
+    public void FormattedTextFromRtf(string? plain, string more, bool whole)
     {
-        const string rtf = @"{\rtf1\ansi\deff0{\fonttbl{\f0 Calibri;}}\f0 Some \b bold\b0  text\par}";
+        string rtf = @"{\rtf1\ansi\deff0{\fonttbl{\f0 Calibri;}}\f0 " + more + @"Some \b bold\b0  text\par}";
         byte[] body = Encoding.ASCII.GetBytes(rtf);
         byte[] data = [.. BitConverter.GetBytes(body.Length + 12), .. BitConverter.GetBytes(body.Length), .. BitConverter.GetBytes(0x414C454D), 0, 0, 0, 0, .. body];
-        var back = Run((_, n) => n.PC.SetBytesProperty((PropertyID)0x1009, data));
+        var back = Run((_, n) => { n.PC.SetBytesProperty((PropertyID)0x1009, data); if (plain is null) n.PC.RemoveProperty((PropertyID)0x1000); else n.PC.SetStringProperty((PropertyID)0x1000, plain); });
         string line = One(back).Lines.Single(l => l.StartsWith("DESCRIPTION"));
         Assert.Contains("ALTREP=\"data:text/html,", line);
-        Assert.EndsWith("Some bold text", Ics.Plain(Ics.ValueOf(line)).Trim());
-        Assert.Contains("calendar-text-converted", back.Codes);
+        Assert.EndsWith(plain ?? "Some bold text", Ics.Plain(Ics.ValueOf(line)).Trim());
+        string code = Assert.Single(back.Codes, c => c.StartsWith("calendar-text-"));
+        Assert.Equal((whole ? "calendar-text-converted" : "calendar-text-uncompared", whole ? IssueOrigin.Destination : IssueOrigin.Converter), (code, ItemIssues.OriginOf(code)));
     }
 
     /// <summary>Shift+Enter in Outlook is a line break within a paragraph. The words beside it must not run together.</summary>

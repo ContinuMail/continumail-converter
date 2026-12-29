@@ -173,6 +173,9 @@ internal abstract partial class ItemReader(ItemContext context)
         return text.ToString();
     }
 
+    // Distances, lines and shades of the RTF. Everything else that the HTML does not have can be a part of the text.
+    private static readonly HashSet<string> OnlyLooks = ["brdr", "cfpat", "clcfpat", "clshdng", "ql", "shading", "sl", "trbrdr", "tx"];
+
     /// <summary>The text of the item. Thunderbird keeps formatted text beside the plain one.</summary>
     protected void Body(ExportedItem to, ItemValues v, KeptFields kept)
     {
@@ -193,8 +196,8 @@ internal abstract partial class ItemReader(ItemContext context)
         }
         StoredText.Body body = StoredText.Choose(plain, web, rtf, native);
         if (body.Differ) to.Losses.Count("calendar-text-other");
-        // The HTML that was made of the RTF looks nearly like it, and pictures are not in it.
-        if (body.Rtf is { Encapsulated: false } made && (made.Formatted || made.Lost.Count > 0 || made.Pictures.Count > 0)) to.Losses.Count("calendar-text-converted");
+        // The HTML that was made of the RTF looks nearly like it, and pictures are not in it. That it has all the words is only certain when Outlook's own plain text has the same ones.
+        if (body.Rtf is { Encapsulated: false } made && (made.Formatted || made.Lost.Count > 0 || made.Pictures.Count > 0)) to.Losses.Count(made.Lost.All(OnlyLooks.Contains) && !string.IsNullOrWhiteSpace(plain) && StoredText.SameText(plain, made) ? "calendar-text-converted" : "calendar-text-uncompared");
         string? page = body.Web ? web : body.Html;
         if (string.IsNullOrEmpty(body.Plain) && string.IsNullOrEmpty(page)) return;
         string text = body.Plain is { Length: > 0 } ? body.Plain : PstWriter.HtmlToPlainText(page!);

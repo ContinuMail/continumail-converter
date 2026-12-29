@@ -141,7 +141,8 @@ internal static partial class CalendarReadback
         "calendar-series-unreadable" or "calendar-series-zone" or "calendar-task-regenerates" or "calendar-day-unclear" or "calendar-item-times-wrong" => All,
         "calendar-item-incomplete" => About.Text | About.Html | About.Files | About.People | About.Answers | About.Addresses | About.Organizer,
         "calendar-people-damaged" => About.People | About.Answers | About.Addresses,
-        "calendar-text-omitted" or "calendar-text-uncertain" or "calendar-text-other" or "calendar-text-converted" => About.Text | About.Html,
+        "calendar-text-omitted" or "calendar-text-uncertain" or "calendar-text-other" or "calendar-text-uncompared" => About.Text | About.Html,
+        "calendar-text-converted" => About.Html,
         "calendar-reminder-clock" => About.Reminder,
         "calendar-reminder-twice" => About.Place,       // where the reminder of a task is
         _ => 0,

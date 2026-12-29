@@ -206,6 +206,7 @@ const ISSUES: Record<string, string> = {
   "calendar-text-converted": "Formatted text of an appointment or task was converted and can look different",
   "calendar-text-omitted": "Text of an appointment or task cannot be read and is missing",
   "calendar-text-other": "Outlook has a second, different text for an appointment or task. Only the one it shows was exported",
+  "calendar-text-uncompared": "Formatted text of an appointment or task was converted, and a part of it may be missing",
   "calendar-text-uncertain": "Some letters in the text of an appointment or task may be wrong",
   "calendar-time-shortened": "Part of a second is missing in the times of an item",
   "calendar-value-internal": "Appointment or task has internal values that no program shows. They are kept in the calendar file",
