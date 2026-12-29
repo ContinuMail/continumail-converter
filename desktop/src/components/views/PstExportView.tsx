@@ -207,7 +207,8 @@ export function PstExportView({ back, cleanCopy }: { back: () => void; cleanCopy
           <Direction reverse disabled={busy} change={back} cleanCopy={cleanCopy} />
           <h1 className="text-xl font-semibold">Export Outlook to Thunderbird</h1>
           <p className="mt-1 text-sm text-muted-foreground">
-            Close Outlook and choose a copy of a Unicode PST. Mail, contacts, calendars and tasks are exported.
+            Close Outlook and choose your PST file. Outlook usually keeps it in Documents, in the folder “Outlook Files”. It is only read, never changed.
+            Mail, contacts, calendars and tasks are exported.
           </p>
           <div className="my-4 flex items-center gap-3">
             <Button variant="outline" disabled={busy} onClick={choose}>
