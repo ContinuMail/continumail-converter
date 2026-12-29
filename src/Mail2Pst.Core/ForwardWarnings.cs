@@ -30,7 +30,7 @@ internal static class ForwardWarningExtensions
     /// shows wrong, or what is not in the PST, is never here. <c>ItemInventory</c> looks for every value on its own.</summary>
     private static readonly HashSet<string> Kept =
     [
-        "alarm-anchor-missing", "alarms-truncated", "attendee-duplicate-omitted", "calendar-local-link", "calendar-remote-link", "contact-birthday-without-year",
+        "alarm-anchor-missing", "alarms-truncated", "attendee-duplicate-omitted", "calendar-local-link", "calendar-remote-link", "contact-birthday-unreadable", "contact-birthday-without-year",
         "contact-photo-external", "contact-photo-not-shown", "event-cancelled", "event-end-clamped", "event-fixed-utc", "event-misgrouped-override", "event-orphan-override",
         "recurrence-end-added", "reminder-after-start", "reminder-at-fixed-time", "seconds-rounded", "task-cancelled", "task-misgrouped-override", "task-orphan-override", "task-picture-not-shown",
     ];

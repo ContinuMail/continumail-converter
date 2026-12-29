@@ -371,7 +371,10 @@ public sealed class NoMailIsLostTests(ITestOutputHelper output) : IDisposable
     [Theory]
     [InlineData("--02-29", "contact-birthday-without-year", IssueOrigin.Destination, 0)]
     [InlineData("--0229", "contact-birthday-without-year", IssueOrigin.Destination, 0)]
-    [InlineData("19900230", "contact-birthday-unreadable")]
+    [InlineData("19900230", "contact-birthday-unreadable", IssueOrigin.Destination, 0)]
+    [InlineData("1980", "contact-birthday-unreadable", IssueOrigin.Destination, 0)]
+    [InlineData("1980-05", "contact-birthday-unreadable", IssueOrigin.Destination, 0)]
+    [InlineData("circa 1800", "contact-birthday-unreadable", IssueOrigin.Destination, 0)]
     [InlineData("15880229", "date-out-of-range")]
     public void OddBirthday_DoesNotStopTheMail(string birthday, string code, IssueOrigin origin = IssueOrigin.Converter, int exit = 4)
     {
@@ -382,6 +385,18 @@ public sealed class NoMailIsLostTests(ITestOutputHelper output) : IDisposable
         Assert.Equal((1, 1), (report.ConvertedCount, report.ContactsConverted));
         Assert.Equal(1, Count(report, code, origin));
         Assert.Equal(exit, report.ExitCode);
+        if (code != "contact-birthday-unreadable") return;
+        // It is in a field that Outlook shows, as it is written, and no date was made up.
+        var file = new PSTFileFormat.PSTFile(Assert.Single(report.OutputFiles));
+        try
+        {
+            var contacts = file.TopOfPersonalFolders.GetChildFolders().SelectMany(f => f.GetChildFolders().Prepend(f)).Where(f => f.MessageCount > 0 && f.DisplayName != "Inbox").Select(f => f.GetMessage(0)).ToList();
+            var item = Assert.Single(contacts, c => c.PC.GetStringProperty(PSTFileFormat.PropertyID.PidTagMessageClass) == "IPM.Contact");
+            ushort? id = PSTFileFormat.PropertyNameToIDMap.ResolveStringNamedProperty(file, 2, "Thunderbird: Birthday");
+            Assert.Equal(birthday, item.PC.GetStringProperty((PSTFileFormat.PropertyID)id!.Value));
+            Assert.Null(item.PC.GetDateTimeProperty((PSTFileFormat.PropertyID)0x3A42));
+        }
+        finally { file.CloseFile(); }
     }
 
     [Fact]
