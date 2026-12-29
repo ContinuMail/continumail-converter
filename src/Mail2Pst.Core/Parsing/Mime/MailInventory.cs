@@ -167,8 +167,10 @@ internal static class MailInventory
         // Outlook knows a protected mail by its class. In any other mail the protected part must come back as it was.
         if (contents && !whole && !(ProtectedMail.IsCms(original.Body) ? mapped.Protected?.File == files.FirstOrDefault() : ProtectedMail.Groups(original.Body).All(exact.Contains)))
             warnings.Warn("protected-mail-changed", "This message is signed or encrypted. It was converted as an ordinary message with files, so its signature cannot be checked, or it cannot be opened, as before.");
-        if (mapped.Meeting is null && leaves.Any(l => IsInvitation(l.Part)))
-            warnings.Warn("meeting-mail-changed", "This message is an invitation, a cancellation or an answer to one. It was converted as an ordinary message with a calendar file.");
+        if (mapped.Meeting is null && leaves.Where(l => IsInvitation(l.Part)).Select(l => l.Part).ToList() is { Count: > 0 } calendars)
+            warnings.Warn("meeting-mail-changed", "This message is an invitation, a cancellation or an answer to one. It was converted as an ordinary message with a calendar file.",
+                // In a damaged mail nobody can tell whether the calendar file still has the whole meeting.
+                calendars.TrueForAll(IsWholeFile) && !warnings.Classified().Any(w => w.Code == "source-data-damaged") ? Reporting.IssueOrigin.Destination : null);
 
         if (unreadable) warnings.Warn("charset-unsupported", "Some letters of this message are lost or may be wrong, because they fit no known character set.");
         if (guessed) warnings.Warn("charset-guessed", "The character set of some text is not named, or the name is wrong. It was read in the one that fits best.", Reporting.IssueOrigin.Source);
@@ -180,6 +182,16 @@ internal static class MailInventory
             warnings.Warn("date-unreadable", "A time of delivery or an expiry date of this message could not be read. It is in the stored internet headers.", Reporting.IssueOrigin.Source);
         if (new[] { MailDate.Of(original, "Date"), last ?? MailDate.Of(original, "Delivery-Date"), expires }.Any(d => d is { ZoneCertain: false }))
             warnings.Warn("date-zone-uncertain", "A date of this message has no time zone, or one that is not certain, so its time can be wrong by some hours.", Reporting.IssueOrigin.Source);
+
+        // The PST has it as a file of its own that opens as a calendar, and it says everything that the mail says of the meeting.
+        bool IsWholeFile(MimeEntity part)
+        {
+            var (hash, length) = Fingerprint(part, contents);
+            if (!mapped.StoredFiles.Select(f => f.File).Any(f => !f.IsInline && CalendarFile.IsName(f.FileName) && !CalendarFile.IsPerhapsPicture(f, mapped.HtmlBody) && Same(f, hash, length))) return false;
+            using var bytes = new MemoryStream();
+            WriteFile(part, bytes);
+            return CalendarFile.SaysOnce(part.Headers[HeaderId.ContentType]) && CalendarFile.IsWhole(bytes.ToArray(), part.ContentType.Charset, part.ContentType.Parameters["method"]);
+        }
 
         bool Unreadable(string field) => original.Headers[field] is { } value && value.Any(char.IsAsciiDigit) && value.Any(c => char.IsLetter(c) || c == ':') && MailDate.Read(value) is null;
 

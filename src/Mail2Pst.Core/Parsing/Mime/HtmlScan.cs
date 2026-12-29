@@ -18,6 +18,8 @@ internal sealed class HtmlScan
 {
     /// <summary>The links of the pictures that are shown, decoded.</summary>
     internal List<string> Pictures { get; } = [];
+    /// <summary>Every link from which a program could take a picture, shown or not, as it is written.</summary>
+    internal List<string> Links { get; } = [];
     /// <summary>What must follow so that later text is seen. Null when nothing is needed.</summary>
     internal string? Closing { get; private set; }
 
@@ -49,6 +51,7 @@ internal sealed class HtmlScan
     private static readonly HashSet<string> Hiding = Set("audio canvas datalist details dialog frameset math noscript object select svg template video");
     private static readonly HashSet<string> Formatting = Set("a b big code em font i nobr s small strike strong tt u");
     private static readonly HashSet<string> Blocks = Set("address article aside blockquote center dir div dl fieldset figure footer form h1 h2 h3 h4 h5 h6 header hr main menu nav ol p pre section table ul");
+    private static readonly string[] Sources = ["src", "background", "srcset", "poster", "data", "xlink:href"];
     private static readonly HashSet<string> Borders = Set("caption object select table td template th");
     private static readonly HashSet<string> Rows = Set("caption table tbody td tfoot th thead tr");
 
@@ -220,6 +223,8 @@ internal sealed class HtmlScan
         if (name == "tr") End("tr");
 
         string style = WebUtility.HtmlDecode(values.GetValueOrDefault("style", ""));
+        foreach (string key in Sources) if (values.TryGetValue(key, out string? source)) Links.Add(source);
+        if (style.Contains("url", StringComparison.OrdinalIgnoreCase)) Links.Add(style);
         bool hides = Hiding.Contains(name) && !(name is "details" or "dialog" && values.ContainsKey("open")) || values.ContainsKey("hidden") || Hides.IsMatch(style) || NoHeight.IsMatch(style) && Clipped.IsMatch(style) ||
             _hidden.Count > 0 && (_hidden.Contains(name) || values.TryGetValue("id", out string? id) && _hidden.Contains("#" + id.Trim()) ||
                 values.TryGetValue("class", out string? classes) && classes.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Any(c => _hidden.Contains("." + c)));

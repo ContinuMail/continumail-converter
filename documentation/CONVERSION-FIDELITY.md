@@ -216,7 +216,7 @@ _Thunderbird messages → PST mail items_
 | --- | --- | --- |
 | Damaged signed or encrypted mail | An ordinary mail with the protected part as a file | `protected-mail-changed` |
 | Invitation, cancellation or answer for one meeting, when Outlook shows all it says, also a series, a whole day or one date of a series that an export of this converter wrote | A meeting item of Outlook | None, nothing is missing |
-| Any other invitation, cancellation or answer | An ordinary mail with a calendar file. Outlook shows no buttons for it | `meeting-mail-changed` |
+| Any other invitation, cancellation or answer | An ordinary mail with a calendar file. Outlook shows no buttons for it. The result is held back when that file is not a whole calendar in UTF-8 with the kind of the message in it, has another ending than `.ics`, is used as a picture or is sealed in a signed mail, and when the mail is damaged | `meeting-mail-changed` |
 | Mail attached to another mail | A message of Outlook that opens by itself, with people, text, files, categories and flag, also when it lies inside another attached one. Each keeps its own original, so an edit in one of them leaves the others exact | None, nothing is missing |
 | Mail inside another one without being marked as an attachment, or returned in a delivery report | A message of Outlook, as above | None, nothing is missing |
 | Attached mail that is empty or without any header field, or inside more than 16 others | An `.eml` file with every byte of it | `attached-email-fallback` for the depth |

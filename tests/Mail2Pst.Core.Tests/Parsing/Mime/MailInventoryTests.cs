@@ -53,8 +53,8 @@ public class MailInventoryTests
     [InlineData("multipart/mixed", "--m\nContent-Type: multipart/signed; boundary=s\n\n--s\nContent-Type: text/plain\n\nHello\n--s\nContent-Type: application/pkcs7-signature\n\nx\n--s--\n--m--\n", "")]
     [InlineData("application/pkcs7-mime; smime-type=enveloped-data; name=smime.p7m", "x\n", "protected-mail-changed")]
     [InlineData("application/x-pkcs7-mime; name=smime.p7m", "x\n", "protected-mail-changed")]
-    [InlineData("multipart/alternative", Text + "Content-Type: text/calendar; method=REQUEST\n\nBEGIN:VCALENDAR\nEND:VCALENDAR\n--m--\n", "meeting-mail-changed")]
-    [InlineData("text/calendar; method=reply", "BEGIN:VCALENDAR\nEND:VCALENDAR\n", "meeting-mail-changed")]
+    [InlineData("multipart/alternative", Text + "Content-Type: text/calendar; method=REQUEST\n\nBEGIN:VCALENDAR\nMETHOD:REQUEST\nBEGIN:VEVENT\nUID:a\nDTSTART:20260310T100000Z\nEND:VEVENT\nEND:VCALENDAR\n--m--\n", "meeting-mail-changed")]
+    [InlineData("text/calendar; method=reply", "BEGIN:VCALENDAR\nMETHOD:REPLY\nBEGIN:VEVENT\nUID:a\nDTSTART:20260310T100000Z\nEND:VEVENT\nEND:VCALENDAR\n", "meeting-mail-changed")]
     [InlineData("multipart/mixed", Text + "Content-Type: application/pkcs7-mime; name=key.p7m\n\nx\n--m--\n", "")]                   // only a file
     [InlineData("multipart/mixed", Text + "Content-Type: text/calendar; name=plan.ics\n\nBEGIN:VCALENDAR\nEND:VCALENDAR\n--m--\n", "")]
     [InlineData("multipart/mixed", Text + "Content-Type: message/rfc822; name=a.eml\n\n" + Inner + "\n--m--\n", "")]                 // kept whole, as an .eml file
@@ -64,7 +64,18 @@ public class MailInventoryTests
         var warnings = new ForwardWarnings();
         MailInventory.Compare(mime, mapped, warnings);
         Assert.Equal(code, string.Join(" ", warnings.Classified().Select(w => w.Code)));
-        Assert.All(warnings.Classified(), w => Assert.Equal(IssueOrigin.Converter, w.Origin));
+        // The calendar file has all of a meeting. Without it, or with another one, something is missing.
+        Assert.All(warnings.Classified(), w => Assert.Equal(code == "meeting-mail-changed" ? IssueOrigin.Destination : IssueOrigin.Converter, w.Origin));
+        if (code != "meeting-mail-changed") return;
+        foreach (Action<MailMessage> damage in new Action<MailMessage>[] { m => m.Attachments.Clear(), m => m.Attachments[0].Content = AttachmentContent.FromBytes("BEGIN:VCALENDAR"u8.ToArray()), m => m.Attachments[0].IsInline = true, m => m.Attachments[0].FileName = "a.exe",
+            m => { using Stream now = m.Attachments[0].Content.OpenRead(); m.Attachments[0].Content = AttachmentContent.FromBytes(new byte[now.Length]); } })
+        {
+            (mime, mapped) = Map(Head + "MIME-Version: 1.0\nContent-Type: " + type + (type.StartsWith("multipart") ? "; boundary=m" : "") + "\n\n" + body);
+            damage(mapped);
+            var found = new ForwardWarnings();
+            MailInventory.Compare(mime, mapped, found);
+            Assert.Equal(IssueOrigin.Converter, Assert.Single(found.Classified(), w => w.Code == code).Origin);
+        }
     }
 
     [Theory]
