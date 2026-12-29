@@ -481,5 +481,8 @@ authoritative description of the local PSTFileFormat modifications.
     Guarded by `HeapOnNodeResidencyTests.A_map_that_stays_the_same_is_not_written_again`.
 - `ListsTablesAndProperties/HeapOnNode/HeapOnNode.cs`: a table that has the most blocks that a PST allows is refused with an error that says so.
     The number of a block has 16 bits, so an item in one more block would be looked for in another one. Guarded by `tests/Mail2Pst.Core.Tests/Vendor/LimitsAndDamageTests.cs`.
+- `Messaging/Messages/MessageObject.Properties.cs` (`TopicOf`), `ModifiedAppointmentInstance.MessageProperties.cs`: the conversation topic ends at
+    4,088 letters. Outlook 16 refuses to copy an item with a longer one into another PST. The title stays whole. Guarded by
+    `tests/Mail2Pst.Core.Tests/Writing/PstWriterSubjectTests.cs`.
 
 See the project git history (`git log -- vendor/PSTFileFormat`) for the full diffs.

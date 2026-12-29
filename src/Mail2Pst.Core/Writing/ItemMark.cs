@@ -193,7 +193,7 @@ internal sealed record ItemMark
     {
         List<string> all = [.. lines];
         int title = all.FindIndex(l => l.StartsWith("0037=", StringComparison.Ordinal));
-        if (title < 0 || all.Find(l => l.StartsWith("0070=", StringComparison.Ordinal)) is not { } topic || all[title][5..] == topic[5..]) return null;
+        if (title < 0 || all.Find(l => l.StartsWith("0070=", StringComparison.Ordinal)) is not { } topic || all[title][5..] == topic[5..] || topic.Length - 5 >= PSTFileFormat.DataBlock.MaximumDataLength / 2 - 1) return null;
         all[title] = "0037=" + topic[5..];
         return all;
     }

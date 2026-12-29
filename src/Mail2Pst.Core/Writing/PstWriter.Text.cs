@@ -38,7 +38,7 @@ public partial class PstWriter
     internal static (string Subject, string Topic) Titles(MailMessage message)
     {
         string subject = SanitizeSubject(message.Subject);
-        return (subject, SanitizeSubject(message.ThreadTopic ?? StripThreadingPrefixes(subject)));
+        return (subject, MessageObject.TopicOf(SanitizeSubject(message.ThreadTopic ?? StripThreadingPrefixes(subject))));
     }
 
     /// <summary>

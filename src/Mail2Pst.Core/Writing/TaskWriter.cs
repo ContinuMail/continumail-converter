@@ -26,7 +26,7 @@ public class TaskWriter
 
         // Static-tag props
         SetIf(msg, PropertyID.PidTagSubject, t.Subject);
-        SetIf(msg, PropertyID.PidTagConversationTopic, t.Subject);       // ScanPST gives an item without it no row in its folder
+        SetIf(msg, PropertyID.PidTagConversationTopic, MessageObject.TopicOf(t.Subject));       // ScanPST gives an item without it no row in its folder
         msg.PC.SetInt32Property(PropertyID.PidTagIconIndex, t.Recurrence is null ? 0x500 : 0x501);
         SetIf(msg, PropertyID.PidTagBody, string.IsNullOrEmpty(t.Body) && t.BodyHtml is { Length: > 0 } ? PstWriter.HtmlToPlainText(t.BodyHtml) : t.Body);
         if (t.BodyHtml is { Length: > 0 } html)

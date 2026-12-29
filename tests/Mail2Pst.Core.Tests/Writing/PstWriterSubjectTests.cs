@@ -71,7 +71,7 @@ public sealed class PstWriterSubjectTests : IDisposable
     public static TheoryData<string> Subjects()
     {
         var all = new TheoryData<string>();
-        foreach (int n in new[] { 1, 252, 253, 254, 255, 256, 1018, 1019, 1020, 1021, 1022, 1023, 1024, 1025, 1788, 1789, 1790, 1791, 3479, 4088, 10_000, 70_000 }) all.Add(Text(n));
+        foreach (int n in new[] { 1, 252, 253, 254, 255, 256, 1018, 1019, 1020, 1021, 1022, 1023, 1024, 1025, 1788, 1789, 1790, 1791, 3479, 4088, 4089, 10_000, 70_000 }) all.Add(Text(n));
         foreach (int n in new[] { 252, 253, 1019, 1020, 1023, 4087 }) all.Add(Text(n) + "\U0001F600 end");
         all.Add("Re: " + Text(2000));
         return all;
@@ -82,7 +82,9 @@ public sealed class PstWriterSubjectTests : IDisposable
     {
         var report = new ConversionReport();
         string path = Write(report, Mail("before"), Mail(subject), Mail("after"));
-        string topic = subject.StartsWith("Re: ") ? subject[4..] : subject;
+        string title = subject.StartsWith("Re: ") ? subject[4..] : subject;
+        // With a longer topic Outlook refuses to copy the mail, and drops it without a word when it is attached to another.
+        string topic = title.Length <= 4088 ? title : title[..(char.IsHighSurrogate(title[4087]) ? 4087 : 4088)];
 
         // Outlook shows 253 characters. That is said, and nothing is taken from the text.
         Assert.Equal(subject.Length > 253 ? new[] { "subject-shown-shortened" } : [], report.Issues.Select(i => i.Code));
@@ -93,7 +95,7 @@ public sealed class PstWriterSubjectTests : IDisposable
             MessageObject mail = folder.GetMessage(1);
             Assert.Equal(subject, mail.Subject);
             Assert.Equal(topic, mail.ConversationTopic);
-            Assert.Equal(topic, mail.PC.GetStringProperty((PropertyID)0x0E1D));
+            Assert.Equal(title, mail.PC.GetStringProperty((PropertyID)0x0E1D));
             Assert.Equal(mail.PC.GetStringProperty(PropertyID.PidTagSubject), Cell(table, 1, PropertyID.PidTagSubject));
             Assert.Equal(topic, Cell(table, 1, PropertyID.PidTagConversationTopic));
             foreach (PropertyID id in new[] { PropertyID.PidTagSubject, PropertyID.PidTagConversationTopic })
@@ -206,8 +208,8 @@ public sealed class PstWriterSubjectTests : IDisposable
             TableContext table = folder.GetContentsTable();
             Assert.Equal(subject, folder.GetMessage(0).Subject);
             Assert.Equal(subject, Cell(table, 0, PropertyID.PidTagSubject)![2..]);
-            Assert.Equal(subject, folder.GetMessage(0).ConversationTopic);
-            Assert.Equal(subject, Cell(table, 0, PropertyID.PidTagConversationTopic));
+            Assert.Equal(MessageObject.TopicOf(subject), folder.GetMessage(0).ConversationTopic);
+            Assert.Equal(MessageObject.TopicOf(subject), Cell(table, 0, PropertyID.PidTagConversationTopic));
             foreach (PropertyID id in new[] { PropertyID.PidTagSubject, PropertyID.PidTagConversationTopic })
                 Assert.Equal(OfMail(pst, folder.GetMessage(0), id), OfRow(pst, table, 0, id));
             Assert.Equal(after > 1018 ? 3 : null, OfRow(pst, table, 0, PropertyID.PidTagSubject)?.Item2);

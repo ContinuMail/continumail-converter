@@ -55,7 +55,7 @@ internal static partial class ItemReadback
         string name = c.DisplayName is { } shown && shown.Trim().Length > 0 ? shown
             : string.Join(" ", new[] { c.NamePrefix, c.GivenName, c.MiddleName, c.Surname, c.NameSuffix }.Where(n => n?.Trim().Length > 0));
         l.Add("0037=" + (name.Length > 0 ? name : c.CompanyName));
-        l.Text("0070", name.Length > 0 ? name : c.CompanyName);
+        l.Text("0070", MessageObject.TopicOf(name.Length > 0 ? name : c.CompanyName));
         l.Text("3001", name);
         foreach (var (key, value) in new[]
         {
@@ -160,7 +160,7 @@ internal static partial class ItemReadback
     {
         l.Text("001A", "IPM.DistList"); l.Number("1080", 514);
         l.Number("0017", 1);
-        l.Add("0037=" + g.Name); l.Add("0070=" + g.Name);
+        l.Add("0037=" + g.Name); l.Add("0070=" + MessageObject.TopicOf(g.Name));
         foreach (string key in new[] { "3001", "A8005", "A8053" }) l.Add($"{key}={g.Name}");
         l.Number("A8006", -1);
         l.Text("1000", g.Description);
@@ -181,7 +181,7 @@ internal static partial class ItemReadback
     private static void Task(TaskRecord t, Lines l)
     {
         l.Text("001A", "IPM.Task"); l.Number("1080", t.Recurrence is null ? 0x500 : 0x501);
-        l.Text("0037", t.Subject); l.Text("0070", t.Subject);
+        l.Text("0037", t.Subject); l.Text("0070", MessageObject.TopicOf(t.Subject));
         Body(t.Body, t.BodyHtml, l);
         l.Number("0017", t.Importance); l.Number("0036", t.Sensitivity); l.Flag("C8506", t.Sensitivity == 2);
         bool done = t.Status == TaskStatusKind.Complete || t.PercentComplete >= 100;
@@ -206,7 +206,7 @@ internal static partial class ItemReadback
     {
         l.Text("001A", "IPM.Appointment");
         l.Number("1080", 0x400 + (a.Attendees.Count > 0 ? 2 : 0) + (a.Recurrence is null ? 0 : 1));   // MS-OXOCAL 2.2.1.49
-        l.Add("0037=" + a.Subject); l.Add("0070=" + a.Subject); l.Number("P8241", 0);
+        l.Add("0037=" + a.Subject); l.Add("0070=" + MessageObject.TopicOf(a.Subject)); l.Number("P8241", 0);
         Body(a.Body, a.BodyHtml, l);
         l.Number("0017", a.Importance is >= 0 and <= 2 ? a.Importance : 1);
         int privacy = a.Sensitivity is >= 1 and <= 3 ? a.Sensitivity : 0;

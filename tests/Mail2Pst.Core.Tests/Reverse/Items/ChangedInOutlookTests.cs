@@ -268,6 +268,24 @@ public class ChangedInOutlookTests
         Assert.Equal(Out(false), Out(true));
     }
 
+    /// <summary>Outlook refuses to copy an item whose topic is longer. The title may be as long as it is.</summary>
+    [Theory]
+    [InlineData("VEVENT", 4088)]
+    [InlineData("VEVENT", 4089)]
+    [InlineData("VEVENT", 20000)]
+    [InlineData("VTODO", 4089)]
+    public void ALongTitle_HasATopicThatOutlookCopies(string kind, int length)
+    {
+        string title = new('T', length), zone = "TZID=Europe/Oslo:20270310T1";
+        var back = CalendarLoop.Run($"BEGIN:{kind}\nUID:4c1f\nSUMMARY:{title}\nDTSTART;{zone}00000\n{(kind == "VTODO" ? "DUE" : "DTEND")};{zone}10000\nEND:{kind}\n", edit: (_, folder) =>
+        {
+            MessageObject item = folder.GetMessage(0);
+            Assert.Equal((title, title[..4088]), (item.Subject, item.ConversationTopic));
+        });
+        Assert.Equal(title, back.Events[0].First("SUMMARY"));
+        Assert.Empty(back.Codes);
+    }
+
     internal static void Copied(MessageObject item, int? status)
     {
         item.SourceModified = item.PC.GetDateTimeProperty(PropertyID.PidTagLastModificationTime);

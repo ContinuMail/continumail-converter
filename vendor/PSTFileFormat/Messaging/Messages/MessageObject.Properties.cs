@@ -147,8 +147,19 @@ namespace PSTFileFormat
             set
             {
                 this.SubjectRaw = ((char)0x0001).ToString() + ((char)0x0001).ToString() + value;
-                this.ConversationTopic = value;
+                this.ConversationTopic = TopicOf(value); // ContinuMail modification: see there
             }
+        }
+
+        /// <summary>
+        /// ContinuMail addition: the conversation topic for a title, at most one block of text. Outlook 16 refuses to copy an item with
+        /// a longer one, and leaves out an attached mail that has one. The title itself may be longer.
+        /// </summary>
+        public static string TopicOf(string title)
+        {
+            const int Longest = DataBlock.MaximumDataLength / 2;
+            if (title == null || title.Length <= Longest) return title;
+            return title.Substring(0, char.IsHighSurrogate(title[Longest - 1]) ? Longest - 1 : Longest);
         }
 
         public string SubjectPrefix

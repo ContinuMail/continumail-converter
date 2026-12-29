@@ -215,7 +215,7 @@ public partial class PstWriter
         int prefix = SubjectPrefixLength(sanitizedSubject);
         note.SubjectRaw = "\u0001" + (char)(prefix + 1) + sanitizedSubject;
         note.PC.SetStringProperty((PropertyID)0x0E1D, sanitizedSubject[prefix..]);
-        note.PC.SetStringProperty(PropertyID.PidTagConversationTopic, SanitizeSubject(message.ThreadTopic ?? StripThreadingPrefixes(sanitizedSubject)));
+        note.PC.SetStringProperty(PropertyID.PidTagConversationTopic, Titles(message).Topic);
         if (message.ThreadIndex is not null) note.PC.SetBytesProperty(PropertyID.PidTagConversationIndex, message.ThreadIndex);
 
         foreach (var (attachment, stored) in message.StoredFiles) WriteAttachment(file, note, attachment, stored);

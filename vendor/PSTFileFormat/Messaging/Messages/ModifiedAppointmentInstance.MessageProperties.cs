@@ -39,7 +39,7 @@ namespace PSTFileFormat
             set
             {
                 PC.SetStringProperty(PropertyID.PidTagSubject, value);
-                PC.SetStringProperty(PropertyID.PidTagConversationTopic, value);
+                PC.SetStringProperty(PropertyID.PidTagConversationTopic, MessageObject.TopicOf(value)); // ContinuMail modification: see there
             }
         }
 

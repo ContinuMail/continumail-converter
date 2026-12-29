@@ -35,7 +35,7 @@ public class ContactWriter
         string? name = Name(c);
         pc.SetInt32Property((PropertyID)IconIndex, 0x200);
         Text((int)PropertyID.PidTagSubject, name ?? c.CompanyName);
-        Text((int)PropertyID.PidTagConversationTopic, name ?? c.CompanyName);        // ScanPST gives an item without it no row in its folder
+        Text((int)PropertyID.PidTagConversationTopic, MessageObject.TopicOf(name ?? c.CompanyName));        // ScanPST gives an item without it no row in its folder
         Text((int)PropertyID.PidTagDisplayName, name);
         Text(Prefix, c.NamePrefix);
         Text((int)PropertyID.PidTagGivenName, c.GivenName);
@@ -194,7 +194,7 @@ public class ContactWriter
         pc.SetStringProperty(PropertyID.PidTagMessageClass, "IPM.DistList");
         pc.SetInt32Property((PropertyID)IconIndex, 0x202);
         pc.SetStringProperty(PropertyID.PidTagSubject, group.Name);
-        pc.SetStringProperty(PropertyID.PidTagConversationTopic, group.Name);
+        pc.SetStringProperty(PropertyID.PidTagConversationTopic, MessageObject.TopicOf(group.Name));
         pc.SetStringProperty(PropertyID.PidTagDisplayName, group.Name);
         pc.SetStringProperty(Named(file, 0x8005), group.Name);
         pc.SetInt32Property(Named(file, 0x8006), -1);
