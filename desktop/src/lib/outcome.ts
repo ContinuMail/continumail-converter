@@ -419,7 +419,7 @@ const ISSUES: Record<string, string> = {
   "read-state-missing": "Nothing says whether some mail was read. It is unread, as in Thunderbird",
   "readback-mismatch": "The finished file does not match the source",
   "receipt-state-unknown": "The PST does not say whether a request for a read receipt was answered",
-  "recipient-address-inferred": "Address of a recipient was taken from the name, which is an address",
+  "recipient-address-inferred": "Outlook had not looked up the address of a recipient. It was exported as it was typed",
   "recipient-row-omitted": "Recipient could not be read",
   "recipient-type-unsupported": "Recipient who is neither To, Cc nor Bcc is only in a header field of the mail",
   "recurrence-cut-short": "Outlook has no such repeat pattern, and later dates of the repeated item are missing",

@@ -70,7 +70,7 @@ public static partial class PstMailReader
                     {
                         smtp = name;
                         name = null;
-                        onWarning?.Report("recipient-address-inferred", "Used a literal mailbox from an unresolved recipient display name.");
+                        onWarning?.Report("recipient-address-inferred", "Used a literal mailbox from an unresolved recipient display name.", IssueOrigin.Notice);
                     }
                     string? typed = WithType(address, Column(PropertyID.PidTagAddressType));
                     int row = i;

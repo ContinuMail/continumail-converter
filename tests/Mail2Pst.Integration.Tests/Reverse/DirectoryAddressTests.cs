@@ -78,7 +78,8 @@ public sealed class DirectoryAddressTests : IDisposable
     public void AddressThatIsOnlyAName_IsUsedAndReported()
     {
         var (report, text, _) = Export(Mail("Typed", new Row("typed@example.com", null, Type: null)));
-        Assert.Contains("recipient-address-inferred", Codes(report));
+        Assert.Equal(("recipient-address-inferred", IssueOrigin.Notice), (report.Issues.Single().Code, report.Issues.Single().Origin));
+        Assert.Equal(RunOutcome.Complete, report.Outcome);
         Assert.Contains("To: typed@example.com\r\n", text);
     }
 
