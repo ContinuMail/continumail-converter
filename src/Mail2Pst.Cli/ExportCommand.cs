@@ -127,7 +127,7 @@ internal static class ExportCommand
         }
         catch (Exception ex)
         {
-            string message = Destination.Explain(ex, output ?? ".", "Export failed.");
+            string message = UserMessage.AboutPst(ex, Destination.Explain(ex, output ?? ".", "Export failed."));
             CliArgs.WriteJsonLine(new { type = "error", command = "export", stage = "export", message, fatal = true,
                 partial = (ex.Data["Partials"] as string[])?.FirstOrDefault(), leftovers });
             Console.Error.WriteLine(message);

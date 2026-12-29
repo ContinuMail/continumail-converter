@@ -33,7 +33,7 @@ internal static class CleanCopyCommand
             CliArgs.WriteJsonLine(new { type = "cancelled", command = Command });
             return 2;
         }
-        catch (Exception ex) { return Fail(Destination.Explain(ex, output, "The copy was not made.")); }
+        catch (Exception ex) { return Fail(UserMessage.AboutPst(ex, Destination.Explain(ex, output, "The copy was not made."))); }
     }
 
     private static int Fail(string message)

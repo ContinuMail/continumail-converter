@@ -35,6 +35,15 @@ internal static class UserMessage
         };
     }
 
+    /// <summary>A PST that breaks off or has damaged parts gives errors of many kinds. The user can do the same about all of them.</summary>
+    internal static string AboutPst(Exception ex, string text)
+    {
+        string kind = $"({ex.GetType().Name})";
+        bool damaged = ex is PSTFileFormat.InvalidChecksumException || ex is not OutOfMemoryException && text.EndsWith(kind, StringComparison.Ordinal);
+        return damaged && !ex.Data.Contains(Key)
+            ? $"{text[..(text.IndexOf('.') + 1)]} The PST file may be damaged. Make a copy of it, repair the copy with Outlook's Inbox Repair Tool (scanpst.exe) and try again with that. {kind}" : text;
+    }
+
     /// <summary>Linux and macOS give their own numbers: EWOULDBLOCK (11 or 35) and ENOSPC (28).</summary>
     private static bool IsAny(Exception ex, uint one, uint other, int linux, int mac) =>
         OperatingSystem.IsWindows() ? (uint)ex.HResult == one || (uint)ex.HResult == other : ex.HResult == (OperatingSystem.IsMacOS() ? mac : linux);
