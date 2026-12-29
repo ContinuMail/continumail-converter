@@ -230,6 +230,37 @@ public sealed partial class ContactReturnTests : IDisposable
         static bool Blank(string value) => value.Length == 5 || value is "0003 0" or "000B 0" || value.StartsWith("001F ", StringComparison.Ordinal) && string.IsNullOrWhiteSpace(Encoding.Unicode.GetString(Convert.FromHexString(value[5..]))) || value == "0040 0040DDA35745B30C";
     }
 
+    /// <summary>The text for an envelope, which other programs write beside an address.</summary>
+    [Theory]
+    [InlineData("ADR;TYPE=home;LABEL=\"Main St 1, Town\":;;Main St 1;Town;;1000;Denmark")]
+    [InlineData("ADR;LABEL=\"Ann Bo\\nMain St 1\\n1000 Town\";TYPE=work:;;Main St 1;Town;;1000;Denmark")]
+    [InlineData("ADR;TYPE=work;LABEL=Main St 1:;Flat 2;Main St 1;Town;;1000;Denmark")]
+    [InlineData("ADR;LABEL=\"Main St 1^nTown\":;;Main St 1;Town;;;")]
+    [InlineData("ADR;TYPE=\"home\";LABEL=\"Main St 1\":;;Main St 1;Town;;;")]
+    [InlineData("ADR;TYPE=\"work,pref\";LABEL=\"Main St 1\":;;Main St 1;Town;;;")]
+    public void The_label_of_an_address_comes_back(string line)
+    {
+        string first = Export(Contact(("3001", "Ann Bo")));
+        Run(first, "UPDATE properties SET value=$0 WHERE name='_vCard'", "BEGIN:VCARD\r\nVERSION:4.0\r\nFN:Ann Bo\r\n" + line + "\r\nEND:VCARD\r\n");
+        string pst = Import(first), book = Export(pst);
+        Assert.Empty(_lost);
+        Assert.Contains("Main St 1", Card(book));
+        Assert.True(Holds(pst, book), Card(book));
+        static string Again(string values) => Regex.Replace(values, "(?m)^(3007|S:Thunderbird: Address details)=.*$", "");     // when it was made, and quotes that say nothing
+        Assert.Equal(Again(Same(pst)), Again(Same(Import(book))));
+    }
+
+    [Fact]
+    public void Another_label_or_address_is_still_found()
+    {
+        const string Line = "ADR;LABEL=\"Main St 1\":;;Main \"A\" 1;Town;;;";
+        static string Form(string value) => ContactAccount.Field(ContactValues.Field + "Address details", value);
+        Assert.Equal(Form(Line), Form(Line.Replace("\"Main St 1\"", "Main St 1")));
+        Assert.All([Line.Replace("St 1\"", "St 2\""), Line.Replace("\"A\"", "A"), Line.Replace("LABEL", "TYPE"), "ADR;LABEL=\"a;b\":;", "ADR;LABEL=\"a,b\":;"], other => Assert.NotEqual(Form(Line), Form(other)));
+        Assert.NotEqual(Form("ADR;LABEL=\"a;TYPE=b\":;"), Form("ADR;LABEL=a;TYPE=b:;"));
+        Assert.NotEqual(Form("NOTE:x;a=\"b\":c"), Form("NOTE:x;a=b:c"));
+    }
+
     [Fact]
     public void An_attached_file_and_a_field_of_Outlook_come_back()
     {

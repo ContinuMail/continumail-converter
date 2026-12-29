@@ -301,6 +301,8 @@ internal sealed class ContactAccount(ContactValues v, ContactItemReader.Tally ta
         string name = UserFieldWriter.NameOf(key[ContactValues.Field.Length..], []).TrimEnd("0123456789".ToCharArray()).TrimEnd();
         // The original line can say which address was the first. That is a value of its own, and in Outlook the user can have changed it since.
         if (name.EndsWith("E-mail details", StringComparison.Ordinal)) value = Regex.Replace(value, @"(?<=^EMAIL(;[^:""]*)?);PREF=[0-9]+(?=[;:])", "", RegexOptions.IgnoreCase | RegexOptions.Multiline);
+        // Quotes around a parameter that does not need them say nothing, and the export writes it without. Those after the colon are a part of the value.
+        if (name.EndsWith(" details", StringComparison.Ordinal)) value = Regex.Replace(value, """(?<=^[^:"\r\n]*(?:"[^"\r\n]*"[^:"\r\n]*)*)(?:(?<=;TYPE)="([^";:\r\n]*)"|="([^";:,\r\n]*)")(?=[;:])""", "=$1$2", RegexOptions.IgnoreCase | RegexOptions.Multiline);
         return name + "=" + Form(value);
     }
 
