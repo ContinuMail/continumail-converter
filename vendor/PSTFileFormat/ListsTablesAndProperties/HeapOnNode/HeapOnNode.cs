@@ -28,6 +28,9 @@ namespace PSTFileFormat
         // A block that is not to be updated can be read again.
         internal const int MostBlocksInMemory = 64;
 
+        /// <summary>ContinuMail addition: whether no block of this heap is read a second time when the file is only read.</summary>
+        internal bool StaysInMemory { get { return m_dataTree.DataBlockCount <= MostBlocksInMemory; } }
+
         // Test-only: number of candidate-block evaluations during allocation (must stay ~O(items)).
         internal long ScanIterationsForTest { get; private set; }
         internal int MostBlocks = ushort.MaxValue + 1;

@@ -4,6 +4,7 @@
 using System;
 using System.IO;
 using System.Linq;
+using System.Reflection;
 using PSTFileFormat;
 using Xunit;
 
@@ -56,5 +57,79 @@ public class ReadOnceTests : IDisposable
         Assert.Equal((0, 0), (mail.RecipientCount, mail.AttachmentCount));
         Assert.Null(mail.GetRecipient(0));
         Assert.True(each == 0, $"{each} bytes for each question");
+    }
+
+    [Theory]
+    [InlineData(3)]      // rows in the heap
+    [InlineData(400)]    // rows in blocks of their own
+    public void The_cells_of_a_row_do_not_copy_the_row_each(int recipients)
+    {
+        RecipientsTable table = Stored(recipients).RecipientsTable;
+        long each = Each(() => { for (int i = 0; i < 10; i++) table.GetInt32Property(1, PropertyID.PidTagRecipientType); }) / 10;
+        foreach (int row in new[] { 0, 1, recipients - 1, 0 })
+        {
+            Assert.Equal($"Person {row}", table.GetStringProperty(row, PropertyID.PidTagDisplayName));
+            Assert.Equal(row + 1, table.GetInt32Property(row, PropertyID.PidTagLtpRowId));
+        }
+        Assert.ThrowsAny<ArgumentException>(() => table.GetInt32Property(recipients, PropertyID.PidTagRecipientType));
+        Assert.Equal(1, table.GetInt32Property(0, PropertyID.PidTagLtpRowId));
+        Assert.True(each < 100, $"{each} bytes for each cell");
+    }
+
+    // Counts how often the place of a block is read.
+    private sealed class Counting(string path) : FileStream(path, FileMode.Open, FileAccess.Read)
+    {
+        public long Place;
+        public int Count;
+        public override int Read(Span<byte> buffer) { byte[] bytes = new byte[buffer.Length]; int n = Read(bytes, 0, bytes.Length); bytes.AsSpan(0, n).CopyTo(buffer); return n; }
+        public override int Read(byte[] buffer, int offset, int count) { if (Position == Place) Count++; return base.Read(buffer, offset, count); }
+    }
+
+    // The check after writing must not read a block less often because a row is kept. A large heap is not kept as a whole.
+    [Fact]
+    public void Keeping_a_row_does_not_save_a_reading_of_its_block()
+    {
+        string Long(int i, char c) => i + new string(c, 1700);
+        PSTFile.CreateEmptyStore(_path);
+        var file = new PSTFile(_path, FileAccess.ReadWrite, WriterCompatibilityMode.Outlook2007RTM);
+        NodeID id;
+        try
+        {
+            file.BeginSavingChanges();
+            Note note = Note.CreateNewNote(file, file.TopOfPersonalFolders.NodeID);
+            note.AddRecipients(Enumerable.Range(0, 40).Select(i => new MessageRecipient(Long(i, 'n'), Long(i, 'a'), false)).ToList());
+            note.SaveChanges();
+            id = note.NodeID;
+            file.EndSavingChanges();
+        }
+        finally { file.CloseFile(); }
+
+        int Readings(bool rowEachTime)
+        {
+            _file = new PSTFile(_path, FileAccess.Read);
+            const BindingFlags hidden = BindingFlags.NonPublic | BindingFlags.Instance;
+            FieldInfo stream = typeof(PSTFile).GetField("m_stream", hidden)!;
+            ((FileStream)stream.GetValue(_file)!).Dispose();
+            var counting = new Counting(_path);
+            stream.SetValue(_file, counting);
+            RecipientsTable table = _file.GetMessage(id).RecipientsTable;
+            var heap = (HeapOnNode)typeof(TableContext).GetField("m_heap", hidden)!.GetValue(table)!;
+            HeapOrNodeID rows = ((TableContextInfo)typeof(TableContext).GetField("m_tcInfo", hidden)!.GetValue(table)!).hnidRows;
+            Assert.False(heap.StaysInMemory, "the heap is too small for this test");
+            Assert.True(rows.IsHeapID, "the rows are not in the heap");
+            counting.Place = (long)_file.FindBlockEntryByBlockID(((XBlock)heap.DataTree.RootBlock).rgbid[rows.HeapID.hidBlockIndex].LookupValue).BREF.ib;
+            for (int again = 0; again < 3; again++)
+                for (int row = 0; row < 40; row++)
+                    foreach (PropertyID text in new[] { PropertyID.PidTagDisplayName, PropertyID.PidTagEmailAddress, PropertyID.PidTagRecipientDisplayName })
+                    {
+                        if (rowEachTime) table.GetRowBytes(row);
+                        Assert.NotNull(table.GetStringProperty(row, text));
+                    }
+            _file.CloseFile();
+            return counting.Count;
+        }
+        int before = Readings(true);
+        Assert.True(before > 1, "the block of the rows was read only once");
+        Assert.Equal(before, Readings(false));
     }
 }

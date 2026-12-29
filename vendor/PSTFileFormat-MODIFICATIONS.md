@@ -498,5 +498,7 @@ authoritative description of the local PSTFileFormat modifications.
     Guarded by `tests/Mail2Pst.Core.Tests/Vendor/SubnodeLookupTests.cs`.
 - `Messaging/Messages/MessageObject.cs` (`AttachmentTable`, `RecipientsTable`): in a file that is only read, an item without such a table is not
     asked for it again. Guarded by `tests/Mail2Pst.Core.Tests/Vendor/ReadOnceTests.cs`.
+- `ListsTablesAndProperties/Tables/TableContext.cs` (`GetRowToRead`): in a file that is only read, the cells of a row come from one copy of it.
+    Guarded by `tests/Mail2Pst.Core.Tests/Vendor/ReadOnceTests.cs`.
 
 See the project git history (`git log -- vendor/PSTFileFormat`) for the full diffs.

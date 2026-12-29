@@ -41,6 +41,8 @@ namespace PSTFileFormat
         // ContinuMail addition: the last block of rows of a file that is only read.
         private int m_lastRowsIndex = -1;
         private byte[] m_lastRows;
+        private int m_lastRowIndex = -1;    // and the last row
+        private byte[] m_lastRow;
 
         public TableContext(HeapOnNode heap, SubnodeBTree subnodeBTree)
         {
@@ -505,7 +507,7 @@ namespace PSTFileFormat
         public byte[] GetInternalCellBytes(int rowIndex, int columnIndex)
         {
             TableColumnDescriptor columnDescriptor = m_tcInfo.rgTCOLDESC[columnIndex];
-            byte[] rowBytes = GetRowForCell(rowIndex);
+            byte[] rowBytes = GetRowToRead(rowIndex);
             bool inUse = IsCellInUse(columnDescriptor, rowBytes);
             if (!inUse)
             {
@@ -519,6 +521,22 @@ namespace PSTFileFormat
                 Array.Copy(rowBytes, cellOffset, cellBytes, 0, cellBytes.Length);
                 return cellBytes;
             }
+        }
+
+        // ContinuMail addition: a file that is only read gives one copy of a row for all of its cells.
+        private byte[] GetRowToRead(int rowIndex)
+        {
+            // Rows in a heap that is not kept as a whole are asked for each time as before, so their block is not read less often.
+            if (File.BaseStream.CanWrite || (m_tcInfo.hnidRows.IsHeapID && !m_heap.StaysInMemory))
+            {
+                return GetRowForCell(rowIndex);
+            }
+            if (rowIndex != m_lastRowIndex || rowIndex < 0)
+            {
+                m_lastRow = GetRowBytes(rowIndex);
+                m_lastRowIndex = rowIndex;
+            }
+            return m_lastRow;
         }
 
         // ContinuMail addition: the open row itself. A new row has about 50 cells, and each took two or three copies of the row.
