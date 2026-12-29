@@ -16,6 +16,8 @@
     <!-- Keep MimeKit's transitive Microsoft.Bcl.Cryptography on the patched line. -->
     <PackageReference Include="System.Security.Cryptography.Pkcs" Version="10.0.16" />
     <PackageReference Include="Ical.Net" Version="5.2.4" />
+    <!-- Ical.Net asks for an older one, and the time zones of the world are inside it. -->
+    <PackageReference Include="NodaTime" Version="3.3.9" />
     <PackageReference Include="MimeKit" Version="5.0.0" />
   </ItemGroup>
   <ItemGroup>

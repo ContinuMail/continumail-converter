@@ -144,7 +144,7 @@ public class CalendarLimitsTests
     }
 
     [Theory]
-    [InlineData("Africa/Casablanca", "RRULE:FREQ=WEEKLY", true)]
+    [InlineData("Asia/Gaza", "RRULE:FREQ=WEEKLY", true)]      // the clock changes four times in some later years, which Windows cannot say
     [InlineData("Africa/Casablanca", "RRULE:FREQ=DAILY;UNTIL=20190101T000000Z", true)]      // more than a hundred
     [InlineData("Europe/Copenhagen", "RRULE:FREQ=WEEKLY", false)]
     [InlineData("America/New_York", "RRULE:FREQ=WEEKLY", false)]
@@ -155,14 +155,25 @@ public class CalendarLimitsTests
         Assert.Empty(r.Missing);
     }
 
-    /// <summary>One date for each would fill the calendar, and only the first hundred would be right. A forecast can be wrong itself.</summary>
-    [Theory]
-    [InlineData(2017, "RRULE:FREQ=DAILY;UNTIL=20190101T000000Z")]      // more than a hundred
-    [InlineData(2031, "RRULE:FREQ=WEEKLY;COUNT=52")]                    // later than the edition of the zone table
-    public void Dates_that_are_only_reported_stay_in_the_series(int year, string rule)
+    /// <summary>Morocco changed its clocks for the last time in September 2026. From June on Windows has the same times, so nothing is left to say. A Windows without that update has others, and then it is said.</summary>
+    [Fact]
+    public void A_series_over_the_last_change_of_the_clock_has_every_date_at_its_time_or_says_so()
     {
         if (!OperatingSystem.IsWindows()) return;
-        Result r = Map(Row(Utc(year, 1, 6, 10), "Africa/Casablanca", rule));
+        Result r = Map(Row(Utc(2026, 6, 1, 9), "Africa/Casablanca", "RRULE:FREQ=WEEKLY"));
+        Assert.Empty(r.Missing);
+        bool known = TimeZoneInfo.FindSystemTimeZoneById("Morocco Standard Time").GetUtcOffset(Utc(2027, 6, 3, 12)) == TimeSpan.Zero;
+        Assert.Equal(!known, r.Codes.Contains("series-zone-differs"));
+    }
+
+    /// <summary>One date for each would fill the calendar, and only the first hundred would be right. A forecast can be wrong itself.</summary>
+    [Theory]
+    [InlineData("Africa/Casablanca", 2017, "RRULE:FREQ=DAILY;UNTIL=20190101T000000Z")]      // more than a hundred
+    [InlineData("Asia/Gaza", 2040, "RRULE:FREQ=WEEKLY;COUNT=52")]                    // later than the edition of the zone table
+    public void Dates_that_are_only_reported_stay_in_the_series(string zone, int year, string rule)
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        Result r = Map(Row(Utc(year, 1, 6, 10), zone, rule));
         Assert.Contains("series-zone-differs", r.Codes);
         Assert.Empty(Assert.Single(r.Items).DeletedOccurrences);
         Assert.Empty(r.Missing);

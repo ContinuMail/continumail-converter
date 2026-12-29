@@ -37,6 +37,18 @@ public class IcsCalendarReaderTests
         Assert.Empty(calendar.TodoGroups);
     }
 
+    /// <summary>Morocco keeps the time of London in winter all year from 20 September 2026, and Cuba did not turn its clocks back that autumn. Zone data that is older puts such an event one hour wrong.</summary>
+    [Theory]
+    [InlineData("Africa/Casablanca", 2026, 6, 3, 13)]      // before the change
+    [InlineData("Africa/Casablanca", 2026, 11, 3, 14)]
+    [InlineData("Africa/Casablanca", 2027, 6, 3, 14)]
+    [InlineData("America/Havana", 2026, 6, 3, 18)]
+    [InlineData("America/Havana", 2026, 12, 2, 18)]
+    [InlineData("America/Havana", 2027, 2, 10, 18)]
+    [InlineData("Europe/Copenhagen", 2026, 12, 2, 13)]
+    public void AnEventAfterACountryChangedItsClocks_HasTheRightHour(string zone, int year, int month, int day, int utc) =>
+        Assert.Equal(Micros(year, month, day, utc), One($"DTSTART;TZID={zone}:{year}{month:00}{day:00}T140000\nDURATION:PT1H").EventStart);
+
     [Theory]
     [InlineData("DTSTART:20270310T090000Z\nDTEND:20270310T100000Z", 9, "UTC", 10)]
     [InlineData("DTSTART;TZID=Europe/Oslo:20270310T090000\nDTEND;TZID=Europe/Oslo:20270310T100000", 8, "Europe/Oslo", 9)]

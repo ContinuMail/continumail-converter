@@ -112,7 +112,7 @@ Ical.Net (5.2.4)
   Used to parse Thunderbird calendar iCal fragments (recurrence/attendees/alarms/attachments).
 
   Transitive dependencies (verified via `dotnet list ... --include-transitive`):
-  NodaTime (3.2.2) — Copyright (c) The Noda Time Authors — Apache License 2.0
+  NodaTime (3.3.9) — Copyright (c) The Noda Time Authors — Apache License 2.0
   License text: https://www.apache.org/licenses/LICENSE-2.0
 -------------------------------------------------------------------------------
 

@@ -16,7 +16,7 @@ Microsoft.Data.Sqlite 10.0.15: MIT; © Microsoft Corporation. All rights reserve
 MimeKit.Core 5.0.0: MIT; .NET Foundation and Contributors
 MimeKit.Cryptography 5.0.0: MIT; .NET Foundation and Contributors
 MimeKit 5.0.0: MIT; .NET Foundation and Contributors
-NodaTime 3.2.2: Apache-2.0; Jon Skeet
+NodaTime 3.3.9: Apache-2.0; Jon Skeet
 SQLite 3.53.4: LICENSE.txt; Copyright 2014-2026 SourceGear, LLC [4]
 SQLitePCLRaw.bundle_e_sqlite3 3.0.5: Apache-2.0; Copyright 2014-2026 SourceGear, LLC
 SQLitePCLRaw.config.e_sqlite3 3.0.5: Apache-2.0; Copyright 2014-2026 SourceGear, LLC
