@@ -192,6 +192,7 @@ const ISSUES: Record<string, string> = {
   "calendar-hour-wrong": "Within the hour that comes twice when summer ends. Thunderbird shows the start or the end an hour wrong",
   "calendar-hour-later": "Later dates near a clock change. Thunderbird can be an hour off on those dates",
   "calendar-task-time-omitted": "Time of the day of a task that was changed in Outlook was left out, because it is not certain. Its days are there",
+  "calendar-task-time-local": "Copied task no longer says its time zone. It has the hour that Outlook shows, as the time of this computer",
   "calendar-task-time-unclear": "Time of a task was left out, because the clock shows it twice on that day and the PST does not say which one it is. The day is there",
   "calendar-reminder-twice": "Reminder of a repeated task is in the hour that the clock shows twice. Thunderbird can remind an hour earlier or later on that date",
   "calendar-series-unreadable": "Only the first date of a series was exported, because its repeat pattern is damaged or unknown",

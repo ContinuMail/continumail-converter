@@ -432,6 +432,49 @@ public class TasksTests
         for (int hour = 8; hour < 12; hour++) Assert.Equal(CalendarLoop.Taken(OneIsDone(hour, start, due)), CalendarLoop.Taken(CalendarLoop.Run(OneIsDone(hour, start, due)).Text));
     }
 
+    private static void WithoutMark(PSTFile file, PSTFolder folder)
+    {
+        for (int i = 0; i < folder.MessageCount; i++)
+        {
+            MessageObject n = folder.GetMessage(i);
+            n.PC.RemoveProperty((PropertyID)PropertyNameToIDMap.ResolveStringNamedProperty(file, 2, Mail2Pst.Core.Writing.ItemMark.PropertyName)!.Value);
+            n.SaveChanges();
+        }
+    }
+
+    /// <summary>Outlook leaves out the mark of the import when a task is copied by itself. The fields still say the time, on the clock of the computer that made the PST.</summary>
+    [Theory]
+    [InlineData("DTSTART:20270310T090000\nDUE:20270311T143000\n", "DTSTART:20270310T090000", "DUE:20270311T143000", false)]
+    [InlineData("DUE:20270311T143015\n", "", "DUE:20270311T143015", false)]
+    [InlineData("DTSTART:20270310T090000\nDUE:20270310T093000\nRRULE:FREQ=WEEKLY;COUNT=3\n", "DTSTART:20270310T090000", "DUE:20270310T093000", false)]
+    [InlineData("DUE;VALUE=DATE:20270311\n", "", "DUE;VALUE=DATE:20270311", false)]
+    [InlineData("DTSTART;TZID=Europe/Copenhagen:20270310T090000\nDUE;TZID=Europe/Copenhagen:20270311T143000\n", "DTSTART:20270310T090000", "DUE:20270311T143000", true)]
+    public void ATaskCopiedAloneHasTheTimeOfItsFields(string times, string start, string due, bool said)
+    {
+        if (said && !ClockOfCopenhagen) return;
+        var back = CalendarLoop.Run("BEGIN:VTODO\nUID:x\nSUMMARY:Call\n" + times + "END:VTODO\n", edit: WithoutMark);
+        Ics task = Assert.Single(back.Events);
+        Assert.Equal((start, due), (Line(task, "DTSTART"), Line(task, "DUE")));
+        Assert.DoesNotContain("calendar-task-time-omitted", back.Codes);
+        Assert.Equal(said, back.Codes.Contains("calendar-task-time-local"));
+    }
+
+    /// <summary>The user gave the copy another day. The field has the old one, so its time is not certain.</summary>
+    [Fact]
+    public void ATaskCopiedAloneAndMovedHasOnlyTheDay()
+    {
+        var back = CalendarLoop.Run("BEGIN:VTODO\nUID:x\nSUMMARY:Call\nDUE:20270311T143000\nEND:VTODO\n", edit: (file, folder) =>
+        {
+            WithoutMark(file, folder);
+            MessageObject n = folder.GetMessage(0);
+            foreach (int id in new[] { 0x8105 }) n.PC.SetDateTimeProperty(file.NameToIDMap.ObtainIDFromName(new PropertyName((PropertyLongID)id, PropertySetGuid.PSETID_Task)), new DateTime(2027, 3, 12, 0, 0, 0, DateTimeKind.Utc));
+            n.PC.SetDateTimeProperty(file.NameToIDMap.ObtainIDFromName(new PropertyName((PropertyLongID)0x8517, PropertySetGuid.PSETID_Common)), new DateTime(2027, 3, 12, 0, 0, 0, DateTimeKind.Utc));
+            n.SaveChanges();
+        });
+        Assert.Equal("DUE;VALUE=DATE:20270312", Line(Assert.Single(back.Events), "DUE"));
+        Assert.Contains("calendar-task-time-omitted", back.Codes);
+    }
+
     /// <summary>The mark of an older build does not have the moment. When the clock here fits two, only the day is certain.</summary>
     [Fact]
     public void WithoutTheMomentTheHourIsNotGuessed()

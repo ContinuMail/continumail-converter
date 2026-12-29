@@ -499,7 +499,7 @@ internal static partial class CalendarReadback
         // The mark of a task of another zone has the first date of all, and the task can stand on a later one.
         bool other = mark?.Days is not null;
         var from = Time(mark?.At, mark?.Start, "Start time", mark?.Zone, start); var until = Time(mark?.AtDue, mark?.Due, "Due time", mark?.EndZone, due);
-        if (here is null || start is not null && from is null || due is not null && until is null) return (_, _) => 0;
+        if (here is null && mark is not null || start is not null && from is null || due is not null && until is null) return (_, _) => 0;
         return (days, moved) =>
         {
             int by = days;
@@ -515,7 +515,10 @@ internal static partial class CalendarReadback
         // A time in UTC with its zone, or one on every clock.
         (DateTime At, ItemZone? Zone)? Time(string? at, string? whole, string name, string? of, DateTime? day)
         {
-            if (day is not { } d || here is null) return null;
+            if (day is not { } d) return null;
+            // A copy without the mark: the hour of the field, on every clock.
+            if (mark is null) return DateTime.TryParseExact(field(name), ["yyyy-MM-dd HH:mm", "yyyy-MM-dd HH:mm:ss"], CultureInfo.InvariantCulture, DateTimeStyles.None, out DateTime plain) && plain.Date == d ? (plain, null) : null;
+            if (here is null) return null;
             foreach (string? said in new[] { at, whole })
                 if (said is { Length: > 8 } && (FollowUpCalendar.TimeOf(said) is { } utc ? (utc, TaskItemReader.ZoneNamed(of, utc) ?? ItemZone.Fixed(TimeSpan.Zero)) : ((DateTime, ItemZone?)?)null) is { } exact && (other || here.Clock(exact.Item1).Date == d)) return exact;
             string[] forms = ["yyyy-MM-dd HH:mm", "yyyy-MM-dd HH:mm:ss", "yyyyMMdd'T'HHmmss"];

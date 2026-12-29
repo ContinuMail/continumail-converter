@@ -287,10 +287,11 @@ public class TaskOfAnotherZoneBackTests
             if (value is int number) item.PC.SetInt32Property(key, number); else if (value is bool flag) item.PC.SetBooleanProperty(key, flag); else item.PC.SetStringProperty(key, (string)value);
             item.SaveChanges();
         });
-        // No plain tick: the items are two tasks, the value of the user is in the file, and the report says that a time of the day is not.
+        // No plain tick: the items are two tasks, the value of the user is in the file. The copy has no mark, so its hour is the one of the field, without a zone, and the report says so.
         Assert.Equal(2, back.Events.Count);
         Assert.DoesNotContain(back.Events, e => e.Canon().Contains("RECURRENCE-ID"));
-        Assert.Contains("calendar-task-time-omitted", back.Codes);
+        Assert.All(back.Events, e => Assert.EndsWith("T090000", e.First("DTSTART") ?? e.First("DUE")));
+        Assert.Equal(["calendar-task-time-local"], back.Codes.Where(c => c.StartsWith("calendar-task-time")));
         // Outlook has no place to type the others, and the export has none for them in any task.
         if (shown) Assert.Contains(back.Events, e => e.Canon().Contains($"/{id:X4}/"));
     }

@@ -353,7 +353,7 @@ internal static class ItemIssues
     internal static IssueOrigin OriginOf(string code) => code switch
     {
         "calendar-item-damaged" or "calendar-item-without-start" or "calendar-item-times-wrong" or "calendar-item-incomplete" or "calendar-people-damaged" => IssueOrigin.Source,
-        "calendar-day-derived" or "calendar-id-repeated" or "calendar-value-internal" or SafeTimes.Without => IssueOrigin.Notice,
+        "calendar-day-derived" or "calendar-id-repeated" or "calendar-value-internal" or "calendar-task-time-local" or SafeTimes.Without => IssueOrigin.Notice,
         "calendar-value-kept" or "calendar-attachment-inside" or "calendar-picture-hidden" => IssueOrigin.Destination,
         _ => IssueOrigin.Converter,
     };
@@ -379,6 +379,7 @@ internal static class ItemIssues
             "calendar-reminder-clock" => $"{items}: the clock changes shortly before more dates of the series than can be written one by one. On the other ones Thunderbird reminds an hour earlier or later than Outlook.",
             "calendar-reminder-twice" => $"{items} with a reminder in the hour that the clock shows twice when summer ends. Thunderbird can remind an hour earlier or later than Outlook on that date.",
             "calendar-task-time-omitted" => $"{items}: the time of the day of a task that was changed in Outlook is not certain and not in the file. The file has its days.",
+            "calendar-task-time-local" => $"{items}: a copied task no longer says its time zone. The file has the hour that Outlook shows in a field, as the time of this computer.",
             "calendar-task-time-unclear" => $"{items}: the clock of the computer shows the time of the task twice on that day, and the PST does not say which one it is. The file has only the day.",
             SafeTimes.Without => $"{items} near a clock change without a time zone, because Thunderbird would show the time an hour wrong. It is right while this computer keeps its time zone.",
             SafeTimes.Wrong => $"{items} within the hour that comes twice when summer ends. Thunderbird shows the start or the end an hour wrong.",

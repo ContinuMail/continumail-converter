@@ -141,12 +141,13 @@ internal sealed partial class TaskItemReader(ItemContext context) : ItemReader(c
                 to.Losses.Count("calendar-task-time-omitted");
             return;
         }
+        if (to.Mark is null && new[] { (from, "Start time zone"), (until, "Due time zone") }.Any(t => t.Item1 is not null && kept.See(t.Item2) is not [{ Value: "floating" }, ..])) to.Losses.Count("calendar-task-time-local");
         kept.Take(kept.See("Start time")); kept.Take(kept.See("Due time"));
         // The line of the time says the zone. Another one was written by somebody, and stays.
-        if (from is not null) TakeZone("Start time zone", to.Mark!.Zone);
-        if (until is not null) TakeZone("Due time zone", to.Mark!.EndZone);
-        if (from is not null) (to.Start, to.Clock) = Read(from, to.Mark!.Zone);
-        if (until is not null) (to.End, to.EndClock) = Read(until, to.Mark!.EndZone);
+        if (from is not null) TakeZone("Start time zone", to.Mark?.Zone);
+        if (until is not null) TakeZone("Due time zone", to.Mark?.EndZone);
+        if (from is not null) (to.Start, to.Clock) = Read(from, to.Mark?.Zone);
+        if (until is not null) (to.End, to.EndClock) = Read(until, to.Mark?.EndZone);
         if (from is null) to.Clock = to.EndClock;
         (to.StartText, to.EndText) = (from is null ? null : LineOf(to.Clock, from), until is null ? null : LineOf(to.EndClock, until));
 
@@ -166,10 +167,12 @@ internal sealed partial class TaskItemReader(ItemContext context) : ItemReader(c
         string? Exact(string? said, string? at, string field, string? zone, DateTime? day)
         {
             if (day is not { } d) return null;
+            // Outlook leaves out the mark when it copies one task. Its time is in the field that everybody can see, on the clock of the computer that made it, and nothing says which one that was.
+            if (to.Mark is null) return ClockOf(kept.See(field)) is { } plain && plain.Date == d && (series is null || !HasZone(field)) ? CalendarText.Clock(plain) : null;
             if (said is not null && (whole || DayHere(said) == d)) return said;
             if (!to.Same && OnNewDay(at ?? said, field, zone, d) is { } same) return same;
             // One of several items of a repeated task. Its time is only in the field, on the clock of the computer.
-            if (said is not null && !to.Same || here is null || kept.See(field) is not [var text, ..] || !DateTime.TryParseExact(text.Value, ["yyyy-MM-dd HH:mm", "yyyy-MM-dd HH:mm:ss"], CultureInfo.InvariantCulture, DateTimeStyles.None, out DateTime clock) || clock.Date != d) return null;
+            if (said is not null && !to.Same || here is null || ClockOf(kept.See(field)) is not { } clock || clock.Date != d) return null;
             if (TimeZoneResolver.Resolve(zone).IsFloating) return CalendarText.Clock(clock);
             if (at is not null && FollowUpCalendar.TimeOf(at) is { } moment && here.Clock(moment) == clock) return at;
             // The mark of an older build has no moment, and the clock can have shown this time twice.
@@ -190,6 +193,8 @@ internal sealed partial class TaskItemReader(ItemContext context) : ItemReader(c
             DateTime[] fit = new[] { day.AddDays(-1), day, day.AddDays(1) }.Select(d => d + time).Where(c => !own.IsTwice(c) && own.Clock(own.Utc(c)) == c && here.Clock(own.Utc(c)).Date == day).ToArray();
             return fit is [var one] ? CalendarText.Utc(own.Utc(one)) : null;
         }
+        static DateTime? ClockOf(IReadOnlyList<KeptFields.Field> found) => found is [var text, ..] && DateTime.TryParseExact(text.Value, ["yyyy-MM-dd HH:mm", "yyyy-MM-dd HH:mm:ss"], CultureInfo.InvariantCulture, DateTimeStyles.None, out DateTime clock) ? clock : null;
+        bool HasZone(string field) => kept.See(field + " zone") is [var zone, ..] && zone.Value != "floating";
         DateTime? DayHere(string said) => FollowUpCalendar.TimeOf(said) is { } utc ? here?.Clock(utc).Date : DateTime.TryParseExact(said, ["yyyyMMdd", "yyyyMMdd'T'HHmmss"], CultureInfo.InvariantCulture, DateTimeStyles.None, out DateTime clock) ? clock.Date : null;
 
         (DateTime, ItemClock) Read(string said, string? name)
