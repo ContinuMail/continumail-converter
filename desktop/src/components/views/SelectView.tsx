@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { folderLabel } from "@/lib/folderLabel";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { FileText, FolderOpen, Save, Search, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
@@ -11,7 +11,7 @@ import { visibleProfiles, hiddenNote, sharedAddressNote, profileAccountLabels, p
 import { splitPath } from "@/lib/convert";
 import { formatBytes } from "@/lib/format";
 import { canScan } from "@/lib/outputTarget";
-import { fileTabClickMode, isFilesTabMode, isProfileTabMode } from "@/lib/inputMode";
+import { fileTabClickMode, isFilesTabMode, isProfileTabMode, searchesByItself } from "@/lib/inputMode";
 import type { InputMode } from "@/lib/inputMode";
 import type { DiscoverResult, FileStat, ProfileEntry, OutputTarget } from "@/lib/types";
 
@@ -62,6 +62,11 @@ export function SelectView({
       setScan({ k: "error" });
     }
   }
+
+  useEffect(() => {
+    if (searchesByItself(inputMode, scan.k !== "idle", foundProfiles.length)) void runScan();
+    // Only when the screen opens or the tab changes. After that the button does it.
+  }, [inputMode]);
 
   async function addFiles(paths: string[]) {
     if (paths.length === 0) return;
@@ -165,7 +170,7 @@ export function SelectView({
             if (vis.length === 0) {
               return (
                 <p className="mb-3 text-sm text-muted-foreground">
-                  No Thunderbird profiles with mail found — use Browse manually… to point at a profile or folder.
+                  No Thunderbird mail was found on this computer. Is it in a backup or on another drive? Choose “Browse manually…”. Single mail files go under “.mbox files”.
                 </p>
               );
             }

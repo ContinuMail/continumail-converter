@@ -20,3 +20,8 @@ export function isFilesTabMode(mode: InputMode): boolean {
 export function fileTabClickMode(mode: InputMode): InputMode {
   return mode === "profile" ? "files" : mode;
 }
+
+/** Most people come for the mail of Thunderbird, so its profiles are looked up without a click. Not when a list is there already. */
+export function searchesByItself(mode: InputMode, searched: boolean, found: number): boolean {
+  return isProfileTabMode(mode) && !searched && found === 0;
+}

@@ -104,7 +104,7 @@ export function initialState(): PreConvertState {
     scanFileCount: 0,
     sortBy: "messages",
     sortDir: "desc",
-    inputMode: "files",
+    inputMode: "profile",
     profileRoot: null,
     folderTreeDiscovery: null,
     folderTreeDiscovering: false,
