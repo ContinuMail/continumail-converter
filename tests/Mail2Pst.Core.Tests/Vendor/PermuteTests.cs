@@ -36,4 +36,22 @@ public class PermuteTests
             }
         }
     }
+
+    [Theory]
+    [InlineData(bCryptMethodName.NDB_CRYPT_NONE)]
+    [InlineData(bCryptMethodName.NDB_CRYPT_PERMUTE)]
+    [InlineData(bCryptMethodName.NDB_CRYPT_CYCLIC)]
+    public void A_block_is_written_with_its_data_coded_and_keeps_its_own(bCryptMethodName method)
+    {
+        foreach (int length in new[] { 0, 1, 7, 8, 47, 48, 49, 5000, DataBlock.MaximumDataLength })
+        {
+            byte[] data = Enumerable.Range(0, length).Select(i => (byte)(i * 37 + length)).ToArray(), was = [.. data];
+            var block = new DataBlock(method) { Data = data, BlockID = new BlockID(4712) };
+            byte[] bytes = block.GetBytes(64 * 300);
+            Assert.Equal(was, data);
+            Assert.Equal(block.GetEncodedData(), bytes[..length]);
+            Assert.All(bytes[length..^16], b => Assert.Equal(0, b));
+            Assert.Equal(was, new DataBlock(bytes, method).Data);
+        }
+    }
 }

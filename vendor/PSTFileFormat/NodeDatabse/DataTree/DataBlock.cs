@@ -44,6 +44,13 @@ namespace PSTFileFormat
 
         public override void WriteDataBytes(byte[] buffer, ref int offset)
         {
+            // ContinuMail modification: coded straight into the block that is written, without two copies first.
+            if (m_bCryptMethod == bCryptMethodName.NDB_CRYPT_PERMUTE)
+            {
+                PSTEncryptionUtils.CryptPermute(Data, buffer.AsSpan(offset), true);
+                offset += Data.Length;
+                return;
+            }
             byte[] data = GetEncodedData();
             ByteWriter.WriteBytes(buffer, offset, data);
             offset += data.Length;

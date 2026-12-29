@@ -502,5 +502,7 @@ authoritative description of the local PSTFileFormat modifications.
     Guarded by `tests/Mail2Pst.Core.Tests/Vendor/ReadOnceTests.cs`.
 - `ListsTablesAndProperties/PropertyContext/PropertyContext.cs` (`GetRecordByPropertyID`): the ID is compared as a number, without an array for each lookup.
     Guarded by `tests/Mail2Pst.Core.Tests/Vendor/PropertyLeafTests.cs`.
+- `NodeDatabse/DataTree/DataBlock.cs` (`WriteDataBytes`): the data are coded straight into the block that is written. They were copied twice before.
+    Guarded by `tests/Mail2Pst.Core.Tests/Vendor/PermuteTests.cs`.
 
 See the project git history (`git log -- vendor/PSTFileFormat`) for the full diffs.
