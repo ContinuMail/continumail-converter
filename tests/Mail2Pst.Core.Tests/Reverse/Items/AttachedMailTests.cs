@@ -79,12 +79,16 @@ public class AttachedMailTests
         Assert.Contains(back.Issues, i => i.Code == "calendar-attachment-omitted" && i.Text.Contains("a part of an attached email"));
     }
 
-    /// <summary>Its values have no place in a mail.</summary>
-    [Fact]
-    public void Another_kind_of_item_is_still_left_out()
+    /// <summary>The title, the text and the files have a place in a mail, as when the item is attached to a mail. The other values do not, and that is said.</summary>
+    [Theory]
+    [InlineData("IPM.Contact", Event)]
+    [InlineData("IPM.Appointment", Event)]
+    [InlineData("IPM.Task", Task)]
+    public void Another_kind_of_item_has_its_title_and_text(string kind, string source)
     {
-        CalendarLoop.Result back = Run(Event, (_, item) => item.PC.SetStringProperty(PropertyID.PidTagMessageClass, "IPM.Contact"));
-        Assert.Null(LineOf(back));
-        Assert.Equal(["calendar-attachment-omitted"], back.Codes);
+        CalendarLoop.Result back = Run(source, (_, item) => item.PC.SetStringProperty(PropertyID.PidTagMessageClass, kind));
+        MimeMessage mail = MailIn(LineOf(back)!);
+        Assert.Equal(("The plan", "Bring the plan, Zoë."), (mail.Subject, mail.TextBody.Trim()));
+        Assert.Contains(back.Issues, i => i.Code == "calendar-attachment-omitted" && i.Text.Contains("a part of an attached email or item"));
     }
 }

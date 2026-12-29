@@ -9,6 +9,7 @@ using System.Linq;
 using System.Text;
 using Mail2Pst.Core.Reporting;
 using Mail2Pst.Core.Reverse;
+using Mail2Pst.TestSupport;
 using MimeKit;
 using PSTFileFormat;
 using Xunit;
@@ -303,7 +304,7 @@ public sealed class OddAttachmentTests : IDisposable
     public void OleObject_KeepsItsFile(string label, string? wide, string name)
     {
         byte[] data = Encoding.ASCII.GetBytes(string.Concat(Enumerable.Repeat("a note\r\n", 900)));
-        var (report, mail) = Export((file, note) => AttachObject(file, note, CompoundFile.Write(Package, ("\u0001CompObj", [1, 2]), ("\u0001Ole10Native", PackageStream(data, label, wide))), "OLE Package"));
+        var (report, mail) = Export((file, note) => AttachObject(file, note, CompoundFileWriter.Write(Package, ("\u0001CompObj", [1, 2]), ("\u0001Ole10Native", PackageStream(data, label, wide))), "OLE Package"));
         Assert.Empty(Codes(report));
         MimeEntity part = Assert.Single(mail.Attachments);
         Assert.Equal((name, "text/plain"), (part.ContentDisposition.FileName, part.ContentType.MimeType));
@@ -316,7 +317,7 @@ public sealed class OddAttachmentTests : IDisposable
     [InlineData(10)]
     public void OleObject_KeepsItsPicture(int filler)
     {
-        var (report, mail) = Export((file, note) => AttachObject(file, note, CompoundFile.Write(Paint, ("\u0001Ole10Native", Sized([.. Bitmap(), .. new byte[filler]]))), "PBrush"));
+        var (report, mail) = Export((file, note) => AttachObject(file, note, CompoundFileWriter.Write(Paint, ("\u0001Ole10Native", Sized([.. Bitmap(), .. new byte[filler]]))), "PBrush"));
         Assert.Empty(Codes(report));
         MimeEntity part = Assert.Single(mail.Attachments);
         Assert.Equal("image/bmp", part.ContentType.MimeType);
@@ -330,7 +331,7 @@ public sealed class OddAttachmentTests : IDisposable
     public void OleObject_KeepsItsOfficeDocument(string stored, string type)
     {
         byte[] data = WordFile(stored);
-        var (report, mail) = Export((file, note) => AttachObject(file, note, CompoundFile.Write(Word, ("Package", data)), "Document"));
+        var (report, mail) = Export((file, note) => AttachObject(file, note, CompoundFileWriter.Write(Word, ("Package", data)), "Document"));
         Assert.Empty(Codes(report));
         MimeEntity part = Assert.Single(mail.Attachments);
         Assert.Equal(type, part.ContentType.MimeType, true);
@@ -340,14 +341,14 @@ public sealed class OddAttachmentTests : IDisposable
 
     public static TheoryData<string, byte[]> ClosedObjects => new()
     {
-        { "other program", CompoundFile.Write(Guid.NewGuid(), ("\u0001Ole10Native", Sized([1, 2, 3]))) },
-        { "no content", CompoundFile.Write(Package, ("\u0001CompObj", [1])) },
-        { "link", CompoundFile.Write(Package, ("\u0001Ole10Native", PackageStream([1], "a.txt", null, 1))) },
-        { "cut off", CompoundFile.Write(Package, ("\u0001Ole10Native", PackageStream(new byte[900], "a.txt", null)[..400])) },
-        { "no picture", CompoundFile.Write(Paint, ("\u0001Ole10Native", Sized([1, 2, 3]))) },
-        { "cut off picture", CompoundFile.Write(Paint, ("\u0001Ole10Native", Sized(Bitmap()[..4999]))) },
-        { "more than a picture", CompoundFile.Write(Paint, ("\u0001Ole10Native", Sized([.. Bitmap(), 0, 1]))) },
-        { "no zip", CompoundFile.Write(Word, ("Package", [1, 2, 3])) },
+        { "other program", CompoundFileWriter.Write(Guid.NewGuid(), ("\u0001Ole10Native", Sized([1, 2, 3]))) },
+        { "no content", CompoundFileWriter.Write(Package, ("\u0001CompObj", [1])) },
+        { "link", CompoundFileWriter.Write(Package, ("\u0001Ole10Native", PackageStream([1], "a.txt", null, 1))) },
+        { "cut off", CompoundFileWriter.Write(Package, ("\u0001Ole10Native", PackageStream(new byte[900], "a.txt", null)[..400])) },
+        { "no picture", CompoundFileWriter.Write(Paint, ("\u0001Ole10Native", Sized([1, 2, 3]))) },
+        { "cut off picture", CompoundFileWriter.Write(Paint, ("\u0001Ole10Native", Sized(Bitmap()[..4999]))) },
+        { "more than a picture", CompoundFileWriter.Write(Paint, ("\u0001Ole10Native", Sized([.. Bitmap(), 0, 1]))) },
+        { "no zip", CompoundFileWriter.Write(Word, ("Package", [1, 2, 3])) },
     };
 
     /// <summary>The whole object is kept, so nothing is lost. But no mail program opens it.</summary>
@@ -366,7 +367,7 @@ public sealed class OddAttachmentTests : IDisposable
     public static TheoryData<string, byte[]> UnusableObjects => new()
     {
         { "no compound file", [1, 2, 3] },
-        { "half a compound file", CompoundFile.Write(Package, ("\u0001Ole10Native", PackageStream(new byte[9000], "a.txt", null)))[..4096] },
+        { "half a compound file", CompoundFileWriter.Write(Package, ("\u0001Ole10Native", PackageStream(new byte[9000], "a.txt", null)))[..4096] },
     };
 
     [Theory]
@@ -449,84 +450,5 @@ public sealed class OddAttachmentTests : IDisposable
         var (report, mail) = Export((file, note) => AttachMail(file, note, "Offer", _ => { }, pc => pc.SetInt32Property(PropertyID.PidTagMessageFlags, flags)));
         Assert.Empty(Codes(report));
         Assert.Equal(status, Assert.IsType<MessagePart>(Assert.Single(mail.Attachments)).Message.Headers["X-Mozilla-Status"]);
-    }
-}
-
-/// <summary>Writes the small part of [MS-CFB] that an embedded object needs, laid out as Outlook writes it.</summary>
-internal static class CompoundFile
-{
-    private const uint End = 0xFFFFFFFE, Free = 0xFFFFFFFF;
-
-    public static byte[] Write(Guid program, params (string Name, byte[] Data)[] streams)
-    {
-        var small = new MemoryStream();
-        var smallTable = new List<uint>();
-        var body = new List<byte[]>();
-        var table = new List<uint>();
-        uint Add(byte[] data)
-        {
-            if (data.Length == 0) return End;
-            uint first = (uint)body.Count;
-            for (int at = 0; at < data.Length; at += 512)
-            {
-                var sector = new byte[512];
-                data.AsSpan(at, Math.Min(512, data.Length - at)).CopyTo(sector);
-                body.Add(sector);
-                table.Add(at + 512 < data.Length ? (uint)body.Count : End);
-            }
-            return first;
-        }
-        var starts = new List<uint>();
-        foreach (var (_, data) in streams)
-        {
-            if (data.Length >= 4096) { starts.Add(Add(data)); continue; }
-            starts.Add(data.Length == 0 ? End : (uint)smallTable.Count);
-            for (int at = 0; at < data.Length; at += 64)
-            {
-                var piece = new byte[64];
-                data.AsSpan(at, Math.Min(64, data.Length - at)).CopyTo(piece);
-                small.Write(piece);
-                smallTable.Add(at + 64 < data.Length ? (uint)smallTable.Count + 1 : End);
-            }
-        }
-        uint smallStart = Add(small.ToArray());
-        uint smallTableStart = Add(Pad(smallTable));
-        var folder = new MemoryStream();
-        Entry("Root Entry", 5, streams.Length > 0 ? 1 : Free, Free, program, smallStart, small.Length);
-        for (int i = 0; i < streams.Length; i++)
-            Entry(streams[i].Name, 2, Free, i + 1 < streams.Length ? (uint)i + 2 : Free, Guid.Empty, starts[i], streams[i].Data.Length);
-        while (folder.Length % 512 != 0) folder.Write(new byte[128]);
-        uint folderStart = Add(folder.ToArray());
-        uint tableStart = (uint)body.Count;
-        table.Add(0xFFFFFFFD);
-        body.Add(Pad(table));
-        Assert.Equal(512, body[^1].Length);
-
-        var header = new byte[512];
-        new byte[] { 0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1 }.CopyTo(header, 0);
-        void Put(int at, uint value) => BitConverter.GetBytes(value).CopyTo(header, at);
-        Put(24, 0x0003003E); Put(28, 0x0009FFFE); header[32] = 6;
-        Put(44, 1); Put(48, folderStart); Put(56, 4096); Put(60, smallTableStart); Put(64, smallTable.Count > 0 ? 1u : 0); Put(68, End);
-        for (int at = 76; at < 512; at += 4) Put(at, Free);
-        Put(76, tableStart);
-        return [.. header, .. body.SelectMany(b => b)];
-
-        static byte[] Pad(List<uint> list)
-        {
-            if (list.Count == 0) return [];
-            while (list.Count % 128 != 0) list.Add(Free);
-            return list.SelectMany(BitConverter.GetBytes).ToArray();
-        }
-        void Entry(string name, byte type, uint child, uint right, Guid id, uint start, long size)
-        {
-            var e = new byte[128];
-            Encoding.Unicode.GetBytes(name).CopyTo(e, 0);
-            BitConverter.GetBytes((short)(2 * name.Length + 2)).CopyTo(e, 64);
-            e[66] = type; e[67] = 1;
-            BitConverter.GetBytes(Free).CopyTo(e, 68); BitConverter.GetBytes(right).CopyTo(e, 72); BitConverter.GetBytes(child).CopyTo(e, 76);
-            id.ToByteArray().CopyTo(e, 80);
-            BitConverter.GetBytes(start).CopyTo(e, 116); BitConverter.GetBytes(size).CopyTo(e, 120);
-            folder.Write(e);
-        }
     }
 }

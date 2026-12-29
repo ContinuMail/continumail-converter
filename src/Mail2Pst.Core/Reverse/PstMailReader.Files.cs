@@ -165,12 +165,11 @@ public static partial class PstMailReader
     [System.Text.RegularExpressions.GeneratedRegex(@"\s\(\d+([.,]\d+)?\s?(bytes?|[KMG]?B)\)$", System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant)]
     private static partial System.Text.RegularExpressions.Regex ShownSize();
 
-    /// <summary>A mail attached to an appointment or a task. Null for an item of another kind.</summary>
+    /// <summary>A mail or another item attached to an appointment or a task. Of another item only the title, the text and the files, with a warning.</summary>
     internal static PstAttachment? ReadAttachedMail(MessageObject item, int index, PSTFolder folder, Lazy<DirectoryAddresses> directory, Action<string> onWarning, CancellationToken token)
     {
         if (item.GetAttachmentObject(index).OpenMailNode() is not { } inner) return null;
         StoredText.Prepare(inner, folder);
-        if (Optional(() => inner.MessageClass, "", null) is { Length: > 0 } cls && IsUnsupportedClass(cls, mailFolder: false)) return null;
         NamedProperties names = NamesOf(item.File, directory, onWarning);
         var budget = new ReadBudget(item.File.BaseStream.Length, new ExportTotal(), onWarning, token);
         return ReadAttachment(item, index, "a mail", folder as MailFolder ?? new MailFolder(folder), names, onWarning, budget, 0) is { EmbeddedMessage: not null } mail ? mail : null;

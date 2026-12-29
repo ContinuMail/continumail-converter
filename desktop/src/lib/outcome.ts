@@ -181,6 +181,8 @@ const ISSUES: Record<string, string> = {
   "calendar-parameters-unreadable": "Details of appointments and tasks could not be read",
   "calendar-people-damaged": "List of people in a meeting is damaged. It does not say of everybody whether they have to come",
   "calendar-person-without-address": "Person in a meeting has no internet address",
+  "calendar-object-not-openable": "Object of another program in an appointment or task is kept as a file, but Thunderbird cannot open it",
+  "calendar-workbook-hidden": "Workbook from the text of an appointment or task. If Excel shows nothing, choose View > Unhide",
   "calendar-picture-hidden": "Thunderbird does not show a picture in the text of an appointment or task. The picture and its place are kept",
   "calendar-picture-omitted": "Picture in the text of an appointment or task is missing",
   "calendar-properties-unreadable": "Details of appointments and tasks could not be read",

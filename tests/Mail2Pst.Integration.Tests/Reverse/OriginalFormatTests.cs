@@ -10,6 +10,7 @@ using Mail2Pst.Core.Parsing;
 using Mail2Pst.Core.Reporting;
 using Mail2Pst.Core.Reverse;
 using Mail2Pst.Core.Writing;
+using Mail2Pst.TestSupport;
 using Microsoft.Data.Sqlite;
 using MimeKit;
 using PSTFileFormat;
@@ -176,9 +177,9 @@ public sealed class OriginalFormatTests : IDisposable
     [Fact]
     public void Objects_ComeBackWhole()
     {
-        byte[] paint = CompoundFile.Write(OddAttachmentTests.Paint, ("\u0001Ole10Native", OddAttachmentTests.Sized(OddAttachmentTests.Bitmap())), ("\u0002OlePres000", Presentation(Drawing(1), 1, 1058, 529)));
-        byte[] package = CompoundFile.Write(OddAttachmentTests.Package, ("\u0001Ole10Native", OddAttachmentTests.PackageStream([5, 6], "n.txt", "n.txt")), ("\u0002OlePres000", Presentation(Drawing(1), 4, 1000, 900)));
-        byte[] chart = CompoundFile.Write(new Guid("00020803-0000-0000-C000-000000000046"), ("Workbook", new byte[900]));
+        byte[] paint = CompoundFileWriter.Write(OddAttachmentTests.Paint, ("\u0001Ole10Native", OddAttachmentTests.Sized(OddAttachmentTests.Bitmap())), ("\u0002OlePres000", Presentation(Drawing(1), 1, 1058, 529)));
+        byte[] package = CompoundFileWriter.Write(OddAttachmentTests.Package, ("\u0001Ole10Native", OddAttachmentTests.PackageStream([5, 6], "n.txt", "n.txt")), ("\u0002OlePres000", Presentation(Drawing(1), 4, 1000, 900)));
+        byte[] chart = CompoundFileWriter.Write(new Guid("00020803-0000-0000-C000-000000000046"), ("Workbook", new byte[900]));
         var (pst, codes) = Import(Export((file, note) =>
         {
             note.PC.SetBytesProperty(PropertyID.PidTagRtfCompressed, Rtf("x " + Place + Place + Place));
@@ -320,8 +321,8 @@ public sealed class OriginalFormatTests : IDisposable
     public void NamesThatDifferInThePst_AreNoChange(string kind)
     {
         byte[] rtf = Rtf(@"{\b x} " + Place);
-        byte[] chart = CompoundFile.Write(new Guid("00020803-0000-0000-C000-000000000046"), ("Workbook", new byte[900]));
-        byte[] package = CompoundFile.Write(OddAttachmentTests.Package, ("\u0001Ole10Native", OddAttachmentTests.PackageStream([5, 6], "Pr\u00FCfung.txt", null)), ("\u0002OlePres000", Presentation(Drawing(1), 4, 1000, 900)));
+        byte[] chart = CompoundFileWriter.Write(new Guid("00020803-0000-0000-C000-000000000046"), ("Workbook", new byte[900]));
+        byte[] package = CompoundFileWriter.Write(OddAttachmentTests.Package, ("\u0001Ole10Native", OddAttachmentTests.PackageStream([5, 6], "Pr\u00FCfung.txt", null)), ("\u0002OlePres000", Presentation(Drawing(1), 4, 1000, 900)));
         var (pst, codes) = Import(Export((file, note) =>
         {
             note.PC.SetBytesProperty(PropertyID.PidTagRtfCompressed, rtf);
@@ -344,7 +345,7 @@ public sealed class OriginalFormatTests : IDisposable
     [Fact]
     public void RenamedObject_CountsAsItIsNow()
     {
-        byte[] package = CompoundFile.Write(OddAttachmentTests.Package, ("\u0001Ole10Native", OddAttachmentTests.PackageStream([5, 6], "evil.exe", "evil.exe")), ("\u0002OlePres000", Presentation(Drawing(1), 4, 1000, 900)));
+        byte[] package = CompoundFileWriter.Write(OddAttachmentTests.Package, ("\u0001Ole10Native", OddAttachmentTests.PackageStream([5, 6], "evil.exe", "evil.exe")), ("\u0002OlePres000", Presentation(Drawing(1), 4, 1000, 900)));
         string root = Export((file, note) => { note.PC.SetBytesProperty(PropertyID.PidTagHtml, "<p>text</p>"u8.ToArray()); OddAttachmentTests.AttachObject(file, note, package, "OLE Package"); });
         File.WriteAllText(Mbox(root), File.ReadAllText(Mbox(root), Encoding.Latin1).Replace("evil.exe", "report.pdf"), Encoding.Latin1);
         var (pst, codes) = Import(root);
@@ -411,8 +412,8 @@ public sealed class OriginalFormatTests : IDisposable
     [Fact]
     public void ObjectBesideHtml_ComesBackWhole()
     {
-        byte[] chart = CompoundFile.Write(new Guid("00020803-0000-0000-C000-000000000046"), ("Workbook", new byte[900]));
-        byte[] package = CompoundFile.Write(OddAttachmentTests.Package, ("\u0001Ole10Native", OddAttachmentTests.PackageStream([5, 6], "n.txt", "n.txt")));
+        byte[] chart = CompoundFileWriter.Write(new Guid("00020803-0000-0000-C000-000000000046"), ("Workbook", new byte[900]));
+        byte[] package = CompoundFileWriter.Write(OddAttachmentTests.Package, ("\u0001Ole10Native", OddAttachmentTests.PackageStream([5, 6], "n.txt", "n.txt")));
         var (pst, codes) = Import(Export((file, note) =>
         {
             note.PC.SetBytesProperty(PropertyID.PidTagHtml, "<p>text</p>"u8.ToArray());
@@ -607,7 +608,7 @@ public sealed class OriginalFormatTests : IDisposable
         OddAttachmentTests.WriteMail(pst, (file, note) =>
         {
             note.PC.SetBytesProperty(PropertyID.PidTagRtfCompressed, Rtf(@"{\b text}"));
-            OddAttachmentTests.AttachObject(file, note, CompoundFile.Write(new Guid("00020803-0000-0000-C000-000000000046"), ("Workbook", new byte[900])), "Chart");
+            OddAttachmentTests.AttachObject(file, note, CompoundFileWriter.Write(new Guid("00020803-0000-0000-C000-000000000046"), ("Workbook", new byte[900])), "Chart");
         });
         ExportReport report = new PstExportRunner { MostOriginalBytes = 500 }.Run(pst, pst + ".out", false);
         Assert.Equal(["object-not-openable", "original-format-omitted"], report.Issues.Select(i => i.Code).Order());

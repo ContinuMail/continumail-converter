@@ -350,12 +350,20 @@ internal abstract partial class ItemReader(ItemContext context)
             if (method == (int)AttachMethod.EmbeddedMessage)
             {
                 if (AttachedMail.Of(note, i, Context.Folder, Context.Directory, Context.Token) is not { } mail) { to.Losses.Count("calendar-attachment-omitted", "an attached email or item"); continue; }
-                if (!mail.IsWhole) to.Losses.Count("calendar-attachment-omitted", "a part of an attached email");
+                if (!mail.IsWhole) to.Losses.Count("calendar-attachment-omitted", "a part of an attached email or item");
                 if (!CalendarText.IsSound(mail.Name)) to.Losses.Count("calendar-characters-omitted");
                 Attach(to, null, $"ATTACH;FMTTYPE=message/rfc822;ENCODING=BASE64;VALUE=BINARY;FILENAME={CalendarText.Parameter(mail.Name)}:", () => new MemoryStream(mail.File, writable: false));
                 continue;
             }
-            if (data is not null && data.wPropType != PropertyTypeName.PtypBinary) { to.Losses.Count("calendar-attachment-omitted", "an embedded object"); continue; }
+            if (data is not null && data.wPropType != PropertyTypeName.PtypBinary)
+            {
+                if (OleObject.Of(file, Context.Token) is not { } held) { to.Losses.Count("calendar-attachment-omitted", "an embedded object"); continue; }
+                if (held.Type == OleObject.WholeType) to.Losses.Count("calendar-object-not-openable");
+                if (held.IsWorkbook) to.Losses.Count("calendar-workbook-hidden");
+                if (!CalendarText.IsSound(held.Name)) to.Losses.Count("calendar-characters-omitted");
+                Attach(to, PictureLink.Of(file.PC), $"ATTACH;FMTTYPE={Bare(held.Type is { Length: > 0 } kind ? kind : MimeKit.MimeTypes.GetMimeType(held.Name))};ENCODING=BASE64;VALUE=BINARY{(held.Name.Length > 0 ? ";FILENAME=" + CalendarText.Parameter(held.Name) : "")}:", held.Open);
+                continue;
+            }
             string name = PstMailReader.FirstText(file.PC.GetStringProperty(PropertyID.PidTagAttachLongFilename), file.PC.GetStringProperty(PropertyID.PidTagAttachFilename), file.PC.GetStringProperty(PropertyID.PidTagDisplayName));
             string type = file.PC.GetStringProperty(PropertyID.PidTagAttachMimeTag) is { Length: > 0 } said && MimeKit.ContentType.TryParse(said, out _) && IsLine(said) ? said : "application/octet-stream";
             if (marker is { } own && file.PC.GetStringProperty((PropertyID)own) == name) name = "";

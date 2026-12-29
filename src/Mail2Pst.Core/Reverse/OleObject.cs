@@ -11,6 +11,7 @@ using System.Text;
 using System.Threading;
 using System.Xml;
 using System.Xml.Linq;
+using PSTFileFormat;
 
 namespace Mail2Pst.Core.Reverse;
 
@@ -49,6 +50,17 @@ internal sealed record OleObject(string Name, string? Type, long Length, Func<St
     // [MS-OLEDS]: a file dropped into the text, and a picture from Paint.
     private static readonly Guid Package = new("0003000C-0000-0000-C000-000000000046"), Paint = new("0003000A-0000-0000-C000-000000000046"),
         StaticBitmap = new("00000316-0000-0000-C000-000000000046");
+
+    /// <summary>The object of an appointment, a task or a changed date; null when it is damaged or none.</summary>
+    internal static OleObject? Of(AttachmentObject file, CancellationToken token)
+    {
+        try
+        {
+            return file.PC.GetRecordByPropertyID(PropertyID.PidTagAttachData)?.wPropType == PropertyTypeName.PtypObject && file.AttachedNode is { DataTree: { } tree }
+                ? Read(tree.OpenRead, file.PC.DecodeString8, token)?.Named(PstMailReader.FirstText(file.PC.GetStringProperty(PropertyID.PidTagAttachLongFilename), file.PC.GetStringProperty(PropertyID.PidTagAttachFilename), file.PC.GetStringProperty(PropertyID.PidTagDisplayName))) : null;
+        }
+        catch (Exception ex) when (MimeReconstructor.IsDamage(ex)) { return null; }
+    }
 
     /// <param name="looks">Without it, only the file is read and not what the text shows.</param>
     /// <param name="decode">Decodes text in the code page of the mail; null when it is not known.</param>

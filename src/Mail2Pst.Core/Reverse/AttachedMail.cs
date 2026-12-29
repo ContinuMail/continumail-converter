@@ -16,7 +16,7 @@ namespace Mail2Pst.Core.Reverse;
 /// <param name="IsWhole">Whether the file says all that the PST has of the mail.</param>
 internal sealed record AttachedMail(string Name, byte[] File, bool IsWhole)
 {
-    /// <summary>Null when the attachment is an item of another kind, or cannot be read. The same PST gives the same bytes every time.</summary>
+    /// <summary>Null when the attachment cannot be read. An item of another kind is never whole. The same PST gives the same bytes every time.</summary>
     internal static AttachedMail? Of(MessageObject item, int index, PSTFolder folder, Lazy<DirectoryAddresses> directory, CancellationToken token)
     {
         var lost = new HashSet<string>(StringComparer.Ordinal);

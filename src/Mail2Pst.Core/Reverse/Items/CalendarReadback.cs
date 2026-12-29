@@ -572,6 +572,12 @@ internal static partial class CalendarReadback
                 if (AttachedMail.Of(note, i, around.Folder, around.Directory, around.Token) is { } mail) all += OfFile(SHA256.HashData(mail.File), null);
                 continue;
             }
+            if (OleObject.Of(file, around.Token) is { } held)
+            {
+                using Stream inside = held.Open();
+                all += OfFile(SHA256.HashData(inside), PictureLink.Of(file.PC));
+                continue;
+            }
             if ( (file.PC.GetInt32Property(PropertyID.PidTagAttachMethod) ?? 1) is not 1 || file.PC.GetRecordByPropertyID(PropertyID.PidTagAttachData) is not { wPropType: PropertyTypeName.PtypBinary } data) continue;
             using Stream content = file.PC.OpenExternalRecordData(data);
             all += OfFile(SHA256.HashData(content), PictureLink.Of(file.PC));

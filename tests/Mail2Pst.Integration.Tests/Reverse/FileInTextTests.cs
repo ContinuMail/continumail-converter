@@ -4,6 +4,7 @@ using System.Buffers.Binary;
 using System.Text;
 using System.Text.RegularExpressions;
 using Mail2Pst.Core.Reverse;
+using Mail2Pst.TestSupport;
 using MimeKit;
 using PSTFileFormat;
 using Xunit;
@@ -220,7 +221,7 @@ public sealed class FileInTextTests : IDisposable
     public void PaintPictureInTheText_IsShownThere()
     {
         byte[] picture = OddAttachmentTests.Bitmap();
-        var (report, mail) = ExportObject(CompoundFile.Write(OddAttachmentTests.Paint, ("\u0001Ole10Native", OddAttachmentTests.Sized(picture)), ("\u0002OlePres000", Presentation(Drawing(1), 1, 1058, 529))), "PBrush");
+        var (report, mail) = ExportObject(CompoundFileWriter.Write(OddAttachmentTests.Paint, ("\u0001Ole10Native", OddAttachmentTests.Sized(picture)), ("\u0002OlePres000", Presentation(Drawing(1), 1, 1058, 529))), "PBrush");
         Assert.Empty(Codes(report));
         string id = Regex.Match(Html(mail), "before <img src=\"cid:([^\"]+)\" style=\"width:30pt;height:15pt\"> after").Groups[1].Value;
         MimePart part = Assert.IsType<MimePart>(mail.BodyParts.Single(p => p.ContentId == id));
@@ -237,7 +238,7 @@ public sealed class FileInTextTests : IDisposable
     public void PastedBitmapInTheText_IsShownThere(bool whole)
     {
         byte[] picture = OddAttachmentTests.Bitmap(), size = [.. new[] { 1, 1058, 529 }.SelectMany(BitConverter.GetBytes)];
-        var (report, mail) = ExportObject(CompoundFile.Write(new Guid("00000316-0000-0000-C000-000000000046"), ("CONTENTS", whole ? picture : picture[..^1]), ("\u0003MailStream", size)), "Picture (Device Independent Bitmap)");
+        var (report, mail) = ExportObject(CompoundFileWriter.Write(new Guid("00000316-0000-0000-C000-000000000046"), ("CONTENTS", whole ? picture : picture[..^1]), ("\u0003MailStream", size)), "Picture (Device Independent Bitmap)");
         Assert.Equal(!whole, Codes(report).Contains("object-not-openable"));
         if (!whole) return;
         Assert.Empty(Codes(report));
@@ -252,7 +253,7 @@ public sealed class FileInTextTests : IDisposable
     [Fact]
     public void DroppedFileInTheText_ShowsItsIconAndName()
     {
-        var (report, mail) = ExportObject(CompoundFile.Write(OddAttachmentTests.Package, ("\u0001Ole10Native", OddAttachmentTests.PackageStream(Bytes, "note.txt", "note.txt")), ("\u0002OlePres000", Presentation(Drawing(1), 4, 1000, 900))), "OLE Package");
+        var (report, mail) = ExportObject(CompoundFileWriter.Write(OddAttachmentTests.Package, ("\u0001Ole10Native", OddAttachmentTests.PackageStream(Bytes, "note.txt", "note.txt")), ("\u0002OlePres000", Presentation(Drawing(1), 4, 1000, 900))), "OLE Package");
         Assert.Empty(Codes(report));
         Assert.Equal("before *note.txt after", Seen(mail));
     }
@@ -268,7 +269,7 @@ public sealed class FileInTextTests : IDisposable
     {
         byte[] drawing = Drawing(1, extra: 0x0A32, data: Words(drawn.Split('|')[0]));
         if (drawn.Split('|') is [_, var second]) drawing = [.. drawing[..^6], .. BitConverter.GetBytes((6 + Words(second).Length) / 2), 0x32, 0x0A, .. Words(second), .. drawing[^6..]];
-        var (report, mail) = ExportObject(CompoundFile.Write(OddAttachmentTests.Package, ("\u0001Ole10Native", OddAttachmentTests.PackageStream(Bytes, name, name)), ("\u0002OlePres000", Presentation(drawing, 4, 1000, 900))), "OLE Package");
+        var (report, mail) = ExportObject(CompoundFileWriter.Write(OddAttachmentTests.Package, ("\u0001Ole10Native", OddAttachmentTests.PackageStream(Bytes, name, name)), ("\u0002OlePres000", Presentation(drawing, 4, 1000, 900))), "OLE Package");
         Assert.Empty(Codes(report));
         Assert.Equal(seen, System.Net.WebUtility.HtmlDecode(Seen(mail)));
         Assert.Equal(name, Assert.Single(mail.Attachments).ContentDisposition.FileName);
@@ -281,7 +282,7 @@ public sealed class FileInTextTests : IDisposable
     public void NameInTheDrawingThatCannotBeRead_IsReported()
     {
         byte[] words = [0, 0, 0, 0, 4, 0, 0, 0, 0x83, 0x65, 0x83, 0x58];
-        var (report, mail) = ExportObject(CompoundFile.Write(OddAttachmentTests.Package, ("\u0001Ole10Native", OddAttachmentTests.PackageStream(Bytes, "evil.exe", "evil.exe")), ("\u0002OlePres000", Presentation(Drawing(1, extra: 0x0A32, data: words), 4, 1000, 900))), "OLE Package");
+        var (report, mail) = ExportObject(CompoundFileWriter.Write(OddAttachmentTests.Package, ("\u0001Ole10Native", OddAttachmentTests.PackageStream(Bytes, "evil.exe", "evil.exe")), ("\u0002OlePres000", Presentation(Drawing(1, extra: 0x0A32, data: words), 4, 1000, 900))), "OLE Package");
         Assert.Equal(["rtf-body-converted"], Codes(report));
         Assert.Equal("before  after", Seen(mail));
     }
@@ -322,7 +323,7 @@ public sealed class FileInTextTests : IDisposable
 
     private static byte[] Record(ushort kind, params int[] words) => [.. BitConverter.GetBytes(3 + words.Length), .. BitConverter.GetBytes(kind), .. words.SelectMany(w => BitConverter.GetBytes((ushort)w))];
     private static byte[] Chart(byte[] drawing, int width = 1058, int height = 529) =>
-        CompoundFile.Write(new Guid("00020803-0000-0000-C000-000000000046"), ("Workbook", new byte[900]), ("\u0002OlePres000", Presentation(drawing, 1, width, height)));
+        CompoundFileWriter.Write(new Guid("00020803-0000-0000-C000-000000000046"), ("Workbook", new byte[900]), ("\u0002OlePres000", Presentation(drawing, 1, width, height)));
 
     // Windows itself draws it, as it does for Outlook.
     [SkippableFact]
@@ -341,7 +342,7 @@ public sealed class FileInTextTests : IDisposable
     public void DocumentShownAsAnIcon_IsShownAsThat()
     {
         Skip.IfNot(OperatingSystem.IsWindows(), "Only Windows can draw a metafile");
-        var (report, mail) = ExportObject(CompoundFile.Write(new Guid("00020820-0000-0000-C000-000000000046"), ("Workbook", new byte[900]), ("\u0002OlePres000", Presentation(Vector(), 4, 1058, 529))), "Worksheet");
+        var (report, mail) = ExportObject(CompoundFileWriter.Write(new Guid("00020820-0000-0000-C000-000000000046"), ("Workbook", new byte[900]), ("\u0002OlePres000", Presentation(Vector(), 4, 1058, 529))), "Worksheet");
         Assert.Equal(["workbook-window-hidden"], Codes(report));
         Assert.Matches("before <img src=\"data:image/png;base64,[^\"]+\" width=\"40\" height=\"20\" alt=\"Worksheet\"> after", Html(mail));
     }
@@ -377,7 +378,7 @@ public sealed class FileInTextTests : IDisposable
     [InlineData("64818D10-4F9B-11CF-86EA-00AA00B929E8", "PowerPoint Document", "application/vnd.ms-powerpoint", ".ppt")]
     public void OldOfficeObject_IsADocument(string program, string stream, string type, string ending)
     {
-        byte[] document = CompoundFile.Write(new Guid(program), (stream, new byte[900]));
+        byte[] document = CompoundFileWriter.Write(new Guid(program), (stream, new byte[900]));
         var (report, mail) = Export((file, note) => OddAttachmentTests.AttachObject(file, note, document, "Document"));
         Assert.Equal(ending == ".xls" ? ["workbook-window-hidden"] : [], Codes(report));
         MimeEntity part = Assert.Single(mail.Attachments);

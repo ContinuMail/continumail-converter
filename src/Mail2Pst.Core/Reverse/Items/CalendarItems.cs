@@ -354,7 +354,7 @@ internal static class ItemIssues
     {
         "calendar-item-damaged" or "calendar-item-without-start" or "calendar-item-times-wrong" or "calendar-item-incomplete" or "calendar-people-damaged" => IssueOrigin.Source,
         "calendar-day-derived" or "calendar-id-repeated" or "calendar-value-internal" or "calendar-task-time-local" or SafeTimes.Without => IssueOrigin.Notice,
-        "calendar-value-kept" or "calendar-attachment-inside" or "calendar-picture-hidden" => IssueOrigin.Destination,
+        "calendar-value-kept" or "calendar-attachment-inside" or "calendar-picture-hidden" or "calendar-workbook-hidden" => IssueOrigin.Destination,
         _ => IssueOrigin.Converter,
     };
 
@@ -392,6 +392,8 @@ internal static class ItemIssues
             "calendar-picture-hidden" => $"{items}: Thunderbird does not show a picture in the text. The picture and its place are kept in the file.",
             "calendar-picture-omitted" => $"{items}: a picture in the text is missing.",
             "calendar-characters-omitted" => $"{items}: characters that a calendar file cannot hold are missing.",
+            "calendar-object-not-openable" => $"{items}: an object of another program lies in the text. It is kept whole as a file, but Thunderbird has no program for it.",
+            "calendar-workbook-hidden" => $"{items} with a workbook from the text. Excel can open it without showing its window. View > Unhide shows it.",
             "calendar-attachment-omitted" => $"{items}: {words} is missing.",
             "calendar-attachment-inside" => $"{items}: a file is in the calendar file, but Thunderbird does not show it.",
             "calendar-person-without-address" => $"{items}: a person has no internet address.",
