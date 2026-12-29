@@ -514,6 +514,7 @@ const ISSUES: Record<string, string> = {
 
 /** The same code, where only this kind is an accepted limit. */
 const LIMITS: Record<string, string> = {
+  "attachment-link-not-openable": "Attachment is a link that Thunderbird does not open. Its name and address are in the mail",
   "reminder-clock-change": "Reminder of a series comes at another time in Outlook on dates after the clock changes, more than 20 years from now",
   "reminder-not-shown": "The time of a reminder of a mail has passed, or comes within a day, so Thunderbird may not show it",
 };

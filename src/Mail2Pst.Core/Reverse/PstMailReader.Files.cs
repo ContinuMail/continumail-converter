@@ -48,9 +48,9 @@ public static partial class PstMailReader
         if ((data is null || data.wPropType == PropertyTypeName.PtypBinary && Openable() is { Length: 0 }) && LinkTo(path) is { } link)
         {
             if (link.StartsWith("http", StringComparison.Ordinal))
-                onWarning?.Report("attachment-link-not-openable", $"{where} is a web link. Thunderbird shows its name and address, but opens web links only in feeds.");
+                onWarning?.Report("attachment-link-not-openable", $"{where} is a web link. Thunderbird shows its name and address, but opens web links only in feeds.", Reporting.IssueOrigin.Destination);
             else if (link.StartsWith("file://///", StringComparison.Ordinal))
-                onWarning?.Report("attachment-link-not-openable", $"{where} is a link to a file on a server. Thunderbird opens it after the name of the server was added to the setting mail.allowed_attachment_hostnames.");
+                onWarning?.Report("attachment-link-not-openable", $"{where} is a link to a file on a server. Thunderbird opens it after the name of the server was added to the setting mail.allowed_attachment_hostnames.", Reporting.IssueOrigin.Destination);
             return new PstAttachment(name, Text(PropertyID.PidTagAttachMimeTag), Text(PropertyID.PidTagAttachContentId), InTheText(), () => new MemoryStream(), 0)
             { Created = Date(PropertyID.PidTagCreationTime), Modified = Date(PropertyID.PidTagLastModificationTime), NameMadeUp = madeUp, Link = link, LinkPath = path, Charset = Text(Writing.AttachmentWriter.TextAttachmentCharset), ContentLocation = Text(PropertyID.PidTagAttachContentLocation), Location = where, Position = position, InText = Drawn(name), Original = Kept(OriginalFile.File) };
         }

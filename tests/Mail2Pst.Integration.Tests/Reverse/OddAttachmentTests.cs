@@ -193,10 +193,26 @@ public sealed class OddAttachmentTests : IDisposable
         }, method));
         // Thunderbird 162 opens web links only in feeds, and servers only when they are on its list.
         Assert.Equal(path[1] == ':' ? [] : ["attachment-link-not-openable"], Codes(report));
+        // The name and the address are all that the PST has, and both are in the mail.
+        Assert.Equal(path[1] == ':' ? RunOutcome.Complete : RunOutcome.CompleteWithLimitations, report.Outcome);
         var part = Assert.IsAssignableFrom<MimePart>(Assert.Single(mail.Attachments));
         Assert.Equal("Plan A.docx", part.FileName);
         Assert.Equal(link, part.Headers[Link]);
         Assert.Empty(Bytes(part));
+    }
+
+    [Theory]
+    [InlineData(7, "javascript:alert(1)")]
+    [InlineData(7, "")]
+    [InlineData(4, "share")]
+    public void LinkWithoutAnAddressThatCanBeWritten_HoldsTheResultBack(int method, string path)
+    {
+        var (report, _) = Export((file, note) => Attach(file, note, null, pc =>
+        {
+            pc.SetStringProperty(PropertyID.PidTagAttachLongFilename, "Plan A.docx");
+            pc.SetStringProperty(LongPath, path);
+        }, method));
+        Assert.Equal(RunOutcome.Incomplete, report.Outcome);
     }
 
     [Fact]
