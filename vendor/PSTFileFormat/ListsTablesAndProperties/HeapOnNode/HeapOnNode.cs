@@ -243,7 +243,7 @@ namespace PSTFileFormat
         /// Replace item in-place, to avoid issues, item should not be larger than the old item
         /// </summary>
         /// <returns>true if success</returns>
-        private bool TryReplacingHeapItemInPlace(HeapID heapID, byte[] itemBytes)
+        internal bool TryReplacingHeapItemInPlace(HeapID heapID, byte[] itemBytes)
         {
             int blockIndex = heapID.hidBlockIndex;
             HeapOnNodeBlockData blockData = GetBlockData(blockIndex);

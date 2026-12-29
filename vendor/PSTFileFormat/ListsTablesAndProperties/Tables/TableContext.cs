@@ -670,8 +670,51 @@ namespace PSTFileFormat
             m_rowIndex.Add(rowID);
             m_rowOfID?.TryAdd(rowID.dwRowID, (int)rowID.dwRowIndex);
             // add the row to the BTH
+            if (TryAddLastRowID(rowID))
+            {
+                return;
+            }
             BTreeOnHeap<TableContextRowID> bTreeOnHeap = new BTreeOnHeap<TableContextRowID>(m_heap, m_tcInfo.hidRowIndex);
             bTreeOnHeap.AddRecord(rowID);
+        }
+
+        /// <summary>
+        /// ContinuMail addition: what AddRecord does with an ID after all others when the last leaf has room, which is nearly always so.
+        /// The leaf gets the same bytes, but its records (up to 447) and those of the index above it are not made into objects first.
+        /// </summary>
+        /// <returns>False if it is another case. Nothing was changed then.</returns>
+        private bool TryAddLastRowID(TableContextRowID rowID)
+        {
+            BTreeOnHeapHeader header = new BTreeOnHeapHeader(m_heap.GetHeapItem(m_tcInfo.hidRowIndex));
+            if (header.cbKey != TableContextRowID.RecordKeyLength || header.cbEnt != TableContextRowID.RecordDataLength || header.hidRoot.IsEmpty)
+            {
+                return false;
+            }
+
+            // An entry of the index has a key and a heap ID, so it is as long as a record of a leaf.
+            HeapID leafHeapID = header.hidRoot;
+            for (int level = header.bIdxLevels; level > 0; level--)
+            {
+                byte[] index = m_heap.GetHeapItem(leafHeapID);
+                int last = index.Length - TableContextRowID.Length;
+                if (last < 0 || index.Length % TableContextRowID.Length != 0 || LittleEndianConverter.ToUInt32(index, last) > rowID.dwRowID)
+                {
+                    return false;
+                }
+                leafHeapID = new HeapID(index, last + TableContextRowID.RecordKeyLength);
+            }
+
+            byte[] leaf = m_heap.GetHeapItem(leafHeapID);
+            if (leaf.Length == 0 || leaf.Length % TableContextRowID.Length != 0 ||
+                leaf.Length / TableContextRowID.Length >= HeapOnNode.MaximumAllocationLength / TableContextRowID.Length ||
+                LittleEndianConverter.ToUInt32(leaf, leaf.Length - TableContextRowID.Length) >= rowID.dwRowID)
+            {
+                return false;
+            }
+            byte[] longer = new byte[leaf.Length + TableContextRowID.Length];
+            Array.Copy(leaf, longer, leaf.Length);
+            rowID.WriteBytes(longer, leaf.Length);
+            return m_heap.TryReplacingHeapItemInPlace(leafHeapID, longer);
         }
 
         private void SwitchRowsInRowIndex(int rowIndex1, int rowIndex2)
