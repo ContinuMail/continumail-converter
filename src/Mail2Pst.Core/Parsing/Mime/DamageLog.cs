@@ -3,6 +3,7 @@
 #nullable enable
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Mail2Pst.Core.Models;
 using Mail2Pst.Core.Reporting;
 using MimeKit;
@@ -37,6 +38,14 @@ public sealed class DamageLog : IMimeComplianceLogger
 
     /// <summary>For damage that was found before the MIME parser saw the mail.</summary>
     internal void Note() => _damaged = true;
+
+    /// <summary>
+    /// A line of text among the fields of a part, because the empty line before the text is missing. The parser takes it for a
+    /// field, so nobody would see it. No name of a field has a space in it or a letter outside ASCII.
+    /// </summary>
+    internal static bool HasTextAmongFields(MimeEntity? part, bool inside = false) =>
+        inside && part!.Headers.Any(h => h.Field.TrimEnd().Any(c => c is <= ' ' or > '~')) ||
+        part is Multipart group && group.Any(p => HasTextAmongFields(p, true));
 
     /// <summary>A crash leaves zeros where a part of the mailbox was. No text has so many in a row. Files may, so they do not count.</summary>
     internal static bool HasHole(MailMessage mail) => IsHole(mail.TextBody) || IsHole(mail.HtmlBody) || IsHole(mail.TransportHeaders);

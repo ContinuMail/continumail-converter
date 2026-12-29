@@ -24,11 +24,18 @@ internal static class TextBehindEnd
         foreach (string behind in All(body))
         {
             if (MboxPostmark.HoldsMail(Encoding.UTF8.GetBytes(behind))) message.HoldsAnother = true;
-            else if (DamageLog.IsHole(behind)) damaged = true;
+            else if (DamageLog.IsHole(behind) || HasPart(behind)) damaged = true;
             else text = true;
         }
         if (damaged && !warnings.Classified().Any(w => w.Code == DamageLog.Code)) warnings.Warn(DamageLog.Code, DamageLog.Text, IssueOrigin.Source);
         if (text) warnings.Warn("text-behind-end", "Text stands behind the end of this mail, where Outlook and Thunderbird do not show it. It is kept in the PST.", IssueOrigin.Notice);
+    }
+
+    /// <summary>A line with a boundary, and under it what a part says about itself.</summary>
+    private static bool HasPart(string text)
+    {
+        string[] lines = text.Split('\n');
+        return lines.Zip(lines.Skip(1)).Any(l => l.First.StartsWith("--", StringComparison.Ordinal) && l.Second.StartsWith("Content-", StringComparison.OrdinalIgnoreCase) && l.Second.Contains(':'));
     }
 
     private static IEnumerable<string> All(MimeEntity? body)

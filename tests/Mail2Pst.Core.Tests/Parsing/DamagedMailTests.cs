@@ -31,6 +31,8 @@ public class DamagedMailTests
     [InlineData("Content-Type: multipart/mixed; boundary=\"m\"\n\n--other\n\nHello\n--other--\n")]
     [InlineData("Content-Type: multipart/mixed\n\n--m\n\nHello\n--m--\n")]
     [InlineData("Content-Transfer-Encoding: quoted-printable\n\nHello =ZZ\n")]
+    [InlineData("Content-Type: multipart/mixed; boundary=\"m\"\n\n--m\nContent-Type: text/plain\nThe key is under the mat.\nShut the window.\n\nBye\n--m--\n")]   // no empty line before the text
+    [InlineData("Content-Type: multipart/mixed; boundary=\"m\"\n\n--m\n\nHello\n--m--\n\n--m\nContent-Type: image/png; name=\"a.png\"\n\nx\n--m--\n")]      // a part behind the end
     public void DamageInTheSource_IsReportedOnce(string mail)
     {
         ParseResult result = Parse(mail);
@@ -47,6 +49,7 @@ public class DamagedMailTests
     [InlineData("Content-Transfer-Encoding: quoted-printable\n\nHello =41=\n!\n")]
     [InlineData("Content-Type: text/plain; charset=utf-8\n\nBl\u00e5b\u00e6r\n")]
     [InlineData("\nHello\n")]
+    [InlineData("Content-Type: multipart/mixed; boundary=\"m\"\n\n--m\nContent-Type: text/plain\nX-Own : odd\nNote: text\n\nHello\n--m--\n")]
     public void HealthyMail_IsNotReported(string mail) => Assert.Empty(Parse(mail).Warnings ?? []);
 
     [Fact]
