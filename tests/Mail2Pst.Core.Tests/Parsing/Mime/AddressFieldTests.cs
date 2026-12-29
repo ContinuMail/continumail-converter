@@ -66,6 +66,14 @@ public sealed class AddressFieldTests
     [InlineData("Bo <bo@example.com>, Carl Carlsen; Dan Dansen", "Bo|bo@example.com", "Carl Carlsen|", "Dan Dansen|")]
     [InlineData("Carl Carlsen, Bo <bo@example.com>", "Carl Carlsen, Bo|bo@example.com")]
     [InlineData("\"b c\"@example.com, Bo <bo@example.com>", "|\"b c\"@example.com", "Bo|bo@example.com")]
+    [InlineData("Anna Example , bo@example.org", "Anna Example|", "|bo@example.org")]      // nobody else can own the name: the address stands alone
+    [InlineData("Anna Example, bo@example.org, Dan Dansen", "Anna Example|", "|bo@example.org", "Dan Dansen|")]
+    [InlineData("=?utf-8?q?=C3=85sa_Example?=, bo@example.org", "\u00c5sa Example|", "|bo@example.org")]
+    [InlineData("=?utf-8?b?w4VzYQ==?= , bo@example.org", "\u00c5sa|", "|bo@example.org")]
+    [InlineData("Anna Example, Carl Carlsen, bo@example.org", "Anna Example|", "Carl Carlsen|", "|bo@example.org")]
+    [InlineData("eve@example.com, Anna Example, bo@example.org", "|eve@example.com", "Anna Example|", "|bo@example.org")]
+    [InlineData("Anna Example, bo@example.org, Eve <eve@example.com>", "Anna Example|", "|bo@example.org", "Eve|eve@example.com")]
+    [InlineData("root, bo@example.org", "|root", "|bo@example.org")]
     public void NameWithoutAnAddress_IsAPerson(string field, params string[] people)
     {
         var (to, warnings) = Read(field);

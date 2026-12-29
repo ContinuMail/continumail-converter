@@ -185,23 +185,35 @@ internal static partial class AddressField
 
     private static bool HasOnlyName(byte[] raw)
     {
-        // Nearly every field has an address at its end and no quotes.
-        if (raw.AsSpan(System.Array.LastIndexOf(raw, (byte)',') + 1).Contains((byte)'@') && !raw.AsSpan().Contains((byte)'"')) return false;
+        // Nearly every field has an address between any two commas and no quotes.
+        if (!raw.AsSpan().Contains((byte)'"') && EachHasAnAddress(raw)) return false;
         string text = Encoding.Latin1.GetString(raw);
         return !ReferenceEquals(WithEmpty(text), text);
     }
 
+    private static bool EachHasAnAddress(ReadOnlySpan<byte> raw)
+    {
+        while (true)
+        {
+            int comma = raw.IndexOf((byte)',');
+            if (!(comma < 0 ? raw : raw[..comma]).Contains((byte)'@')) return false;
+            if (comma < 0) return true;
+            raw = raw[(comma + 1)..];
+        }
+    }
+
     /// <summary>
     /// Somebody with only a name, as <c>Carl Carlsen</c> or <c>"Carlsen, Carl"</c>, gets the empty address, which says the same. A
-    /// name before somebody with an address is a part of that name, as MimeKit reads it. Behind the last address a comma ends a name when each name there has two words or more. A single word is an address on this computer.
+    /// name before <c>Name &lt;address&gt;</c> is a part of that name, as MimeKit reads it. Before an address that stands alone, and behind
+    /// the last one, a comma ends a name when each name there has two words or more. A single word is an address on this computer.
     /// </summary>
     private static string WithEmpty(string text)
     {
         // What stands between two commas. Where: the end of its last character.
-        var people = new List<(int Where, bool Address, bool Quoted, bool Name)>();
+        var people = new List<(int Where, bool Address, bool Alone, bool Quoted, bool Name)>();
         List<(int Start, int End)> literals = Literals(text, words: true);
         int next = 0, where = 0;
-        bool angle = false, address = false, quoted = false, plain = false, word = false, gap = false, several = false;
+        bool angle = false, address = false, quoted = false, plain = false, word = false, gap = false, several = false, brackets = false;
         for (int i = 0; i < text.Length; i++)
         {
             if (next < literals.Count && literals[next].Start == i)
@@ -218,7 +230,8 @@ internal static partial class AddressField
             else
             {
                 if (text[i] is '<' or '>') angle = text[i] == '<';
-                address |= text[i] is '@' or '<' or '>';
+                brackets |= text[i] is '<' or '>';
+                address |= brackets || text[i] == '@';
                 several |= plain && gap;
                 plain = true;
                 gap = false;
@@ -234,7 +247,7 @@ internal static partial class AddressField
         {
             var one = people[i];
             if (one.Where == 0) continue;
-            if (one.Address) last = false;
+            if (one.Address) last = open = one.Alone;      // a name before an address that stands alone has no other end than its comma
             else if (one.Quoted) { ends.Add(one.Where); open = true; }
             else if (last && open)
             {
@@ -255,9 +268,9 @@ internal static partial class AddressField
 
         void End()
         {
-            people.Add((where, address, quoted && !plain && !word, several || word || quoted));
+            people.Add((where, address, address && !brackets && !several && !quoted && !word, quoted && !plain && !word, several || word || quoted));
             where = 0;
-            address = quoted = plain = word = gap = several = false;
+            address = quoted = plain = word = gap = several = brackets = false;
         }
     }
 
