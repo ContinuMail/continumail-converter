@@ -33,7 +33,7 @@ internal static class CalendarText
     /// <summary>A text for a value. What a line cannot hold is counted.</summary>
     internal static string Text(string value, ItemLosses losses)
     {
-        if (!IsSound(value)) losses.Count("calendar-characters-omitted");
+        if (!IsSound(value.Replace('\v', '\n'))) losses.Count("calendar-characters-omitted");
         return FollowUpCalendar.Text(value);
     }
 

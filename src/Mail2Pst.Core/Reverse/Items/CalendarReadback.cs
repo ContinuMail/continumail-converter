@@ -589,7 +589,8 @@ internal static partial class CalendarReadback
     private static UInt128 Hash(IEnumerable<string> all) => Hash(string.Join("\0", all.Select(Plain)));
     private static UInt128 Hash(string text) => System.Buffers.Binary.BinaryPrimitives.ReadUInt128LittleEndian(SHA256.HashData(Encoding.UTF8.GetBytes(text)));
     // A line cannot have a control character, and the report says when one was left out. Spaces and lines of a text differ with its form.
-    private static string Plain(string? text) => string.Concat((text ?? "").Where(c => !char.IsControl(c))).Trim();
+    // A line break of any kind stands for one, so that two words never run together.
+    private static string Plain(string? text) => string.Concat((text ?? "").Replace("\r\n", "\n").Select(c => c is '\r' or '\n' or '\v' ? ' ' : c).Where(c => !char.IsControl(c))).Trim();
     private static UInt128 Letters(string? text) => Hash(string.Concat((text ?? "").Where(c => !char.IsControl(c) && !char.IsWhiteSpace(c))));
     private static DateTime ClockIn(TimeZoneInfo zone, DateTime utc) => TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(utc, DateTimeKind.Utc), zone);
     // A time that the clock skips has the offset from before it, and of a time that comes twice the first one counts.

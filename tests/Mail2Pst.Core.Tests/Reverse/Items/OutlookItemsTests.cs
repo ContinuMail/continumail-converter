@@ -665,6 +665,21 @@ public class OutlookItemsTests
         Assert.Contains("calendar-text-converted", back.Codes);
     }
 
+    /// <summary>Shift+Enter in Outlook is a line break within a paragraph. The words beside it must not run together.</summary>
+    [Fact]
+    public void ALineBreakWithinAParagraph_IsALineBreak()
+    {
+        var back = Run((file, n) =>
+        {
+            n.PC.SetStringProperty(PropertyID.PidTagSubject, "Agenda\vBudget");
+            n.PC.SetStringProperty(Id(file, 0x8208, P), "Room 1\vRoom 2");
+            n.PC.SetStringProperty(PropertyID.PidTagBody, "First\vSecond\r\nThird");
+        });
+        Ics item = One(back);
+        Assert.Equal(("Agenda\nBudget", "Room 1\nRoom 2", "First\nSecond\nThird"), (Ics.Plain(item.First("SUMMARY")!), Ics.Plain(item.First("LOCATION")!), Ics.Plain(item.First("DESCRIPTION")!)));
+        Assert.DoesNotContain("calendar-characters-omitted", back.Codes);
+    }
+
     [Fact]
     public void CharactersThatNoCalendarFileHolds()
     {

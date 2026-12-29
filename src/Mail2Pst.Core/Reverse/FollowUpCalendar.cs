@@ -147,8 +147,10 @@ internal static class FollowUpCalendar
     private static string Date(DateTime value, string? at) =>
         at is not null ? ":" + FollowUpTime.Parts(at).Time : value.TimeOfDay == TimeSpan.Zero ? ";VALUE=DATE:" + value.ToString("yyyyMMdd", CultureInfo.InvariantCulture) : ":" + Time(value);
 
+    /// <summary>Outlook has \v for a line break within a paragraph (Shift+Enter).</summary>
     internal static string Text(string value)
     {
+        value = value.Replace('\v', '\n');
         string text = value.Replace("\\", "\\\\").Replace(";", "\\;").Replace(",", "\\,").Replace("\r\n", "\n").Replace('\r', '\n').Replace("\n", "\\n");
         return string.Concat(text.Where(c => c == '\t' || !char.IsControl(c)));
     }
