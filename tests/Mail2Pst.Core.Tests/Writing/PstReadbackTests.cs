@@ -2,8 +2,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #nullable enable
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Threading;
 using Mail2Pst.Core.Mapping;
 using Mail2Pst.Core.Models;
 using Mail2Pst.Core.Reporting;
@@ -360,4 +362,234 @@ public class PstReadbackTests
         }
         finally { dir.Delete(true); }
     }
+
+    // ---- which rows pay for which expectations, exactly as it is reported ----
+
+    private const string Mismatch = "readback-mismatch";
+
+    private static MailMessage Numbered(int i, string? text = null) => new()
+    {
+        Subject = $"m{i}", TextBody = text ?? $"Text {i}", Source = new() { SourcePath = "box", Identifier = $"message #{i}" },
+    };
+
+    private static (string Item, int Count, IssueOrigin Origin)[] Found(IReadOnlyList<string> files, IReadOnlyList<ExpectedMail> expected)
+    {
+        var report = new ConversionReport();
+        PstReadback.Compare(files, expected, report, default);
+        Assert.All(report.Issues, i => Assert.Equal((Mismatch, Mismatch), (i.Code, i.Message)));
+        Assert.All(report.Warnings, w => Assert.Equal("This item in the finished PST differs from what was converted.", w.Reason));
+        Assert.Equal(report.Issues.Count(i => i.SourceReference.Length > 0), report.Warnings.Count);
+        return report.Issues.Select(i => (i.ItemReference, i.Count, i.Origin)).ToArray();
+    }
+
+    private static (string, int, IssueOrigin) Differs(int number) => ($"message #{number}", 1, IssueOrigin.Converter);
+    private static (string, int, IssueOrigin) Extra(int count, int place = 1) => ($"occurrence #{place}", count, IssueOrigin.Converter);
+
+    private static void With(MailMessage[] mails, Action<List<string>, IReadOnlyList<ExpectedMail>> check, long? size = null, Action<MailMessage>? fault = null, int folders = 1)
+    {
+        var dir = Directory.CreateTempSubdirectory();
+        try
+        {
+            var writer = new FaultyWriter(fault);
+            var plan = mails.Select((m, i) => new PlannedMessage { TargetFolderPath = [$"F{i % folders}"], Message = m }).ToArray();
+            check(writer.WritePlan(new PstOutputPlan { Name = "A", MaxSizeBytes = size }, plan, dir.FullName, new ConversionReport()), writer.Expected);
+        }
+        finally { dir.Delete(true); }
+    }
+
+    private static void Change(string path, Action<PSTFolder> change, string folder = "F0")
+    {
+        var file = new PSTFile(path, FileAccess.ReadWrite, WriterCompatibilityMode.Outlook2007RTM);
+        try
+        {
+            file.BeginSavingChanges();
+            change(file.TopOfPersonalFolders.FindChildFolder(folder));
+            file.EndSavingChanges();
+        }
+        finally { file.CloseFile(); }
+    }
+
+    private static void SetText(PSTFolder folder, int row, string text)
+    {
+        MessageObject mail = folder.GetMessage(row);
+        mail.PC.SetStringProperty(PropertyID.PidTagBody, text);
+        mail.SaveChanges();
+    }
+
+    /// <summary>One reader below 200 items, several from there on. Folders of any size, and every row is read by one of them.</summary>
+    [Theory]
+    [InlineData(199, 1)]
+    [InlineData(200, 1)]
+    [InlineData(201, 1)]
+    [InlineData(199, 7)]
+    [InlineData(200, 7)]
+    [InlineData(201, 7)]
+    [InlineData(201, 90)]      // folders with fewer items than readers
+    public void AtTheLimitOfSeveralReaders_EveryRowIsCompared(int count, int folders) =>
+        With([.. Enumerable.Range(0, count).Select(i => Numbered(i))], (files, expected) =>
+        {
+            Assert.Empty(Found(files, expected));
+            // A lost row, an extra one, and both at once in different places.
+            Assert.Equal([Extra(1)], Found(files, [.. expected.Skip(1)]));
+            var lost = expected[count / 2] with { Fingerprint = expected[count / 2].Fingerprint + 1 };
+            Assert.Equal([Differs(count / 2)], Found(files, [.. expected.Select((e, i) => i == count / 2 ? lost : e)]));
+            Assert.Equal([Differs(count / 2)], Found(files, [.. expected, lost]));
+            // One changed row for each reader, and the last of all.
+            int[] rows = [0, 1, 2, 3, (count - 1) / folders];
+            if (count / folders < 5) return;
+            Change(files[0], f => { foreach (int row in rows) SetText(f, row, "changed"); });
+            Assert.Equal(rows.Select(r => Differs(r * folders)), Found(files, expected));
+        }, folders: folders);
+
+    [Fact]
+    public void SkewedFolders_AreAllCompared()
+    {
+        var dir = Directory.CreateTempSubdirectory();
+        try
+        {
+            var writer = new PstWriter();
+            var plan = Enumerable.Range(0, 260).Select(i => new PlannedMessage { TargetFolderPath = i < 250 ? ["Big"] : ["Big", $"Small{i % 3}"], Message = Numbered(i) }).ToArray();
+            var files = writer.WritePlan(new PstOutputPlan { Name = "A" }, plan, dir.FullName, new ConversionReport());
+            Assert.Empty(Found(files, writer.Expected));
+            Change(files[0], big => { SetText(big, 249, "x"); foreach (PSTFolder small in big.GetChildFolders()) SetText(small, small.MessageCount - 1, "x"); }, "Big");
+            Assert.Equal([Differs(249), Differs(257), Differs(258), Differs(259)], Found(files, writer.Expected));
+        }
+        finally { dir.Delete(true); }
+    }
+
+    /// <summary>The same mail several times: each one counts, and the first of them in the source are named.</summary>
+    [Theory]
+    [InlineData(0)]
+    [InlineData(200)]
+    public void Duplicates_AreCounted(int others)
+    {
+        MailMessage Same(int i) { var m = Numbered(i, "same"); m.Subject = "same"; return m; }
+        With([.. Enumerable.Range(0, 5).Select(Same), .. Enumerable.Range(5, others).Select(i => Numbered(i))], (files, expected) =>
+        {
+            Assert.Empty(Found(files, expected));
+            Assert.Equal([Extra(2)], Found(files, [.. expected.Skip(2)]));
+            Assert.Equal([Differs(0), Differs(1)], Found(files, [.. expected, expected[3], expected[4]]));
+            Change(files[0], f => { SetText(f, 1, "one"); SetText(f, 2, "two"); });
+            // Nobody can say which of the five it was. The number is right, and no row is reported twice.
+            Assert.Equal([Differs(0), Differs(1)], Found(files, expected));
+            Assert.Equal([Differs(0), Extra(1, 2)], Found(files, [.. expected.Take(4), .. expected.Skip(5)]));
+        });
+    }
+
+    /// <summary>The same mail with and without a conversation index of its own. A row with the index may stand for either, one without it only for the second.</summary>
+    [Theory]
+    [InlineData(0)]
+    [InlineData(200)]
+    public void MixedIndexRequirements_TakeTheRowsThatFit(int others)
+    {
+        MailMessage Same(int i, bool index) { var m = Numbered(i, "same"); m.Subject = "same"; m.ThreadIndex = index ? [.. Enumerable.Range(1, 22).Select(n => (byte)n)] : null; return m; }
+        With([Same(0, false), Same(1, true), Same(2, false), Same(3, true), .. Enumerable.Range(4, others).Select(i => Numbered(i))], (files, expected) =>
+        {
+            Assert.Equal([false, true, false, true], expected.Take(4).Select(e => e.RequiresIndex));
+            Assert.Empty(Found(files, expected));
+            Assert.Empty(Found(files, [.. expected.Reverse()]));
+            // Three that need the index and only two rows that have it.
+            Assert.Equal([Differs(1)], Found(files, [expected[1], .. expected.Skip(1)]));
+            // More rows with the index than need it: they serve those that do not.
+            Assert.Empty(Found(files, [expected[0], expected[0], expected[0], .. expected.Skip(3)]));
+            Assert.Equal([Extra(1)], Found(files, [expected[0], expected[2], expected[1], .. expected.Skip(4)]));
+            Change(files[0], f => { MessageObject m = f.GetMessage(3); m.PC.SetBytesProperty(PropertyID.PidTagConversationIndex, new byte[22]); m.SaveChanges(); });
+            Assert.Equal([Differs(1)], Found(files, expected));
+        });
+    }
+
+    /// <summary>A row in the wrong part is one that is missing in one file and too many in the other.</summary>
+    [Theory]
+    [InlineData(4)]
+    [InlineData(210)]
+    public void SplitParts_AreComparedEachForItself(int count) =>
+        With([.. Enumerable.Range(0, count).Select(i => Numbered(i, i % 3 == 0 ? "same" : null))], (files, expected) =>
+        {
+            Assert.True(files.Count > 1);
+            Assert.Empty(Found(files, expected));
+            // A part that is missing: every one of its mails.
+            int[] last = [.. Found([.. files.SkipLast(1)], expected).Select(f => int.Parse(f.Item["message #".Length..], System.Globalization.CultureInfo.InvariantCulture))];
+            Assert.NotEmpty(last);
+            Assert.Equal(Enumerable.Range(count - last.Length, last.Length), last);
+            // The first and the last part exchanged.
+            var turned = files.ToArray();
+            (turned[0], turned[^1]) = (turned[^1], turned[0]);
+            Assert.NotEmpty(Found(turned, expected));
+            Change(files[^1], f => SetText(f, f.MessageCount - 1, "changed"));
+            Assert.Equal([Differs(count - 1)], Found(files, expected));
+        }, size: count < 100 ? 1 : 500_000);
+
+    /// <summary>Small, in blocks of its own, and so large that it is read piece by piece. The first byte, the last one, and one byte less.</summary>
+    [Theory]
+    [InlineData(300)]
+    [InlineData(20_000)]
+    [InlineData(1024 * 1024 + 70_000)]
+    public void ChangedAttachments_AreFoundAtBothEnds(int size)
+    {
+        var content = new byte[size];
+        new Random(7).NextBytes(content);
+        foreach (int change in new[] { 0, size - 1, -1, -2 })
+        {
+            var mail = Numbered(0);
+            foreach (string name in new[] { "a.bin", "b.bin" }) mail.Attachments.Add(new() { FileName = name, Content = AttachmentContent.FromBytes(content) });
+            With([mail, Numbered(1)], (files, expected) =>
+            {
+                Assert.Empty(Found(files, expected));
+                byte[] other = change == -1 ? content[..^1] : change == -2 ? [.. content, 0] : [.. content];
+                if (change >= 0) other[change] ^= 1;
+                Change(files[0], f =>
+                {
+                    MessageObject m = f.GetMessage(0);
+                    AttachmentObject second = m.GetAttachmentObject(1);
+                    second.PC.SetBytesProperty(PropertyID.PidTagAttachData, other);
+                    second.SaveChanges(m.SubnodeBTree);
+                    m.SaveChanges();
+                });
+                Assert.Equal([Differs(0)], Found(files, expected));
+            });
+        }
+    }
+
+    // Asks for the next file or list, and cancels at that moment.
+    private sealed class Cancelling<T>(IReadOnlyList<T> items, int at, CancellationTokenSource source) : IReadOnlyList<T>
+    {
+        public T this[int index] { get { if (index == at) source.Cancel(); return items[index]; } }
+        public int Count => items.Count;
+        public IEnumerator<T> GetEnumerator() { for (int i = 0; i < Count; i++) yield return this[i]; }
+        System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
+    }
+
+    /// <summary>Cancelling ends the check at once, reports nothing as damage and lets go of the files.</summary>
+    [Theory]
+    [InlineData(4, 0)]
+    [InlineData(4, 1)]
+    [InlineData(210, 0)]
+    [InlineData(210, 1)]
+    public void Cancelling_EndsTheCheck(int count, int part) =>
+        With([.. Enumerable.Range(0, count).Select(i => Numbered(i))], (files, expected) =>
+        {
+            Assert.True(files.Count > 1);
+            using var source = new CancellationTokenSource();
+            var report = new ConversionReport();
+            Assert.ThrowsAny<OperationCanceledException>(() => PstReadback.Compare(new Cancelling<string>(files, part, source), expected, report, source.Token));
+            Assert.Empty(report.Issues);
+            foreach (string file in files) File.Delete(file);
+        }, size: count < 100 ? 1 : 500_000);
+
+    [Theory]
+    [InlineData(4)]
+    [InlineData(210)]
+    public void AFileThatCannotBeRead_IsAnErrorAndNotADifference(int count) =>
+        With([.. Enumerable.Range(0, count).Select(i => Numbered(i))], (files, expected) =>
+        {
+            byte[] bytes = File.ReadAllBytes(files[0]);
+            // Behind the header and the first maps: every block of the file is damaged.
+            for (int at = 0x4C00; at < bytes.Length; at += 64) bytes[at] ^= 0xFF;
+            File.WriteAllBytes(files[0], bytes);
+            var report = new ConversionReport();
+            Exception error = Assert.ThrowsAny<Exception>(() => PstReadback.Compare(files, expected, report, default));
+            Assert.False(error is AggregateException or OperationCanceledException, error.GetType().Name);
+            Assert.Empty(report.Issues);
+            File.Delete(files[0]);
+        });
 }
