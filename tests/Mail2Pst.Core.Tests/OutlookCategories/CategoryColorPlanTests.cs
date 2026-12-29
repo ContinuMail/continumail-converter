@@ -60,11 +60,11 @@ public class CategoryColorPlanTests
     }
 
     [Fact]
-    public void NameTooLong_SkippedInvalidName()
+    public void LongName_HasAColour()      // Outlook gets the start of it
     {
         string longName = new string('x', 256);
         var plan = CategoryColorPlan.Build(D(("proj", longName)), D(("proj", "#FF0000")));
-        Assert.Equal("skipped-invalid-name", plan.Single(x => x.Name == longName).Action);
+        Assert.Equal("would-add", plan.Single(x => x.Name == longName).Action);
     }
 
     [Fact]

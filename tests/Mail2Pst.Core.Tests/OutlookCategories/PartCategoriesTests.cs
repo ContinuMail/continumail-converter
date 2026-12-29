@@ -77,7 +77,7 @@ public sealed class PartCategoriesTests : IDisposable
     [InlineData("Kunde, ny", false)]
     [InlineData("Kunde; ny", false)]
     [InlineData("Kunde\uff1b ny", false)]
-    [InlineData("256", true)]
+    [InlineData("256", false)]
     [InlineData("Wo\\x07rk", true)]     // the list is XML, which has no place for it, and the whole conversion failed
     [InlineData("Wo\u0007rk", true)]
     [InlineData("Wo\\uFFFErk", true)]
@@ -108,6 +108,36 @@ public sealed class PartCategoriesTests : IDisposable
         }
     }
 
+    /// <summary>Outlook gets the first 254 letters, with its colour. Half a letter is never left.</summary>
+    [Theory]
+    [InlineData(255, 0, false)]
+    [InlineData(256, 254, true)]
+    [InlineData(4000, 254, true)]
+    [InlineData(-300, 253, true)]        // a letter of two halves lies over the end
+    public void LongName_IsShortenedAndReported(int length, int left, bool shortened)
+    {
+        string name = length > 0 ? new string('x', length) : new string('x', 253) + "\ud83d\ude00" + new string('y', 45);
+        string shown = shortened ? name[..left] + "\u2026" : name;
+        var (colours, codes) = Convert(Tag("a", name, Blue), "a");
+        Assert.Equal(shown + "=8", colours);
+        Assert.Equal(shortened, codes.Contains("category-name-shortened"));
+        Assert.DoesNotContain(codes, c => c is "category-name-unsupported" or "category-name-changed" or "readback-mismatch");
+    }
+
+    /// <summary>The user could not tell them apart in Outlook.</summary>
+    [Theory]
+    [InlineData(1, "xxxxxx1", "xxxxxx2", true)]
+    [InlineData(1, "xxxxxx1", "\u2026", true)]        // a short name that looks like the shortened one
+    [InlineData(0, "axxxxxx1", "bxxxxxx1", false)]
+    public void LongNamesThatBeginAlike_AreHeldBack(int alike, string one, string two, bool held)
+    {
+        string Name(string end) => alike == 1 ? new string('x', 254) + end : end + new string('x', 260);
+        Assert.Equal(held, Convert(Tag("a", Name(one), Blue) + Tag("b", Name(two), Blue), "a b").Codes.Contains("category-name-unsupported"));
+    }
+
+    [Fact]
+    public void LongNameWithAControlCharacter_IsStillHeldBack() => Assert.Contains("category-name-unsupported", Convert(Tag("a", new string('x', 300) + "\\x07", Blue), "a").Codes);
+
     /// <summary>An appointment, a task and a contact have the exact name in a field. What somebody took away or changed in Outlook stays that way.</summary>
     [Theory]
     [InlineData("Work|a, b", "Work|a\u201a b", "a, b", null, "Work|a, b")]
@@ -119,9 +149,10 @@ public sealed class PartCategoriesTests : IDisposable
     [InlineData("a, b|a\u201a b", "a\u201a b", "a, b|a\u201a b", "Work", "Work")]
     [InlineData("a\u201a b", "a\u201a b", "", null, "a\u201a b")]
     [InlineData("a;b|a\uff1bb", "a\u037eb", "a;b|a\uff1bb", null, "a;b|a\uff1bb")]
+    [InlineData("Work|{L}1|{L}2", "Work|{S}", "{L}1|{L}2", null, "Work|{L}1|{L}2")]       // long, and only the end differs
     public void ItemsNoteTheExactName(string names, string shown, string noted, string? later, string back)
     {
-        static string[] List(string text) => text.Split('|', StringSplitOptions.RemoveEmptyEntries);
+        static string[] List(string text) => text.Replace("{L}", new string('x', 260)).Replace("{S}", new string('x', 254) + "\u2026").Split('|', StringSplitOptions.RemoveEmptyEntries);
         var (categories, fields) = TagIdentity.Divide(List(names));
         Assert.Equal(List(shown), categories);
         Assert.Equal(List(noted), fields);

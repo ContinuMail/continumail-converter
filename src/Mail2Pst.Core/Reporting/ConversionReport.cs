@@ -83,6 +83,8 @@ public class ConversionReport : FidelityReport
     internal HashSet<string> UnsupportedCategories { get; } = new(StringComparer.Ordinal);
     /// <summary>Exact names that Outlook got with another comma or semicolon.</summary>
     internal HashSet<string> ChangedCategories { get; } = new(StringComparer.Ordinal);
+    /// <summary>Whole names of which Outlook got the start.</summary>
+    internal HashSet<string> ShortenedCategories { get; } = new(StringComparer.Ordinal);
     /// <summary>Names of the coloured tags in the settings and tables. The ones that no item uses are in no PST.</summary>
     internal HashSet<string> DefinedColours { get; } = new(StringComparer.OrdinalIgnoreCase);
 

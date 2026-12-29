@@ -483,10 +483,12 @@ public class ConversionRunner
                     // has no other, and the exact one was found again in the finished file.
                     report.RecordCount("", "category-name-unsupported", IssueOrigin.Converter, report.UnsupportedCategories.Count);
                     report.RecordCount("", "category-name-changed", IssueOrigin.Destination, report.ChangedCategories.Count);
+                    report.RecordCount("", "category-name-shortened", IssueOrigin.Destination, report.ShortenedCategories.Count);
                     report.RecordCount("", "category-color-approximated", IssueOrigin.Destination,
                         report.OutputColours.Where(OriginalColours.Differs).Select(c => c.Name).Distinct(StringComparer.OrdinalIgnoreCase).Count());
                     report.UnsupportedCategories.Clear();
                     report.ChangedCategories.Clear();
+                    report.ShortenedCategories.Clear();
                     report.OutputColours.Clear();
 
                     RunOutcome outcome = report.OutcomeOf(i);

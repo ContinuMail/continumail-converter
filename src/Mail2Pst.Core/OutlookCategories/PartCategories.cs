@@ -37,6 +37,7 @@ internal sealed class PartCategories(string? profile, ConversionReport report, b
     private readonly HashSet<string> _conflicts = new(StringComparer.OrdinalIgnoreCase);
     private readonly HashSet<string> _near = new(StringComparer.OrdinalIgnoreCase);
     private readonly List<string> _calendar = [];
+    private readonly Dictionary<string, string> _names = new(StringComparer.OrdinalIgnoreCase);     // what Outlook shows, and the first whole name
     private Dictionary<string, string?>? _planned;      // the colours of the calendar and task categories of this run, which are all known before the first mail is written
 
     internal void Register(IEnumerable<string> sources, TagTable? table)
@@ -133,14 +134,17 @@ internal sealed class PartCategories(string? profile, ConversionReport report, b
         }
     }
 
-    // A longer name gets no colour from us, and one with a control character has no place in Outlook's list.
+    // One with a control character has no place in Outlook's list.
     private void Check(string name)
     {
-        if (Unsupported(name)) report.UnsupportedCategories.Add(name);
+        // Two names that begin alike would be one category when a long one is shortened, and nobody could tell them apart.
+        bool alike = !_names.TryAdd(TagIdentity.Shown(name), name) && _names[TagIdentity.Shown(name)] is var other && other != name && (TagIdentity.IsLong(name) || TagIdentity.IsLong(other));
+        if (Unsupported(name) || alike) report.UnsupportedCategories.Add(name);
+        else if (TagIdentity.IsLong(name)) report.ShortenedCategories.Add(name);
         else if (TagIdentity.Shown(name) != name) report.ChangedCategories.Add(name);
     }
 
-    private static bool Unsupported(string name) => name.Length > 255 || !CategoryListXml.CanHold(TagIdentity.Shown(name));
+    private static bool Unsupported(string name) => !CategoryListXml.CanHold(name);
 
     private static CategoryCandidate Shown(CategoryCandidate candidate) => candidate with { Name = TagIdentity.Shown(candidate.Name) };
 

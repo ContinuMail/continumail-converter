@@ -26,10 +26,15 @@ internal sealed partial record TagIdentity(string Name, string? Id, string? Hex)
     /// <summary>
     /// The name that Outlook gets. It makes two categories of a name with a comma or semicolon as soon as somebody changes the
     /// categories of the item, and its list has no colour for one. Of the characters that look the same, these two stay in one
-    /// piece in Outlook 16 and get their colour. The exact name is noted at the item.
+    /// piece in Outlook 16 and get their colour. A name of more than 255 letters gets no colour, so its end is left out. The exact name is noted at the item.
     /// </summary>
-    internal static string Shown(string name) => name.IndexOfAny(Separators) < 0 ? name
-        : string.Concat(name.Select(c => !Separators.Contains(c) ? c : c == ',' ? '\u201a' : '\u037e'));
+    internal static string Shown(string name)
+    {
+        if (IsLong(name)) name = name[..(char.IsHighSurrogate(name[Longest - 2]) ? Longest - 2 : Longest - 1)] + '\u2026';
+        return name.IndexOfAny(Separators) < 0 ? name : string.Concat(name.Select(c => !Separators.Contains(c) ? c : c == ',' ? '\u201a' : '\u037e'));
+    }
+    internal static bool IsLong(string name) => name.Length > Longest;
+    private const int Longest = 255;
     private static readonly char[] Separators = [',', ';', '\u061b', '\ufe54', '\uff1b'];
 
     /// <summary>What a mail gets: another name only where the exact one is noted.</summary>

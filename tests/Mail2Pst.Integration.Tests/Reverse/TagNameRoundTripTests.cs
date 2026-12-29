@@ -190,6 +190,17 @@ public sealed class TagNameRoundTripTests : IDisposable
         Assert.Equal(["Kunde#d6252e", "Kunde#d6252f", "Other#4ab63f"], ToThunderbird(pst).Shown);
     }
 
+    /// <summary>Outlook has the start of the name. The whole name and the colour come back.</summary>
+    [Fact]
+    public void LongName_ComesBackWhole()
+    {
+        string name = new string('n', 300) + " end";
+        var (pst, codes) = ToPst(Pref("a", name, "#112233") + Pref("b", name[..^1] + "x", "#112233"), "a");
+        Assert.Contains("category-name-shortened", codes);
+        Assert.Equal([name[..254] + "\u2026"], Assert.Single(PstReader.Read([pst]).SelectMany(f => f.Messages)).Categories);
+        Assert.Equal(name, TagTable.NameOf(Assert.Single(ToThunderbird(pst).Keys)));
+    }
+
     /// <summary>Outlook would make two categories of such a name, and shows it without a colour. With another character that looks the same it does neither.</summary>
     [Theory]
     [InlineData("a", "Kunde\u201a ny", "Kunde\u201a ny", "Kunde, ny")]

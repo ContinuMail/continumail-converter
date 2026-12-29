@@ -80,7 +80,7 @@ public static class CategoryColorPlan
 
     internal static CategoryCandidate MakeCandidate(string name, string? hex)
     {
-        if (name.Length == 0 || name.Length > 255 || !CategoryListXml.CanHold(name))
+        if (name.Length == 0 || !CategoryListXml.CanHold(name))
             return new CategoryCandidate(name, hex, null, "skipped-invalid-name");
         if (hex is null || !OlCategoryColorMap.TryNearestIndex(hex, out int color))
             return new CategoryCandidate(name, hex, null, "skipped-no-colour");
