@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #nullable enable
 using System;
+using System.Buffers;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
@@ -37,17 +38,17 @@ internal static class NullCharacters
     internal static bool TakeOut(MailMessage mail)
     {
         var notes = new Dictionary<string, string>();
-        var whole = new HashSet<string>();      // texts that had none
+        var whole = new List<(char Place, string Text)>();      // texts that had none. Their keys are needed only when another text had some
         bool unclear = false;
 
         string? Text(char place, string? text, bool title = false)
         {
             if (text is null) return null;
             string clean = Clean(text, title, out string note);
-            if (note.Length == 0) { whole.Add(KeyOf(place, text)); return text; }
+            if (note.Length == 0) { whole.Add((place, text)); return text; }
             string key = KeyOf(place, clean);
             // A note that fits two texts would change one of them into what it never was.
-            if (clean.Length == 0 || notes.TryGetValue(key, out string? other) && other != note) { unclear = true; whole.Add(key); }
+            if (clean.Length == 0 || notes.TryGetValue(key, out string? other) && other != note) { unclear = true; whole.Add((place, clean)); }
             notes[key] = note;
             return clean;
         }
@@ -80,17 +81,19 @@ internal static class NullCharacters
             file.Charset = Text('F', file.Charset);
             file.Link = Text('F', file.Link);
         }
-        foreach (string key in whole) unclear |= notes.Remove(key);
+        if (notes.Count > 0) foreach (var (place, text) in whole) unclear |= notes.Remove(KeyOf(place, text));
         mail.NullCharacters = notes.Count == 0 ? null : string.Join('\n', notes.Select(n => n.Key + n.Value));
         return !unclear;
     }
+
+    private static readonly SearchValues<char> OutOfTitles = SearchValues.Create([.. Enumerable.Range(0, ' ').Select(c => (char)c).Where(c => c != '\t'), '\x7F']);
 
     // For each run of characters that goes: how many stay since the last one, "x" and how many, or "c" and which one.
     private static string Clean(string text, bool title, out string note)
     {
         bool Goes(char c) => c == '\0' || title && (c < ' ' && c != '\t' || c == '\x7F');
         note = "";
-        if (!text.Any(Goes)) return text;
+        if (title ? !text.AsSpan().ContainsAny(OutOfTitles) : !text.Contains('\0')) return text;
         var clean = new StringBuilder(text.Length);
         var places = new StringBuilder();
         for (int i = 0, last = 0; i < text.Length; i++)
