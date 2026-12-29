@@ -72,7 +72,7 @@ public sealed class IcsCalendarReader : ICalendarReader
         var result = new CalendarReadResult();
         var calendar = new RawCalendarRead { IsWholeStore = true };
         result.Calendars.Add(calendar);
-        var items = new List<Part>();
+        var items = new List<(Part Part, Dictionary<string, string> Zones)>();
         var zones = new Dictionary<string, string>(StringComparer.Ordinal);
         var open = new Stack<Part>();
         using (var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
@@ -83,6 +83,7 @@ public sealed class IcsCalendarReader : ICalendarReader
                 {
                     var part = new Part(line[6..].Trim().ToUpperInvariant());
                     if (open.Count == 0 != (part.Kind == "VCALENDAR")) throw new FormatException("A part outside of a calendar.");
+                    if (open.Count == 0) zones = new(zones, StringComparer.Ordinal);     // the names of a calendar are its own
                     if (open.Count > 1) open.Peek().Parts.Add(part);
                     open.Push(part);
                 }
@@ -92,7 +93,7 @@ public sealed class IcsCalendarReader : ICalendarReader
                     Part part = open.Pop();
                     if (open.Count != 1) continue;
                     if (part.Kind == "VTIMEZONE") { if (part.Lines.Select(Line.Of).FirstOrDefault(l => l.Name == "TZID")?.Value is { } name) zones[Plain(name)] = part.Text(); }
-                    else if (part.Kind is "VEVENT" or "VTODO") items.Add(part);
+                    else if (part.Kind is "VEVENT" or "VTODO") items.Add((part, zones));
                     else result.Warnings.Warn("calendar-part-not-shown", "a part of the calendar file is no appointment and no task, and Thunderbird does not show it");
                 }
                 else if (open.Count == 0) throw new FormatException("A line outside of a calendar.");
@@ -101,13 +102,13 @@ public sealed class IcsCalendarReader : ICalendarReader
         if (open.Count > 0) throw new FormatException("The end is missing.");
 
         var events = new Dictionary<string, RawEventGroup>(StringComparer.Ordinal); var tasks = new Dictionary<string, RawTodoGroup>(StringComparer.Ordinal);
-        foreach (Part part in items)
+        foreach ((Part part, Dictionary<string, string> own) in items)
         {
             try
             {
                 if (part.Kind == "VEVENT")
                 {
-                    RawEvent row = EventOf(part, zones, result.Warnings);
+                    RawEvent row = EventOf(part, own, result.Warnings);
                     RawEventGroup group = Group(events, calendar.EventGroups, row.Id);
                     if (row.RecurrenceId is not null) { Again(group.Overrides, group.Overrides.FindIndex(o => o.RecurrenceId == row.RecurrenceId), row, group.Left); continue; }
                     if (group.Master is not null) group.Left.Add("a second row of the item");
@@ -115,7 +116,7 @@ public sealed class IcsCalendarReader : ICalendarReader
                 }
                 else
                 {
-                    RawTodo row = TaskOf(part, zones, result.Warnings);
+                    RawTodo row = TaskOf(part, own, result.Warnings);
                     RawTodoGroup group = Group(tasks, calendar.TodoGroups, row.Id);
                     if (row.RecurrenceId is not null) { Again(group.Overrides, group.Overrides.FindIndex(o => o.RecurrenceId == row.RecurrenceId), row, group.Left); continue; }
                     if (group.Master is not null) group.Left.Add("a second row of the item");

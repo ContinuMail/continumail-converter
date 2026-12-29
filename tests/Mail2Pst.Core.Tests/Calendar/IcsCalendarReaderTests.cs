@@ -145,6 +145,17 @@ public class IcsCalendarReaderTests
         Assert.Contains("time zone", Assert.Single(none.Warnings));
     }
 
+    /// <summary>A name of a time zone is one of its own calendar only (RFC 5545, 3.2.19), and a file can hold several calendars.</summary>
+    [Fact]
+    public void TwoCalendarsInAFileCanMeanTwoZonesByOneName()
+    {
+        static string One(string id, string offset) => Head + $"BEGIN:VEVENT\r\nUID:{id}\r\nDTSTART;TZID=Local:20260610T090000\r\nDURATION:PT1H\r\nEND:VEVENT\r\n" +
+            $"BEGIN:VTIMEZONE\r\nTZID:Local\r\nBEGIN:STANDARD\r\nDTSTART:19700101T000000\r\nTZOFFSETFROM:{offset}\r\nTZOFFSETTO:{offset}\r\nEND:STANDARD\r\nEND:VTIMEZONE\r\n" + Tail;
+        var events = Read(One("pune", "+0530") + One("recife", "-0300")).Calendars.Single().EventGroups.Select(g => g.Master!).ToDictionary(e => e.Id, e => e.EventStart);
+        Assert.Equal(Micros(2026, 6, 10, 3, 30), events["pune"]);
+        Assert.Equal(Micros(2026, 6, 10, 12), events["recife"]);
+    }
+
     [Fact]
     public void TheTextsAreTheOnesOfTheRow()
     {
