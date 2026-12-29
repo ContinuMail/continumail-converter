@@ -423,7 +423,7 @@ const ISSUES: Record<string, string> = {
   "reminder-after-start": "Reminder comes after the start. Outlook can only repeat it at the start",
   "reminder-at-fixed-time": "Reminder with a fixed date is only on one date of the repeated item, or in a field",
   "reminder-clock-change": "Reminder of a series comes at another time in Outlook on dates after the clock changes",
-  "reminder-not-shown": "Thunderbird does not show the reminder of a flagged mail",
+  "reminder-not-shown": "Thunderbird will not show a reminder of a mail, because the dates of its task are more than a month away from it",
   "reply-address-omitted": "Reply-To address is not valid and was left out",
   "reply-entries-invalid": "Reply-To address could not be read",
   "reply-header-invalid": "Reply-To address could not be read",
@@ -512,6 +512,7 @@ const ISSUES: Record<string, string> = {
 /** The same code, where only this kind is an accepted limit. */
 const LIMITS: Record<string, string> = {
   "reminder-clock-change": "Reminder of a series comes at another time in Outlook on dates after the clock changes, more than 20 years from now",
+  "reminder-not-shown": "The time of a reminder of a mail has passed, or comes within a day, so Thunderbird may not show it",
 };
 
 /** An issue code in words. Unknown codes are shown as written, so a new one is never hidden. */

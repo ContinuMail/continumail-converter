@@ -123,8 +123,62 @@ public sealed class FollowUpTests : IDisposable
     public void ReminderThatThunderbirdDoesNotShow_IsReported(int ring, int? start, int? due, bool silent)
     {
         DateTime today = DateTime.UtcNow.Date;
-        var (report, _, _) = Export(true, ("A", null, f => f.Status(2).Dates(start is { } s ? today.AddDays(s) : null, due is { } d ? today.AddDays(d) : null).Reminder(today.AddDays(ring))));
+        var (report, calendar, _) = Export(true, ("A", null, f => f.Status(2).Dates(start is { } s ? today.AddDays(s) : null, due is { } d ? today.AddDays(d) : null).Reminder(today.AddDays(ring))));
         Assert.Equal(silent, Codes(report).Contains("reminder-not-shown"));
+        // The task shows a time that has passed. One that is still to come would ring in Outlook, so the user would miss it.
+        Assert.Equal(silent && ring > 0 ? RunOutcome.Incomplete : RunOutcome.CompleteWithLimitations, report.Outcome);
+        if (silent) Assert.Equal(ring > 0 ? IssueOrigin.Converter : IssueOrigin.Destination, Assert.Single(report.Issues, i => i.Code == "reminder-not-shown").Origin);
+        string[] lines = Lines(calendar);
+        Assert.Contains($"TRIGGER;VALUE=DATE-TIME:{today.AddDays(ring):yyyyMMdd}T000000Z", lines);
+        if (start is { } first) Assert.Contains($"DTSTART;VALUE=DATE:{today.AddDays(first):yyyyMMdd}", lines);
+        if (due is { } last) Assert.Contains($"DUE;VALUE=DATE:{today.AddDays(last):yyyyMMdd}", lines);
+    }
+
+    /// <summary>The time can pass before the user imports the calendar, and then Thunderbird shows nothing. It is said, and nothing is missing.</summary>
+    [Theory]
+    [InlineData(0.01, null, true)]
+    [InlineData(23, null, true)]
+    [InlineData(25, null, false)]
+    [InlineData(1, -24, true)]
+    [InlineData(1, 72, false)]          // the task is still to come, so a missed reminder is shown
+    public void ReminderThatComesSoon_IsReported(double hours, int? due, bool named)
+    {
+        DateTime now = DateTime.UtcNow;
+        ExportReport report = Export(true, ("A", null, f => f.Status(2).Dates(null, due is { } d ? now.Date.AddHours(d) : null).Reminder(now.AddHours(hours)))).Report;
+        Assert.Equal(named ? [IssueOrigin.Destination] : Array.Empty<IssueOrigin>(), report.Issues.Where(i => i.Code == "reminder-not-shown").Select(i => i.Origin));
+        Assert.Equal(RunOutcome.CompleteWithLimitations, report.Outcome);
+    }
+
+    /// <summary>Thunderbird never shows it, however soon it comes, because the task is far away.</summary>
+    [Theory]
+    [InlineData(12, 12, 104)]
+    [InlineData(23, 23, null)]
+    [InlineData(-48, 12, 104)]          // put off
+    public void SoonReminderOfATaskFarAway_IsHeldBack(int hours, int signal, int? due)
+    {
+        DateTime now = DateTime.UtcNow;
+        ExportReport report = Export(true, ("A", null, f => f.Status(2).Dates(now.Date.AddDays(100), due is { } d ? now.Date.AddDays(d) : null).Reminder(now.AddHours(hours), now.AddHours(signal)))).Report;
+        Assert.Equal(IssueOrigin.Converter, Assert.Single(report.Issues, i => i.Code == "reminder-not-shown").Origin);
+        Assert.Equal(RunOutcome.Incomplete, report.Outcome);
+    }
+
+    /// <summary>It has passed, and Thunderbird does not look at the task before it comes near. Then it is late.</summary>
+    [Fact]
+    public void PassedReminderOfATaskFarAway_IsReported()
+    {
+        DateTime today = DateTime.UtcNow.Date;
+        ExportReport report = Export(true, ("A", null, f => f.Status(2).Dates(today.AddDays(100), today.AddDays(104)).Reminder(today.AddDays(-1)))).Report;
+        Assert.Equal((IssueOrigin.Destination, RunOutcome.CompleteWithLimitations), (Assert.Single(report.Issues, i => i.Code == "reminder-not-shown").Origin, report.Outcome));
+    }
+
+    /// <summary>The user put off a reminder that has passed, to a time that is still to come.</summary>
+    [Fact]
+    public void ReminderThatWasPutOff_IsStillToCome()
+    {
+        DateTime today = DateTime.UtcNow.Date;
+        ExportReport report = Export(true, ("A", null, f => f.Status(2).Dates(today.AddDays(90), today.AddDays(91)).Reminder(today.AddDays(-2), today.AddDays(3)))).Report;
+        Assert.Equal(IssueOrigin.Converter, Assert.Single(report.Issues, i => i.Code == "reminder-not-shown").Origin);
+        Assert.Equal(RunOutcome.Incomplete, report.Outcome);
     }
 
     [Fact]

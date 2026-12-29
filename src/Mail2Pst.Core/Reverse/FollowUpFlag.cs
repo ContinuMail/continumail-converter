@@ -22,16 +22,22 @@ internal sealed record FollowUpFlag(int Status, int Colour, string? Text, string
 {
     internal const int Finished = 1, Flagged = 2;
 
+    /// <summary>The moment at which the reminder is due. Null when there is none.</summary>
+    internal DateTime? Rings => Snoozed ?? Reminder;
+
     /// <summary>
-    /// Whether Thunderbird shows the reminder, now or when its time comes. It then looks only at tasks between a month ago
-    /// and a month ahead, by the dates of the task. A time that has passed is shown at once when the task is still to come.
+    /// The moment at which Thunderbird shows the reminder, when it has the task from <paramref name="from"/> on. It looks only at
+    /// tasks between a month ago and a month ahead, by their dates. A time that has passed by then is shown at once when the task
+    /// is still to come. Null when it never shows it.
     /// </summary>
-    internal bool RingsInThunderbird(DateTime now)
+    internal DateTime? ShownInThunderbird(DateTime from)
     {
         const int month = 28;
-        if ((Snoozed ?? Reminder) is not { } ring) return true;
-        if (ring <= now) return Start > now || Due > now;
-        return (Start is not { } start || (start - ring).TotalDays <= month && (ring - (Due ?? start)).TotalDays <= month);
+        if (Rings is not { } ring) return null;
+        DateTime seen = Start is { } start && start.AddDays(-month) > from ? start.AddDays(-month) : from;      // it knows the task from here on
+        DateTime shown = ring > seen ? ring : seen;
+        if ((Due ?? Start) is { } last && (shown - last).TotalDays > month) return null;
+        return ring > seen || Start > seen || Due > seen ? shown : null;
     }
 
     internal bool IsEmpty => this == new FollowUpFlag(0, 0, null, null, null, null, null, null, null, null);

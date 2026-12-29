@@ -176,8 +176,16 @@ public sealed class PstExportRunner
                         tasks.Add(new(flag, item.Message.Subject ?? "", writer.LastMessageId, writer.HashLastEntry()));
                     Collect("The dates, reminder, text, colour or completion of a follow-up flag " + (FollowUpCalendar
                         ? $"are in \"{Reverse.FollowUpCalendar.FileName}\". Thunderbird does not show them with the mail." : "was not exported."), "follow-up-omitted", FollowUpCalendar ? IssueOrigin.Destination : IssueOrigin.Converter);
-                    if (FollowUpCalendar && !flag.RingsInThunderbird(DateTime.UtcNow))
-                        Collect("Thunderbird does not show the reminder of a mail, because its time and the task have passed, or the dates of the task are more than a month away from it.", "reminder-not-shown", IssueOrigin.Converter);
+                    if (FollowUpCalendar && flag.Rings is { } ring)
+                    {
+                        // The time stands in the task. Most people import the calendar the same day, so a time within a day can pass before
+                        // that. A longer margin would name reminders that do come.
+                        DateTime now = DateTime.UtcNow, imported = now.AddDays(1);
+                        if (ring > now && flag.ShownInThunderbird(now) != ring)
+                            Collect("Thunderbird will not show a reminder, because the dates of its task are more than a month away from it.", "reminder-not-shown", IssueOrigin.Converter);
+                        else if (ring <= imported && flag.ShownInThunderbird(imported) != imported)
+                            Collect("The time of a reminder has passed, or comes within a day, so Thunderbird may not show it.", "reminder-not-shown", IssueOrigin.Destination);
+                    }
                 }
                 int index = report.CurrentIndex ?? -1;
                 known.Add((FolderId(), index));

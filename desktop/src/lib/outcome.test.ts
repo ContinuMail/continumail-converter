@@ -118,6 +118,10 @@ describe("results that are not complete", () => {
     expect(describeIssue("some-new-code")).toBe("Some new code");
     expect(describeIssue("reminder-clock-change", "destination")).toContain("more than 20 years from now");
     expect(describeIssue("reminder-clock-change", "converter")).not.toContain("20 years");
+    const passed = describeIssue("reminder-not-shown", "destination"), far = describeIssue("reminder-not-shown", "converter");
+    expect(passed).toContain("has passed");
+    expect(far).toContain("more than a month");
+    expect(passed + far).not.toContain("flag");       // a reminder can be on a mail without a flag
     expect(describeIssue("message-unreadable", "destination")).toBe("Message could not be read");
     expect(textReport("D:\\out\\conversion-report.json")).toBe("D:\\out\\conversion-report.txt");
   });
