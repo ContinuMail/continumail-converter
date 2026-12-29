@@ -76,6 +76,7 @@ internal sealed partial class AppointmentItemReader
         int own = v.Number("P8218", see: true) ?? 0;
         bool asks = v.Flag("0063") == true, received = (state & Received) != 0, unnamed = false;
         Guest? user = !received ? null : people.FirstOrDefault(p => !p.Leads && p.Address is not null && (Context.User.Contains(p.Address) || IsReader(v, p.Address)));
+        if (user is null && received && own is 2 or 3 or 4) user = Owner(people, own);
         if (user is not null && own is 2 or 3 or 4) people = people.Select(p => ReferenceEquals(p, user) ? p with { Answer = own } : p).ToList();
         // The state says it, or the people do. An import tells the answer only when one of them gave it.
         if (own is 0 or 5 || own == 1 && !received || user is not null || to.Mark is not null && people.Exists(p => p.Answer == own)) v.Tell("P8218");
@@ -106,6 +107,13 @@ internal sealed partial class AppointmentItemReader
 
         void Add(ParsedAttendee? kept, string line, bool twice = false) { string text = kept?.Line ?? line; if (used.Add(text) || twice) to.Lines.Add(text); }
         string Called(Guest p) => MeetingCalendar.Name(p.Name, p.Address ?? "");
+    }
+
+    /// <summary>The guest who is the user, by what the rest of the PST says. The row of the guest must not say another answer.</summary>
+    private Guest? Owner(List<Guest> people, int answer)
+    {
+        if (Context.User.Count > 0 || Context.Directory.Value.Owner is not { } owner) return null;
+        return people.FindAll(p => owner.Equals(p.Address, StringComparison.OrdinalIgnoreCase)) is [{ Leads: false } one] && (one.Answer is not (2 or 3 or 4) || one.Answer == answer) ? one : null;
     }
 
     private static bool IsPerson(string line) => IsLine(line) && IcalLine.Parse(line) is { Name: "ATTENDEE" or "ORGANIZER" };

@@ -4,6 +4,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Text;
 using System.Threading;
 using PSTFileFormat;
@@ -38,6 +39,59 @@ internal sealed class DirectoryAddresses
     /// <summary>Why <see cref="Find"/> has no address for this name.</summary>
     internal AddressGap WhyNot(string directoryName) =>
         _known.Has(directoryName, out string? found) && found is null ? AddressGap.Conflict : _damaged ? AddressGap.Damaged : AddressGap.NotInSource;
+
+    // Who received the mails, each with the person it was for, and who called the meetings that nobody else did.
+    private readonly Dictionary<(string By, string For), int> _received = [];
+    private readonly HashSet<string> _called = new(StringComparer.OrdinalIgnoreCase);
+    private PropertyID? _state;
+
+    /// <summary>
+    /// The address of the user, when all of the PST agrees: nearly every mail was received by one person for themselves,
+    /// and nobody else called one of the user's own meetings. An answer or a meeting at the wrong person would be worse
+    /// than none, so in doubt this is null.
+    /// </summary>
+    internal string? Owner
+    {
+        get
+        {
+            string? Known(string person) => IsDirectoryName(person) ? Find(person) : person;
+            int all = 0;
+            var mails = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+            foreach (var ((by, forWhom), count) in _received)
+            {
+                all += count;
+                if (Known(by) is { } address && address.Equals(Known(forWhom), StringComparison.OrdinalIgnoreCase)) mails[address] = mails.GetValueOrDefault(address) + count;
+            }
+            if (mails.Count == 0) return null;
+            var (owner, own) = mails.MaxBy(m => m.Value);
+            // Some mail of others gets into most mailboxes, such as what a colleague moved there.
+            return own >= 3 && own >= all * 0.95 && _called.All(c => owner.Equals(Known(c), StringComparison.OrdinalIgnoreCase)) ? owner : null;
+        }
+    }
+
+    // Each of these values can be missing or damaged alone.
+    private void LearnOwner(MessageObject item) => Try(() =>
+    {
+        if (_state is { } id && item.PC.GetInt32Property(id) is { } state && (state & 3) == 1)
+        {
+            if (Person(0x0065, 0x5D02, 0x0041, 0x003B) is { } organizer) _called.Add(organizer);
+            return;
+        }
+        if (Person(0x0076, 0x5D07, 0x003F, 0x0051) is not { } by) return;
+        var mail = (by.ToUpperInvariant(), (Person(0x0078, 0x5D08, 0x0043, 0x0052) ?? by).ToUpperInvariant());
+        _received[mail] = _received.GetValueOrDefault(mail) + 1;
+
+        // The directory name comes first: it is the person, and it can have two addresses.
+        string? Person(int name, int smtp, int entry, int key)
+        {
+            string? known = item.PC.GetStringProperty((PropertyID)name);
+            if (IsDirectoryName(known) || PstMailReader.IsMailbox(known)) return known;
+            if (NameIn(item.PC.GetBytesProperty((PropertyID)entry)) is { } place) return place;
+            if (item.PC.GetStringProperty((PropertyID)smtp) is { } address && PstMailReader.IsMailbox(address)) return address;
+            var stored = InKey(item.PC.GetBytesProperty((PropertyID)key));
+            return stored.Address ?? stored.Name;
+        }
+    });
 
     private sealed class Table
     {
@@ -121,7 +175,7 @@ internal sealed class DirectoryAddresses
     internal static DirectoryAddresses Of(string pstPath, CancellationToken token)
     {
         var found = new DirectoryAddresses();
-        found.Read(pstPath, (item, folder, contacts) => found.LearnFrom(item, folder, contacts, depth: 0, []), token);
+        found.Read(pstPath, (item, folder, contacts) => { found.LearnFrom(item, folder, contacts, depth: 0, []); found.LearnOwner(item); }, token);
         return found;
     }
 
@@ -137,6 +191,7 @@ internal sealed class DirectoryAddresses
                     if (Id(block + 3) is { } address && Id(block + 4) is { } smtp) contacts.Add((address, smtp));
             });
             PropertyID? Id(int number) => pst.NameToIDMap.GetIDFromName(new PropertyName((PropertyLongID)number, PropertySetGuid.PSETID_Address));
+            Try(() => _state = pst.NameToIDMap.GetIDFromName(new PropertyName((PropertyLongID)0x8217, PropertySetGuid.PSETID_Appointment)));
             var places = contacts.ToArray();
             var seen = new HashSet<uint>();
             var waiting = new Stack<PSTFolder>([pst.TopOfPersonalFolders, .. PstMailReader.OutsideFolders(pst, null)]);

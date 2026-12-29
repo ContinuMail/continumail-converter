@@ -713,6 +713,95 @@ public class OutlookItemsTests
         Assert.Contains(back.Issues, i => i.Text.Contains("your own answer"));
     }
 
+    private const string BoAtWork = "/o=Example/ou=Group/cn=Recipients/cn=bo";
+
+    /// <summary>Mails that somebody received. Nothing else in a PST says whose it is.</summary>
+    private static void Received(PSTFile file, params (string By, string? Smtp, string? For)[] mails)
+    {
+        PSTFolder inbox = file.TopOfPersonalFolders.CreateChildFolder("Inbox", FolderItemTypeName.Note);
+        foreach (var (by, smtp, forWhom) in mails)
+        {
+            Note mail = Note.CreateNewNote(file, inbox.NodeID);
+            mail.PC.SetStringProperty(PropertyID.PidTagMessageClass, "IPM.Note");
+            mail.PC.SetStringProperty((PropertyID)0x0076, by);
+            if (smtp is not null) mail.PC.SetStringProperty((PropertyID)0x5D07, smtp);
+            if (forWhom is not null) mail.PC.SetStringProperty((PropertyID)0x0078, forWhom);
+            mail.SaveChanges();
+            inbox.AddMessage(mail);
+        }
+        inbox.SaveChanges();
+    }
+    private static (string, string?, string?)[] Times(int count, string by, string? smtp = null, string? forWhom = null) => [.. Enumerable.Repeat((by, smtp, forWhom), count)];
+
+    private static void Answered(PSTFile f, MessageObject n, int answer) { n.PC.SetInt32Property(Id(f, 0x8217, P), 3); n.PC.SetInt32Property(Id(f, 0x8218, P), answer); }
+    private static string AnswerOf(Ics item, string address) => Ics.Parameters(Assert.Single(item.Lines, l => l.StartsWith("ATTENDEE") && l.EndsWith(address))).Find(p => p.Key == "PARTSTAT").Value;
+
+    [Theory]
+    [InlineData(2, "TENTATIVE", "bo@example.com", null, null)]
+    [InlineData(3, "ACCEPTED", "bo@example.com", null, null)]
+    [InlineData(4, "DECLINED", "BO@example.com", null, "bo@example.com")]
+    [InlineData(3, "ACCEPTED", BoAtWork, "bo@example.com", BoAtWork)]        // as Exchange stores it
+    public void TheReceivedMailsSayWhoseAnswerItIs(int answer, string said, string by, string? smtp, string? forWhom)
+    {
+        var back = Run((f, n) => { Answered(f, n, answer); Received(f, Times(3, by, smtp, forWhom)); }, Meeting);
+        Assert.Equal(said, AnswerOf(One(back), "bo@example.com"));
+        Assert.Equal("NEEDS-ACTION", AnswerOf(One(back), "cy@example.com"));
+        Assert.DoesNotContain(back.Issues, i => i.Text.Contains("your own answer"));
+    }
+
+    public static TheoryData<string> NotSure() => ["two mails only", "two people received mail", "not a guest", "received for another", "two addresses of one name"];
+
+    /// <summary>An answer at the wrong person is worse than none, so the report says that it is not shown.</summary>
+    [Theory, MemberData(nameof(NotSure))]
+    public void NobodyKnowsForSureWhoseAnswerItIs(string why)
+    {
+        var back = Run((f, n) => { Answered(f, n, 3); Received(f, why switch
+        {
+            "two mails only" => Times(2, "bo@example.com"),
+            "two people received mail" => [.. Times(9, "bo@example.com"), .. Times(1, "cy@example.com")],
+            "not a guest" => Times(5, "di@example.com"),
+            "received for another" => Times(5, "bo@example.com", null, "di@example.com"),
+            _ => [.. Times(3, BoAtWork, "bo@example.com"), .. Times(3, BoAtWork, "bo@example.org")],
+        }); }, Meeting);
+        Assert.Equal("NEEDS-ACTION", AnswerOf(One(back), "bo@example.com"));
+        Assert.Equal("NEEDS-ACTION", AnswerOf(One(back), "cy@example.com"));
+        Assert.Contains(back.Issues, i => i.Text.Contains("your own answer"));
+    }
+
+    [Fact]
+    public void ARowThatSaysAnotherAnswerIsNotChanged()
+    {
+        var back = Run((f, n) =>
+        {
+            Answered(f, n, 3); Received(f, Times(3, "bo@example.com"));
+            for (int i = 0; i < n.RecipientCount; i++) if (Core.Reverse.StoredText.Column(n, i, PropertyID.PidTagEmailAddress) == "bo@example.com") n.RecipientsTable.SetInt32Property(i, (PropertyID)0x5FFF, 4);
+        }, Meeting);
+        Assert.Equal("DECLINED", AnswerOf(One(back), "bo@example.com"));
+        Assert.Contains(back.Issues, i => i.Text.Contains("your own answer"));
+    }
+
+    /// <summary>The organizer of the user's own meetings is the user. A calendar of somebody else in the same PST says another name.</summary>
+    [Theory]
+    [InlineData("bo@example.com", "ACCEPTED")]
+    [InlineData("di@example.com", "NEEDS-ACTION")]
+    public void TheOwnMeetingsMustSayTheSame(string organizer, string said)
+    {
+        string own = Meeting.Replace("UID:x", "UID:y").Replace("SUMMARY:Planning", "SUMMARY:Own").Replace("ann@example.com", organizer);
+        Assert.NotEqual(Meeting, own);
+        var back = CalendarLoop.Run(Meeting + own, a => { a.Mark = null; a.UserFields = []; }, (f, folder) =>
+        {
+            for (int i = 0; i < folder.GetContentsTable().RowCount; i++)
+            {
+                MessageObject n = folder.GetMessage(i);
+                if (n.Subject == "Own") { n.PC.SetInt32Property(Id(f, 0x8217, P), 1); n.PC.SetInt32Property(Id(f, 0x8218, P), 1); } else Answered(f, n, 3);
+                n.SaveChanges();
+            }
+            Received(f, Times(3, "bo@example.com"));
+        });
+        Assert.Equal(said, AnswerOf(back.Events.Single(e => e.First("SUMMARY") == "Planning"), "bo@example.com"));
+        Assert.Equal(said != "ACCEPTED", back.Issues.Exists(i => i.Text.Contains("your own answer")));
+    }
+
     [Fact]
     public void ACancelledMeeting() => Assert.Equal("CANCELLED", One(Run((f, n) => n.PC.SetInt32Property(Id(f, 0x8217, P), 5), Meeting)).First("STATUS"));
 
