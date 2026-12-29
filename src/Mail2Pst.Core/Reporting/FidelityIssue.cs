@@ -80,7 +80,7 @@ public abstract class FidelityReport
     }
 
     /// <summary>The item is there and right but for this one detail, which the report names. The run is not complete, but the user may keep it.</summary>
-    private static bool IsSmall(string code) => code is "original-not-kept" or "calendar-reminder-clock" or "calendar-reminder-twice";
+    private static bool IsSmall(string code) => code is "original-not-kept" or "calendar-reminder-clock" or "calendar-reminder-twice" or "embedded-item-partial";
 
     public void RecordIssue(FidelityIssue issue) => RecordIssue(issue, "");
 

@@ -196,6 +196,13 @@ public static partial class PstMailReader
             string? cls = Optional(() => inner.MessageClass, "", null);
             if (string.Equals(cls, ModifiedAppointmentInstance.RecurringAppointmentExceptionMessageClass, StringComparison.OrdinalIgnoreCase))
                 return null;
+            if (Items.AttachedItem.Of(inner, folder, names.Directory, check: false, out _, budget.Token) is { } item)
+            {
+                foreach (var (said, code, origin, count) in item.Issues) onWarning?.Report(code, $"{where}: {said}", origin, count);
+                string shown = EmbeddedName(text(PropertyID.PidTagDisplayName), text(PropertyID.PidTagAttachLongFilename), text(PropertyID.PidTagAttachFilename), inner.Subject, ours: false);
+                return new PstAttachment((shown.Length > 0 ? shown : "item") + item.Ending, item.Type, null, false, () => new MemoryStream(item.File, writable: false), item.File.Length)
+                { Charset = "utf-8", Location = where };
+            }
             message = ReadNote(inner, folder, names, onWarning, budget, depth + 1);
             if (!string.IsNullOrEmpty(cls) && IsUnsupportedClass(cls, mailFolder: false))
                 onWarning?.Report("embedded-item-partial", $"Exported only the title, text and attachments of {where}: it is an Outlook item ({cls}), not an email.");

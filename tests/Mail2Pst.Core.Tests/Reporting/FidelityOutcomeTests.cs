@@ -38,6 +38,7 @@ public class FidelityOutcomeTests
     [InlineData("original-not-kept", RunOutcome.SourceIncomplete)]
     [InlineData("calendar-reminder-clock", RunOutcome.SourceIncomplete)]
     [InlineData("calendar-reminder-twice", RunOutcome.SourceIncomplete)]
+    [InlineData("embedded-item-partial", RunOutcome.SourceIncomplete)]
     [InlineData("content-changed", RunOutcome.Incomplete)]
     public void ASmallLossOfOurs_MayBeKept(string code, RunOutcome expected)
     {

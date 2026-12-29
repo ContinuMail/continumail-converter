@@ -110,7 +110,7 @@ internal sealed class GroupIndex(PSTFile file, IEnumerable<(PSTFolder Folder, IR
         foreach (var (folder, rows) in folders)
         {
             int count;
-            try { count = folder.GetContentsTable()?.RowCount ?? 0; }
+            try { count = folder.ItemCount; }
             catch (Exception ex) when (MimeReconstructor.IsDamage(ex)) { continue; }        // it has no address book
             for (int i = 0; i < count; i++)
             {

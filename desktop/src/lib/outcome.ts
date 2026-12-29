@@ -267,7 +267,7 @@ const ISSUES: Record<string, string> = {
   "duplicate-folder-skipped": "Folder that the PST lists twice was exported once",
   "duplicate-target-folder-path": "Two folders have the same name in the target",
   "embedded-depth-limit": "Attached mail inside too many other mails was left out",
-  "embedded-item-partial": "Attached Outlook item, such as an appointment, was only partly exported",
+  "embedded-item-partial": "Attached Outlook item, such as a note, was only partly exported",
   "embedded-message-omitted": "Attached mail could not be read and was left out",
   "empty-folder-file-missing": "Mail file of a folder is missing. Thunderbird lists no mail in it, so it is an empty folder in the PST",
   "empty-folders-omitted": "Empty folders were left out. The option for empty folders keeps them",

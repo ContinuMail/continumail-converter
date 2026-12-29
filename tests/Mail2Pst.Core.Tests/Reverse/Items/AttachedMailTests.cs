@@ -79,11 +79,31 @@ public class AttachedMailTests
         Assert.Contains(back.Issues, i => i.Code == "calendar-attachment-omitted" && i.Text.Contains("a part of an attached email"));
     }
 
+    /// <summary>With all its values, as when it is attached to a mail.</summary>
+    [Theory]
+    [InlineData("IPM.Contact", Event, "text/vcard", "The plan.vcf", "FN:The plan")]
+    [InlineData("IPM.Task", Task, "text/calendar", "The plan.ics", "SUMMARY:The plan")]
+    public void A_contact_or_a_task_is_a_file_of_its_own_kind(string kind, string source, string type, string name, string line)
+    {
+        CalendarLoop.Result back = Run(source, (_, item) =>
+        {
+            item.PC.SetStringProperty(PropertyID.PidTagMessageClass, kind);
+            if (kind == "IPM.Contact") item.PC.SetStringProperty(PropertyID.PidTagDisplayName, "The plan");
+        });
+        string file = LineOf(back)!;
+        Assert.Contains(("FMTTYPE", type), Ics.Parameters(file));
+        Assert.Contains(("FILENAME", name), Ics.Parameters(file));
+        string text = System.Text.Encoding.UTF8.GetString(Convert.FromBase64String(Ics.ValueOf(file)));
+        Assert.Contains(line, text.Split("\r\n"));
+        Assert.Contains("Zo\u00EB", text);
+        Assert.Equal(["calendar-attachment-inside"], back.Codes);
+    }
+
     /// <summary>The title, the text and the files have a place in a mail, as when the item is attached to a mail. The other values do not, and that is said.</summary>
     [Theory]
-    [InlineData("IPM.Contact", Event)]
-    [InlineData("IPM.Appointment", Event)]
-    [InlineData("IPM.Task", Task)]
+    [InlineData("IPM.StickyNote", Event)]
+    [InlineData("IPM.Appointment", Event)]      // without a time
+    [InlineData("IPM.DistList", Task)]
     public void Another_kind_of_item_has_its_title_and_text(string kind, string source)
     {
         CalendarLoop.Result back = Run(source, (_, item) => item.PC.SetStringProperty(PropertyID.PidTagMessageClass, kind));

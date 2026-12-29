@@ -281,7 +281,8 @@ namespace PSTFileFormat
         }
         #endregion
 
-        public MessageObject GetMessage(int index)
+        // [ContinuMail 2026] Virtual, with DisplayName and ItemCount, so that one attached item can be read as a folder.
+        public virtual MessageObject GetMessage(int index)
         {
             TableContext tc = GetContentsTable();
             if (tc != null)
@@ -554,7 +555,9 @@ namespace PSTFileFormat
             if (opened) contentsTable.CloseRow();
         }
 
-        public string DisplayName
+        public virtual int ItemCount => GetContentsTable()?.RowCount ?? 0;
+
+        public virtual string DisplayName
         {
             get
             {

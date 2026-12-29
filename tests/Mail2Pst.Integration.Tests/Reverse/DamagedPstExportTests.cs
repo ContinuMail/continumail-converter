@@ -186,9 +186,7 @@ public class DamagedPstExportTests
     }
 
     [Theory]
-    [InlineData("IPM.Contact")]
-    [InlineData("IPM.Appointment")]
-    [InlineData("IPM.Task")]
+    [InlineData("IPM.Appointment")]     // without a time
     [InlineData("IPM.DistList")]
     [InlineData("IPM.StickyNote")]
     [InlineData("IPM.Activity")]
@@ -202,8 +200,95 @@ public class DamagedPstExportTests
             s.Add(outer);
         });
         Assert.Contains(cls, Assert.Single(r.Report.Warnings));
+        // The user may keep it.
+        Assert.Equal(RunOutcome.SourceIncomplete, r.Report.Outcome);
         // Keep the text that an email can hold.
         Assert.Equal("notes", Assert.IsType<MessagePart>(Assert.Single(r.Get("Outer").Attachments)).Message.TextBody.Trim());
+    }
+
+    private static string FileOf(Result r, string name)
+    {
+        MimePart file = Assert.IsAssignableFrom<MimePart>(Assert.Single(r.Get("Outer").Attachments));
+        Assert.Equal(name, file.FileName);
+        using var bytes = new MemoryStream();
+        file.Content.DecodeTo(bytes);
+        return System.Text.Encoding.UTF8.GetString(bytes.ToArray()).Replace("\r\n ", "");
+    }
+
+    [Fact]
+    public void AttachedContact_IsACardFile()
+    {
+        var r = Export(s =>
+        {
+            Note outer = s.New("Outer"), jane = s.New("Jane Bak\u00F8r", "IPM.Contact", "notes");
+            jane.PC.SetStringProperty(PropertyID.PidTagDisplayName, "Jane Bak\u00F8r");
+            jane.PC.SetStringProperty((PropertyID)0x3A08, "+45 12345678");
+            s.Embed(outer, jane, "Jane Bak\u00F8r");
+            s.Add(outer);
+        });
+        string card = FileOf(r, "Jane Bak\u00F8r.vcf");
+        Assert.StartsWith("BEGIN:VCARD", card);
+        Assert.Contains("FN:Jane Bak\u00F8r", card);
+        Assert.Contains("+45 12345678", card);
+        Assert.Contains("NOTE:notes", card);
+        Assert.Empty(r.Report.Issues);
+        Assert.Equal(RunOutcome.Complete, r.Report.Outcome);
+    }
+
+    [Fact]
+    public void AttachedTask_IsACalendarFile()
+    {
+        var r = Export(s =>
+        {
+            Note outer = s.New("Outer");
+            s.Embed(outer, s.New("Paint", "IPM.Task", "notes"), "Paint");
+            s.Add(outer);
+        });
+        string file = FileOf(r, "Paint.ics");
+        Assert.Contains("SUMMARY:Paint", file);
+        Assert.Contains("DESCRIPTION:notes", file);
+        Assert.DoesNotContain("Inbox", file);
+        Assert.NotEqual(RunOutcome.Incomplete, r.Report.Outcome);
+    }
+
+    /// <summary>A damaged PST can have an item in itself. Each one inside is read and checked, so the work must not double with every step.</summary>
+    [Theory]
+    [InlineData("IPM.Task")]
+    [InlineData("IPM.Contact")]
+    public void ItemsInItems_ComeToAnEnd(string cls)
+    {
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        var r = Export(s =>
+        {
+            Note inner = s.New("Level 0", cls, "notes");
+            for (int i = 1; i <= 30; i++)
+            {
+                Note around = s.New("Level " + i, cls, "notes");
+                s.Embed(around, inner, "Level " + (i - 1));
+                inner = around;
+            }
+            Note outer = s.New("Outer");
+            s.Embed(outer, inner, "Level 30");
+            s.Add(outer);
+        });
+        Assert.Single(r.Get("Outer").Attachments);
+        Assert.NotEmpty(r.Report.Issues);       // the deepest are not in it
+        Assert.InRange(clock.Elapsed.TotalSeconds, 0, 20);
+    }
+
+    [Fact]
+    public void AttachedItemsWithoutAnId_AreNotTheSameOne()
+    {
+        var r = Export(s =>
+        {
+            foreach (string name in new[] { "One", "Two" })
+            {
+                Note outer = s.New("Outer " + name);
+                s.Embed(outer, s.New(name, "IPM.Task"), name);
+                s.Add(outer);
+            }
+        });
+        Assert.Equal(2, r.Messages.Select(m => { using var b = new MemoryStream(); ((MimePart)m.Attachments.Single()).Content.DecodeTo(b); return System.Text.Encoding.UTF8.GetString(b.ToArray()).Split("\r\n").Single(l => l.StartsWith("UID:")); }).Distinct().Count());
     }
 
     [Fact]

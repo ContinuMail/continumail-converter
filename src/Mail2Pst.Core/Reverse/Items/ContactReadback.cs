@@ -79,7 +79,7 @@ internal static class ContactReadback
     private static List<MessageObject> Items(PSTFile file, PSTFolder folder, IReadOnlySet<int>? rows, CancellationToken token)
     {
         var found = new List<MessageObject>();
-        int count = folder.GetContentsTable()?.RowCount ?? 0;
+        int count = folder.ItemCount;
         for (int i = 0; i < count; i++)
         {
             token.ThrowIfCancellationRequested();

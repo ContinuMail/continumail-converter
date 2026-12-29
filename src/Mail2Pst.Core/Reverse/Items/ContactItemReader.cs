@@ -67,7 +67,7 @@ public static class ContactItemReader
     internal static bool IsContactClass(string kind) => Is(kind, "IPM.Contact") || IsGroupClass(kind);
     internal static bool IsGroupClass(string kind) => Is(kind, "IPM.DistList");
     private static bool Is(string kind, string of) => kind.Equals(of, StringComparison.OrdinalIgnoreCase) || kind.StartsWith(of + ".", StringComparison.OrdinalIgnoreCase);
-    private static int MessageCountDirect(this PSTFolder folder) => folder.GetContentsTable()?.RowCount ?? 0;
+    private static int MessageCountDirect(this PSTFolder folder) => folder.ItemCount;
 
     /// <param name="Store">The key of the PST. A member of a group names it.</param>
     internal sealed record Context(PSTFile File, PSTFolder Folder, Lazy<DirectoryAddresses> Directory, Tally Tally, GroupIndex Groups)

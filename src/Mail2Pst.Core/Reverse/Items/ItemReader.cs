@@ -355,7 +355,7 @@ internal abstract partial class ItemReader(ItemContext context)
                 if (AttachedMail.Of(note, i, Context.Folder, Context.Directory, Context.Token) is not { } mail) { to.Losses.Count("calendar-attachment-omitted", "an attached email or item"); continue; }
                 if (!mail.IsWhole) to.Losses.Count("calendar-attachment-omitted", "a part of an attached email or item");
                 if (!CalendarText.IsSound(mail.Name)) to.Losses.Count("calendar-characters-omitted");
-                Attach(to, null, $"ATTACH;FMTTYPE=message/rfc822;ENCODING=BASE64;VALUE=BINARY;FILENAME={CalendarText.Parameter(mail.Name)}:", () => new MemoryStream(mail.File, writable: false));
+                Attach(to, null, $"ATTACH;FMTTYPE={mail.Type};ENCODING=BASE64;VALUE=BINARY;FILENAME={CalendarText.Parameter(mail.Name)}:", () => new MemoryStream(mail.File, writable: false));
                 continue;
             }
             if (data is not null && data.wPropType != PropertyTypeName.PtypBinary)

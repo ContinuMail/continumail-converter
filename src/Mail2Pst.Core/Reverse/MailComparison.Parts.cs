@@ -304,7 +304,7 @@ internal sealed partial class MailComparison
 
     // Returns the subject.
     // The export gives it the ending of a mail.
-    private static string Bare(string name) => Regex.Replace(name.Trim(), @"\.(eml|msg)$", "", RegexOptions.IgnoreCase);
+    private static string Bare(string name) => Regex.Replace(name.Trim(), @"\.(eml|msg|ics|vcf)$", "", RegexOptions.IgnoreCase);
 
     // Null when it cannot be compared.
     private (string? Title, bool Ours, MimeEntity Part)? AttachedMail(int index, List<Leaf> leaves, bool arranged)
@@ -315,6 +315,14 @@ internal sealed partial class MailComparison
         string? type = inner is null ? null : Read(() => inner.PC.GetStringProperty(PropertyID.PidTagMessageClass));
         // The changed days of a repeated meeting are stored this way. They are no attached mails.
         if (Same(type, ModifiedAppointmentInstance.RecurringAppointmentExceptionMessageClass)) return null;
+        if (inner is not null && Items.AttachedItem.IsKind(type) && Read(() => Items.AttachedItem.Of(inner, folder, names.Directory, check: true, out bool holds, token) is { } made ? new { made.File, holds } : null) is { } item)
+        {
+            if (!item.holds) Differs(MboxReadback.Unverified);
+            byte[] hash = SHA256.HashData(item.File);
+            if (leaves.FirstOrDefault(l => !l.Used && l.Hash is { } has && has.AsSpan().SequenceEqual(hash)) is not { } file) { Differs(MboxReadback.Omitted); return null; }
+            file.Used = true;
+            return (Read(() => inner.Subject), false, file.Part);
+        }
         // After an edit a mail can stand at another place than in the list. The one with its ID and subject is meant.
         string? id = inner is null || !arranged ? null : Read(() => inner.PC.GetStringProperty((PropertyID)0x1035)), subject = inner is null ? null : Read(() => inner.Subject);
         Leaf? found = leaves.FirstOrDefault(l => id is not null && !l.Used && l.Part is MessagePart { Message: { } mail } && mail.MessageId == id.Trim().Trim('<', '>') && (mail.Subject ?? "") == (subject ?? "")) ??

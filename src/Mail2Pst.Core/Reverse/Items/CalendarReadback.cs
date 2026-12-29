@@ -267,7 +267,7 @@ internal static partial class CalendarReadback
         var parts = new List<(int Row, string Uid, DateTime? Start)>();
         // The copy that Outlook 16 keeps of a finished date of a repeated task has no mark. It is a date of the task that the import made.
         var made = new List<int>(); var copies = new List<int>(); var owners = new Dictionary<int, ItemReader.Made>(); var hours = new Dictionary<int, ItemMark>();
-        for (int i = 0, count = folder.GetContentsTable()?.RowCount ?? 0; i < count; i++)
+        for (int i = 0, count = folder.ItemCount; i < count; i++)
             if (rows?.Contains(i) != false) One(i, null);
         List<ItemReader.Made> tasks = copies.Count == 0 ? [] : ItemReader.MadeOf(made.Select(m => new ItemValues(folder.GetMessage(m), names)));
         foreach (int row in copies)

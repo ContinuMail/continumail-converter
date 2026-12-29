@@ -98,7 +98,7 @@ internal static partial class CalendarItems
         List<Entry> Entries()
         {
             var all = new List<Entry>();
-            for (int i = 0, count = folder.GetContentsTable()?.RowCount ?? 0; i < count; i++)
+            for (int i = 0, count = folder.ItemCount; i < count; i++)
             {
                 token.ThrowIfCancellationRequested();
                 if (rows?.Contains(i) == false) continue;
