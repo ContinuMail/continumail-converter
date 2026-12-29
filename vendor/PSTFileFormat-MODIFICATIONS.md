@@ -484,5 +484,15 @@ authoritative description of the local PSTFileFormat modifications.
 - `Messaging/Messages/MessageObject.Properties.cs` (`TopicOf`), `ModifiedAppointmentInstance.MessageProperties.cs`: the conversation topic ends at
     4,088 letters. Outlook 16 refuses to copy an item with a longer one into another PST. The title stays whole. Guarded by
     `tests/Mail2Pst.Core.Tests/Writing/PstWriterSubjectTests.cs`.
+- `ListsTablesAndProperties/Tables/TableContext.cs` (`TryAddLastRowID`): a row whose ID comes after all others is added to the last leaf of the index
+    without making its records into objects first. The PST has the same bytes. Guarded by `tests/Mail2Pst.Core.Tests/Vendor/RowIndexTests.cs`.
+- `NodeDatabse/DataTree/DataTree.cs` (`PeekDataBlock`, `OverwriteInDataBlock`), `Tables/TableContext.cs`, `HeapOnNode/HeapOnNode.cs`: code that only
+    reads a block gets no copy, and a row is changed in a block that is not in the file yet. A block that is in the file still gets a new one in its
+    place. The PST has the same bytes. Guarded by `tests/Mail2Pst.Core.Tests/Vendor/LargeTableTests.cs`.
+- `ListsTablesAndProperties/BTreeOnHeap/BTreeOnHeap.cs`, `BTreeOnHeapLeaf.cs`: a property that is added, changed or removed is put into the bytes of its
+    leaf. All other records were written again each time. The PST has the same bytes. Guarded by `tests/Mail2Pst.Core.Tests/Vendor/PropertyLeafTests.cs`.
+- `vendor/Utilities/ByteUtils/LittleEndianWriter.cs`, `Conversion/LittleEndianConverter.cs`: a number is written without an array of its own.
+- `ListsTablesAndProperties/Tables/TableContext.cs` (`GetRowForCell`): the cells of an open row are set in the row and not in a copy of it.
+    Guarded by `LargeTableTests.A_cell_of_an_open_row_does_not_copy_the_row`.
 
 See the project git history (`git log -- vendor/PSTFileFormat`) for the full diffs.
