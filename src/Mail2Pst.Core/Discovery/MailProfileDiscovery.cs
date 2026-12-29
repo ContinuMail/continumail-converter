@@ -80,7 +80,7 @@ public static class MailProfileDiscovery
             return DiscoverStores(path, [], "thunderbird-profile", path);
         if (tree.Sources.Count == 0)
         {
-            if (hasSettings) return DiscoverStores(path, [], "thunderbird-profile", path) is { Warnings.Count: > 0 } said ? said : tree;
+            if (hasSettings) return DiscoverStores(path, [], "thunderbird-profile", path) is var said && (said.Warnings.Count > 0 || said.Calendars.Count > 0 || said.AddressBooks.Count > 0) ? said : tree;
             IReadOnlyList<string> profiles = ProfilesBelow.In(path);
             if (profiles.Count == 1 && profiles[0].StartsWith(Path.TrimEndingDirectorySeparator(path) + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)) return Discover(profiles[0]);
             if (profiles.Count > 0) return tree with { Profiles = profiles, Warnings = [], Skipped = [] };

@@ -51,6 +51,15 @@ public sealed class DiscoverIcsCalendarsTests : IDisposable
         Assert.Empty(found.Warnings);
     }
 
+    /// <summary>A profile can have a calendar or an address book only. Without a folder for mail nothing of it was found.</summary>
+    [Fact]
+    public void AProfileWithoutMailHasItsCalendars()
+    {
+        Discover(Address(Ics("elsewhere/family.ics")));
+        DiscoveryResult found = MailProfileDiscovery.Discover(_profile);
+        Assert.Equal(("thunderbird-profile", "Family"), (found.Layout, Assert.Single(found.Calendars).DisplayName));
+    }
+
     /// <summary>The profile was copied to another place, with the calendars that the export put into it.</summary>
     [Fact]
     public void AFileThatIsNotThereIsLookedForInTheProfile()
