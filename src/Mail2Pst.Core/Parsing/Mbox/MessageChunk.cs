@@ -10,6 +10,10 @@ namespace Mail2Pst.Core.Parsing.Mbox;
 /// max-message-size cap and was skipped without being fully buffered.</summary>
 internal readonly record struct MessageChunk(SpillableMessageBuffer? Buffer, long Offset, long Bytes, bool IsOversized)
 {
+    /// <summary>Where the mail ends in the file.</summary>
+    public long End { get; init; }
+    /// <summary>So many of its lines end in LF alone.</summary>
+    public int BareLines { get; init; }
     /// <summary>"From " lines at the start of this mail or in its text that can be a new mail as well as text.</summary>
     public int Unclear { get; init; }
     /// <summary>In its text is the mark that Thunderbird writes at the start of a mail, and not that of a deleted one.</summary>

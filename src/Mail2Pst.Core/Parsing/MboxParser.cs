@@ -107,6 +107,7 @@ public class MboxParser : IMailSourceParser
                 warnings.Warn("unescaped-from-line", "A line of text begins with \"From \" and is not protected, as mbox files need it. It was kept as text.", Reporting.IssueOrigin.Notice);
             }
             message.MboxOffset = chunk.Offset;
+            message.LongestStoredSize = LongestSize(chunk);
             message.MayHoldAnother = chunk.HasOtherMark || chunk.Unclear > 0;
             message.HoldsAnother = chunk.HasOtherMark;
             message.IdsInside = chunk.OtherIds ?? [];
@@ -159,8 +160,14 @@ public class MboxParser : IMailSourceParser
             return ParseResult.Failed(sourceRef, $"message exceeds the maximum size of {_maxMessageBytes} bytes and was skipped", "message-size-limit");
         if (chunk.Buffer is null) return ParseResult.Failed(sourceRef, "The file of this message has only empty lines.", "message-parse-failed");
         var (message, warnings, failure, code) = ReadMail(chunk, sourceRef, context.Keys, context.Labels, single: true);
-        return message is null ? ParseResult.Failed(sourceRef, failure!, code!) : ParseResult.Ok(message, warnings.Count > 0 ? warnings : null);
+        if (message is null) return ParseResult.Failed(sourceRef, failure!, code!);
+        message.LongestStoredSize = LongestSize(chunk);
+        return ParseResult.Ok(message, warnings.Count > 0 ? warnings : null);
     }
+
+    // With the line that begins the mail, because older versions of Thunderbird count it. The line ends of a file can have been
+    // changed after Thunderbird wrote it. Then no mail but the first is at the place that the index says.
+    private static long LongestSize(MessageChunk mail) => mail.End - mail.Offset + (mail.Offset == 0 ? mail.BareLines : 0);
 
     // The MIME parser leaves the contents where they are, so the buffer stays open until everything is taken over.
     private (MailMessage? Message, List<string> Warnings, string? Failure, string? Code) ReadMail(MessageChunk chunk, SourceReference sourceRef, Func<IReadOnlyList<byte[]>> keys, Func<GmailLabels.Found>? gmail = null, bool single = false)
@@ -506,7 +513,7 @@ public class MboxParser : IMailSourceParser
                     if (hasContent)
                     {
                         onBytesRead?.Invoke(lines.Offset);
-                        yield return mail with { Buffer = current, OtherIds = other.Ids };
+                        yield return mail with { Buffer = current, End = lines.Offset, OtherIds = other.Ids };
                         current = null;   // the caller owns it now
                         hasContent = false;
                     }
@@ -524,7 +531,7 @@ public class MboxParser : IMailSourceParser
                 bool firstLine = !hasContent;
                 if (firstLine && previousBlank) mail = mail with { BeginsWithEmptyLine = true };
                 hasContent = true;
-                mail = mail with { Bytes = mail.Bytes + lines.Current.Length };
+                mail = mail with { Bytes = mail.Bytes + lines.Current.Length, BareLines = mail.BareLines + (lines.Current.EndsWith("\n"u8) && !lines.Current.EndsWith("\r\n"u8) ? 1 : 0) };
                 if (mail.IsOversized) continue;
                 if (mail.Bytes > _maxMessageBytes)
                 {
@@ -573,7 +580,7 @@ public class MboxParser : IMailSourceParser
             if (hasContent && anyMail)
             {
                 onBytesRead?.Invoke(lines.Offset);
-                yield return mail with { Buffer = current, OtherIds = other.Ids, HasOtherLineEnds = single && shape.CrOnly };
+                yield return mail with { Buffer = current, End = lines.Offset, OtherIds = other.Ids, HasOtherLineEnds = single && shape.CrOnly };
                 current = null;
             }
         }

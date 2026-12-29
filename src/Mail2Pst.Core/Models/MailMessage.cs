@@ -36,6 +36,10 @@ public class MailMessage
     public List<MailAttachment> Attachments { get; set; } = new();
     /// <summary>Where the "From " line of this mail begins in the mbox file.</summary>
     internal long? MboxOffset { get; set; }
+    /// <summary>As many bytes as this mail can have had when Thunderbird wrote it, if nothing of it is gone. Null when not known.</summary>
+    internal long? LongestStoredSize { get; set; }
+    /// <summary>The index of Thunderbird says that the mail was longer than what the file has of it.</summary>
+    internal bool LostItsEnd { get; set; }
     /// <summary>Another mail can be in this one, because the line between them is damaged or not certain.</summary>
     internal bool MayHoldAnother { get; set; }
     /// <summary>The marks of another mail are in the text of this one.</summary>

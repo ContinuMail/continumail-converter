@@ -747,6 +747,9 @@ public class ConversionRunner
                         continue;
                     }
 
+                    if (message.LostItsEnd && !result.Warnings.Classified().Any(w => w.Code == DamageLog.Code))
+                        report.RecordWarning(result.Source, DamageLog.Text, DamageLog.Code, IssueOrigin.Source);
+
                     message.NotShown = message.IsExpunged || verdict == OrphanVerdict.KeepUnindexed;
                     if (message.IsExpunged) deletedKept++;
                     else if (verdict == OrphanVerdict.KeepUnindexed) unindexed++;

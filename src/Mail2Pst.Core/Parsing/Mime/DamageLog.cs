@@ -11,6 +11,9 @@ namespace Mail2Pst.Core.Parsing.Mime;
 /// parser, such as long lines, take nothing away from the mail and do not count.</summary>
 public sealed class DamageLog : IMimeComplianceLogger
 {
+    internal const string Code = "source-data-damaged";
+    internal const string Text = "The text or a file of this message is cut off or broken in the source. What could be read was converted.";
+
     private bool _damaged;
 
     void IMimeComplianceLogger.Log(in MimeComplianceIssue issue) => _damaged |= issue.Violation is
@@ -35,7 +38,6 @@ public sealed class DamageLog : IMimeComplianceLogger
 
     internal void Report(List<string> warnings)
     {
-        if (_damaged) warnings.Warn("source-data-damaged",
-            "The text or a file of this message is cut off or broken in the source. What could be read was converted.", IssueOrigin.Source);
+        if (_damaged) warnings.Warn(Code, Text, IssueOrigin.Source);
     }
 }

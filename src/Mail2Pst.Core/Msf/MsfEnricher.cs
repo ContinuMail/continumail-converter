@@ -122,6 +122,7 @@ public static class MsfEnricher
     internal static bool ApplyRow(MailMessage mail, MsfMessage row, bool atPlace, bool placesProven, MsfEnrichmentOptions options, MsfEnrichmentResult result)
     {
         mail.MsfMatched = true;
+        mail.LostItsEnd = atPlace && row.StoredSize > mail.LongestStoredSize;
         // .msf wins for scalar flags.
         mail.IsRead = row.IsRead;
         mail.ReadStateSource = ReadStateSource.Index;

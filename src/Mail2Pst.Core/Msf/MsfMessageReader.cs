@@ -70,13 +70,16 @@ public static class MsfMessageReader
         int? priority = ParsePriority(row, diagnostics);
         string? messageId = ParseMessageId(row);
 
-        long? size = row.TryGetCell("size", out string bytes) && long.TryParse(bytes, NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out long parsed) && parsed > 0 ? parsed : null;
+        long? size = ParseSize(row, "size");
         ulong? serverId = row.TryGetCell("X-GM-MSGID", out string given) && ulong.TryParse(given, NumberStyles.None, CultureInfo.InvariantCulture, out ulong number) && number > 0 ? number : null;
 
         return new MsfMessage(row.Id, flags, junkScore, keywords, label, msgOffset, storeToken, priority, messageId) { StoreName = row.TryGetCell("storeToken", out string name) && name.Length > 0 ? name : null,
-            Size = size, ServerId = serverId, IsPlaceholder = row.TryGetCell("pseudoHdr", out string pseudo) && pseudo is not ("" or "0"),
+            Size = size, SizeOnDisk = ParseSize(row, "offlineMsgSize"), ServerId = serverId, IsPlaceholder = row.TryGetCell("pseudoHdr", out string pseudo) && pseudo is not ("" or "0"),
             Identity = serverId is null || size is null || messageId is null ? null : IdentityOf(row) };
     }
+
+    private static long? ParseSize(MorkRow row, string column) =>
+        row.TryGetCell(column, out string bytes) && long.TryParse(bytes, NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out long size) && size > 0 ? size : null;
 
     private static UInt128 IdentityOf(MorkRow row)
     {

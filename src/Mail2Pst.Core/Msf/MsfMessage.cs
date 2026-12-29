@@ -27,12 +27,17 @@ public sealed class MsfMessage
     internal ulong? ServerId { get; init; }
     /// <summary>As many bytes as the mail server announced, or as Thunderbird got from it.</summary>
     internal long? Size { get; init; }
+    /// <summary>As many bytes as Thunderbird wrote to its own file for a mail of a mail server.</summary>
+    internal long? SizeOnDisk { get; init; }
+    /// <summary>So long is the mail in the file of Thunderbird, without the empty line after it. What a mail server announced is not
+    /// taken for that, because some only estimate it.</summary>
+    internal long? StoredSize => SizeOnDisk ?? ((RawFlags & MsfMessageFlags.Offline) == 0 ? Size : null);
     /// <summary>A hash of Message-ID, date, subject, sender and size. Null where the row lacks an ID of the mail or its size.</summary>
     internal UInt128? Identity { get; init; }
     /// <summary>Thunderbird made the row for a copy that the server does not know of yet. Its values are those of another row.</summary>
     internal bool IsPlaceholder { get; init; }
     /// <summary>The same row for a mail at another place, or at none.</summary>
-    internal MsfMessage At(long? place) => new(RowId, RawFlags, JunkScore, Keywords, Label, null, place, Priority, MessageId) { StoreName = StoreName, ServerId = ServerId, Size = Size, Identity = Identity, IsPlaceholder = IsPlaceholder };
+    internal MsfMessage At(long? place) => new(RowId, RawFlags, JunkScore, Keywords, Label, null, place, Priority, MessageId) { StoreName = StoreName, ServerId = ServerId, Size = Size, SizeOnDisk = SizeOnDisk, Identity = Identity, IsPlaceholder = IsPlaceholder };
     /// <summary>Raw Thunderbird nsMsgPriority (0=notSet,1=none,2=lowest,3=low,4=normal,5=high,6=highest); null if absent. Faithful mirror — mapping to importance is the enricher's job.</summary>
     public int? Priority { get; }
     public string? MessageId { get; }
