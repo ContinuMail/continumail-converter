@@ -30,8 +30,32 @@ public static class ReplyRecipientEntries
     public static List<MailAddress> Usable(IEnumerable<MailAddress> addresses) =>
         addresses.Where(a => !string.IsNullOrWhiteSpace(a.Email) || !string.IsNullOrWhiteSpace(a.Name)).ToList();
 
-    /// <summary>Whom Outlook answers when that is not simply the author, and whether these are the authors themselves.</summary>
-    internal static (List<MailAddress> People, bool Authors) Of(MailMessage mail)
+    /// <summary>Outlook cannot open a mail whose entries take 8,224 bytes, and loses a longer list of its own. With 8,120 it opens.</summary>
+    internal const int MaxListBytes = 8120;
+
+    /// <summary>Whom Outlook answers when that is not simply the author, whether these are the authors themselves, and whether the
+    /// list has more people than Outlook can open. Then it is the first of them.</summary>
+    internal static (List<MailAddress> People, bool Authors, bool Shortened) Of(MailMessage mail)
+    {
+        var (all, authors) = Everybody(mail);
+        int bytes = 8, fit = 0;
+        while (fit < all.Count && (bytes += EntrySize(all[fit])) <= MaxListBytes) fit++;
+        return fit == all.Count ? (all, authors, false) : (all.GetRange(0, fit), authors, true);
+    }
+
+    /// <summary>Whether the internet headers that go into the PST name everybody whom the mail wants to be answered.</summary>
+    internal static bool AreInHeaders(MailMessage mail)
+    {
+        var (all, authors) = Everybody(mail);
+        var stored = Reverse.StoredHeaders.Parse(mail.TransportHeaders ?? "", out _);
+        return Parsing.Mime.AddressField.Mailboxes(stored, authors ? MimeKit.HeaderId.From : MimeKit.HeaderId.ReplyTo).Select(a => Parsing.Mime.AddressField.OnWire(a.Address))
+            .SequenceEqual(all.Select(a => Parsing.Mime.AddressField.OnWire(a.Email)));
+    }
+
+    // With its length in front, filled up to four bytes.
+    private static int EntrySize(MailAddress address) => 4 + (BuildOneOffEntryId(DisplayName(address), address.Email).Length + 3) / 4 * 4;
+
+    private static (List<MailAddress> People, bool Authors) Everybody(MailMessage mail)
     {
         List<MailAddress> asked = Usable(mail.ReplyTo);
         if (asked.Count > 0 || mail.From is null || mail.AdditionalFrom.Count == 0 || mail.IsDraft) return (asked, false);

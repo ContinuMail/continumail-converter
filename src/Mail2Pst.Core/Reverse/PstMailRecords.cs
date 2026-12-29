@@ -98,6 +98,8 @@ public sealed record PstMailMessage(
     public DateTimeOffset? DeliveryTime { get; init; }
     public int? MessageCodepage { get; init; }
     public byte[]? ReplyRecipientEntries { get; init; }
+    /// <summary>It is proven that the stored header fields have everybody to answer, and Outlook only the first of them.</summary>
+    internal bool ReplyIsShortened { get; init; }
     /// <summary>The names beside <see cref="ReplyRecipientEntries"/>, separated by semicolons.</summary>
     internal string? ReplyRecipientNames { get; init; }
     /// <summary>See <see cref="Writing.NullCharacters"/>.</summary>

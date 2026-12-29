@@ -43,6 +43,7 @@ public static partial class PstMailReader
         internal ushort? MadeUpName { get; init; }
         internal ushort? Authors { get; init; }
         internal ushort? ReplyIsAuthors { get; init; }
+        internal ushort? ReplyIsShortened { get; init; }
     }
 
     private sealed record FlagNames(PropertyID? Start, PropertyID? Due, PropertyID? Done, PropertyID? Text, PropertyID? Title,
@@ -80,6 +81,7 @@ public static partial class PstMailReader
                 Store = StoreOf(pst),
                 Authors = Optional(() => PropertyNameToIDMap.ResolveStringNamedProperty(pst, 2, Writing.AuthorsMark.PropertyName), "the mark of the authors", onWarning),
                 ReplyIsAuthors = Optional(() => PropertyNameToIDMap.ResolveStringNamedProperty(pst, 2, Writing.AuthorsMark.ReplyName), "the mark of the replies", onWarning),
+                ReplyIsShortened = Optional(() => PropertyNameToIDMap.ResolveStringNamedProperty(pst, 2, Writing.AuthorsMark.ShortenedName), "the mark of the replies", onWarning),
                 MadeUpName = Optional(() => PropertyNameToIDMap.ResolveStringNamedProperty(pst, 2, Writing.AttachmentWriter.MadeUpName), "the marker of file names", onWarning),
             };
             PropertyID? Numeric(int id, Guid set) =>

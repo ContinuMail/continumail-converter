@@ -90,5 +90,24 @@ internal static partial class AuthorsMark
     internal static bool IsReply(PropertyContext pc, ushort? id) =>
         id is { } mark && pc.GetStringProperty((PropertyID)mark) is { } value && pc.GetBytesProperty((PropertyID)0x004F) is { } entries && value == OfReply(entries);
 
+    /// <summary>
+    /// The mail wants more people to be answered than Outlook can open, so the PST has only the first of them there. This mark says
+    /// that the stored header fields have them all. It fits only as long as nobody changed one or the other.
+    /// </summary>
+    internal const string ShortenedName = "ContinuMailReplyIsShortened";
+
+    internal static string OfShortened(PropertyContext pc)
+    {
+        using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        byte[] entries = pc.GetBytesProperty((PropertyID)0x004F) ?? [];
+        hash.AppendData(BitConverter.GetBytes(entries.Length));
+        hash.AppendData(entries);
+        hash.AppendData(MemoryMarshal.AsBytes(pc.GetStringProperty(PropertyID.PidTagTransportMessageHeaders).AsSpan()));
+        return Convert.ToHexString(hash.GetHashAndReset());
+    }
+
+    internal static bool IsShortened(PropertyContext pc, ushort? id) =>
+        id is { } mark && pc.GetStringProperty((PropertyID)mark) is { } value && value == NullCharacters.AsStored(pc, () => OfShortened(pc));
+
     internal static bool Fits(PropertyContext pc, ushort? id) => id is { } mark && pc.GetStringProperty((PropertyID)mark) is { } value && value == NullCharacters.AsStored(pc, () => Of(pc));
 }

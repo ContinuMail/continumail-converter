@@ -180,7 +180,7 @@ public partial class PstWriter
             note.PC.SetInt32Property((PropertyID)PropertyNameToIDMap.GetOrCreateStringNamedProperty(file, 2, PriorityMarker), priority);
         if (message.ReadStateSource == ReadStateSource.None)
             note.PC.SetBooleanProperty((PropertyID)PropertyNameToIDMap.GetOrCreateStringNamedProperty(file, 2, UnknownReadMarker), true);
-        var (replyTo, areAuthors) = ReplyRecipientEntries.Of(message);
+        var (replyTo, areAuthors, shortened) = ReplyRecipientEntries.Of(message);
         if (replyTo.Count > 0)
         {
             note.PC.SetStringProperty((PropertyID)0x0050, ReplyRecipientEntries.BuildNames(replyTo));
@@ -199,6 +199,8 @@ public partial class PstWriter
         // PidTagTransportMessageHeaders: what Outlook shows as "Internet headers".
         if (!string.IsNullOrEmpty(message.TransportHeaders))
             note.PC.SetStringProperty((PropertyID)0x007D, message.TransportHeaders);
+        if (shortened && !areAuthors && replyTo.Count > 0 && ReplyRecipientEntries.AreInHeaders(message))
+            note.PC.SetStringProperty((PropertyID)PropertyNameToIDMap.GetOrCreateStringNamedProperty(file, 2, AuthorsMark.ShortenedName), AuthorsMark.OfShortened(note.PC));
 
         note.PC.SetInt32Property(PropertyID.PidTagImportance, (int)message.Importance);
         note.PC.SetInt32Property(PropertyID.PidTagPriority, (int)message.Importance - 1);

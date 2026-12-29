@@ -36,7 +36,7 @@ internal static class DerivedValues
         Name(Models.BodyLayout.Property), Name(NullCharacters.Property), Name(KeptSource.Property), Name(Reverse.OriginalKey.Property), Name(MeetingWriter.Rest),
         "C8510", "C8530", "C85A4", "C85A0", "C85A1", "C8516", "C8517", "C8502", "C8560", "C8503", "T8101", "T8102", "T8104", "T8105", "T810F", "T811C", "S:Keywords",
         "S:" + PstWriter.ForwardedMarker, "S:" + PstWriter.ReplyMarker, "S:" + PstWriter.DraftMarker, "S:" + PstWriter.UnknownReadMarker, "S:" + PstWriter.PriorityMarker, "S:" + TagIdentity.PropertyName,
-        "S:" + AuthorsMark.PropertyName, "S:" + AuthorsMark.ReplyName, "S:" + Reverse.FollowUpTime.PropertyName,
+        "S:" + AuthorsMark.PropertyName, "S:" + AuthorsMark.ReplyName, "S:" + AuthorsMark.ShortenedName, "S:" + Reverse.FollowUpTime.PropertyName,
     ];
     private static readonly HashSet<string> OfPerson = ["0C15", "0FFE", "0FFF", "3001", "3002", "3003", "3900", "5FF6", "5FF7", "5FFD", "5FFF"];
     private static readonly HashSet<string> OfFile =

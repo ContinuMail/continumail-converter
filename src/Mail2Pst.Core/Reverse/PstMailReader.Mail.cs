@@ -374,6 +374,7 @@ public static partial class PstMailReader
         KeptSource? kept = Optional(() => KeptSource.Read(note.PC.GetBytesProperty(KeptSource.Property)), $"the original of {message}", null);
         bool? sealed_ = kept is null ? false : Optional<bool?>(() => Writing.SourceSeal.Of(note, kept, depth > 0).AsSpan().SequenceEqual(kept.Seal), $"the original of {message}", null);
         bool same = sealed_ == true;
+        bool shortened = Optional<bool?>(() => Writing.AuthorsMark.IsShortened(note.PC, names.ReplyIsShortened), "the mark of the replies", onWarning) == true;
         return new PstMailMessage(
             Subject: budget.Add(Optional(() => note.Subject, $"the subject of {message}", onWarning)),
             FromAddress: from,
@@ -422,7 +423,8 @@ public static partial class PstMailReader
             NativeBody = native,
             DeliveryTime = ReadDeliveryTime(note, onWarning),
             MessageCodepage = ReadMessageCodepage(note, folder, onWarning),
-            ReplyRecipientEntries = Optional<bool?>(() => Writing.AuthorsMark.IsReply(note.PC, names.ReplyIsAuthors), "the mark of the replies", onWarning) == true ? null : ReadReplyEntries(note, onWarning) ??
+            ReplyIsShortened = shortened,
+            ReplyRecipientEntries = shortened || Optional<bool?>(() => Writing.AuthorsMark.IsReply(note.PC, names.ReplyIsAuthors), "the mark of the replies", onWarning) == true ? null : ReadReplyEntries(note, onWarning) ??
                 (names.Reply is ushort reply && Optional(() => note.PC.GetBooleanProperty((PropertyID)reply), "the reply marker", onWarning) == true ? [] : null),
             ReplyRecipientNames = Text((PropertyID)0x0050, "reply names"),
             Restore = note.PC.Restore,

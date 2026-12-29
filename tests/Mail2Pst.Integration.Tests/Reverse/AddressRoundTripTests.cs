@@ -260,6 +260,78 @@ public class AddressRoundTripTests
         Assert.Contains(warnings, w => w.Contains("From header differs"));
     }
 
+    private static string Many(int people) => string.Join(",\n ", Enumerable.Range(1, people).Select(i => $"Person {i:000} <person{i:000}@example.com>"));
+    private static int Count(byte[]? entries) => entries is null ? 0 : BitConverter.ToInt32(entries);
+
+    /// <summary>Outlook cannot open a mail of ours with 8,224 bytes of them. With 8,120 it can.</summary>
+    [Theory]
+    [InlineData(20)]
+    [InlineData(79)]
+    [InlineData(257)]
+    public void ManyPeopleToAnswer_AreOnlyAsManyAsOutlookOpens_AndAllComeBack(int people)
+    {
+        byte[]? stored = null;
+        string? names = null;
+        var (mbox, warnings) = RoundTrip($"From: anna@example.com\nReply-To: {Many(people)}\n",
+            inOutlook: pc => (stored, names) = (pc.GetBytesProperty((PSTFileFormat.PropertyID)0x004F), pc.GetStringProperty((PSTFileFormat.PropertyID)0x0050)));
+        Assert.InRange(stored!.Length, people == 20 ? 1 : 7900, 8120);
+        Assert.Equal(Count(stored), names!.Split(';').Length);
+        Assert.Equal(people == 20, Count(stored) == people);
+        Assert.Equal(Many(people).Replace("\n", ""), Regex.Replace(Field(mbox, "Reply-To")!, @"\n[ \t]", " "));
+        Assert.Empty(warnings);
+    }
+
+    [Fact]
+    public void ManyAuthors_AreNoReplyTo_AndAllComeBack()
+    {
+        byte[]? stored = null;
+        var (mbox, _) = RoundTrip($"From: {Many(120)}\n", inOutlook: pc => stored = pc.GetBytesProperty((PSTFileFormat.PropertyID)0x004F));
+        Assert.InRange(stored!.Length, 7900, 8120);
+        Assert.Equal(Many(120).Replace("\n", ""), Regex.Replace(Field(mbox, "From")!, @"\n[ \t]", " "));
+        Assert.Null(Field(mbox, "Reply-To"));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ManyPeopleToAnswer_AreOnlyThoseOfOutlook_AfterAnEditThere(bool people)
+    {
+        var (mbox, _) = RoundTrip($"From: anna@example.com\nReply-To: {Many(100)}\n", inOutlook: pc =>
+        {
+            if (people)
+            {
+                pc.SetStringProperty((PSTFileFormat.PropertyID)0x0050, "Di");
+                pc.SetBytesProperty((PSTFileFormat.PropertyID)0x004F, ReplyRecipientEntries.BuildFlatEntryList([new() { Name = "Di", Email = "di@example.com" }]));
+            }
+            else pc.SetStringProperty((PSTFileFormat.PropertyID)0x007D, "From: anna@example.com\r\nReply-To: someone@example.net\r\n");
+        });
+        string reply = Field(mbox, "Reply-To")!;
+        Assert.Contains(people ? "di@example.com" : "person001@example.com", reply);
+        Assert.DoesNotContain(people ? "person" : "someone", reply);
+    }
+
+    [Theory]
+    [InlineData(20, true, null)]
+    [InlineData(100, true, "reply-addresses-shortened")]
+    [InlineData(100, false, "reply-addresses-lost")]        // the internet headers do not have them either
+    public void ManyPeopleToAnswer_AreReported(int people, bool headers, string? code)
+    {
+        var dir = Directory.CreateTempSubdirectory();
+        try
+        {
+            string source = Path.Combine(dir.FullName, "source");
+            File.WriteAllText(source, $"From - Mon Jan 01 00:00:00 2024\nFrom: anna@example.com\nReply-To: {Many(people)}\nSubject: x\nDate: Tue, 05 Mar 2024 10:41:00 +0100\n\nText\n");
+            var planned = new PlannedMessage { TargetFolderPath = new[] { "Inbox" }, Message = Assert.Single(new MboxParser().Parse(source)).Message! };
+            if (!headers) planned.Message.TransportHeaders = "From: anna@example.com\r\n";
+            var report = new ConversionReport();
+            new PstWriter().WritePlan(new PstOutputPlan { Name = "A" }, new[] { planned }, dir.FullName, report);
+            var found = report.Issues.Where(i => i.Code.StartsWith("reply-", StringComparison.Ordinal)).ToList();
+            Assert.Equal(code is null ? [] : new[] { code }, found.Select(i => i.Code));
+            if (code is not null) Assert.Equal(headers ? IssueOrigin.Destination : IssueOrigin.Converter, found[0].Origin);
+        }
+        finally { dir.Delete(true); }
+    }
+
     [Fact]
     public void NameChangedInOutlook_Wins() =>
         Assert.Contains("New Name", Field(RoundTrip("From: anna@example.com\nTo: Old Name <bo@example.org>\n", p => p.Message.To[0].Name = "New Name").Mbox, "To"));

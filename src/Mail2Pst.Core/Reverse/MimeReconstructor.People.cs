@@ -227,7 +227,7 @@ public sealed partial class MimeReconstructor
                     if (directory ? PstMailReader.IsMailbox(target.Address) : PstMailReader.IsAddress(target.Address)) mime.ReplyTo.Add(target);
                     else _onWarning?.Report("reply-address-omitted", "Omitted invalid Reply-To mailbox from transport headers.");
                 }
-                if (mime.ReplyTo.Count > 0) ReportUnconfirmed("Reply-To");
+                if (mime.ReplyTo.Count > 0 && !m.ReplyIsShortened) ReportUnconfirmed("Reply-To");
             }
             else
                 _onWarning?.Report("reply-header-invalid", "Could not parse Reply-To in the transport headers.");

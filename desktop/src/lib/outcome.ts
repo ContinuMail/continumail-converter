@@ -470,6 +470,8 @@ const ISSUES: Record<string, string> = {
   "settings-unreadable": "The settings of the profile could not be read. If Thunderbird keeps mail in another place, that mail is missing. Close Thunderbird and scan again",
   "symlink-skipped": "Link to another folder could not be followed",
   "subject-shown-shortened": "Outlook shows only the first 253 characters of a very long subject. All of it is stored",
+  "reply-addresses-shortened": "Mail that asks for a reply to very many people, about 80 or more. A reply in Outlook goes to the first of them. The internet headers have them all",
+  "reply-addresses-lost": "Mail that asks for a reply to very many people, about 80 or more. Outlook has only the first of them",
   "tag-table-invalid": "File with the tag colours could not be read. All tags kept their names",
   "tag-without-colour": "Categories without a colour are shown in grey",
   "task-cancelled": "Task was cancelled. Outlook has no such state, so it is deferred and a user-defined field says it",

@@ -37,6 +37,7 @@ internal sealed partial class MailComparison(MessageObject message, PSTFolder fo
         internal ushort? Tags { get; init; }
         internal ushort? Authors { get; init; }
         internal ushort? ReplyIsAuthors { get; init; }
+        internal ushort? ReplyIsShortened { get; init; }
         internal ushort? MadeUpName { get; init; }
         internal ushort? UnknownRead { get; init; }
         internal ushort? Priority { get; init; }
@@ -49,7 +50,7 @@ internal sealed partial class MailComparison(MessageObject message, PSTFolder fo
                 catch (Exception ex) when (MimeReconstructor.IsDamage(ex)) { return null; }
             }
             return new(Id("Keywords"), Id(Writing.PstWriter.ForwardedMarker))
-                { Key = PstMailReader.StoreOf(pst) is { } store ? OriginalKey.Of(store) : null, Reply = Id(Writing.PstWriter.ReplyMarker), Draft = Id(Writing.PstWriter.DraftMarker), Priority = Id(Writing.PstWriter.PriorityMarker), Authors = Id(Writing.AuthorsMark.PropertyName), ReplyIsAuthors = Id(Writing.AuthorsMark.ReplyName), Tags = Id(OutlookCategories.TagIdentity.PropertyName), MadeUpName = Id(Writing.AttachmentWriter.MadeUpName), UnknownRead = Id(Writing.PstWriter.UnknownReadMarker) };
+                { Key = PstMailReader.StoreOf(pst) is { } store ? OriginalKey.Of(store) : null, Reply = Id(Writing.PstWriter.ReplyMarker), Draft = Id(Writing.PstWriter.DraftMarker), Priority = Id(Writing.PstWriter.PriorityMarker), Authors = Id(Writing.AuthorsMark.PropertyName), ReplyIsAuthors = Id(Writing.AuthorsMark.ReplyName), ReplyIsShortened = Id(Writing.AuthorsMark.ShortenedName), Tags = Id(OutlookCategories.TagIdentity.PropertyName), MadeUpName = Id(Writing.AttachmentWriter.MadeUpName), UnknownRead = Id(Writing.PstWriter.UnknownReadMarker) };
         }
     }
 

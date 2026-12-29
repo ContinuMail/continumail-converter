@@ -294,9 +294,11 @@ internal sealed partial class MailComparison
         }
 
         // The import let Outlook answer all authors. That is no field of the mail.
-        var entries = Read(() => (bool?)Writing.AuthorsMark.IsReply(_pc, names.ReplyIsAuthors)) == true ? null : Bytes(0x004F);
+        // Or it wrote only the first people to answer there, and the stored fields have them all.
+        bool shortened = Read(() => (bool?)Writing.AuthorsMark.IsShortened(_pc, names.ReplyIsShortened)) == true;
+        var entries = shortened || Read(() => (bool?)Writing.AuthorsMark.IsReply(_pc, names.ReplyIsAuthors)) == true ? null : Bytes(0x004F);
         List<Person>? reply = entries is { Length: > 0 } ? ReplyTo(entries) : null;
-        if (entries is { Length: 0 } || (entries is null && names.Reply is ushort marker &&
+        if (entries is { Length: 0 } || (entries is null && !shortened && names.Reply is ushort marker &&
             Read(() => _pc.GetBooleanProperty((PropertyID)marker)) == true)) reply = [];
         if (reply?.Any(p => p.Address.Length == 0) == true) NoAddressFor();
         Check(HeaderId.ReplyTo, reply ?? FromStored("Reply-To"));

@@ -156,6 +156,7 @@ internal static class PstReadback
             ushort? madeUpName = PropertyNameToIDMap.ResolveStringNamedProperty(pst!, 2, AttachmentWriter.MadeUpName);
             ushort? authors = PropertyNameToIDMap.ResolveStringNamedProperty(pst!, 2, AuthorsMark.PropertyName);
             ushort? replyIsAuthors = PropertyNameToIDMap.ResolveStringNamedProperty(pst!, 2, AuthorsMark.ReplyName);
+            ushort? shortened = PropertyNameToIDMap.ResolveStringNamedProperty(pst!, 2, AuthorsMark.ShortenedName);
             Dictionary<ushort, string>? itemNames = null;
             byte[]? store = null;
             // The first address of a contact, or how it is listed when it has none.
@@ -187,7 +188,7 @@ internal static class PstReadback
                         found.Add((fingerprint, fingerprint));
                         continue;
                     }
-                    found.Add(OfStored(message, part, folder.NodeID.Value, keywords, forwarded, reply, draft, unknownRead, priority, tags, madeUpName, authors, replyIsAuthors, flags, itemNames ??= ItemReadback.Names(pst!)));
+                    found.Add(OfStored(message, part, folder.NodeID.Value, keywords, forwarded, reply, draft, unknownRead, priority, tags, madeUpName, authors, replyIsAuthors, shortened, flags, itemNames ??= ItemReadback.Names(pst!)));
                 }
                 foreach (PSTFolder child in folder.GetChildFolders()) Visit(child);
             }
@@ -245,11 +246,12 @@ internal static class PstReadback
         foreach (var (list, kind) in new[] { (m.To, 1), (m.Cc, 2), (m.Bcc, 3) })
             foreach (MailAddress a in list) { f.Add(kind); f.Add(a.Name ?? a.Email); f.Add(a.Email); f.Add((kind == 3 ? m.Meeting?.AnsweredByRoom : m.Meeting?.Answered)?.GetValueOrDefault(a.Email) ?? 0); }
         f.Add("|");
-        var (reply, authors) = ReplyRecipientEntries.Of(m);
+        var (reply, authors, shortened) = ReplyRecipientEntries.Of(m);
         f.Add(reply.Count == 0 ? null : Convert.ToHexString(ReplyRecipientEntries.BuildFlatEntryList(reply)));
         f.Add(reply.Count == 0 ? null : ReplyRecipientEntries.BuildNames(reply));
         f.Add(reply.Count > 0 && !authors);
         f.Add(authors);
+        f.Add(shortened && !authors && reply.Count > 0 && ReplyRecipientEntries.AreInHeaders(m));
         f.Add(m.MessageId);
         f.Add(m.Answered);
         f.Add(m.References);
@@ -345,7 +347,7 @@ internal static class PstReadback
 
     // The library gives a message without a conversation index one of its own, and the file does not say which it is.
     // So there is a fingerprint with the index and one without. The original decides which of them must be there.
-    private static (UInt128 With, UInt128 Without) OfStored(MessageObject m, int part, uint folder, ushort? keywords, ushort? forwarded, ushort? reply, ushort? draft, ushort? unknownRead, ushort? priority, ushort? tags, ushort? madeUpName, ushort? authors, ushort? replyIsAuthors, PropertyID[]? flags, Dictionary<ushort, string> names, bool attached = false)
+    private static (UInt128 With, UInt128 Without) OfStored(MessageObject m, int part, uint folder, ushort? keywords, ushort? forwarded, ushort? reply, ushort? draft, ushort? unknownRead, ushort? priority, ushort? tags, ushort? madeUpName, ushort? authors, ushort? replyIsAuthors, ushort? shortened, PropertyID[]? flags, Dictionary<ushort, string> names, bool attached = false)
     {
         PropertyContext pc = m.PC;
         string? Text(int id) => pc.GetStringProperty((PropertyID)id);
@@ -390,6 +392,7 @@ internal static class PstReadback
         f.Add(Text(0x0050));
         f.Add(reply is { } marker && pc.GetBooleanProperty((PropertyID)marker) == true);
         f.Add(AuthorsMark.IsReply(pc, replyIsAuthors));
+        f.Add(AuthorsMark.IsShortened(pc, shortened));
         f.Add(Text(0x1035));
         f.Add(Text(0x1042));
         f.Add(Text(0x1039));
@@ -443,7 +446,7 @@ internal static class PstReadback
                 f.Add(Part(0x3712));
                 // Nothing makes up an index for an attached mail, so here the file does say which it is.
                 MessageObject inner = attachment.OpenMessage();
-                var (with, bare) = OfStored(inner, 0, 0, keywords, forwarded, reply, draft, unknownRead, priority, tags, madeUpName, authors, replyIsAuthors, flags, names, attached: true);
+                var (with, bare) = OfStored(inner, 0, 0, keywords, forwarded, reply, draft, unknownRead, priority, tags, madeUpName, authors, replyIsAuthors, shortened, flags, names, attached: true);
                 f.Add((inner.PC.GetBytesProperty(PropertyID.PidTagConversationIndex) is null ? bare : with).ToString(CultureInfo.InvariantCulture));
                 continue;
             }

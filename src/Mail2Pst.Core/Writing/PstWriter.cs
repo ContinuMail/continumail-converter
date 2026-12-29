@@ -191,6 +191,11 @@ public partial class PstWriter
             var (subject, _) = Titles(message);
             if (subject.Length > ShownSubjectLength)
                 report.RecordWarning(message.Source, "Outlook shows only the start of this long subject. All of it is stored.", "subject-shown-shortened", IssueOrigin.Destination);
+            if (ReplyRecipientEntries.Of(message).Shortened)
+            {
+                if (ReplyRecipientEntries.AreInHeaders(message)) report.RecordWarning(message.Source, "This mail names more people to answer than Outlook can open. A reply in Outlook goes to the first of them. The internet headers have them all.", "reply-addresses-shortened", IssueOrigin.Destination);
+                else report.RecordWarning(message.Source, "This mail names more people to answer than Outlook can open. Only the first of them are in the PST.", "reply-addresses-lost");
+            }
             foreach (MailMessage attached in message.AttachedMails) Check(attached);
         }
         var partManager = new PstPartManager(
