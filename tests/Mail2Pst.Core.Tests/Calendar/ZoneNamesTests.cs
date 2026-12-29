@@ -75,4 +75,19 @@ public class ZoneNamesTests
     [InlineData("\\\\")]
     [InlineData("")]
     public void Another_name_is_no_zone(string id) => Assert.Null(ZoneNames.Find(id));
+
+    /// <summary>
+    /// Every date of a series with a reminder asks for the zone, and the system takes long to say that it does not know a name.
+    /// An event without a start has very many dates. This took a minute.
+    /// </summary>
+    [Fact]
+    public void AnUnknownZoneIsLookedForOnce()
+    {
+        var row = new RawEvent { Id = "x", Title = "T", EventStartTz = "A zone of nobody" };
+        row.Recurrence.Add(new("RRULE:FREQ=DAILY"));
+        row.Alarms.Add(new("BEGIN:VALARM\r\nTRIGGER:-PT0M\r\nEND:VALARM"));
+        var time = System.Diagnostics.Stopwatch.StartNew();
+        Assert.NotNull(CalendarEventMapper.Map(new RawEventGroup { Master = row }, out _));
+        Assert.InRange(time.Elapsed.TotalSeconds, 0, 20);
+    }
 }
