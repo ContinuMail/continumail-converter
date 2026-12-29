@@ -214,9 +214,10 @@ internal sealed partial class AppointmentItemReader
     /// <summary>
     /// The import gives a date its own minutes when the clock changes before it, and Thunderbird does that by itself. As long as they
     /// are those, and nothing else of the date is different, nobody changed it, also when the series itself was changed.
+    /// Such a date says itself that it reminds. One that the source had as a changed date does not, and stays one.
     /// </summary>
     private static bool IsOnTheClock(ExportedItem series, MeetingSeries.Change change, ExportedItem to, Facts date, ItemValues own, bool text, bool files, string[] alarms) =>
-        series.Mark is not null && (change.Flags & ~0xC) == 0 && change.Start == change.Was && !text && !files && own.Item.RecipientCount == 0 && date is { Reminds: true, Minutes: { } minutes } &&
+        series.Mark is not null && change.Reminds == true && (change.Flags & ~0xC) == 0 && change.Start == change.Was && !text && !files && own.Item.RecipientCount == 0 && date is { Reminds: true, Minutes: { } minutes } &&
         change.End - change.Start == series.Clock.Zone!.Clock(series.End!.Value) - series.Clock.Zone.Clock(series.Start!.Value) &&
         string.Join("\n", alarms).Split("BEGIN:VALARM\n").Skip(1).Any(a => Parsed(a.Replace("\nEND:VALARM", "").TrimEnd()) is { AbsoluteTimeUtc: null } alarm && FireOf(alarm, to) == to.Start!.Value.AddMinutes(-minutes)) &&
         (series.Same || !own.Left().Any() && to.Lines.All(l => Stamp().IsMatch(l.Text) || series.Lines.Exists(s => s.Text == l.Text)));

@@ -220,4 +220,25 @@ public class AppointmentsBackTests
         CalendarLoop.Result back = CalendarLoop.Run(source);
         for (int i = 0; i < 2; i++) Same(Ics.Read(source).Parts[i].Canon(), Without(back.Events[i].Canon(), source), back);
     }
+
+    /// <summary>
+    /// Thunderbird can store a date as changed that looks like all the others. The import gives the first date after the change of the clock its own
+    /// minutes, but not this one. The check of the file took that for a fault, and nothing was exported.
+    /// </summary>
+    [Theory]
+    [InlineData("MONTHLY", "20250801", "20251101", "-P7D", true)]
+    [InlineData("MONTHLY", "20250801", "20251101", "-P7D", false)]
+    [InlineData("WEEKLY", "20250919", "20251031", "-P7D", true)]
+    [InlineData("DAILY;COUNT=8", "20270325", "20270328", "-P1D", true)]
+    [InlineData("DAILY;COUNT=8", "20270325", "20270328", "-P1D", false)]
+    public void ADateStoredAsChangedAfterTheClockChangedIsRight(string rule, string first, string day, string trigger, bool reminds)
+    {
+        string alarm = $"BEGIN:VALARM\nACTION:DISPLAY\nDESCRIPTION:Planning\nTRIGGER:{trigger}\nEND:VALARM\n";
+        string source = $"BEGIN:VEVENT\nUID:x\nSUMMARY:Planning\nDTSTART;TZID=Europe/Paris:{first}T091500\nDTEND;TZID=Europe/Paris:{first}T101500\nRRULE:FREQ={rule}\n{alarm}END:VEVENT\n"
+            + $"BEGIN:VEVENT\nUID:x\nSUMMARY:Planning\nRECURRENCE-ID;TZID=Europe/Paris:{day}T091500\nDTSTART;TZID=Europe/Paris:{day}T091500\nDTEND;TZID=Europe/Paris:{day}T101500\n{(reminds ? alarm : "")}END:VEVENT\n";
+        CalendarLoop.Result back = CalendarLoop.Run(source);     // checks the file too
+        Ics series = Assert.Single(back.Events, e => e.First("RECURRENCE-ID") is null);
+        Assert.Equal(["TRIGGER:" + trigger], series.Parts.SelectMany(a => a.Lines).Where(l => l.StartsWith("TRIGGER")));
+        Assert.Equal(!reminds, back.Events.Exists(e => e.First("RECURRENCE-ID") is not null && e.Parts.Count == 0));
+    }
 }
