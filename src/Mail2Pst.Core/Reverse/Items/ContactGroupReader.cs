@@ -227,7 +227,7 @@ internal sealed class ContactGroupReader(ContactItemReader.Context context, List
         var card = new ContactRecord { DisplayName = ContactValues.Clean(name) ?? (address.Length > 0 ? null : ContactValues.Clean(person.Address)) };
         if (address.Length > 0) card.Emails.Add(address);
         Add(card, $"{name}/{person.Address}", KeptValues.MemberOf);
-        context.Tally.Add("group-member-own-card", "member(s) of contact groups are no contacts of the folder, so each got a card of its own");
+        context.Tally.Add("group-member-own-card", "member(s) of contact groups are no contacts of the folder, so each got a card of its own", Reporting.IssueOrigin.Destination);
         return _own[(name, address.ToLowerInvariant())] = card;
     }
 

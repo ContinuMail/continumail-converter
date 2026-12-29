@@ -22,7 +22,7 @@ namespace Mail2Pst.Core.Tests.Reverse;
 public sealed class ContactExportTests : IDisposable
 {
     private readonly string _dir = Directory.CreateTempSubdirectory("m2p-contacts-").FullName;
-    private readonly List<string> _report = [], _items = [];
+    private readonly List<string> _report = [], _items = [], _origins = [];
     public void Dispose() => Directory.Delete(_dir, true);
 
     /// <summary>One contact with two files and two addresses that nothing resolves is one contact.</summary>
@@ -86,9 +86,9 @@ public sealed class ContactExportTests : IDisposable
     private string Export(string pst, long mostFiles = ContactItemReader.MostFiles)
     {
         string book = Path.Combine(_dir, $"{Guid.NewGuid():N}.sqlite");
-        _report.Clear(); _items.Clear();
+        _report.Clear(); _items.Clear(); _origins.Clear();
         var file = new PSTFile(pst, FileAccess.Read);
-        try { ContactExport.Write(file, file.TopOfPersonalFolders.FindChildFolder("Contacts"), book, (code, message, _, items) => { _report.Add($"{code} {message}"); _items.Add($"{code} {items}"); }, null, new HashSet<string>(), mostFiles: mostFiles); }
+        try { ContactExport.Write(file, file.TopOfPersonalFolders.FindChildFolder("Contacts"), book, (code, message, origin, items) => { _report.Add($"{code} {message}"); _origins.Add($"{code} {origin}"); _items.Add($"{code} {items}"); }, null, new HashSet<string>(), mostFiles: mostFiles); }
         finally { file.CloseFile(); }
         return book;
     }
@@ -653,6 +653,20 @@ public sealed class ContactExportTests : IDisposable
         Assert.Equal(5, Cards(book).Count);
         Assert.Equal("", string.Join("\n", _report.Where(r => r.Contains("-kept"))));
         Assert.Equal(["group-link-card", "group-member-own-card", "group-member-twice"], Codes);
+    }
+
+    /// <summary>A card of its own has everything that the group says about a member. When the group has no address that can be written to, something is missing.</summary>
+    [Theory]
+    [InlineData("SMTP", "zoe@example.com", "group-member-own-card Destination")]
+    [InlineData("FAX", "Zoe@+45 1", "group-member-own-card Destination,group-member-unresolved Converter")]
+    [InlineData("EX", "/o=X/ou=Y/cn=Recipients/cn=zoe", "group-member-own-card Destination,group-member-unresolved Converter")]
+    public void A_member_that_is_no_contact_gets_a_card_with_all_of_it(string type, string address, string said)
+    {
+        byte[] zoe = [0, 0, 0, 0, .. Convert.FromHexString("812B1FA4BEA310199D6E00DD010F5402"), 0, 0, 1, 0x80, .. Encoding.Unicode.GetBytes($"Zoe\0{type}\0{address}\0")];
+        string book = Export(Pst((file, folder) => Group(file, folder, "G", [(zoe, zoe)])));
+        Assert.Equal(["Zoe"], Members(book, "G"));
+        Assert.Equal(type == "SMTP", Assert.Single(Cards(book)).Lines.Exists(l => l.StartsWith("EMAIL") && l.EndsWith(":" + address)));
+        Assert.Equal(said, string.Join(",", _origins.Where(o => o.StartsWith("group-member")).Distinct().Order(StringComparer.Ordinal)));
     }
 
     [Fact]
