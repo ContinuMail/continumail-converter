@@ -61,6 +61,13 @@ namespace PSTFileFormat
 
         public DataBlock GetDataBlock(int dataBlockIndex)
         {
+            // We do not want to return the reference
+            return (DataBlock)PeekDataBlock(dataBlockIndex).Clone();
+        }
+
+        /// <summary>ContinuMail addition: the block in the tree itself, for code that only reads it. The caller must not change it.</summary>
+        internal DataBlock PeekDataBlock(int dataBlockIndex)
+        {
             if (m_rootBlock == null)
             {
                 throw new Exception("Data tree root block is null");
@@ -69,8 +76,7 @@ namespace PSTFileFormat
             {
                 if (dataBlockIndex == 0)
                 {
-                    // We do not want to return the reference
-                    return (DataBlock)m_rootBlock.Clone();
+                    return (DataBlock)m_rootBlock;
                 }
                 else
                 {
@@ -82,9 +88,7 @@ namespace PSTFileFormat
                 XBlock rootBlock = (XBlock)m_rootBlock;
                 if (dataBlockIndex < rootBlock.rgbid.Count)
                 {
-                    BlockID blockID = rootBlock.rgbid[dataBlockIndex];
-                    DataBlock block = (DataBlock)GetBlock(blockID.Value);
-                    return block;
+                    return (DataBlock)PeekBlock(rootBlock.rgbid[dataBlockIndex]);
                 }
                 else
                 {
@@ -103,9 +107,7 @@ namespace PSTFileFormat
                     XBlock xBlock = (XBlock)PeekBlock(rootBlock.rgbid[xBlockIndex]);
                     if (dataBlockIndexInXBlock < xBlock.NumberOfDataBlocks)
                     {
-                        BlockID blockID = xBlock.rgbid[dataBlockIndexInXBlock];
-                        DataBlock block = (DataBlock)GetBlock(blockID.Value);
-                        return block;
+                        return (DataBlock)PeekBlock(xBlock.rgbid[dataBlockIndexInXBlock]);
                     }
                     else
                     {
@@ -219,6 +221,32 @@ namespace PSTFileFormat
                     throw new ArgumentException("Invalid XBlock index");
                 }
             }
+        }
+
+        /// <summary>
+        /// ContinuMail addition: the same as GetDataBlock, a change of these bytes and UpdateDataBlock. A block that is not in the file yet
+        /// is changed where it is, and not copied twice.
+        /// </summary>
+        internal void OverwriteInDataBlock(int dataBlockIndex, int offset, byte[] bytes, int length)
+        {
+            if (IsInPlace(dataBlockIndex))
+            {
+                Array.Copy(bytes, 0, PeekDataBlock(dataBlockIndex).Data, offset, length);
+                return;
+            }
+            DataBlock block = GetDataBlock(dataBlockIndex);
+            Array.Copy(bytes, 0, block.Data, offset, length);
+            UpdateDataBlock(dataBlockIndex, block.Data);
+        }
+
+        // UpdateDataBlock would give no block another ID: this one and all above it wait to be written.
+        private bool IsInPlace(int dataBlockIndex)
+        {
+            if (m_rootBlock == null || !IsBlockPendingWrite(m_rootBlock) || !IsDataBlockPendingWrite(dataBlockIndex))
+            {
+                return false;
+            }
+            return !(m_rootBlock is XXBlock) || IsBlockPendingWrite(((XXBlock)m_rootBlock).rgbid[dataBlockIndex / XBlock.MaximumNumberOfDataBlocks]);
         }
 
         public void AddDataBlock(byte[] blockData)
@@ -395,7 +423,7 @@ namespace PSTFileFormat
 
         public void ZeroFillBlock(int blockIndex)
         {
-            DataBlock block = GetDataBlock(blockIndex);
+            DataBlock block = PeekDataBlock(blockIndex);
             if (block.DataLength < DataBlock.MaximumDataLength)
             {
                 byte[] temp = new byte[DataBlock.MaximumDataLength];
@@ -701,14 +729,14 @@ namespace PSTFileFormat
             var fullLeaves = new List<ulong>();
             for (int i = lowWaterIndex; i <= highestFull; i++)
             {
-                fullLeaves.Add(GetDataBlock(i).BlockID.Value);
+                fullLeaves.Add(PeekDataBlock(i).BlockID.Value);
             }
             PersistLeafBlocks(fullLeaves);
 
             int highestEvictable = count - 3;                         // keep preceding + tail
             for (int i = lowWaterIndex; i <= highestEvictable; i++)
             {
-                DataBlock leaf = GetDataBlock(i);                     // live spine identity, re-read each batch
+                DataBlock leaf = PeekDataBlock(i);                    // live spine identity, re-read each batch
                 ulong liveBid = leaf.BlockID.Value;
                 bool full = leaf.DataLength == DataBlock.MaximumDataLength;
                 // liveBid is re-read from the live spine each batch (never a remembered BID); the lambda only carries fullness.

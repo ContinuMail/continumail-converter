@@ -109,7 +109,7 @@ namespace PSTFileFormat
         private HeapOnNodeBlockData GetBlockDataUnbuffered(int blockIndex)
         {
             // ContinuMail modification: the items are copied out below, so a file that is only read needs no other copy.
-            byte[] data = DataTree.File.BaseStream.CanWrite ? DataTree.GetDataBlock(blockIndex).Data : DataTree.ReadDataBlockWithoutCaching(blockIndex);
+            byte[] data = DataTree.File.BaseStream.CanWrite ? DataTree.PeekDataBlock(blockIndex).Data : DataTree.ReadDataBlockWithoutCaching(blockIndex);
             if (blockIndex == 0)
             {
                 HeapOnNodeFirstBlockData heapFirstBlock = new HeapOnNodeFirstBlockData(data);

@@ -41,6 +41,14 @@ public class LargeTableTests : IDisposable
         return note;
     }
 
+    // The blocks with the rows as they are in the file, apart from the table that is in use.
+    private static DataTree RowsOfRecipients(Note note)
+    {
+        HeapOnNode heap = note.RecipientsTable.Heap;
+        NodeID rows = new TableContextInfo(heap.GetHeapItem(heap.HeapHeader.hidUserRoot)).hnidRows.NodeID;
+        return note.SubnodeBTree.GetSubnode((uint)InternalNodeName.NID_RECIPIENT_TABLE).SubnodeBTree.GetSubnode(rows).DataTree;
+    }
+
     private static long Bytes(Action work)
     {
         long before = GC.GetAllocatedBytesForCurrentThread();
@@ -55,6 +63,39 @@ public class LargeTableTests : IDisposable
         Note note = WithRecipients(file, file.TopOfPersonalFolders.NodeID, 400);
         long each = Bytes(() => { for (int i = 0; i < 100; i++) note.RecipientsTable.AddRecipient(file, $"More {i}", $"m{i}@example.com", false); }) / 100;
         Assert.True(each < 130_000, $"{each} bytes for each row");
+    }
+
+    // A row of a table that is being written took five copies of the whole block with the rows.
+    [Fact]
+    public void Setting_a_cell_does_not_copy_a_block_of_rows()
+    {
+        PSTFile file = Create();
+        RecipientsTable table = WithRecipients(file, file.TopOfPersonalFolders.NodeID, 400).RecipientsTable;
+        for (int i = 390; i < 400; i++) table.SetInt32Property(i, PropertyID.PidTagRecipientType, 1);      // the block gets a new number once
+        long each = Bytes(() => { for (int i = 390; i < 400; i++) table.SetInt32Property(i, PropertyID.PidTagRecipientType, i); }) / 10;
+        Assert.True(each < 2_000, $"{each} bytes for each cell");
+        Assert.Equal(Enumerable.Range(390, 10).Select(i => (int?)i), Enumerable.Range(390, 10).Select(i => table.GetInt32Property(i, PropertyID.PidTagRecipientType)));
+    }
+
+    // A block that is in the file is never changed. The changed one takes its place, also when the change is of one cell.
+    [Fact]
+    public void A_change_after_saving_leaves_the_block_in_the_file_as_it_was()
+    {
+        PSTFile file = Create();
+        Note note = WithRecipients(file, file.TopOfPersonalFolders.NodeID, 400);
+        DataTree tree = RowsOfRecipients(note);
+        ulong[] before = Enumerable.Range(0, tree.DataBlockCount).Select(i => tree.GetDataBlock(i).BlockID.Value).ToArray();
+        byte[] first = tree.GetDataBlock(0).Data;
+        note.RecipientsTable.SetInt32Property(3, PropertyID.PidTagRecipientType, 77);
+        Assert.Equal(first, ((DataBlock)file.FindBlockByBlockID(before[0])).Data);
+        note.SaveChanges();
+
+        tree = RowsOfRecipients(note);
+        ulong[] after = Enumerable.Range(0, tree.DataBlockCount).Select(i => tree.GetDataBlock(i).BlockID.Value).ToArray();
+        Assert.NotEqual(before[0], after[0]);
+        Assert.Equal(before[1..], after[1..]);
+        RecipientsTable table = Reopen().GetMessage(note.NodeID).RecipientsTable;
+        Assert.Equal([1, 77, 1], Enumerable.Range(2, 3).Select(i => table.GetInt32Property(i, PropertyID.PidTagRecipientType)!.Value));
     }
 
     [Fact]

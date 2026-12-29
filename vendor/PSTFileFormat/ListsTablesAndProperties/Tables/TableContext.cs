@@ -349,7 +349,7 @@ namespace PSTFileFormat
                 byte[] rows = m_lastRows;
                 if (File.BaseStream.CanWrite)
                 {
-                    rows = m_subnodeRows.DataTree.GetDataBlock(blockIndex).Data;
+                    rows = m_subnodeRows.DataTree.PeekDataBlock(blockIndex).Data;
                 }
                 else if (blockIndex != m_lastRowsIndex)
                 {
@@ -399,11 +399,7 @@ namespace PSTFileFormat
                 }
                 int blockIndex = (int)(rowIndex / m_rowsPerBlock);
                 int inBlockRowIndex = (int)(rowIndex % m_rowsPerBlock);
-                DataBlock block = m_subnodeRows.DataTree.GetDataBlock(blockIndex);
-                int offset = inBlockRowIndex * rowLength;
-
-                Array.Copy(rowBytes, 0, block.Data, offset, rowLength);
-                m_subnodeRows.DataTree.UpdateDataBlock(blockIndex, block.Data);
+                m_subnodeRows.DataTree.OverwriteInDataBlock(blockIndex, inBlockRowIndex * rowLength, rowBytes, rowLength);
             }
         }
 
@@ -797,17 +793,13 @@ namespace PSTFileFormat
             }
             else
             {
-                DataBlock block = m_subnodeRows.DataTree.GetDataBlock(blockIndex);
-                int offset = rowIndexInBlock * RowLength;
-
-                byte[] oldRows = block.Data;
+                byte[] oldRows = m_subnodeRows.DataTree.PeekDataBlock(blockIndex).Data;
                 byte[] newRows;
                 newRows = new byte[oldRows.Length + rowBytes.Length];
                 Array.Copy(oldRows, newRows, oldRows.Length);
                 Array.Copy(rowBytes, 0, newRows, oldRows.Length, rowBytes.Length);
 
-                block.Data = newRows;
-                m_subnodeRows.DataTree.UpdateDataBlock(blockIndex, block.Data);
+                m_subnodeRows.DataTree.UpdateDataBlock(blockIndex, newRows);
             }
         }
         #endregion
