@@ -234,6 +234,48 @@ public class ChangedInOutlookTests
         Assert.Contains(lines, l => l.Contains("cy@example.com") && l.Contains("RSVP=TRUE"));
     }
 
+    /// <summary>
+    /// Outlook leaves out the status of an item (0E17) when it copies one. It is always 0 in ours, so nobody changed anything:
+    /// a series that needs several items in Outlook is still one event, and all that Thunderbird knows about it is right.
+    /// </summary>
+    [Theory]
+    [InlineData(null, true)]
+    [InlineData(0, true)]
+    [InlineData(8, false)]          // somebody did something to it
+    public void ACopyMadeByOutlook_IsNotAnEdit(int? status, bool same)
+    {
+        string source = Head + "DTSTART;TZID=Europe/Oslo:20270310T090000\nDTEND;TZID=Europe/Oslo:20270310T100000\nRRULE:FREQ=DAILY;COUNT=2\n" + End
+            + Head.Replace("Planning", new string('T', 1791)) + "RECURRENCE-ID;TZID=Europe/Oslo:20270311T090000\nDTSTART;TZID=Europe/Oslo:20270311T110000\nDTEND;TZID=Europe/Oslo:20270311T120000\n" + End;
+        int items = 0;
+        string Out(bool copied) => string.Join("\n", CalendarLoop.Run(source, edit: (_, folder) =>
+        {
+            items = folder.MessageCount;
+            for (int i = 0; copied && i < items; i++) Copied(folder.GetMessage(i), status);
+        }).Events.Select(e => e.Canon()));
+        string whole = Out(false);
+        Assert.Equal(2, items);
+        Assert.Contains("RECURRENCE-ID", whole);
+        string copy = Out(true);
+        if (same) Assert.Equal(whole, copy); else Assert.NotEqual(whole, copy);
+    }
+
+    [Theory]
+    [InlineData("BEGIN:VEVENT\nUID:4c1f\nSUMMARY:Planning\n" + Times + "ORGANIZER;CN=Ann:mailto:ann@example.com\nATTENDEE;CN=Bo;X-FOO=1:mailto:bo@example.com\n" + End)]
+    public void ACopyMadeByOutlook_KeepsWhatOnlyThunderbirdKnows(string source)
+    {
+        string Out(bool copied) => CalendarLoop.Run(source, edit: (_, folder) => { if (copied) Copied(folder.GetMessage(0), null); }).Events[0].Canon();
+        Assert.Contains("X-FOO=1", Out(false));
+        Assert.Equal(Out(false), Out(true));
+    }
+
+    internal static void Copied(MessageObject item, int? status)
+    {
+        item.SourceModified = item.PC.GetDateTimeProperty(PropertyID.PidTagLastModificationTime);
+        Assert.Equal(0, item.PC.GetInt32Property((PropertyID)0x0E17));
+        if (status is { } value) item.PC.SetInt32Property((PropertyID)0x0E17, value); else item.PC.RemoveProperty((PropertyID)0x0E17);
+        item.SaveChanges();
+    }
+
     [Fact]
     public void ACopyToGiveAwayHasNoMark()
     {

@@ -58,6 +58,19 @@ public class TaskOfAnotherZoneBackTests
         Equal(source, back);
     }
 
+    /// <summary>Outlook leaves out a value that is always 0 when it copies a task. Nobody changed it.</summary>
+    [Theory]
+    [MemberData(nameof(Tasks))]
+    public void It_comes_back_as_the_one_task_that_it_was_also_after_a_copy_in_Outlook(string name, string source, int items)
+    {
+        Assert.NotEmpty(name);
+        if (!Here) return;
+        int count = 0;
+        var back = CalendarLoop.Run(source, edit: (_, folder) => { count = folder.MessageCount; for (int i = 0; i < count; i++) ChangedInOutlookTests.Copied(folder.GetMessage(i), null); });
+        Assert.Equal(items, count);
+        Equal(source, back);
+    }
+
     /// <summary>A computer that does not know the zone cannot repeat the task. It has the first date, as the report says.</summary>
     [Fact]
     public void A_task_of_an_unknown_zone_keeps_its_first_date()

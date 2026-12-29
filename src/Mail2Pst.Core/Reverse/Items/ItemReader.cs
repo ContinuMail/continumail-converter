@@ -28,11 +28,22 @@ internal abstract partial class ItemReader(ItemContext context)
 {
     protected ItemContext Context { get; } = context;
 
+    /// <summary>
+    /// What the item shows now, for the sums of its mark. Outlook 16 leaves out the status of an item (0E17) when it copies one. The import
+    /// always writes 0, which says the same, and the sums in every PST of 0.4.0 and later have it.
+    /// </summary>
+    private static List<string> LinesOf(ItemValues v)
+    {
+        List<string> lines = NullCharacters.AsStored(v.Item.PC, () => ItemReadback.Stored(v.Item, v.Names.Short, null, _ => null));
+        if (!lines.Exists(l => l.StartsWith("0E17=", StringComparison.Ordinal))) lines.Add("0E17=0");
+        return lines;
+    }
+
     /// <summary>The mark of the import, and whether the item is still as the import wrote it.</summary>
     internal static (ItemMark? Mark, bool Same) MarkOf(ItemValues v)
     {
         if (ItemMark.Read(v.Text(ItemMark.Key, see: true)) is not { } mark) return (null, false);
-        try { return (mark, mark.Sum is not null && NullCharacters.AsStored(v.Item.PC, () => ItemMark.SumOf(ItemReadback.Stored(v.Item, v.Names.Short, null, _ => null))) == mark.Sum); }
+        try { return (mark, mark.Sum is not null && ItemMark.SumOf(LinesOf(v)) == mark.Sum); }
         catch (Exception ex) when (MimeReconstructor.IsDamage(ex)) { return (mark, false); }
     }
 
@@ -52,7 +63,7 @@ internal abstract partial class ItemReader(ItemContext context)
         if (mark.Days is null || mark.Rest is null || mark.Bulk is null) return Tick.None;
         try
         {
-            List<string> lines = NullCharacters.AsStored(v.Item.PC, () => ItemReadback.Stored(v.Item, v.Names.Short, null, _ => null));
+            List<string> lines = LinesOf(v);
             bool done = v.Number("T8101", see: true) == 2 && v.Flag("T811C", see: true) == true;
             if (!mark.HasFieldsOf(lines)) return Tick.None;
             // A new title changes neither a day nor the pattern: the times of the mark still fit.
@@ -76,7 +87,7 @@ internal abstract partial class ItemReader(ItemContext context)
             try
             {
                 if (MarkOf(task).Mark is not { Days: not null, Date: null } mark) continue;
-                List<string> lines = NullCharacters.AsStored(task.Item.PC, () => ItemReadback.Stored(task.Item, task.Names.Short, null, _ => null));
+                List<string> lines = LinesOf(task);
                 if (ItemMark.BulkOf(lines) != mark.Bulk && (ItemMark.WithFirstTitle(lines) is not { } first || ItemMark.BulkOf(first) != mark.Bulk) || !mark.HasFieldsOf(lines)) continue;
                 all.Add(Of(mark, ItemMark.BulkOf(lines, pattern: false), task.Bytes("T8116", see: true) is { } stored ? MeetingSeries.TaskDays(stored, task.Time("T8104", see: true) ?? task.Time("T8105", see: true)) : null));
             }
@@ -96,7 +107,7 @@ internal abstract partial class ItemReader(ItemContext context)
         if (tasks.Count == 0 || v.Number("T8101", see: true) != 2 || v.Flag("T811C", see: true) != true || v.Flag("T8109", see: true) != true || v.Flag("T8126", see: true) != true) return null;
         try
         {
-            List<string> lines = NullCharacters.AsStored(v.Item.PC, () => ItemReadback.Stored(v.Item, v.Names.Short, null, _ => null));
+            List<string> lines = LinesOf(v);
             bool whole = v.Has("T8116");
             string bulk = ItemMark.BulkOf(lines, whole);
             // With a new title it is a date of the task that has that title now, and is as the import made it but for the title.
