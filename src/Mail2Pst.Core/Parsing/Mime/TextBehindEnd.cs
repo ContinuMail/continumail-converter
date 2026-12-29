@@ -18,6 +18,8 @@ namespace Mail2Pst.Core.Parsing.Mime;
 /// </summary>
 internal static class TextBehindEnd
 {
+    internal const string Code = "text-behind-end";
+
     internal static void Look(MimeEntity? body, MailMessage message, List<string> warnings)
     {
         bool damaged = false, text = false;
@@ -28,7 +30,7 @@ internal static class TextBehindEnd
             else text = true;
         }
         if (damaged && !warnings.Classified().Any(w => w.Code == DamageLog.Code)) warnings.Warn(DamageLog.Code, DamageLog.Text, IssueOrigin.Source);
-        if (text) warnings.Warn("text-behind-end", "Text stands behind the end of this mail, where Outlook and Thunderbird do not show it. It is kept in the PST.", IssueOrigin.Notice);
+        if (text) warnings.Warn(Code, "Text stands behind the end of this mail, where Outlook and Thunderbird do not show it. It is kept in the PST.", IssueOrigin.Notice);
     }
 
     /// <summary>A line with a boundary, and under it what a part says about itself.</summary>
@@ -41,8 +43,8 @@ internal static class TextBehindEnd
     private static IEnumerable<string> All(MimeEntity? body)
     {
         if (body is not Multipart group) yield break;
-        // Nothing but line ends, or the note of our own export, is no text.
-        if (!string.IsNullOrWhiteSpace(group.Epilogue) && !Reverse.OriginalFormat.IsIn(group, out _)) yield return group.Epilogue;
+        // Nothing but line ends, or the note of our own export, is no text. The next mail can stand behind that note.
+        if (!string.IsNullOrWhiteSpace(group.Epilogue) && (!Reverse.OriginalFormat.IsIn(group, out _) || MboxPostmark.HoldsMail(Encoding.UTF8.GetBytes(group.Epilogue)))) yield return group.Epilogue;
         foreach (string inner in group.SelectMany(All)) yield return inner;
     }
 }

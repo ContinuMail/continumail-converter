@@ -189,7 +189,7 @@ public class MboxParser : IMailSourceParser
                     StringComparison.Ordinal) ? "header-size-limit" : "message-parse-failed");
         }
         // After an empty line everything is text, also what looks like the fields.
-        if (chunk.HasBadFirstLine || chunk.BeginsWithEmptyLine && content.Length > 2 || DamageLog.HasTextAmongFields(mime.Body)) damage.Note();
+        if (chunk.HasBadFirstLine || chunk.BeginsWithEmptyLine && content.Length > 2 || DamageLog.HasTextAmongFields(mime)) damage.Note();
         damage.Report(warnings);
         if (chunk.HasLargeHeader) warnings.Warn("header-size-limit", $"The header fields of this message are over {MaxHeaderBytes} bytes. The largest were left out.");
         for (int i = 0; i < chunk.Unclear; i++)

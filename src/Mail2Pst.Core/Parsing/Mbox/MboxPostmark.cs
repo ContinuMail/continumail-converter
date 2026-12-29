@@ -101,7 +101,10 @@ internal static class MboxPostmark
         return false;
     }
 
-    /// <summary>Whether three different fields that every mail has stand together somewhere in a text. That is the head of a mail.</summary>
+    /// <summary>
+    /// Whether three different fields that every mail has stand together somewhere in a text. That is the head of a mail when one of them is a
+    /// field that only programs write. People and mailing lists also put From, To, Subject and Date over a text.
+    /// </summary>
     internal static bool HoldsMail(ReadOnlySpan<byte> text)
     {
         var found = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -110,12 +113,13 @@ internal static class MboxPostmark
             int end = text.IndexOf((byte)'\n');
             ReadOnlySpan<byte> line = end < 0 ? text : text[..end];
             if (line.Trim(" \t\r"u8).IsEmpty) found.Clear();
-            else if (IsHeader(line) && Encoding.ASCII.GetString(line[..line.IndexOf((byte)':')]).Trim() is var name && Usual.Contains(name) && found.Add(name) && found.Count == 3) return true;
+            else if (IsHeader(line) && Encoding.ASCII.GetString(line[..line.IndexOf((byte)':')]).Trim() is var name && Usual.Contains(name) && found.Add(name) && found.Count >= 3 && found.Overlaps(OfPrograms)) return true;
             text = end < 0 ? default : text[(end + 1)..];
         }
         return false;
     }
 
+    private static readonly string[] OfPrograms = ["Message-ID", "Received", "Return-Path", "MIME-Version"];
     private static readonly HashSet<string> Usual = new(StringComparer.OrdinalIgnoreCase) { "From", "To", "Subject", "Date", "Message-ID", "Received", "Return-Path", "MIME-Version" };
 
     internal static bool IsEnvelopePostmark(ReadOnlySpan<byte> line)

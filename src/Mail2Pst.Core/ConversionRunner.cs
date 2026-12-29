@@ -713,6 +713,11 @@ public class ConversionRunner
                         // The mail has the file now, and no link.
                         if (warning.Code == "attachment-link-not-openable" && attached.Contains(warning.Message)) continue;
                         if (warning.Code == "content-type-malformed" && result.Message!.Kept is not null) continue;      // it comes back byte for byte
+                        if (warning.Code != TextBehindEnd.Code) Say(warning);
+                    }
+
+                    void Say(ForwardWarning warning)
+                    {
                         report.RecordWarning(result.Source, warning.Message, warning.Code, warning.Origin);
                         onProgress?.Invoke(new WarningEvent(result.Source.SourcePath, result.Source.Identifier, warning.Message, warning.Code));
                     }
@@ -751,6 +756,8 @@ public class ConversionRunner
                         continue;
                     }
 
+                    // It says that the text is in the PST, so the mail has to be there.
+                    foreach (var warning in result.Warnings.Classified().Where(w => w.Code == TextBehindEnd.Code)) Say(warning);
                     if ((message.LostItsEnd || DamageLog.HasHole(message)) && !result.Warnings.Classified().Any(w => w.Code == DamageLog.Code))
                         report.RecordWarning(result.Source, DamageLog.Text, DamageLog.Code, IssueOrigin.Source);
 

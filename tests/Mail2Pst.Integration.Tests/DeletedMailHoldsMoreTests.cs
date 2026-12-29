@@ -72,6 +72,8 @@ public sealed class DeletedMailHoldsMoreTests : IDisposable
     [InlineData("\u001aFrom - Mon Jan  1 00:00:00 2018\r\n{mail}", "mail-holds-more", RunOutcome.SourceDamaged)]
     [InlineData("{zeros} rest of a mail\r\n\r\n", "source-data-damaged", RunOutcome.SourceDamaged)]
     [InlineData("List footer: see example.com\r\n\r\n", "text-behind-end", RunOutcome.Complete)]
+    [InlineData("From: Bo\r\nTo: Ann\r\nSubject: the mail that this one answers\r\nDate: Monday\r\n\r\n", "text-behind-end", RunOutcome.Complete)]     // no mail has such a head
+    [InlineData("ContinuMail-Original: 1\r\nAB\r\nAAAA\r\n{mail}", "mail-holds-more", RunOutcome.SourceDamaged)]
     [InlineData(" \r\n\r\n", null, RunOutcome.Complete)]
     public void TextBehindTheEndOfAMail_IsNamed(string behind, string? code, RunOutcome outcome)
     {
@@ -80,6 +82,27 @@ public sealed class DeletedMailHoldsMoreTests : IDisposable
 
         Assert.Equal(code is null ? [] : new[] { code }, report.Issues.Select(i => i.Code).Where(c => c is "mail-holds-more" or "source-data-damaged" or "text-behind-end"));
         Assert.Equal((2, outcome), (report.ConvertedCount, report.Outcome));
+    }
+
+    /// <summary>What is said about a mail that is left out is only that it was left out.</summary>
+    [Fact]
+    public void TextBehindTheEndOfADeletedMail_IsNotCalledKept()
+    {
+        string first = Mail(1, "0009").Replace("text/plain; charset=utf-8\r\n\r\nText 1", "multipart/mixed; boundary=\"b\"\r\n\r\n--b\r\n\r\nText 1\r\n--b--", StringComparison.Ordinal);
+        ConversionReport report = Convert(Start + first + "List footer\r\n\r\n" + Start + Mail(3, "0001"), drop: true);
+
+        Assert.DoesNotContain(report.Issues, i => i.Code == "text-behind-end");
+        Assert.Equal((1, RunOutcome.Complete), (report.ConvertedCount, report.Outcome));
+    }
+
+    [Fact]
+    public void ZerosInAnAttachedMail_AreDamage()
+    {
+        string first = Mail(1, "0001").Replace("text/plain; charset=utf-8\r\n\r\nText 1", "multipart/mixed; boundary=\"b\"\r\n\r\n--b\r\n\r\nText 1\r\n--b\r\nContent-Type: message/rfc822\r\n\r\nFrom: bo@example.com\r\nSubject: inner\r\n\r\nHello " + new string('\0', 4096) + " there\r\n--b--", StringComparison.Ordinal);
+        ConversionReport report = Convert(Start + first + Start + Mail(3, "0001"), drop: false);
+
+        Assert.Single(report.Issues, i => i.Code == "source-data-damaged" && i.Origin == IssueOrigin.Source);
+        Assert.Equal((2, RunOutcome.SourceDamaged), (report.ConvertedCount, report.Outcome));
     }
 
     /// <summary>An attached mail can have marks of its own. The export writes them. It is no other mail of the folder.</summary>

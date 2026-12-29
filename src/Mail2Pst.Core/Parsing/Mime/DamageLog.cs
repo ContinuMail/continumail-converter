@@ -40,15 +40,19 @@ public sealed class DamageLog : IMimeComplianceLogger
     internal void Note() => _damaged = true;
 
     /// <summary>
-    /// A line of text among the fields of a part, because the empty line before the text is missing. The parser takes it for a
-    /// field, so nobody would see it. No name of a field has a space in it or a letter outside ASCII.
+    /// A line of text among the fields of a mail or a part, because the empty line before the text is missing. The parser takes it for a
+    /// field, so nobody would see it. No name of a field has a space in it or a letter outside ASCII. Some programs write "X-Attachment Id",
+    /// and old mailboxes have "From " and ">From " lines. None of 45,000 real mails had another one.
+    /// At the top a line with a field after it is only an odd line.
     /// </summary>
-    internal static bool HasTextAmongFields(MimeEntity? part, bool inside = false) =>
-        inside && part!.Headers.Any(h => h.Field.TrimEnd().Any(c => c is <= ' ' or > '~')) ||
-        part is Multipart group && group.Any(p => HasTextAmongFields(p, true));
+    internal static bool HasTextAmongFields(MimeMessage mail) => mail.Headers.LastOrDefault() is { } last && IsText(last) || HasTextAmongFields(mail.Body, false);
+    private static bool HasTextAmongFields(MimeEntity? part, bool inside) =>
+        inside && part!.Headers.Any(IsText) || part is Multipart group && group.Any(p => HasTextAmongFields(p, true));
+    private static bool IsText(Header field) => field.Field.TrimEnd().Any(c => c is <= ' ' or > '~') &&
+        !field.Field.StartsWith("X-", StringComparison.OrdinalIgnoreCase) && !field.Field.TrimStart('>').StartsWith("From ", StringComparison.Ordinal);
 
     /// <summary>A crash leaves zeros where a part of the mailbox was. No text has so many in a row. Files may, so they do not count.</summary>
-    internal static bool HasHole(MailMessage mail) => IsHole(mail.TextBody) || IsHole(mail.HtmlBody) || IsHole(mail.TransportHeaders);
+    internal static bool HasHole(MailMessage mail) => IsHole(mail.TextBody) || IsHole(mail.HtmlBody) || IsHole(mail.TransportHeaders) || mail.AttachedMails.Any(HasHole);
     internal static bool IsHole(string? text) => text is not null && text.AsSpan().IndexOf(Zeros) >= 0;
     private static readonly string Zeros = new('\0', 32);
 
