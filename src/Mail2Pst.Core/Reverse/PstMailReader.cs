@@ -200,6 +200,84 @@ public static partial class PstMailReader
             yield return (root, name);
         }
         foreach (var child in children) yield return (child, null);
+        foreach (var beside in OutsideFolders(pst, warn))
+        {
+            if (!walk.IsNew(beside)) continue;
+            warn?.Locate(FolderKey(beside), null, FolderName(beside));
+            warn?.Report("folder-outside-outlook", $"Folder '{FolderName(beside)}' lies outside the folders that Outlook shows. It is exported too.", IssueOrigin.Notice);
+            yield return (beside, null);
+        }
+    }
+
+    /// <summary>
+    /// The folders that no way leads to from the top folder that Outlook shows, if they or a folder in them hold something of the user.
+    /// They stand beside the top folder, or damage took them out of the lists. Outlook and other programs keep folders of their own there. Those are no loss.
+    /// </summary>
+    internal static IReadOnlyList<PSTFolder> OutsideFolders(PSTFile pst, Action<string>? warn)
+    {
+        var shown = new HashSet<uint> { (uint)InternalNodeName.NID_ROOT_FOLDER };
+        Visit(pst.TopOfPersonalFolders.NodeID.Value, null);
+        var outside = new Dictionary<uint, uint>();
+        foreach (var (id, parent) in pst.NodesOfType(NodeTypeName.NID_TYPE_NORMAL_FOLDER, Damaged))
+            if (!shown.Contains(id)) outside.TryAdd(id, parent);
+        var result = new List<PSTFolder>();
+        // A folder in another of them comes with it. In a ring each is in another, so those are taken as they come.
+        foreach (uint id in outside.Keys.Where(k => !outside.ContainsKey(outside[k])).Concat(outside.Keys).ToList())
+        {
+            if (shown.Contains(id)) continue;
+            bool holds = false;
+            PSTFolder? folder = Visit(id, f => holds |= HoldsSomething(f));
+            if (holds && folder is not null) result.Add(folder);
+        }
+        return result;
+
+        PSTFolder? Visit(uint first, Action<PSTFolder>? look)
+        {
+            PSTFolder? found = null;
+            var waiting = new Stack<uint>([first]);
+            while (waiting.TryPop(out uint id))
+            {
+                if (!shown.Add(id)) continue;
+                try
+                {
+                    if (pst.GetNode(new NodeID(id)) is not { } node) continue;
+                    var folder = new PSTFolder(node);
+                    if (id == first) found = folder;
+                    look?.Invoke(folder);
+                    TableContext? table = folder.GetHierarchyTable();
+                    for (int i = 0; i < (table?.RowCount ?? 0); i++)
+                        if (new NodeID(table!.GetRowID(i)) is { nidType: NodeTypeName.NID_TYPE_NORMAL_FOLDER } child) waiting.Push(child.Value);
+                }
+                catch (Exception ex) when (MimeReconstructor.IsDamage(ex)) { }      // the walk reports it
+            }
+            return found;
+        }
+
+        void Damaged(Exception ex) =>
+            warn?.ReadFailure(ex, "subfolders-unreadable", $"could not read the list of everything in the PST, so a lost folder may be missing ({ex.GetType().Name}).");
+    }
+
+    /// <summary>True as well if damage hides whether the item has it. That damage has a report of its own.</summary>
+    private static bool HasPart(MessageObject item, uint id)
+    {
+        try { return item.SubnodeBTree?.GetLeafEntry(id) is not null; }
+        catch (Exception ex) when (MimeReconstructor.IsDamage(ex)) { return true; }
+    }
+
+    /// <summary>The attachments that the mail holds, whether its list has them or not.</summary>
+    private static int StoredFiles(MessageObject item) =>
+        item.SubnodeBTree?.GetLeafBlocks().Sum(b => b.rgentries.Count(e => e.nid.nidType == NodeTypeName.NID_TYPE_ATTACHMENT)) ?? 0;
+
+    private static bool HoldsSomething(PSTFolder folder)
+    {
+        if (HoldsMail(folder)) return true;
+        for (int i = 0; i < (RowCount(folder, null) ?? 0); i++)
+        {
+            if (KindAt(folder, i) != ItemKind.None) return true;
+            try { if (HasNoPlace(folder.GetMessage(i).PC.GetStringProperty(PropertyID.PidTagMessageClass))) return true; }
+            catch (Exception ex) when (MimeReconstructor.IsDamage(ex)) { return true; }     // the walk reports it
+        }
+        return false;
     }
 
     // Opens subfolders one at a time, so an unreadable folder does not cost its neighbours. A damaged
@@ -208,6 +286,9 @@ public static partial class PstMailReader
     {
         private const int MaxDepth = 256;
         private readonly HashSet<uint> _seen = new();
+
+        /// <summary>False for a folder that the PST also lists elsewhere.</summary>
+        public bool IsNew(PSTFolder folder) => _seen.Add(folder.NodeID.Value);
 
         public List<PSTFolder> Children(PSTFolder folder, IReadOnlyList<string> path)
         {

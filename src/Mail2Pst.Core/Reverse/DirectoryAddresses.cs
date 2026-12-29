@@ -139,7 +139,7 @@ internal sealed class DirectoryAddresses
             PropertyID? Id(int number) => pst.NameToIDMap.GetIDFromName(new PropertyName((PropertyLongID)number, PropertySetGuid.PSETID_Address));
             var places = contacts.ToArray();
             var seen = new HashSet<uint>();
-            var waiting = new Stack<PSTFolder>([pst.TopOfPersonalFolders]);
+            var waiting = new Stack<PSTFolder>([pst.TopOfPersonalFolders, .. PstMailReader.OutsideFolders(pst, null)]);
             while (waiting.TryPop(out PSTFolder? folder))
             {
                 if (!seen.Add(folder.NodeID.Value)) continue;

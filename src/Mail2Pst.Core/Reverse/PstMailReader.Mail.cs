@@ -43,6 +43,10 @@ public static partial class PstMailReader
         var others = new List<(PstRecipient, int?)>();
         var rows = new Dictionary<int, PstRecipient>();
         int recipientCount = Optional<int?>(() => note.RecipientCount, $"the recipients of {message}", onWarning) ?? 0;
+        // Every mail has the list, even if it is empty. The names above the mail then say that there were people.
+        if (recipientCount == 0 && !HasPart(note, (uint)InternalNodeName.NID_RECIPIENT_TABLE) && string.IsNullOrWhiteSpace(Headers()) &&
+            new[] { PropertyID.PidTagDisplayTo, PropertyID.PidTagDisplayCc, PropertyID.PidTagDisplayBcc }.Any(id => !string.IsNullOrWhiteSpace(Optional(() => note.PC.GetStringProperty(id), "", null))))
+            onWarning?.Report("recipient-list-missing", $"The list of recipients of {message} is gone from the PST.", IssueOrigin.Source);
         for (int i = 0; i < recipientCount; i++)
         {
             if (!budget.TryAddRow(256, $"recipient {i + 1} of {message}")) break;
@@ -96,6 +100,11 @@ public static partial class PstMailReader
 
         var attachments = new List<PstAttachment>();
         int? attachmentCount = Optional<int?>(() => note.AttachmentCount, $"the attachments of {message}", onWarning);
+        if (attachmentCount == 0 && !HasPart(note, (uint)InternalNodeName.NID_ATTACHMENT_TABLE) && Optional(() => StoredFiles(note), "", null) is > 0 and var unlisted)
+        {
+            onWarning?.Report("attachment-list-missing", $"The list of attachments of {message} is gone from the PST. {unlisted} attachment(s) are missing.", IssueOrigin.Source, unlisted);
+            attachmentCount = null;     // the mail had files, so the message about lost files applies
+        }
         for (int i = 0; i < attachmentCount; i++)
         {
             string where = $"attachment {i + 1} in '{FolderName(folder)}', message {note.NodeID.Value}";

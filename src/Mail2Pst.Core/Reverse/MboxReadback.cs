@@ -147,7 +147,7 @@ internal static class MboxReadback
         try
         {
             var seen = new HashSet<uint>();
-            var waiting = new Stack<PSTFolder>([pst.TopOfPersonalFolders]);
+            var waiting = new Stack<PSTFolder>([pst.TopOfPersonalFolders, .. PstMailReader.OutsideFolders(pst, null)]);
             while (waiting.TryPop(out PSTFolder? folder))
             {
                 token.ThrowIfCancellationRequested();

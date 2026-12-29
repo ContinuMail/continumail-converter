@@ -388,4 +388,129 @@ public sealed class ExportLossReportingTests : IDisposable
         using JsonDocument json = JsonDocument.Parse(report.ToJson());
         Assert.Equal("[address] old", Assert.Single(json.RootElement.GetProperty("sources").EnumerateArray()).GetProperty("name").GetString());
     }
+
+    // Beside the top folder that Outlook shows, under the root of the file.
+    private static PSTFolder Beside(PSTFile file, string name)
+    {
+        PSTFolder folder = PSTFolder.CreateNewFolder(file, name, FolderItemTypeName.Note, file.RootFolder.NodeID);
+        PSTFolder root = file.RootFolder;
+        TableContext table = root.GetHierarchyTable();
+        table.AddRow(folder.NodeID.Value);
+        table.SetStringProperty(table.RowCount - 1, PropertyID.PidTagDisplayName, name);
+        table.SetBooleanProperty(table.RowCount - 1, PropertyID.PidTagSubfolders, false);
+        table.SetInt32Property(table.RowCount - 1, PropertyID.PidTagContentCount, 0);
+        table.SetInt32Property(table.RowCount - 1, PropertyID.PidTagContentUnreadCount, 0);
+        table.SetInt32Property(table.RowCount - 1, PropertyID.PidTagLtpRowId, (int)folder.NodeID.Value);
+        table.SetInt32Property(table.RowCount - 1, PropertyID.PidTagLtpRowVer, (int)file.Header.AllocateNextUniqueID());
+        table.SaveChanges(root.GetHierarchyTableNodeID());
+        return folder;
+    }
+
+    [Theory]
+    [InlineData("Sync Issues")]
+    [InlineData("Inbox")]      // Outlook shows another folder with this name
+    public void Mail_beside_the_folders_that_Outlook_shows_comes_along_and_is_named(string name)
+    {
+        ExportReport report = Run(Pst(file =>
+        {
+            Folder(file, "Inbox", 2);
+            PSTFolder beside = Beside(file, name);
+            Add(file, beside, "Hidden from view");
+            beside.SaveChanges();
+        }));
+        Assert.Equal(3, report.MessagesExported);
+        Assert.Equal(RunOutcome.Complete, report.Outcome);
+        Assert.Equal(1, Assert.Single(report.IssueSummary, i => i.Code == "folder-outside-outlook").Count);
+    }
+
+    /// <summary>No folder lists it, so only the tree of all nodes knows it.</summary>
+    [Fact]
+    public void A_folder_that_no_folder_lists_comes_along_with_its_place_below_it()
+    {
+        ExportReport report = Run(Pst(file =>
+        {
+            Folder(file, "Inbox", 2);
+            PSTFolder lost = PSTFolder.CreateNewFolder(file, "Lost", FolderItemTypeName.Note, new NodeID(0x7FFFE2));
+            Note note = Note.CreateNewNote(file, lost.NodeID);
+            note.Subject = "Still here";
+            note.PC.SetStringProperty(PropertyID.PidTagMessageClass, "IPM.Note");
+            note.SaveChanges();
+            TableContext table = lost.GetContentsTable();
+            table.AddRow(note.NodeID.Value);
+            table.SetInt32Property(table.RowCount - 1, PropertyID.PidTagLtpRowId, (int)note.NodeID.Value);
+            table.SetStringProperty(table.RowCount - 1, PropertyID.PidTagMessageClass, "IPM.Note");
+            table.SaveChanges(lost.GetContentsTableNodeID());
+        }));
+        Assert.Equal(3, report.MessagesExported);
+        Assert.Contains(report.MboxFiles, f => Path.GetFileName(f) == "Lost");
+        Assert.Contains(report.IssueSummary, i => i.Code == "folder-outside-outlook");
+    }
+
+    [Theory]
+    [InlineData(true, "attachment-list-missing")]
+    [InlineData(false, "recipient-list-missing")]
+    public void A_mail_that_lost_its_list_of_files_or_people_is_reported(bool files, string code)
+    {
+        string pst = Pst(file =>
+        {
+            PSTFolder folder = Folder(file, "Inbox", 0);
+            Note note = Note.CreateNewNote(file, folder.NodeID);
+            note.Subject = "Charts";
+            note.PC.SetStringProperty(PropertyID.PidTagMessageClass, "IPM.Note");
+            note.PC.SetStringProperty(PropertyID.PidTagDisplayTo, "Bo Lind");
+            note.AddRecipient(new MessageRecipient("Bo Lind", "bo@example.org", false, RecipientType.To));
+            note.CreateAttachmentTableIfNotExist();
+            AttachmentObject attachment = AttachmentObject.CreateNewAttachmentObject(file, note.SubnodeBTree);
+            attachment.PC.SetStringProperty(PropertyID.PidTagAttachLongFilename, "chart.bin");
+            attachment.PC.SetInt32Property(PropertyID.PidTagAttachMethod, 1);
+            attachment.PC.SetBytesProperty(PropertyID.PidTagAttachData, new byte[100]);
+            attachment.SaveChanges(note.SubnodeBTree);
+            note.AddAttachment(attachment);
+            note.SaveChanges();
+            folder.AddMessage(note);
+            folder.SaveChanges();
+            note.SubnodeBTree.DeleteSubnodeEntry(new NodeID((uint)(files ? InternalNodeName.NID_ATTACHMENT_TABLE : InternalNodeName.NID_RECIPIENT_TABLE)));
+            note.SubnodeBTree.SaveChanges();
+            file.NodeBTree.UpdateNodeEntry(note.NodeID, note.DataTree, note.SubnodeBTree);
+        });
+        ExportReport report = Run(pst);
+        Assert.Equal(1, report.MessagesExported);
+        Assert.Contains(report.Issues, i => i.Code == code && i.Origin == IssueOrigin.Source);
+        Assert.NotEqual(RunOutcome.Complete, report.Outcome);
+    }
+
+    [Fact]
+    public void A_folder_of_programs_beside_the_visible_ones_is_no_loss()
+    {
+        ExportReport report = Run(Pst(file =>
+        {
+            Folder(file, "Inbox", 1);
+            Beside(file, "Empty");
+            PSTFolder settings = Beside(file, "Settings");
+            Add(file, settings, "x", "IPM.Configuration.Test");
+            settings.SaveChanges();
+        }));
+        Assert.Equal(1, report.MessagesExported);
+        Assert.Empty(report.Issues);
+        Assert.Equal(RunOutcome.Complete, report.Outcome);
+    }
+
+    [Fact]
+    public void The_file_says_which_folder_is_the_top()
+    {
+        ExportReport report = Run(Pst(file =>
+        {
+            PSTFolder top = Beside(file, "My mailbox");
+            PSTFolder inbox = top.CreateChildFolder("Inbox", FolderItemTypeName.Note);
+            Add(file, inbox, "In the real top");
+            inbox.SaveChanges();
+            PSTNode store = PSTNode.GetPSTNode(file, new NodeID(0x21));
+            byte[] id = [0, 0, 0, 0, .. store.PC.GetBytesProperty(PropertyID.PidTagRecordKey), .. BitConverter.GetBytes(top.NodeID.Value)];
+            store.PC.SetBytesProperty((PropertyID)0x35E0, id);
+            store.SaveChanges();
+        }));
+        Assert.Equal(1, report.MessagesExported);
+        Assert.Empty(report.Issues);
+        Assert.Equal("Inbox", Path.GetFileName(Assert.Single(report.MboxFiles)));
+    }
 }

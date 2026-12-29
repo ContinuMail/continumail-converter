@@ -301,7 +301,7 @@ namespace PSTFileFormat
                 NodeID topFolderNodeID;
                 if (m_header.wVerClient == (int)PSTHeader.ClientVersion.PersonalFolders)
                 {
-                    topFolderNodeID = new NodeID((uint)InternalNodeName.NID_TOP_OF_PERSONAL_FOLDERS);
+                    topFolderNodeID = StatedTopFolder() ?? new NodeID((uint)InternalNodeName.NID_TOP_OF_PERSONAL_FOLDERS);
                 }
                 else // OST file
                 {
@@ -309,6 +309,57 @@ namespace PSTFileFormat
                 }
                 PSTFolder topFolder = PSTFolder.GetFolder(this, topFolderNodeID);
                 return topFolder;
+            }
+        }
+
+        /// <summary>
+        /// [ContinuMail 2026] The nodes of one kind with their parents, from the tree of all nodes and not from the lists of the folders.
+        /// Reads page by page and keeps none. A page that cannot be read is given to <paramref name="onDamage"/>, and its neighbours are still read.
+        /// </summary>
+        public IEnumerable<KeyValuePair<uint, uint>> NodesOfType(NodeTypeName type, Action<Exception> onDamage)
+        {
+            Stack<KeyValuePair<BlockRef, int>> waiting = new Stack<KeyValuePair<BlockRef, int>>();
+            waiting.Push(new KeyValuePair<BlockRef, int>(m_header.root.BREFNBT, -1));
+            while (waiting.Count > 0)
+            {
+                KeyValuePair<BlockRef, int> next = waiting.Pop();
+                BTreePage page;
+                try
+                {
+                    page = BTreePage.ReadFromStream(m_stream, next.Key);
+                    if (next.Value >= 0 && page.cLevel != next.Value) throw new InvalidDataException("Invalid page level");
+                }
+                catch (Exception ex) when (!(ex is OutOfMemoryException || ex is ObjectDisposedException || (ex is IOException && !(ex is EndOfStreamException))))
+                {
+                    onDamage(ex);
+                    continue;
+                }
+                if (page is BTreeIndexPage index)
+                {
+                    // Every level is one lower than the one above, so a page that lists itself ends too.
+                    for (int i = index.IndexEntryList.Count - 1; i >= 0; i--) waiting.Push(new KeyValuePair<BlockRef, int>(index.IndexEntryList[i].BREF, page.cLevel - 1));
+                }
+                else if (page is NodeBTreeLeafPage leaf)
+                {
+                    foreach (NodeBTreeEntry entry in leaf.NodeEntryList)
+                        if (entry.nid.nidType == type) yield return new KeyValuePair<uint, uint>(entry.nid.Value, entry.nidParent.Value);
+                }
+            }
+        }
+
+        // PidTagIpmSubTreeEntryId of the message store ([MS-PST] 2.4.3.1). Outlook always uses the same node, other programs need not.
+        private NodeID StatedTopFolder()
+        {
+            try
+            {
+                byte[] id = PSTNode.GetPSTNode(this, new NodeID((uint)InternalNodeName.NID_MESSAGE_STORE)).PC.GetBytesProperty((PropertyID)0x35E0);
+                if (id == null || id.Length != 24) return null;
+                NodeID stated = new NodeID(BitConverter.ToUInt32(id, 20));
+                return stated.nidType == NodeTypeName.NID_TYPE_NORMAL_FOLDER && GetNode(stated) != null ? stated : null;
+            }
+            catch (Exception ex) when (ex is InvalidDataException || ex is IOException || ex is ArgumentException || ex is InvalidOperationException || ex is NullReferenceException || ex is IndexOutOfRangeException || ex is KeyNotFoundException || ex is OverflowException)
+            {
+                return null;    // the usual node, whose own damage is reported
             }
         }
 

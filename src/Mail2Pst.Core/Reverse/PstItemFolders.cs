@@ -57,6 +57,7 @@ public static partial class PstMailReader
             PSTFolder root = pst.TopOfPersonalFolders;
             Add(root, [TopName], false);
             foreach (PSTFolder child in walk.Children(root, [])) Walk(child, [], false);
+            foreach (PSTFolder beside in OutsideFolders(pst, null)) if (walk.IsNew(beside)) Walk(beside, [], false);
             return result;
 
             void Walk(PSTFolder folder, IReadOnlyList<string> above, bool deleted)
