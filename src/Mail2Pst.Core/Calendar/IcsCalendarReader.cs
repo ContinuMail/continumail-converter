@@ -10,7 +10,6 @@ using System.Text;
 using Mail2Pst.Core.Reporting;
 using NodaTime;
 using NodaTime.TimeZones;
-using NodaTime.TimeZones;
 
 namespace Mail2Pst.Core.Calendar;
 
@@ -92,7 +91,7 @@ public sealed class IcsCalendarReader : ICalendarReader
                     if (open.Count == 0 || open.Peek().Kind != line[4..].Trim().ToUpperInvariant()) throw new FormatException("An end without a beginning.");
                     Part part = open.Pop();
                     if (open.Count != 1) continue;
-                    if (part.Kind == "VTIMEZONE") { if (part.Lines.Select(Line.Of).FirstOrDefault(l => l.Name == "TZID")?.Value is { } name) zones[Plain(name)] = part.Text(); }
+                    if (part.Kind == "VTIMEZONE") { if (part.Lines.Select(Line.Of).FirstOrDefault(l => l.Name == "TZID")?.Value is { } name) zones[Plain(name)] = OwnName(part.Text()); }
                     else if (part.Kind is "VEVENT" or "VTODO") items.Add((part, zones));
                     else result.Warnings.Warn("calendar-part-not-shown", "a part of the calendar file is no appointment and no task, and Thunderbird does not show it");
                 }
@@ -209,16 +208,11 @@ public sealed class IcsCalendarReader : ICalendarReader
         if (utc) return (Micros(clock), "UTC", false);
         // "/mozilla.org/20050126_1/Europe/Berlin" is an old form of the name.
         if (name!.StartsWith("/mozilla.org/", StringComparison.Ordinal)) name = name[(name.IndexOf('/', 13) + 1)..];
-        DateTimeZone? zone = name is "UTC" or "Z" ? DateTimeZone.Utc : DateTimeZoneProviders.Tzdb.GetZoneOrNull(name);
+        DateTimeZone? zone = name is "UTC" or "Z" ? DateTimeZone.Utc : zones.TryGetValue(line["TZID"]!, out string? text) && text.Contains(OfFile, StringComparison.Ordinal) ? null : DateTimeZoneProviders.Tzdb.GetZoneOrNull(name);
         string said = name == "Z" ? "UTC" : name;
-        // Then the rules in the file count.
         if (zone is null && zones.TryGetValue(line["TZID"]!, out string? rules) && TimeZoneResolver.Resolve(rules) is { Zone: { } own }) (zone, said) = (BclDateTimeZone.FromTimeZoneInfo(own), rules);
-        // Thunderbird does not know the names of Windows and takes the zone of the computer. The file says which one it is.
-        if (zone is null && TzdbDateTimeZoneSource.Default.WindowsMapping.PrimaryMapping.TryGetValue(name, out string? place))
-        {
-            (zone, said) = (DateTimeZoneProviders.Tzdb[place], place);
-            warnings.Warn("calendar-zone-of-windows", "the calendar file has the name that Windows gives a time zone. Outlook gets the right time, and Thunderbird may show another one", IssueOrigin.Notice);
-        }
+        // Thunderbird 162 knows the names of Windows too.
+        if (zone is null && Named(name) is { } windows) (zone, said) = (windows, windows.Id);
         if (zone is null)
         {
             warnings.Warn("calendar-zone-unknown", "the calendar file has a time in a time zone that nobody knows, so it is the time on the clock of this computer");
@@ -228,6 +222,25 @@ public sealed class IcsCalendarReader : ICalendarReader
         var map = zone.MapLocal(clock);
         return (Micros(map.Count > 0 ? map.Last().ToInstant() : clock.WithOffset(map.LateInterval.WallOffset).ToInstant()), said, false);
     }
+
+    private const string OfFile = " (calendar file)";
+
+    /// <summary>
+    /// Thunderbird 162 follows the rules in the file, also when it knows a zone with other rules by that name. Such a zone gets a name of its
+    /// own, so that nothing after this takes it for the known one.
+    /// </summary>
+    private static string OwnName(string rules)
+    {
+        string text = IcalParseSupport.UnfoldIcalLines(rules);
+        if (Reverse.MeetingZone.FromText(text.Split('\n').Select(l => l.TrimEnd('\r')).Where(l => l.Length > 0).ToArray()) is not { } own || own.Zone.ToTimeZoneInfo() is not { } made || Named(own.Zone.Name) is not { } known || known == DateTimeZone.Utc) return rules;
+        Instant first = Instant.FromUtc(IanaZone.Edition, 1, 1, 12, 0);
+        return Enumerable.Range(0, 2 * 365).Select(d => first + Duration.FromDays(d)).All(at => known.GetUtcOffset(at).ToTimeSpan() == made.GetUtcOffset(at.ToDateTimeUtc())) ? rules
+            : text.Replace("TZID:" + own.Zone.Name, "TZID:" + own.Zone.Name + OfFile, StringComparison.Ordinal);
+    }
+
+    /// <summary>The zone of a name of IANA or of Windows.</summary>
+    private static DateTimeZone? Named(string name) => DateTimeZoneProviders.Tzdb.GetZoneOrNull(name)
+        ?? (TzdbDateTimeZoneSource.Default.WindowsMapping.PrimaryMapping.TryGetValue(name, out string? place) ? DateTimeZoneProviders.Tzdb[place] : null);
 
     private static long Micros(LocalDateTime clock) => Micros(clock.InUtc().ToInstant());
     private static long Micros(Instant time) => time.ToUnixTimeTicks() / 10;

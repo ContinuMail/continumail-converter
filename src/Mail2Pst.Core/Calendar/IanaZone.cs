@@ -19,7 +19,7 @@ namespace Mail2Pst.Core.Calendar;
 internal sealed class IanaZone
 {
     private const int Years = 61;   // as far as the dates of a series are looked at
-    private static readonly int Edition = int.Parse(Regex.Match(DateTimeZoneProviders.Tzdb.VersionId, @"\d{4}").Value, CultureInfo.InvariantCulture);
+    internal static readonly int Edition = int.Parse(Regex.Match(DateTimeZoneProviders.Tzdb.VersionId, @"\d{4}").Value, CultureInfo.InvariantCulture);
     private static readonly ZoneLocalMappingResolver AsWindows = Resolvers.CreateMappingResolver(Resolvers.ReturnLater, Resolvers.ReturnForwardShifted);
     private static readonly ConcurrentDictionary<(string Id, TimeZoneInfo Outlook, int Year), bool> Known = new();
 

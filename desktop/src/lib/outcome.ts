@@ -213,7 +213,6 @@ const ISSUES: Record<string, string> = {
   "calendar-value-kept": "Appointment or task has values that Thunderbird has no place for. They are kept in the calendar file, but not shown",
   "calendar-value-omitted": "Appointment or task has a value of a kind that could not be kept",
   "calendar-reminder-clock": "Reminder of later dates of a series comes at another hour around a clock change",
-  "calendar-zone-of-windows": "Time zone in a calendar file has its Windows name. Outlook shows the right time, Thunderbird may show another one",
   "calendar-zone-unknown": "Time zone in a calendar file is unknown, so the time counts as the time of this computer, as in Thunderbird",
   "calendar-zone-omitted": "Time of an appointment is right, but its time zone is missing",
   "category-color-approximated": "Tag has a colour that Outlook does not have, so it got the nearest of Outlook's 25",

@@ -49,18 +49,19 @@ public class IcsCalendarReaderTests
     public void AnEventAfterACountryChangedItsClocks_HasTheRightHour(string zone, int year, int month, int day, int utc) =>
         Assert.Equal(Micros(year, month, day, utc), One($"DTSTART;TZID={zone}:{year}{month:00}{day:00}T140000\nDURATION:PT1H").EventStart);
 
-    /// <summary>Other programs write the names of Windows, often without rules. Thunderbird 162 does not know them and shows the hour as one of this computer.</summary>
+    /// <summary>Other programs write the names of Windows, often without rules. Thunderbird 162 knows them, only not in other letters.</summary>
     [Theory]
-    [InlineData("Romance Standard Time", 8, "Europe/Paris", "calendar-zone-of-windows")]
-    [InlineData("Eastern Standard Time", 14, "America/New_York", "calendar-zone-of-windows")]
-    [InlineData("Tokyo Standard Time", 0, "Asia/Tokyo", "calendar-zone-of-windows")]
+    [InlineData("Romance Standard Time", 8, "Europe/Paris", null)]
+    [InlineData("Eastern Standard Time", 14, "America/New_York", null)]
+    [InlineData("Tokyo Standard Time", 0, "Asia/Tokyo", null)]
     [InlineData("Customized Time Zone", 9, "floating", "calendar-zone-unknown")]
-    public void A_zone_can_have_its_name_of_Windows(string name, int utc, string zone, string code)
+    [InlineData("Tokyo standard time", 9, "floating", "calendar-zone-unknown")]
+    public void A_zone_can_have_its_name_of_Windows(string name, int utc, string zone, string? code)
     {
         CalendarReadResult read = Read(Head + $"BEGIN:VEVENT\r\nUID:a\r\nDTSTART;TZID={name}:20270310T090000\r\nDURATION:PT1H\r\nEND:VEVENT\r\n" + Tail);
         RawEvent row = read.Calendars.Single().EventGroups.Single().Master!;
         Assert.Equal((Micros(2027, 3, 10, utc), zone, Micros(2027, 3, 10, utc + 1)), (row.EventStart!.Value, row.EventStartTz, row.EventEnd!.Value));
-        Assert.Contains(code, read.Warnings.Classified().Select(w => w.Code));
+        Assert.Equal(code is null ? [] : new[] { code }, read.Warnings.Classified().Select(w => w.Code).Distinct());
     }
 
     /// <summary>With its rules in the file Thunderbird shows the right time too, so there is nothing to say.</summary>
@@ -133,6 +134,34 @@ public class IcsCalendarReaderTests
     [InlineData("PT18H", 31, 3)]
     public void ALengthOverAChangeOfTheClock(string length, int day, int hour) =>
         Assert.Equal(Micros(2027, 10, day, hour), One("DTSTART;TZID=Europe/Oslo:20271030T100000\nDURATION:" + length).EventEnd);
+
+    /// <summary>Thunderbird 162 follows the rules in the file, also when it knows another zone by that name. Only UTC stays UTC.</summary>
+    [Theory]
+    [InlineData("Europe/Copenhagen", "+0500", "20270710T100000", 5)]
+    [InlineData("Romance Standard Time", "+0500", "20270710T100000", 5)]
+    [InlineData("Europe/Copenhagen", "+0200", "20271210T100000", 8)]
+    [InlineData("Europe/Copenhagen", "+0200", "20270710T100000", 8)]
+    [InlineData("UTC", "+0500", "20270710T100000", 10)]
+    public void TheRulesInTheFileCountMoreThanTheName(string name, string offset, string clock, int utc)
+    {
+        string zone = $"BEGIN:VTIMEZONE\r\nTZID:{name}\r\nBEGIN:STANDARD\r\nDTSTART:19700101T000000\r\nTZOFFSETFROM:{offset}\r\nTZOFFSETTO:{offset}\r\nEND:STANDARD\r\nEND:VTIMEZONE\r\n";
+        RawEvent row = Read(Head + zone + $"BEGIN:VEVENT\r\nUID:a\r\nDTSTART;TZID={name}:{clock}\r\nEND:VEVENT\r\n" + Tail).Calendars[0].EventGroups[0].Master!;
+        var start = new DateTime(2027, clock[4] == '0' ? 7 : 12, 10, utc, 0, 0, DateTimeKind.Utc);
+        Assert.Equal(Micros(start.Year, start.Month, start.Day, utc), row.EventStart);
+        // The later dates of a series follow the same rules, also when the first one is right by both.
+        if (name != "UTC") Assert.Equal(TimeSpan.FromHours(10 - utc), TimeZoneResolver.Resolve(row.EventStartTz).Zone!.GetUtcOffset(start.AddMonths(5)));
+    }
+
+    /// <summary>The usual rules of a known zone say nothing new, so it keeps its name.</summary>
+    [Fact]
+    public void AZoneWithItsOwnRulesKeepsItsName()
+    {
+        const string Rules = "BEGIN:VTIMEZONE\r\nTZID:Europe/Copenhagen\r\nBEGIN:DAYLIGHT\r\nTZOFFSETFROM:+0100\r\nTZOFFSETTO:+0200\r\nDTSTART:19700329T020000\r\nRRULE:FREQ=YEARLY;BYMONTH=3;BYDAY=-1SU\r\nEND:DAYLIGHT\r\n" +
+            "BEGIN:STANDARD\r\nTZOFFSETFROM:+0200\r\nTZOFFSETTO:+0100\r\nDTSTART:19701025T030000\r\nRRULE:FREQ=YEARLY;BYMONTH=10;BYDAY=-1SU\r\nEND:STANDARD\r\nEND:VTIMEZONE\r\n";
+        foreach (string clock in new[] { "20270710T100000", "20271210T100000" })
+            Assert.Equal("Europe/Copenhagen", Read(Head + Rules + $"BEGIN:VEVENT\r\nUID:a\r\nDTSTART;TZID=Europe/Copenhagen:{clock}\r\nEND:VEVENT\r\n" + Tail).Calendars[0].EventGroups[0].Master!.EventStartTz);
+        Assert.Null(TimeZoneResolver.Resolve(Rules).Since);
+    }
 
     [Fact]
     public void AZoneThatOnlyTheFileKnowsHasItsRules()
