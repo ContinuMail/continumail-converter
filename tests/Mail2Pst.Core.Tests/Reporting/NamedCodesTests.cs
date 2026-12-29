@@ -185,6 +185,20 @@ public sealed class NamedCodesTests : IDisposable
         Assert.Equal(RunOutcome.Incomplete, report.Outcome);
     }
 
+    /// <summary>Of two birthdays nobody knows which one Thunderbird shows. When the first is no whole date, Outlook would show the other one.</summary>
+    [Theory]
+    [InlineData("BDAY:1985-04", "BDAY:19900101", false)]
+    [InlineData("ANNIVERSARY:1985", "ANNIVERSARY:19900101", false)]
+    [InlineData("BDAY:1985-04", "ANNIVERSARY:19900101", true)]
+    [InlineData("BDAY:1985-04", "NOTE:x", true)]
+    public void Two_birthdays_are_held_back(string one, string two, bool published)
+    {
+        ConversionReport report = Store("abook.sqlite", $"CREATE TABLE properties(card TEXT,name TEXT,value TEXT); INSERT INTO properties VALUES('b','_vCard','BEGIN:VCARD' || char(10) || 'VERSION:4.0' || char(10) || 'FN:Bo' || char(10) || '{one}' || char(10) || '{two}' || char(10) || 'END:VCARD')",
+            path => new() { Name = "A", Contacts = [new() { Path = path, Format = "thunderbird-sqlite" }] });
+        Assert.Contains("contact-birthday-unreadable", Codes(report));
+        Assert.Equal(published ? RunOutcome.CompleteWithLimitations : RunOutcome.Incomplete, report.Outcome);
+    }
+
     // ---- Mail back to Thunderbird ----
 
     private ExportReport Export(MailMessage mail, Action<PSTFile, Note>? change = null)

@@ -69,6 +69,8 @@ internal sealed class ContactParts
             date = new DateTimeOffset(year ?? ContactRecord.NoYear, month!.Value, day!.Value, 0, 0, 0, TimeSpan.Zero);
         if ((anniversary ? _c.Anniversary : _c.Birthday) is not null) { Extra(name, raw); return; }
         if (date is null) { Extra(name, raw); _warnings.Warn("contact-birthday-unreadable", $"{item} is not a whole date, so it is in a field of its own"); return; }
+        // An earlier line of the card was no whole date. Nobody knows which of the two is right.
+        if (_c.UserFields.Exists(f => f.Name == name)) _warnings.Warn("contact-birthday-unreadable", $"{item} is in the card twice, and one of them is not a whole date", Reporting.IssueOrigin.Converter);
         if (!PstDates.Fits(date.Value.DateTime)) { Extra(name, raw); _warnings.Warn("date-out-of-range", $"{item} is before 1601, so it is in a field of its own"); return; }
         if (year is null) { Extra(name, raw); _warnings.Warn("contact-birthday-without-year", $"{item} has no year. Outlook needs one, so it shows 1604"); }
         else if (!exact) Extra(name, raw);   // it has a time too
