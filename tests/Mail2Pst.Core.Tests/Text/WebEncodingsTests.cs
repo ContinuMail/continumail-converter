@@ -14,6 +14,28 @@ namespace Mail2Pst.Core.Tests.Text;
 
 public class WebEncodingsTests
 {
+    /// <summary>Old address books and saved searches ask by the name. 0xA1 is a quotation mark in the Greek set, and .NET has another letter there.</summary>
+    [Theory]
+    [InlineData("iso-8859-7")]
+    [InlineData("greek")]
+    [InlineData("iso-8859-8")]
+    [InlineData("shift_jis")]
+    [InlineData("euc-jp")]
+    [InlineData("big5")]
+    [InlineData("gb2312")]
+    [InlineData("euc-kr")]
+    [InlineData("macintosh")]
+    [InlineData("iso-2022-jp")]
+    public void A_name_gives_the_same_table_as_its_number(string name)
+    {
+        CodePages.Register();
+        Encoding named = Encoding.GetEncoding(name);
+        Assert.Equal(Encoding.GetEncoding(named.CodePage).GetType(), named.GetType());
+    }
+
+    [Fact]
+    public void The_Greek_set_has_its_quotation_mark() { CodePages.Register(); Assert.Equal("\u2018", Encoding.GetEncoding("iso-8859-7").GetString([0xA1])); }
+
     // The number of letters and the hash are of what Thunderbird 162 and 153 ESR answered for each byte and each pair of
     // bytes, taken from their own decoder. In iso-2022-jp row 2A is left out: .NET reads half-width kana there.
     [Theory]

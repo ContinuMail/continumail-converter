@@ -208,7 +208,7 @@ internal static class TextTargets
         var warnings = new List<string>();
         ContactRecord card = new VCardContactMapper().Map(lines, "c1", warnings);
         if (warnings.Count > 0) return;
-        List<string> all = Strings(card).Select(Even).ToList();
+        List<string> all = Strings(card).Concat(card.Places.Values.OfType<string>()).Select(Even).ToList();   // a car phone has only a place in Outlook
         foreach (VCardLine line in lines)
         {
             IEnumerable<string> parts = line.Name switch
@@ -218,7 +218,7 @@ internal static class TextTargets
                 "TEL" => [Without(line.Text.Trim(), "tel:")],
                 "NICKNAME" or "CATEGORIES" => VCardText.Split(line.Value, ',').Select(VCardText.Unescape),
                 "N" or "ORG" or "ADR" => VCardText.Split(line.Value, ';').SelectMany(p => line.Name == "ORG" ? [p] : VCardText.Split(p, ',')).Select(VCardText.Unescape),
-                "" => VCardText.Unescape(line.Raw).Any(char.IsLetterOrDigit) && !(line.Raw.EndsWith(".:", StringComparison.Ordinal) && line.Raw.IndexOf(':') == line.Raw.Length - 1) ? [line.Raw] : [],   // "item1.:" says nothing
+                "" => VCardText.Unescape(line.Raw).Any(char.IsLetterOrDigit) && !(line.Raw.IndexOf(':') == line.Raw.Length - 1) ? [line.Raw] : [],   // "item1.:" and ".;a:" say nothing
                 _ when line.Name.StartsWith("X-", StringComparison.Ordinal) && line.Name is not ("X-ABLABEL" or "X-ABDATE" or "X-ANNIVERSARY") => [line.Text],
                 _ => [],
             };

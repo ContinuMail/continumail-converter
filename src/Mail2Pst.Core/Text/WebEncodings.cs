@@ -43,7 +43,12 @@ internal sealed class WebEncodings : EncodingProvider
     private readonly Dictionary<string, Table> _tables = new();
     private Encoding? _iso2022;
 
-    public override Encoding? GetEncoding(string name) => Names.TryGetValue(name.Trim(), out int page) ? Encoding.GetEncoding(page) : null;
+    public override Encoding? GetEncoding(string name)
+    {
+        if (Names.TryGetValue(name.Trim(), out int page)) return Encoding.GetEncoding(page);
+        // A name that .NET knows too gives the same table as its number.
+        return CodePagesEncodingProvider.Instance.GetEncoding(name) is { } known ? GetEncoding(known.CodePage) : null;
+    }
 
     public override Encoding? GetEncoding(int page)
     {
