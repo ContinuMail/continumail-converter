@@ -108,14 +108,20 @@ namespace PSTFileFormat
         /// </summary>
         public SubnodeLeafBlock FindLeafBlock(uint subnodeID)
         {
+            // We do not want to return the reference
+            return (SubnodeLeafBlock)PeekLeafBlock(subnodeID)?.Clone();
+        }
+
+        // ContinuMail addition: the block in the tree itself. The caller must not change it.
+        private SubnodeLeafBlock PeekLeafBlock(uint subnodeID)
+        {
             if (m_rootBlock == null)
             {
                 return null;
             }
             else if (m_rootBlock is SubnodeLeafBlock)
             {
-                // We do not want to return the reference
-                return (SubnodeLeafBlock)m_rootBlock.Clone();
+                return (SubnodeLeafBlock)m_rootBlock;
             }
             else if (m_rootBlock is SubnodeIntermediateBlock)
             {
@@ -124,7 +130,9 @@ namespace PSTFileFormat
                 int index = intermediateBlock.IndexOfIntermediateEntryWithMatchingRange(subnodeID);
 
                 BlockID blockID = intermediateBlock.rgentries[index].bid;
-                return (SubnodeLeafBlock)GetBlock(blockID.LookupValue);
+                SubnodeLeafBlock leafBlock = (SubnodeLeafBlock)PeekBlock(new BlockID(blockID.LookupValue));
+                _ = leafBlock.rgentries;   // in a damaged file the block can be missing. That is an error, and not an entry that is not there.
+                return leafBlock;
             }
             else
             {
@@ -134,7 +142,7 @@ namespace PSTFileFormat
 
         public SubnodeLeafEntry GetLeafEntry(uint subnodeID)
         {
-            Block block = FindLeafBlock(subnodeID);
+            Block block = PeekLeafBlock(subnodeID);
 
             if (block is SubnodeLeafBlock)
             {
@@ -142,7 +150,7 @@ namespace PSTFileFormat
                 int index = leafBlock.IndexOfLeafEntry(subnodeID);
                 if (index >= 0)
                 {
-                    return leafBlock.rgentries[index];
+                    return leafBlock.rgentries[index].Clone();   // ContinuMail modification: not the whole block for one entry
                 }
             }
 

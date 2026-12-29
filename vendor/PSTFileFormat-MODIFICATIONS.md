@@ -494,5 +494,7 @@ authoritative description of the local PSTFileFormat modifications.
 - `vendor/Utilities/ByteUtils/LittleEndianWriter.cs`, `Conversion/LittleEndianConverter.cs`: a number is written without an array of its own.
 - `ListsTablesAndProperties/Tables/TableContext.cs` (`GetRowForCell`): the cells of an open row are set in the row and not in a copy of it.
     Guarded by `LargeTableTests.A_cell_of_an_open_row_does_not_copy_the_row`.
+- `NodeDatabse/SubnodeBTree/SubnodeBTree.cs` (`GetLeafEntry`): a lookup copies the entry that it finds, and not its whole block.
+    Guarded by `tests/Mail2Pst.Core.Tests/Vendor/SubnodeLookupTests.cs`.
 
 See the project git history (`git log -- vendor/PSTFileFormat`) for the full diffs.
