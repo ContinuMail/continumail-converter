@@ -98,12 +98,12 @@ internal static partial class CalendarReadback
 
     /// <param name="rows">The rows of the folder that were to be exported. Null for all.</param>
     /// <param name="said">The codes that the export reported, by row. A row that is not in the file has <see cref="CalendarExport.Left"/>.</param>
-    internal static bool Holds(PSTFile file, PSTFolder folder, IReadOnlySet<int>? rows, string icsPath, IReadOnlyDictionary<int, IReadOnlySet<string>> said, CancellationToken token)
+    internal static bool Holds(PSTFile file, PSTFolder folder, IReadOnlySet<int>? rows, string icsPath, IReadOnlyDictionary<int, IReadOnlySet<string>> said, CancellationToken token, Lazy<DirectoryAddresses>? directory = null)
     {
         try
         {
             var reach = new Dictionary<string, DateTime>(StringComparer.Ordinal);
-            var wanted = InStore(file, folder, rows, said, reach, token);
+            var wanted = InStore(file, new(folder, directory ?? new(() => new DirectoryAddresses()), token), rows, said, reach);
             List<Sums> found = !File.Exists(icsPath) ? [] : IsWhole(icsPath) ? InFile(icsPath, reach, said.Values.Count(c => c.Contains(SafeTimes.Wrong) || c.Contains(SafeTimes.Later)), token) : throw new FormatException();
             // What is certain goes first, so that an item with only a title does not take the place of another one.
             foreach (var group in wanted.GroupBy(w => w.Group).OrderBy(g => g.Max(w => BitOperations.PopCount((uint)w.Item.Excused))))
@@ -259,8 +259,9 @@ internal static partial class CalendarReadback
 
     // ------------------------------------------------------------------ the PST
 
-    private static List<(string Group, bool IsDate, Sums Item)> InStore(PSTFile file, PSTFolder folder, IReadOnlySet<int>? rows, IReadOnlyDictionary<int, IReadOnlySet<string>> said, Dictionary<string, DateTime> reach, CancellationToken token)
+    private static List<(string Group, bool IsDate, Sums Item)> InStore(PSTFile file, Around around, IReadOnlySet<int>? rows, IReadOnlyDictionary<int, IReadOnlySet<string>> said, Dictionary<string, DateTime> reach)
     {
+        var (folder, _, token) = around;
         var all = new List<(string, bool, Sums)>(); var names = new ItemNames(file);
         var parts = new List<(int Row, string Uid, DateTime? Start)>();
         // The copy that Outlook 16 keeps of a finished date of a repeated task has no mark. It is a date of the task that the import made.
@@ -314,15 +315,15 @@ internal static partial class CalendarReadback
             if (sums.IsTask && there is not null) sums.Excused = All;     // the day of a time can be another one here
             if (sums.Excused != All)
             {
-                if (sums.IsTask) Task(v, sums, codes, mark, owners.GetValueOrDefault(i)?.Moved, hours.GetValueOrDefault(i)); else Dates(v, sums, codes, mark, utc => utc);
-                if (there is not null) Dates(v, sums.Floating = new Sums { Until = sums.Until, Stamps = sums.Stamps, Title = sums.Title, Excused = sums.Excused }, codes, mark, utc => Utc(ClockIn(there, utc), TimeZoneInfo.Local));
+                if (sums.IsTask) Task(v, around, sums, codes, mark, owners.GetValueOrDefault(i)?.Moved, hours.GetValueOrDefault(i)); else Dates(v, around, sums, codes, mark, utc => utc);
+                if (there is not null) Dates(v, around, sums.Floating = new Sums { Until = sums.Until, Stamps = sums.Stamps, Title = sums.Title, Excused = sums.Excused }, codes, mark, utc => Utc(ClockIn(there, utc), TimeZoneInfo.Local));
             }
             all.Add((divided ? "u" + mark!.Uid : "i" + i, mark?.Date is not null, sums));
         }
     }
 
     /// <param name="real">The moment here of a stored moment.</param>
-    private static void Dates(ItemValues v, Sums sums, IReadOnlySet<string> codes, ItemMark? mark, Func<DateTime, DateTime> real)
+    private static void Dates(ItemValues v, Around around, Sums sums, IReadOnlySet<string> codes, ItemMark? mark, Func<DateTime, DateTime> real)
     {
         DateTime start = v.Time("P820D") ?? v.Time("C8516") ?? v.Time("0060") ?? v.Time("P8235")!.Value, end = v.Time("P820E") ?? start.AddMinutes(v.Number("P8213") ?? 0);
         bool days = v.Flag("P8215") == true, repeats = v.Has("P8216"), minutes = repeats || mark is { Parts: > 1 } or { Rules.Count: > 0 };
@@ -341,7 +342,7 @@ internal static partial class CalendarReadback
             && CalendarEventMapper.PersonOf(line) is var twice) people.Add(new(twice.DisplayName, twice.Email, (int)twice.Kind + 1, (int)twice.Response, false, false));
         Again(people, ofSeries, mark);
         if (v.Number("P8218") is 2 or 3 or 4) sums.Excused |= About.Answers;       // the answer of the user, whose row does not have it
-        Values values = new(TitleOf(v, v.Item.Subject, off), Plain(Uncut(v, "Location", v.Text("P8208"))), Text(v), Hash(TagIdentity.Divide(v.Texts("S:Keywords").ToList()).Categories), People(people), people.Find(r => r.Leads)?.Address, Files(v.Item), off ? null : lead, State(busy, off, privacy, importance), Silent: off ? lead : null);
+        Values values = new(TitleOf(v, v.Item.Subject, off), Plain(Uncut(v, "Location", v.Text("P8208"))), Text(v), Hash(TagIdentity.Divide(v.Texts("S:Keywords").ToList()).Categories), People(people), people.Find(r => r.Leads)?.Address, Files(v.Item, around), off ? null : lead, State(busy, off, privacy, importance), Silent: off ? lead : null);
         if (!repeats)
         {
             if (days) sums.Add(DayOf(start), DayOf(start).AddDays(DaysIn(end - start)), true, Of(values));
@@ -391,7 +392,7 @@ internal static partial class CalendarReadback
                 Text = own?.Flag("P8206") == true ? Text(own) : values.Text,
                 People = its.Count == 0 ? values.People : People([.. its.Where(r => !r.Gone), .. people.Where(p => !its.Exists(o => o.Address == p.Address && (p.Address is not null || o.Name == p.Name)) && !(p.Leads && its.Exists(o => o.Leads)))]),
                 Organizer = its.Find(r => r.Leads)?.Address ?? values.Organizer,
-                Files = own is not null && Files(own.Item) is var files && (change.HasFiles is not null || files != Files([])) ? files : change.HasFiles == false ? Files([]) : values.Files,
+                Files = own is not null && Files(own.Item, around) is var files && (change.HasFiles is not null || files != Files([])) ? files : change.HasFiles == false ? Files([]) : values.Files,
                 Minutes = isOff ? null : before, Silent = isOff ? before : null,
                 State = State(change.Busy ?? busy, isOff, privacy, own?.Number("0017") ?? importance),
             };
@@ -425,7 +426,7 @@ internal static partial class CalendarReadback
     /// <param name="mark">The mark of the import: its own, or for a copy that Outlook keeps of a finished date the one of its task.</param>
     /// <param name="onto">For such a copy, the days to which a date of its task was moved.</param>
     /// <param name="hour">For a copy that fits several tasks, a mark with the time that all of them have.</param>
-    private static void Task(ItemValues v, Sums sums, IReadOnlySet<string> codes, ItemMark? mark, HashSet<DateTime>? onto = null, ItemMark? hour = null)
+    private static void Task(ItemValues v, Around around, Sums sums, IReadOnlySet<string> codes, ItemMark? mark, HashSet<DateTime>? onto = null, ItemMark? hour = null)
     {
         bool imported = mark is not null;
         static DateTime? Day(DateTime? day) => day is { Year: < 4501 } d ? d.Date : null;
@@ -456,7 +457,7 @@ internal static partial class CalendarReadback
         sums.DaysWillDo = series is not null && kept && (!same || codes.Contains("calendar-event-apart")) || codes.Contains("calendar-task-time-omitted");
         Add(HourOf(mark ?? hour, name => fields.See(name) is [var f, ..] ? f.Value : null, start, due));
 
-        void Add(Func<int, bool, UInt128> hour) => Task(sums, start, due, hour, series?.Pattern, series?.LastDay, [.. series?.Out ?? [], .. series?.From is { } stands ? new[] { stands } : []], series?.Extra ?? (IEnumerable<DateTime>?)onto ?? (v.Bytes("T8116") is { } stored ? MeetingSeries.TaskDays(stored)?.Moved : null) ?? [], new(TitleOf(v, v.Item.Subject, false), "", Text(v), Hash(TagIdentity.Divide(v.Texts("S:Keywords").ToList()).Categories), default, null, Files(v.Item), null,
+        void Add(Func<int, bool, UInt128> hour) => Task(sums, start, due, hour, series?.Pattern, series?.LastDay, [.. series?.Out ?? [], .. series?.From is { } stands ? new[] { stands } : []], series?.Extra ?? (IEnumerable<DateTime>?)onto ?? (v.Bytes("T8116") is { } stored ? MeetingSeries.TaskDays(stored)?.Moved : null) ?? [], new(TitleOf(v, v.Item.Subject, false), "", Text(v), Hash(TagIdentity.Divide(v.Texts("S:Keywords").ToList()).Categories), default, null, Files(v.Item, around), null,
             TaskState(state, state == 2 ? 100 : (int)whole, done, v.Number("0017") ?? 1, v.Number("0036") ?? 0), waits ? "" : state switch { 1 => "IN-PROCESS", 2 => "COMPLETED", 4 => "CANCELLED", _ => "" }), v.Flag("C8503") == true ? v.Time("C8502") ?? v.Time("C8560") : null);
         (DateTime?, DateTime?)? Moments()
         {
@@ -553,13 +554,22 @@ internal static partial class CalendarReadback
     private static (UInt128, UInt128, UInt128) People(IEnumerable<(string Name, string? Address, int Kind, int Answer)> all) =>
         (Hash(all.Select(p => $"{(p.Name.Length > 0 ? Plain(p.Name) : p.Address)}|{p.Kind}").Order(StringComparer.Ordinal)), Hash(all.Select(p => $"{(p.Name.Length > 0 ? Plain(p.Name) : p.Address)}|{Given(p.Answer)}").Order(StringComparer.Ordinal)), Hash(all.Select(p => p.Address?.ToLowerInvariant() ?? "").Order(StringComparer.Ordinal)));
 
-    private static UInt128 Files(MessageObject note)
+    /// <summary>What an attached mail is read with.</summary>
+    private sealed record Around(PSTFolder Folder, Lazy<DirectoryAddresses> Directory, CancellationToken Token);
+
+    private static UInt128 Files(MessageObject note, Around around)
     {
         UInt128 all = 0;
         for (int i = 0; i < note.AttachmentCount; i++)
         {
             AttachmentObject file = note.GetAttachmentObject(i);
-            if (ItemReader.IsDate(file) || (file.PC.GetInt32Property(PropertyID.PidTagAttachMethod) ?? 1) is not 1 || file.PC.GetRecordByPropertyID(PropertyID.PidTagAttachData) is not { wPropType: PropertyTypeName.PtypBinary } data) continue;
+            if (ItemReader.IsDate(file)) continue;
+            if (file.OpenMailNode() is not null)
+            {
+                if (AttachedMail.Of(note, i, around.Folder, around.Directory, around.Token) is { } mail) all += OfFile(SHA256.HashData(mail.File), null);
+                continue;
+            }
+            if ( (file.PC.GetInt32Property(PropertyID.PidTagAttachMethod) ?? 1) is not 1 || file.PC.GetRecordByPropertyID(PropertyID.PidTagAttachData) is not { wPropType: PropertyTypeName.PtypBinary } data) continue;
             using Stream content = file.PC.OpenExternalRecordData(data);
             all += OfFile(SHA256.HashData(content), PictureLink.Of(file.PC));
         }

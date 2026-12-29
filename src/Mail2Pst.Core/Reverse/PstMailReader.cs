@@ -63,29 +63,7 @@ public static partial class PstMailReader
         try
         {
             ValidateStore(pst);
-            var names = new NamedProperties(
-                Optional(() => PropertyNameToIDMap.ResolveStringNamedProperty(pst, 2, "Keywords"), "the list of category names", onWarning),
-                Optional(() => PropertyNameToIDMap.ResolveStringNamedProperty(pst, 2, Writing.PstWriter.ForwardedMarker), "the forwarded marker", onWarning),
-                new(Numeric(0x8104, PropertySetGuid.PSETID_Task), Numeric(0x8105, PropertySetGuid.PSETID_Task), Numeric(0x810F, PropertySetGuid.PSETID_Task),
-                    Numeric(0x8530, PropertySetGuid.PSETID_Common), Numeric(0x85A4, PropertySetGuid.PSETID_Common),
-                    Numeric(0x8503, PropertySetGuid.PSETID_Common), Numeric(0x8502, PropertySetGuid.PSETID_Common), Numeric(0x8560, PropertySetGuid.PSETID_Common),
-                    Numeric(0x85A0, PropertySetGuid.PSETID_Common), Numeric(0x85A1, PropertySetGuid.PSETID_Common),
-                    (PropertyID?)Optional(() => PropertyNameToIDMap.ResolveStringNamedProperty(pst, 2, FollowUpTime.PropertyName), "the times of the flags", onWarning)),
-                Optional(() => PropertyNameToIDMap.ResolveStringNamedProperty(pst, 2, Writing.PstWriter.ReplyMarker), "the reply marker", onWarning),
-                Optional(() => PropertyNameToIDMap.ResolveStringNamedProperty(pst, 2, Writing.PstWriter.DraftMarker), "the draft marker", onWarning),
-                Optional(() => PropertyNameToIDMap.ResolveStringNamedProperty(pst, 2, Writing.PstWriter.UnknownReadMarker), "the read state marker", onWarning),
-                Optional(() => PropertyNameToIDMap.ResolveStringNamedProperty(pst, 2, TagIdentity.PropertyName), "the tags of the mail", onWarning),
-                Optional(() => PropertyNameToIDMap.ResolveStringNamedProperty(pst, 2, Writing.PstWriter.PriorityMarker), "the priority marker", onWarning))
-            {
-                Directory = directory,
-                Store = StoreOf(pst),
-                Authors = Optional(() => PropertyNameToIDMap.ResolveStringNamedProperty(pst, 2, Writing.AuthorsMark.PropertyName), "the mark of the authors", onWarning),
-                ReplyIsAuthors = Optional(() => PropertyNameToIDMap.ResolveStringNamedProperty(pst, 2, Writing.AuthorsMark.ReplyName), "the mark of the replies", onWarning),
-                ReplyIsShortened = Optional(() => PropertyNameToIDMap.ResolveStringNamedProperty(pst, 2, Writing.AuthorsMark.ShortenedName), "the mark of the replies", onWarning),
-                MadeUpName = Optional(() => PropertyNameToIDMap.ResolveStringNamedProperty(pst, 2, Writing.AttachmentWriter.MadeUpName), "the marker of file names", onWarning),
-            };
-            PropertyID? Numeric(int id, Guid set) =>
-                Optional(() => pst.NameToIDMap.GetIDFromName(new PropertyName((PropertyLongID)id, set)), "the list of named properties", onWarning);
+            NamedProperties names = NamesOf(pst, directory, onWarning);
             var walk = new FolderWalk(onWarning);
             var total = new ExportTotal();
             foreach (var (child, rootName) in TopFolders(pst, walk, onWarning))
@@ -93,6 +71,34 @@ public static partial class PstMailReader
                     yield return item;
         }
         finally { pst.CloseFile(); }
+    }
+
+    private static NamedProperties NamesOf(PSTFile pst, Lazy<DirectoryAddresses> directory, Action<string>? onWarning)
+    {
+        var names = new NamedProperties(
+            Optional(() => PropertyNameToIDMap.ResolveStringNamedProperty(pst, 2, "Keywords"), "the list of category names", onWarning),
+            Optional(() => PropertyNameToIDMap.ResolveStringNamedProperty(pst, 2, Writing.PstWriter.ForwardedMarker), "the forwarded marker", onWarning),
+            new(Numeric(0x8104, PropertySetGuid.PSETID_Task), Numeric(0x8105, PropertySetGuid.PSETID_Task), Numeric(0x810F, PropertySetGuid.PSETID_Task),
+                Numeric(0x8530, PropertySetGuid.PSETID_Common), Numeric(0x85A4, PropertySetGuid.PSETID_Common),
+                Numeric(0x8503, PropertySetGuid.PSETID_Common), Numeric(0x8502, PropertySetGuid.PSETID_Common), Numeric(0x8560, PropertySetGuid.PSETID_Common),
+                Numeric(0x85A0, PropertySetGuid.PSETID_Common), Numeric(0x85A1, PropertySetGuid.PSETID_Common),
+                (PropertyID?)Optional(() => PropertyNameToIDMap.ResolveStringNamedProperty(pst, 2, FollowUpTime.PropertyName), "the times of the flags", onWarning)),
+            Optional(() => PropertyNameToIDMap.ResolveStringNamedProperty(pst, 2, Writing.PstWriter.ReplyMarker), "the reply marker", onWarning),
+            Optional(() => PropertyNameToIDMap.ResolveStringNamedProperty(pst, 2, Writing.PstWriter.DraftMarker), "the draft marker", onWarning),
+            Optional(() => PropertyNameToIDMap.ResolveStringNamedProperty(pst, 2, Writing.PstWriter.UnknownReadMarker), "the read state marker", onWarning),
+            Optional(() => PropertyNameToIDMap.ResolveStringNamedProperty(pst, 2, TagIdentity.PropertyName), "the tags of the mail", onWarning),
+            Optional(() => PropertyNameToIDMap.ResolveStringNamedProperty(pst, 2, Writing.PstWriter.PriorityMarker), "the priority marker", onWarning))
+        {
+            Directory = directory,
+            Store = StoreOf(pst),
+            Authors = Optional(() => PropertyNameToIDMap.ResolveStringNamedProperty(pst, 2, Writing.AuthorsMark.PropertyName), "the mark of the authors", onWarning),
+            ReplyIsAuthors = Optional(() => PropertyNameToIDMap.ResolveStringNamedProperty(pst, 2, Writing.AuthorsMark.ReplyName), "the mark of the replies", onWarning),
+            ReplyIsShortened = Optional(() => PropertyNameToIDMap.ResolveStringNamedProperty(pst, 2, Writing.AuthorsMark.ShortenedName), "the mark of the replies", onWarning),
+            MadeUpName = Optional(() => PropertyNameToIDMap.ResolveStringNamedProperty(pst, 2, Writing.AttachmentWriter.MadeUpName), "the marker of file names", onWarning),
+        };
+        return names;
+        PropertyID? Numeric(int id, Guid set) =>
+            Optional(() => pst.NameToIDMap.GetIDFromName(new PropertyName((PropertyLongID)id, set)), "the list of named properties", onWarning);
     }
 
     /// <summary>

@@ -79,7 +79,7 @@ internal sealed class ItemExport
                     if (source.Empty != PstMailReader.ItemKind.None)
                         using (var target = new FileStream(path, FileMode.CreateNew)) CalendarItemWriter.File(target, folder.DisplayName ?? "", [], Stream.Null);
                     if (File.Exists(path)) BeforeReading.Value?.Invoke(path);
-                    if (!CalendarReadback.Holds(pst, folder, source.CalendarRows, path, written.Said, token))
+                    if (!CalendarReadback.Holds(pst, folder, source.CalendarRows, path, written.Said, token, directory))
                         report(source, "readback-mismatch", "The calendar file is not what the PST says.", IssueOrigin.Converter, 1);
                     result.Appointments += written.Events;
                     result.Tasks += written.Tasks;

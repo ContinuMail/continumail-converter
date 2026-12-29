@@ -347,7 +347,14 @@ internal abstract partial class ItemReader(ItemContext context)
             if (IsDate(file)) continue;
             int method = file.PC.GetInt32Property(PropertyID.PidTagAttachMethod) ?? 1;
             PropertyContextRecord? data = file.PC.GetRecordByPropertyID(PropertyID.PidTagAttachData);
-            if (method == (int)AttachMethod.EmbeddedMessage) { to.Losses.Count("calendar-attachment-omitted", "an attached email or item"); continue; }
+            if (method == (int)AttachMethod.EmbeddedMessage)
+            {
+                if (AttachedMail.Of(note, i, Context.Folder, Context.Directory, Context.Token) is not { } mail) { to.Losses.Count("calendar-attachment-omitted", "an attached email or item"); continue; }
+                if (!mail.IsWhole) to.Losses.Count("calendar-attachment-omitted", "a part of an attached email");
+                if (!CalendarText.IsSound(mail.Name)) to.Losses.Count("calendar-characters-omitted");
+                Attach(to, null, $"ATTACH;FMTTYPE=message/rfc822;ENCODING=BASE64;VALUE=BINARY;FILENAME={CalendarText.Parameter(mail.Name)}:", () => new MemoryStream(mail.File, writable: false));
+                continue;
+            }
             if (data is not null && data.wPropType != PropertyTypeName.PtypBinary) { to.Losses.Count("calendar-attachment-omitted", "an embedded object"); continue; }
             string name = PstMailReader.FirstText(file.PC.GetStringProperty(PropertyID.PidTagAttachLongFilename), file.PC.GetStringProperty(PropertyID.PidTagAttachFilename), file.PC.GetStringProperty(PropertyID.PidTagDisplayName));
             string type = file.PC.GetStringProperty(PropertyID.PidTagAttachMimeTag) is { Length: > 0 } said && MimeKit.ContentType.TryParse(said, out _) && IsLine(said) ? said : "application/octet-stream";

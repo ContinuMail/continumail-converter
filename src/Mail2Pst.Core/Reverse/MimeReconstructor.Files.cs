@@ -56,6 +56,9 @@ public sealed partial class MimeReconstructor
     private static bool IsEmailType(PstAttachment a) =>
         ContentType.TryParse(a.ContentType ?? string.Empty, out ContentType? type) && type?.IsMimeType("message", "rfc822") == true;
 
+    /// <summary>An attached mail that has no mail around it.</summary>
+    internal static MimeEntity AttachedPart(PstAttachment mail, string key, Action<string> onWarning) => new MimeReconstructor(onWarning) { _key = key }.BuildRegularPart(mail);
+
     // Attached emails become message/rfc822 parts, which mail clients open as emails. That covers
     // Outlook's embedded messages (attach method 5) and .eml bytes typed message/rfc822, which RFC 2046
     // forbids sending base64-encoded under that type.
