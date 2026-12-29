@@ -62,9 +62,10 @@ internal static partial class ItemInventory
             foreach (TaskRecord t in items.Where(t => !whole.Contains(t)).OrderBy(t => t.Recurrence is null).Take(20))
                 if (best is not { Count: 0 }) Best(ref best, Todo(See(t), master, master, master.Recurrence.Count > 0, said));
             missing.AddRange(best ?? new());
+            bool single = said.Contains("task-completed-recurrence") || said.Contains("task-recurrence-anchor-missing");       // only the field has the rule
             foreach (Line line in Texts(master.Recurrence).Select(Read))
             {
-                bool plain = line.Name is "RRULE" or "RDATE" or "EXDATE" && line.Parameters.All(p => p.Key is "TZID" or "VALUE") && !(line.Name == "RDATE" && line.Value.Contains('/'));
+                bool plain = !single && line.Name is "RRULE" or "RDATE" or "EXDATE" && line.Parameters.All(p => p.Key is "TZID" or "VALUE") && !(line.Name == "RDATE" && line.Value.Contains('/'));
                 if (!plain && !items.Any(t => See(t)?.Has(line.Whole) == true)) missing.Add(line.Name0);
             }
         }

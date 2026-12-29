@@ -32,7 +32,8 @@ internal static class ForwardWarningExtensions
     [
         "alarm-anchor-missing", "alarms-truncated", "attendee-duplicate-omitted", "calendar-local-link", "calendar-remote-link", "contact-birthday-unreadable", "contact-birthday-without-year",
         "contact-photo-external", "contact-photo-not-shown", "event-cancelled", "event-end-clamped", "event-fixed-utc", "event-misgrouped-override", "event-orphan-override",
-        "recurrence-end-added", "reminder-after-start", "reminder-at-fixed-time", "seconds-rounded", "task-cancelled", "task-misgrouped-override", "task-orphan-override", "task-picture-not-shown",
+        "recurrence-end-added", "reminder-after-start", "reminder-at-fixed-time", "seconds-rounded", "task-cancelled", "task-completed-recurrence", "task-misgrouped-override", "task-orphan-override", "task-picture-not-shown",
+        "task-recurrence-anchor-missing",
     ];
 
     internal static void Warn(this List<string> messages, string code, string message,

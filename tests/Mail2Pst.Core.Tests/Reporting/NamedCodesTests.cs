@@ -149,6 +149,28 @@ public sealed class NamedCodesTests : IDisposable
         Assert.True(codes.Contains(code), string.Join(" ", codes));
     }
 
+    /// <summary>The rule of a task that cannot repeat in Outlook is in a field, so nothing is lost. A rule that nobody can read still holds the result back.</summary>
+    [Theory]
+    [InlineData("task-completed-recurrence", "'COMPLETED'", "1772442000000000", "RRULE:FREQ=WEEKLY", true)]
+    [InlineData("task-recurrence-anchor-missing", "NULL", "NULL", "RRULE:FREQ=WEEKLY", true)]
+    [InlineData("task-recurrence-parse-failed", "NULL", "1772442000000000", "RRULE:FREQ=NEVER", false)]
+    public void A_task_that_cannot_repeat_in_Outlook_is_published(string code, string status, string at, string rule, bool published)
+    {
+        ConversionReport report = Store("local.sqlite", Tables + $"INSERT INTO cal_todos (cal_id,id,title,flags,ical_status,todo_due,todo_due_tz) VALUES ('c','e','E',0,{status},{at},'UTC'); INSERT INTO cal_recurrence (item_id,cal_id,icalString) VALUES ('e','c','{rule}');",
+            path => new() { Name = "A", Calendars = [new() { StorePath = path, CalId = "c", IncludeTasks = true, TaskFolderPath = ["Tasks"] }] });
+        Assert.Contains(code, Codes(report));
+        Assert.Equal(published ? RunOutcome.CompleteWithLimitations : RunOutcome.Incomplete, report.Outcome);
+        if (!published) return;
+        var file = new PSTFile(Assert.Single(report.OutputFiles));
+        try
+        {
+            MessageObject task = file.TopOfPersonalFolders.FindChildFolder("Tasks").GetMessage(0);
+            ushort? field = PropertyNameToIDMap.ResolveStringNamedProperty(file, 2, "Thunderbird: Repeat rule");
+            Assert.Equal(rule, task.PC.GetStringProperty((PropertyID)field!.Value));
+        }
+        finally { file.CloseFile(); }
+    }
+
     /// <summary>A damaged card can have lost its name, and then the index does not say what else is gone.</summary>
     [Theory]
     [InlineData("'BEGIN:VCARD' || char(10) || 'VERSION:4.0' || char(10) || 'FN:'")]

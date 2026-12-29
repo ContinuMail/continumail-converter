@@ -541,6 +541,22 @@ public class CalendarExtrasTests
         Assert.Contains("task-completed-recurrence", codes);
     }
 
+    [Theory]
+    [InlineData("task-completed-recurrence", false)]
+    [InlineData("task-recurrence-anchor-missing", true)]
+    public void A_rule_that_is_not_in_the_field_is_found(string code, bool noDate)
+    {
+        var group = new RawTodoGroup { Master = new RawTodo { Id = "t", Title = "T", IcalStatus = noDate ? null : "COMPLETED", TodoDue = noDate ? null : Micros(Start.Date), TodoDueTz = "floating", Flags = 8, Recurrence = { new("RRULE:FREQ=WEEKLY"), new("EXDATE;VALUE=DATE:20260803") } } };
+        TaskRecord item = CalendarTaskMapper.Map(group, out var warnings)!;
+        HashSet<string> said = warnings.Classified().Select(w => w.Code).ToHashSet();
+        Assert.Contains(code, said);
+        Assert.Empty(ItemInventory.Missing(group, [item], said));
+        item.UserFields = [new UserField("Repeat rule", "RRULE:FREQ=WEEKLY")];
+        Assert.Equal(["EXDATE"], ItemInventory.Missing(group, [item], said));
+        item.UserFields = [];
+        Assert.Equal(["EXDATE", "RRULE"], ItemInventory.Missing(group, [item], said).Order());
+    }
+
     [Fact]
     public void A_task_on_two_days_of_a_month_becomes_two_series()
     {
