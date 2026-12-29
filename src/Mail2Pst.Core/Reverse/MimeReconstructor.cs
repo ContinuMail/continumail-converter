@@ -265,7 +265,8 @@ public sealed partial class MimeReconstructor : IMimeReconstructor
     private void MergeStoredHeaders(MimeMessage mime, PstMailMessage m, List<Header> stored)
     {
         // The library starts every message with these two. A mail without them stays without them.
-        if (mime.From.Count == 0) mime.Headers.Remove(HeaderId.From);
+        // The library sees nobody in a field with only names.
+        if (mime.From.Count == 0 && AddressField.Mailboxes(mime, HeaderId.From).Count == 0) mime.Headers.Remove(HeaderId.From);
         if (mime.Headers.All(h => h.Id != HeaderId.Subject || h.RawValue.AsSpan().Trim(" \t\r\n"u8).IsEmpty) && stored.All(h => h.Id != HeaderId.Subject)) mime.Headers.Remove(HeaderId.Subject);
         if (stored.Count == 0) return;
         var written = mime.Headers.ToList();

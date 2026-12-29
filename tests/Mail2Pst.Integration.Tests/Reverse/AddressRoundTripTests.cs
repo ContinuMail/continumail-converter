@@ -58,6 +58,34 @@ public class AddressRoundTripTests
         Assert.Equal(("Carl Carlsen", people, people, people), (Field(mbox, "From"), Field(mbox, "To"), Field(mbox, "Cc"), Field(mbox, "Reply-To")));
     }
 
+    /// <summary>The PST has the name without its quotes and its code, and the stored field has it as it was written.</summary>
+    [Theory]
+    [InlineData("Carl Carlsen")]
+    [InlineData("\"Carl Carlsen\"")]
+    [InlineData("\"Carlsen, Carl\"")]
+    [InlineData("=?utf-8?B?w4Zyw7ggU8O4bg==?=")]
+    [InlineData("=?utf-8?B?U8O4cmVuc2VuLCDDhXNl?=")]
+    [InlineData("=?iso-8859-1?Q?J=F8rgen_Hansen?=")]
+    [InlineData("\"Carl Carlsen\" <>")]
+    [InlineData("Carl Carlsen , Eva Lind")]
+    [InlineData("\"Carlsen, Carl\", Eva Lind <eva@example.org>")]
+    public void SenderWithoutAnAddress_IsTheStoredOne(string from)
+    {
+        var (mbox, warnings) = RoundTrip($"From: {from}\nTo: bo@example.org\n");
+        Assert.Equal(from, Field(mbox, "From"));
+        Assert.DoesNotContain(warnings, w => w.Contains("stored From") || w.Contains("reconstruct"));
+    }
+
+    [Theory]
+    [InlineData("\"Carl Carlsen\"")]
+    [InlineData("=?utf-8?B?w4Zyw7ggU8O4bg==?=")]
+    public void SenderWithoutAnAddress_ThatOutlookChanged_IsTheNewOne(string from)
+    {
+        var (mbox, warnings) = RoundTrip($"From: {from}\nTo: bo@example.org\n", inOutlook: pc => pc.SetStringProperty((PSTFileFormat.PropertyID)0x0042, "Dora Dahl"));
+        Assert.Contains("Dora Dahl", Field(mbox, "From"));
+        Assert.Contains(warnings, w => w.Contains("stored From"));
+    }
+
     [Theory]
     [InlineData("Team: Dan <dan@example.org>, cara@example.org;")]
     [InlineData("Rooms: Room 7 <r@example.org>;, Dan Example <dan@example.org>")]

@@ -150,8 +150,9 @@ public sealed partial class MimeReconstructor
         else if (headers.Get(HeaderId.From) is { } storedFrom && AddressField.TryParse(storedFrom.RawValue, out var authors))
         {
             // Even a matching first address does not prove that Outlook left the sender alone.
-            var old = authors.Mailboxes.ToList();
             var current = mime.From.Mailboxes.First();
+            // The library takes a name that stands alone for an address. The import does not, so the name is compared with the name.
+            var old = PstMailReader.IsAddress(current.Address) ? authors.Mailboxes.ToList() : AddressField.Mailboxes(headers, HeaderId.From);
             if (old.Count != 1 || !string.Equals(AddressField.OnWire(old[0].Address), AddressField.OnWire(current.Address), StringComparison.OrdinalIgnoreCase)) ReportUnverified("From");
             else if (NameOf(old[0]) != NameOf(current)) ReportUnverified("From", IssueOrigin.Notice);
         }
