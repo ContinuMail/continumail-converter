@@ -55,10 +55,26 @@ internal static class Destination
         string text = UserMessage.ForError(error, fallback);
         try
         {
+            if (error is UnauthorizedAccessException && !error.Data.Contains("ShowToUser") && ClosedFolder(path) is { } closed)
+                return $"{fallback} There is no permission to write in “{closed}”. Choose another folder.";
             return text.EndsWith("The disk is full.", StringComparison.Ordinal) && IsFat(path)
                 ? $"{fallback} The disk is full, or a file reached 4 GB. This drive has the format FAT32, which cannot hold larger files. Choose another drive." : text;
         }
         catch (Exception ex) when (ex is IOException or ArgumentException or NotSupportedException or UnauthorizedAccessException) { return text; }
+    }
+
+    /// <summary>The folder for the result, or the nearest one above it that is there, when nothing can be written in it.</summary>
+    private static string? ClosedFolder(string path)
+    {
+        string? folder = Path.GetFullPath(path);
+        while (folder is not null && !Directory.Exists(folder)) folder = Path.GetDirectoryName(folder);
+        if (folder is null) return null;
+        try
+        {
+            using var trial = new FileStream(Path.Combine(folder, $".continumail-{Guid.NewGuid():N}.tmp"), FileMode.CreateNew, FileAccess.Write, FileShare.None, 1, FileOptions.DeleteOnClose);
+            return null;
+        }
+        catch (UnauthorizedAccessException) { return folder; }
     }
 
     private static bool IsThere(string root)

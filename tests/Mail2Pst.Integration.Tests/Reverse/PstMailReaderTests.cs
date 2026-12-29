@@ -325,7 +325,7 @@ public class PstMailReaderTests
             header[10] = 14;
             header[12] = 19;
             File.WriteAllBytes(path, header);
-            Assert.Contains("ANSI", Assert.Throws<InvalidDataException>(() => PstMailReader.InspectFolders(path)).Message);
+            Assert.Contains("PST from Outlook 2002 or older", Assert.Throws<InvalidDataException>(() => PstMailReader.InspectFolders(path)).Message);
             Assert.Throws<InvalidDataException>(() => PstMailReader.EnumerateMessages(path).ToList());
             using var exclusive = File.Open(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
         }

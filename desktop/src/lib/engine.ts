@@ -82,11 +82,11 @@ export async function scan(
         await Promise.resolve();
         cleanup();
         if (e.payload && e.payload !== 0) {
-          reject(new Error(stderr.trim() || `Scan failed (exit code ${e.payload}).`));
+          reject(new Error(stderr.trim() || `The scan stopped unexpectedly (code ${e.payload}). Scan again.`));
         } else if (result) {
           resolve(result);
         } else {
-          reject(new Error(stderr.trim() || "Scan ended without a result."));
+          reject(new Error(stderr.trim() || "The scan stopped unexpectedly. Scan again."));
         }
       }),
     ])

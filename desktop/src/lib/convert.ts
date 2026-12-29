@@ -72,8 +72,7 @@ const UNFINISHED = 'Unfinished files may be left in the output folder, in folder
  * needed (a terminal event already moved the UI out of "running"). */
 export function convertExitError(exitCode: number | null, isRunning: boolean): string | null {
   if (!isRunning) return null;
-  if (exitCode && exitCode !== 0) return `Conversion failed (exit code ${exitCode}). ${UNFINISHED}`;
-  return `Conversion ended without a terminal event. ${UNFINISHED}`;
+  return `The conversion stopped unexpectedly${exitCode ? ` (code ${exitCode})` : ""}. Convert again. ${UNFINISHED}`;
 }
 
 /** Parse one JSON-Lines stdout line into a typed ConvertEvent, or null for

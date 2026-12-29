@@ -205,22 +205,36 @@ fn convert_args(config_path: &str, output_dir: &str, expected_total: Option<i32>
     args
 }
 
+/// Why the engine did not start. Antivirus programs sometimes take the file away, and then Windows only says that it is not there.
+fn start_error(error: &tauri_plugin_shell::Error) -> String {
+    match error {
+        // 225 and 226: Windows itself says that the file was blocked or removed as a virus.
+        tauri_plugin_shell::Error::Io(e) if e.kind() == std::io::ErrorKind::NotFound || (cfg!(windows) && matches!(e.raw_os_error(), Some(225 | 226))) =>
+            "A part of ContinuMail is missing or blocked (mail2pst-cli). An antivirus program may have removed it: look in its history. Install ContinuMail again.".into(),
+        e => format!("The conversion program could not start: {e}"),
+    }
+}
+
+fn exit_error(code: Option<i32>, stderr: &str) -> String {
+    match (stderr.trim(), code) {
+        ("", Some(code)) => format!("ContinuMail stopped unexpectedly (code {code}). Try again."),
+        ("", None) => "ContinuMail stopped unexpectedly. Try again.".into(),
+        (text, _) => text.into(),
+    }
+}
+
 async fn run_sidecar(app: &tauri::AppHandle, args: Vec<String>) -> Result<String, String> {
     let output = app
         .shell()
         .sidecar("mail2pst-cli")
-        .map_err(|e| format!("sidecar not found: {e}"))?
+        .map_err(|e| start_error(&e))?
         .args(args)
         .output()
         .await
-        .map_err(|e| format!("failed to run engine: {e}"))?;
+        .map_err(|e| start_error(&e))?;
 
     if !output.status.success() {
-        return Err(format!(
-            "engine exited with {:?}: {}",
-            output.status.code(),
-            String::from_utf8_lossy(&output.stderr)
-        ));
+        return Err(exit_error(output.status.code(), &String::from_utf8_lossy(&output.stderr)));
     }
     Ok(String::from_utf8_lossy(&output.stdout).to_string())
 }
@@ -293,13 +307,13 @@ async fn start_scan(
         .sidecar("mail2pst-cli")
         .map_err(|e| {
             remove_temp_file(&list_path);
-            format!("sidecar not found: {e}")
+            start_error(&e)
         })?
         .args(scan_args(&list_path_str))
         .spawn()
         .map_err(|e| {
             remove_temp_file(&list_path);
-            format!("failed to start engine: {e}")
+            start_error(&e)
         })?;
 
     // Store the child BEFORE the reader task starts.
@@ -420,7 +434,7 @@ async fn start_convert(
         .sidecar("mail2pst-cli")
         .map_err(|e| {
             remove_temp_file(&config_path);
-            format!("sidecar not found: {e}")
+            start_error(&e)
         })?
         .args(match (clean_copy_input, export_input) {
             (Some(input), _) => clean_copy_args(input, &output_dir),
@@ -430,7 +444,7 @@ async fn start_convert(
         .spawn()
         .map_err(|e| {
             remove_temp_file(&config_path);
-            format!("failed to start engine: {e}")
+            start_error(&e)
         })?;
 
     // Store the child BEFORE the reader task starts.
@@ -512,9 +526,9 @@ async fn accept_output(app: AppHandle, partial: String) -> Result<Vec<String>, S
                 &String::from_utf8_lossy(&out.stdout),
                 &String::from_utf8_lossy(&out.stderr),
             ),
-            Err(e) => Err(format!("failed to run engine: {e}")),
+            Err(e) => Err(start_error(&e)),
         },
-        Err(e) => Err(format!("sidecar not found: {e}")),
+        Err(e) => Err(start_error(&e)),
     };
     if result.is_err() {
         app.state::<AcceptState>().give_back(partial);   // the user can try again
@@ -642,6 +656,23 @@ pub fn run() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_engine_that_was_taken_away_is_named_with_the_way_back() {
+        let gone = |e: std::io::Error| start_error(&tauri_plugin_shell::Error::Io(e));
+        for e in [std::io::Error::from(std::io::ErrorKind::NotFound), std::io::Error::from_raw_os_error(if cfg!(windows) { 225 } else { 2 })] {
+            let text = gone(e);
+            assert!(text.contains("mail2pst-cli") && text.contains("Install ContinuMail again") && text.contains("antivirus"), "{text}");
+        }
+        assert!(gone(std::io::Error::other("odd")).contains("odd"));
+    }
+
+    #[test]
+    fn a_failed_question_shows_only_what_the_engine_says() {
+        assert_eq!(exit_error(Some(1), "This file is not a PST.\r\n"), "This file is not a PST.");
+        assert_eq!(exit_error(Some(9), " "), "ContinuMail stopped unexpectedly (code 9). Try again.");
+        assert_eq!(exit_error(None, ""), "ContinuMail stopped unexpectedly. Try again.");
+    }
 
     #[test]
     fn remove_temp_file_is_idempotent() {

@@ -88,6 +88,39 @@ public sealed class DestinationTests : IDisposable
         Assert.Equal(limited, text.Contains("FAT32"));
     }
 
+    [Theory]
+    [InlineData("")]
+    [InlineData("new/A.pst")]
+    public void AFolderWithoutTheRightToWrite_IsNamed(string below)
+    {
+        string closed = Directory.CreateDirectory(Path.Combine(_dir, "closed")).FullName, path = Path.Combine(closed, below);
+        var denied = new UnauthorizedAccessException();
+        // Another file was refused, so the place for the result is not to blame.
+        Assert.DoesNotContain(closed, Destination.Explain(denied, path, "Failed."));
+        Close(closed, true);
+        try
+        {
+            if (!OperatingSystem.IsWindows() && Environment.UserName == "root") return;
+            Assert.Equal($"Failed. There is no permission to write in “{closed}”. Choose another folder.", Destination.Explain(denied, path, "Failed."));
+        }
+        finally { Close(closed, false); }
+        Assert.Empty(Directory.GetFileSystemEntries(closed));
+    }
+
+    private static void Close(string folder, bool close)
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            File.SetUnixFileMode(folder, UnixFileMode.UserRead | UnixFileMode.UserExecute | (close ? 0 : UnixFileMode.UserWrite));
+            return;
+        }
+        using var icacls = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("icacls",
+            close ? [folder, "/deny", "*S-1-1-0:(WD,AD)"] : [folder, "/remove:d", "*S-1-1-0"]) { CreateNoWindow = true, RedirectStandardOutput = true })!;
+        icacls.StandardOutput.ReadToEnd();
+        icacls.WaitForExit();
+        Assert.Equal(0, icacls.ExitCode);
+    }
+
     [Fact]
     public void ThisDisk_CanBeRead()
     {

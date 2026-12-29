@@ -180,7 +180,7 @@ public static partial class PstMailReader
             throw NoPst();
     }
 
-    internal static Exception NoPst() => new InvalidDataException("Invalid or unsupported archive. Choose a Unicode Outlook PST (version 23). Legacy ANSI PSTs and OSTs are unsupported.").Shown();
+    internal static Exception NoPst() => new InvalidDataException("ContinuMail cannot open this file. It can be an OST file, a PST from Outlook 2002 or older, or no PST at all. If Outlook can open the mailbox, export it there to a new PST file and choose that one.").Shown();
 
     /// <summary>What reports call the place above all folders, which has no name of its own.</summary>
     internal const string TopName = "(top of the PST)";

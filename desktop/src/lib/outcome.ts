@@ -343,7 +343,7 @@ const ISSUES: Record<string, string> = {
   "series-dates-unchecked": "The dates of a repeated appointment or task could not be compared with Thunderbird. Look at them in Outlook",
   "item-value-missing": "Part of an appointment, task or contact is missing from the PST, or is not the same there",
   "mailbox-start-damaged": "The start of a mail file is damaged. The mail after it was converted. What could not be read is listed too, and mail that was there before the damage may be missing",
-  "mailbox-read-failed": "Mail file could not be read",
+  "mailbox-read-failed": "Mail file could not be read. If Thunderbird is open, close it and convert again",
   "maildir-file-not-read": "File in a Maildir folder that is not where a mail belongs. It was not converted",
   "meeting-mail-changed": "Meeting invitations and answers were converted as ordinary mail with a calendar file",
   "meeting-reader-unknown": "An invitation does not say who got it. Outlook shows it without the buttons for an answer",

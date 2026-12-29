@@ -73,11 +73,11 @@ describe("convertExitError", () => {
     expect(convertExitError(1, false)).toBeNull();
   });
   it("errors on a nonzero exit while still running", () => {
-    expect(convertExitError(2, true)).toMatch(/exit code 2/);
+    expect(convertExitError(2, true)).toMatch(/stopped unexpectedly \(code 2\).*Convert again/);
   });
   it("errors on a zero/null exit while still running (no terminal event)", () => {
-    expect(convertExitError(0, true)).toMatch(/without a terminal event/);
-    expect(convertExitError(null, true)).toMatch(/without a terminal event/);
+    expect(convertExitError(0, true)).toMatch(/stopped unexpectedly\. Convert again/);
+    expect(convertExitError(null, true)).toMatch(/stopped unexpectedly\. Convert again/);
   });
 });
 

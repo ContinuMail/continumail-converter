@@ -246,7 +246,7 @@ public sealed class CleanCopyTests : IDisposable
         byte[] bytes = File.ReadAllBytes(pst);
         bytes[10] = version;
         File.WriteAllBytes(pst, bytes);
-        Assert.Contains("Unicode Outlook PST (version 23)", Assert.Throws<InvalidDataException>(() => CleanCopy.Make(pst, copy)).Message);
+        Assert.Contains("PST from Outlook 2002 or older", Assert.Throws<InvalidDataException>(() => CleanCopy.Make(pst, copy)).Message);
         Assert.Empty(Directory.GetFiles(_dir, "copy*"));
     }
 
