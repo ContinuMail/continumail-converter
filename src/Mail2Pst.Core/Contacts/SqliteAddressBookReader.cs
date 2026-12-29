@@ -166,12 +166,12 @@ public class SqliteAddressBookReader : IAddressBookReader
 
     private static ContactReadResult Lost(AddressBook book, string what) => ContactReadResult.Failed(book.DisplayName, what);
 
-    /// <summary>The mailing lists. Address books of old versions have no table for them.</summary>
+    /// <summary>The mailing lists. Thunderbird makes both tables with every book that has a version. When one is gone the book is damaged, and reading it fails.</summary>
     private static void ReadLists(AddressBook book, SqliteConnection connection, Dictionary<string, ContactRecord> contacts, Func<string, bool> exists, List<ContactReadResult> results, string? mark)
     {
         using var cmd = connection.CreateCommand();
-        cmd.CommandText = "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name IN ('lists', 'list_cards')";
-        if (cmd.ExecuteScalar() is not 2L) return;
+        cmd.CommandText = "SELECT (SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name IN ('lists', 'list_cards')) + (SELECT user_version FROM pragma_user_version)";
+        if (cmd.ExecuteScalar() is 0L) return;
         var groups = new Dictionary<string, (ContactGroup Group, ForwardWarnings Warnings)>(StringComparer.Ordinal);
         cmd.CommandText = "SELECT uid, name, nickName, description FROM lists";
         using (SqliteDataReader r = cmd.ExecuteReader())

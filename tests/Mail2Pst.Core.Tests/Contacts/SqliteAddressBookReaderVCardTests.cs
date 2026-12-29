@@ -57,6 +57,36 @@ public class SqliteAddressBookReaderVCardTests(Xunit.Abstractions.ITestOutputHel
         Assert.DoesNotContain(results, r => r.Error?.Contains("Lost") == true);
     }
 
+    /// <summary>Thunderbird makes both tables with every book, and gives each book a version. Without them the lists are gone.</summary>
+    [Theory]
+    [InlineData(4, "", true)]
+    [InlineData(1, "", true)]
+    [InlineData(4, "lists", true)]
+    [InlineData(4, "list_cards", true)]
+    [InlineData(0, "lists", true)]
+    [InlineData(4, "lists list_cards", false)]
+    [InlineData(0, "", false)]
+    public void BookThatLostATable_SaysThatTheListsAreMissing(int version, string tables, bool missing)
+    {
+        string db = BuildDb(("c1", "DisplayName", "Anna Example"));
+        using (var conn = new SqliteConnection($"Data Source={db};Pooling=False"))
+        {
+            conn.Open();
+            using var c = conn.CreateCommand();
+            c.CommandText = $"PRAGMA user_version = {version};" +
+                (tables.Contains("lists") ? "CREATE TABLE lists (uid TEXT PRIMARY KEY, name TEXT, nickName TEXT, description TEXT); INSERT INTO lists VALUES ('l1', 'Team', '', '');" : "") +
+                (tables.Contains("list_cards") ? "CREATE TABLE list_cards (list TEXT, card TEXT, PRIMARY KEY(list, card)); INSERT INTO list_cards VALUES ('l1', 'c1');" : "");
+            c.ExecuteNonQuery();
+        }
+        try
+        {
+            var results = new SqliteAddressBookReader().Read(new AddressBook { DisplayName = "Book", Path = db, Format = AddressBookFormat.ThunderbirdSqlite }).ToList();
+            Assert.Equal("Anna Example", Assert.Single(results, r => r.Contact is not null).Contact!.DisplayName);
+            Assert.Equal(missing, results.Exists(r => r.Error == "the mailing lists could not be read in full"));
+        }
+        finally { SqliteConnection.ClearAllPools(); File.Delete(db); }
+    }
+
     /// <summary>What can still be read is kept, and the rest is said.</summary>
     [Theory]
     [InlineData("list_cards", 400, "the mailing lists could not be read in full")]
