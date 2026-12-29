@@ -17,6 +17,10 @@ namespace PSTFileFormat
     {
         private AttachmentTable m_attachmentTable; // for buffering purposes
         private RecipientsTable m_recipientsTable; // for buffering purposes
+
+        // ContinuMail addition: a file that is only read has no such table for this item, so it is not looked up again.
+        private bool m_noAttachmentTable;
+        private bool m_noRecipientsTable;
         
         public MessageObject(PSTNode node) : base(node)
         {
@@ -223,7 +227,7 @@ namespace PSTFileFormat
         {
             get
             {
-                if (m_attachmentTable == null)
+                if (m_attachmentTable == null && !m_noAttachmentTable)
                 {
                     // attachment table is not always present (new appointments don't always have it)
                     if (this.SubnodeBTree != null)
@@ -241,6 +245,7 @@ namespace PSTFileFormat
                         }
                     }
                 }
+                m_noAttachmentTable = m_attachmentTable == null && !this.File.BaseStream.CanWrite;
                 return m_attachmentTable;
             }
         }
@@ -249,7 +254,7 @@ namespace PSTFileFormat
         {
             get
             {
-                if (m_recipientsTable == null)
+                if (m_recipientsTable == null && !m_noRecipientsTable)
                 {
                     // Recipients table context is not always present (new appointments don't always have it)
                     if (this.SubnodeBTree != null)
@@ -267,6 +272,7 @@ namespace PSTFileFormat
                         }
                     }
                 }
+                m_noRecipientsTable = m_recipientsTable == null && !this.File.BaseStream.CanWrite;
                 return m_recipientsTable;
             }
         }

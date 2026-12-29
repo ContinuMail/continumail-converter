@@ -496,5 +496,7 @@ authoritative description of the local PSTFileFormat modifications.
     Guarded by `LargeTableTests.A_cell_of_an_open_row_does_not_copy_the_row`.
 - `NodeDatabse/SubnodeBTree/SubnodeBTree.cs` (`GetLeafEntry`): a lookup copies the entry that it finds, and not its whole block.
     Guarded by `tests/Mail2Pst.Core.Tests/Vendor/SubnodeLookupTests.cs`.
+- `Messaging/Messages/MessageObject.cs` (`AttachmentTable`, `RecipientsTable`): in a file that is only read, an item without such a table is not
+    asked for it again. Guarded by `tests/Mail2Pst.Core.Tests/Vendor/ReadOnceTests.cs`.
 
 See the project git history (`git log -- vendor/PSTFileFormat`) for the full diffs.
