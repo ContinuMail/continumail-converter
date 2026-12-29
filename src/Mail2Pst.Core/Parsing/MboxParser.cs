@@ -108,8 +108,8 @@ public class MboxParser : IMailSourceParser
             }
             message.MboxOffset = chunk.Offset;
             message.LongestStoredSize = LongestSize(chunk);
-            message.MayHoldAnother = chunk.HasOtherMark || chunk.Unclear > 0;
-            message.HoldsAnother = chunk.HasOtherMark;
+            message.MayHoldAnother = message.HoldsAnother || chunk.HasOtherMark || chunk.Unclear > 0;
+            message.HoldsAnother |= chunk.HasOtherMark;
             message.IdsInside = chunk.OtherIds ?? [];
             yield return ParseResult.Ok(message, warnings.Count > 0 ? warnings : null);
         }
@@ -225,6 +225,7 @@ public class MboxParser : IMailSourceParser
         {
             message = _mapper.Map(mime, sourceRef, warnings, gmail, keys, source, Attached, depth > 0, single);
             MailInventory.Compare(mime, message, warnings, contents: !_measureOnly, raw: open, source);
+            if (depth == 0 && !_measureOnly) TextBehindEnd.Look(mime.Body, message, warnings);
             // A file in which every line ends in CR alone is a way to store mail, so the mail counts with usual line ends.
             if (_measureOnly)
             {

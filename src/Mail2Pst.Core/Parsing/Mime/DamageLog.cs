@@ -39,8 +39,8 @@ public sealed class DamageLog : IMimeComplianceLogger
     internal void Note() => _damaged = true;
 
     /// <summary>A crash leaves zeros where a part of the mailbox was. No text has so many in a row. Files may, so they do not count.</summary>
-    internal static bool HasHole(MailMessage mail) => Hole(mail.TextBody) || Hole(mail.HtmlBody) || Hole(mail.TransportHeaders);
-    private static bool Hole(string? text) => text is not null && text.AsSpan().IndexOf(Zeros) >= 0;
+    internal static bool HasHole(MailMessage mail) => IsHole(mail.TextBody) || IsHole(mail.HtmlBody) || IsHole(mail.TransportHeaders);
+    internal static bool IsHole(string? text) => text is not null && text.AsSpan().IndexOf(Zeros) >= 0;
     private static readonly string Zeros = new('\0', 32);
 
     internal void Report(List<string> warnings)

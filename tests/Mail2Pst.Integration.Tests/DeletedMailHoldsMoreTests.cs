@@ -66,6 +66,22 @@ public sealed class DeletedMailHoldsMoreTests : IDisposable
         Assert.Equal(damaged ? RunOutcome.SourceDamaged : RunOutcome.Complete, report.Outcome);
     }
 
+    /// <summary>No mail program shows what stands behind the last boundary of a mail. When the line before the next mail is damaged, that is where the next mail is.</summary>
+    [Theory]
+    [InlineData("Grom - Mon Jan  1 00:00:00 2018\r\n{mail}", "mail-holds-more", RunOutcome.SourceDamaged)]
+    [InlineData("\u001aFrom - Mon Jan  1 00:00:00 2018\r\n{mail}", "mail-holds-more", RunOutcome.SourceDamaged)]
+    [InlineData("{zeros} rest of a mail\r\n\r\n", "source-data-damaged", RunOutcome.SourceDamaged)]
+    [InlineData("List footer: see example.com\r\n\r\n", "text-behind-end", RunOutcome.Complete)]
+    [InlineData(" \r\n\r\n", null, RunOutcome.Complete)]
+    public void TextBehindTheEndOfAMail_IsNamed(string behind, string? code, RunOutcome outcome)
+    {
+        string first = Mail(1, "0001").Replace("text/plain; charset=utf-8\r\n\r\nText 1", "multipart/mixed; boundary=\"b\"\r\n\r\n--b\r\n\r\nText 1\r\n--b--", StringComparison.Ordinal);
+        ConversionReport report = Convert(Start + first + behind.Replace("{mail}", Mail(2, "0001")[53..]).Replace("{zeros}", new string('\0', 100)) + Start + Mail(3, "0001"), drop: false);
+
+        Assert.Equal(code is null ? [] : new[] { code }, report.Issues.Select(i => i.Code).Where(c => c is "mail-holds-more" or "source-data-damaged" or "text-behind-end"));
+        Assert.Equal((2, outcome), (report.ConvertedCount, report.Outcome));
+    }
+
     /// <summary>An attached mail can have marks of its own. The export writes them. It is no other mail of the folder.</summary>
     [Theory]
     [InlineData("0001", false, 2)]

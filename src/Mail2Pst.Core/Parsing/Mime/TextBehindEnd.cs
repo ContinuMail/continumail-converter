@@ -1,0 +1,41 @@
+// SPDX-FileCopyrightText: 2026 Aksel Visby (ContinuMail)
+// SPDX-License-Identifier: GPL-3.0-or-later
+#nullable enable
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Text;
+using Mail2Pst.Core.Models;
+using Mail2Pst.Core.Parsing.Mbox;
+using Mail2Pst.Core.Reporting;
+using MimeKit;
+
+namespace Mail2Pst.Core.Parsing.Mime;
+
+/// <summary>
+/// No program shows what stands behind the last boundary of a mail (RFC 2046, 5.1.1). When the line before the next mail is
+/// damaged, the next mail is there, so the user has to know.
+/// </summary>
+internal static class TextBehindEnd
+{
+    internal static void Look(MimeEntity? body, MailMessage message, List<string> warnings)
+    {
+        bool damaged = false, text = false;
+        foreach (string behind in All(body))
+        {
+            if (MboxPostmark.HoldsMail(Encoding.UTF8.GetBytes(behind))) message.HoldsAnother = true;
+            else if (DamageLog.IsHole(behind)) damaged = true;
+            else text = true;
+        }
+        if (damaged && !warnings.Classified().Any(w => w.Code == DamageLog.Code)) warnings.Warn(DamageLog.Code, DamageLog.Text, IssueOrigin.Source);
+        if (text) warnings.Warn("text-behind-end", "Text stands behind the end of this mail, where Outlook and Thunderbird do not show it. It is kept in the PST.", IssueOrigin.Notice);
+    }
+
+    private static IEnumerable<string> All(MimeEntity? body)
+    {
+        if (body is not Multipart group) yield break;
+        // Nothing but line ends, or the note of our own export, is no text.
+        if (!string.IsNullOrWhiteSpace(group.Epilogue) && !Reverse.OriginalFormat.IsIn(group, out _)) yield return group.Epilogue;
+        foreach (string inner in group.SelectMany(All)) yield return inner;
+    }
+}

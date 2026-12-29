@@ -335,6 +335,7 @@ const ISSUES: Record<string, string> = {
   "invalid-folder-name": "Name of a folder, an address book or a calendar was changed, because it has characters that Outlook cannot have. The exact name is kept and comes back, unless folders were put together or the index of the folder is missing",
   "item-class-unsupported": "Item type is not supported and was left out",
   "mail-taken-from-other-folder": "Mail that a folder lists and does not have was taken from another folder of the account. The mail server gave both the same ID, and the size is the same",
+  "text-behind-end": "Text stands behind the end of a mail, where Outlook and Thunderbird do not show it. It is kept in the PST",
   "mail-holds-more": "Another mail is in the text of this one, because the line between them is damaged",
   "removed-account-mail-not-here": "An old folder of an account that was removed from Thunderbird lists mail that is not on this computer. It is not in the PST. The text report names the folder",
   "removed-account-folder-not-here": "An old folder of an account that was removed from Thunderbird has no mail on this computer. The text report names the folder",
