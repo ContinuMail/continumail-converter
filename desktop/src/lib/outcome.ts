@@ -122,6 +122,7 @@ export const REPORT_NOTE = "The report contains folder names and the places of f
 const ISSUES: Record<string, string> = {
   "additional-from": "Outlook shows only the first author of a mail. A reply goes to every author with an address, and all of them are stored and come back on export if the mail was not changed",
   "address-book-read-failed": "Address book could not be read and was left out",
+  "additional-sender": "Outlook shows only the first of several senders of a mail. All of them are in the internet headers and come back on export if the sender was not changed",
   "address-changed": "Address differs from the source",
   "address-conflict": "Person has only a name, because the PST has two internet addresses for them",
   "address-list-partial": "Damaged list of recipients: not every address in it could be read",

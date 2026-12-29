@@ -213,7 +213,8 @@ internal sealed partial class MailComparison
 
         bool same = Same(AddressField.OnWire(sender), AddressField.OnWire(from.FirstOrDefault()?.Address));
         List<Person> written = PeopleOf(AddressField.Mailboxes(mime, HeaderId.Sender));
-        if (Proven) written = written.Take(1).ToList();     // the import takes the first, and says when there are more
+        // The import takes the first, and says when there are more. The others are right only in the stored field.
+        if (Proven || written.Count > 1 && Written("Sender") == Stored("Sender")) written = written.Take(1).ToList();
         if (sender is null)
         {
             string? stored = Text(0x0C1F);
@@ -338,7 +339,7 @@ internal sealed partial class MailComparison
             header.SetRawValue(Encoding.UTF8.GetBytes(" " + value.Trim() + "\r\n"));
             fields.Add(header);
         }
-        return PeopleOf(AddressField.Mailboxes(fields, field == "From" ? HeaderId.From : field == "To" ? HeaderId.To : HeaderId.Cc));
+        return PeopleOf(AddressField.Mailboxes(fields, field == "From" ? HeaderId.From : Same(field, "Sender") ? HeaderId.Sender : field == "To" ? HeaderId.To : HeaderId.Cc));
     }
 
     private static List<Person> PeopleOf(InternetAddressList list) => PeopleOf(list.Mailboxes);

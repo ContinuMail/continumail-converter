@@ -203,7 +203,7 @@ internal static class MailInventory
         if (!(Agrees(original, HeaderId.From, from) && Agrees(original, HeaderId.To, mapped.To) &&
               Agrees(original, HeaderId.Cc, mapped.Cc) && Agrees(original, HeaderId.Bcc, mapped.Bcc) &&
               Agrees(original, HeaderId.ReplyTo, mapped.ReplyTo) &&
-              Agrees(original, HeaderId.Sender, mapped.Sender is null ? [] : [mapped.Sender]) &&
+              Agrees(original, HeaderId.Sender, mapped.Sender is null ? [] : [mapped.Sender], firstOnly: warnings.Classified().Any(w => w.Code == MimeMessageMapper.SeveralSenders)) &&
               (mapped.Sender is not null || original.Headers[HeaderId.Sender]?.Trim() is null or "" or "<>" || NamesNobody(original))))
             warnings.Warn("address-changed", "A sender or recipient of this message differs from the original.");
     }
@@ -260,7 +260,8 @@ internal static class MailInventory
 
     private static string NoSpace(string text) => Regex.Replace(text, @"\s+", "");
 
-    private static bool Agrees(MimeMessage original, HeaderId field, IEnumerable<MailAddress> mapped)
+    /// <param name="firstOnly">There are more, and that has a warning of its own.</param>
+    private static bool Agrees(MimeMessage original, HeaderId field, IEnumerable<MailAddress> mapped, bool firstOnly = false)
     {
         List<MailboxAddress> people = AddressField.Mailboxes(original, field);
         // A group without members is in the parsed list only.
@@ -269,7 +270,7 @@ internal static class MailInventory
             HeaderId.From => original.From, HeaderId.To => original.To, HeaderId.Cc => original.Cc, HeaderId.Bcc => original.Bcc, HeaderId.ReplyTo => original.ReplyTo,
             _ => new InternetAddressList(people),
         };
-        return people.Select(a => (a.Address, a.Name ?? "")).SequenceEqual(mapped.Select(a => (a.Email, a.Name ?? "")), AddressComparer.Instance) &&
+        return (firstOnly ? people.Take(1) : people).Select(a => (a.Address, a.Name ?? "")).SequenceEqual(mapped.Select(a => (a.Email, a.Name ?? "")), AddressComparer.Instance) &&
             original.Headers.Where(h => h.Id == field).All(h => HoldsEverything(Encoding.Latin1.GetString(h.RawValue), parsed.Concat(people)));
     }
 

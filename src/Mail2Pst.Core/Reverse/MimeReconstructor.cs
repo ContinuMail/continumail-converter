@@ -143,7 +143,7 @@ public sealed partial class MimeReconstructor : IMimeReconstructor
     private void ApplySender(MimeMessage mime, PstMailMessage m, List<Header> stored)
     {
         string? from = mime.From.Mailboxes.FirstOrDefault()?.Address;
-        MailboxAddress? old = stored.Get(HeaderId.Sender) is { } field && MailboxAddress.TryParse(field.RawValue, out var parsed) &&
+        MailboxAddress? old = AddressField.Mailboxes(stored, HeaderId.Sender).FirstOrDefault() is { } parsed &&
             PstMailReader.IsAddress(parsed.Address) ? parsed : null;
         bool Same(string? a, string? b) => string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
         if (!PstMailReader.IsAddress(m.SenderAddress))
@@ -287,7 +287,7 @@ public sealed partial class MimeReconstructor : IMimeReconstructor
             else if (StoredHeaders.IsFromProperties(header.Id))
             {
                 // Exchange shows the person for whom a service sent the mail, and not the service. Its line stays readable, but no program takes it for the sender.
-                if (header.Id == HeaderId.Sender && !(mime.Sender is { } sender && AddressField.TryParse(header.RawValue, out var named) && named.Mailboxes.Any(a => string.Equals(a.Address, sender.Address, StringComparison.OrdinalIgnoreCase))))
+                if (header.Id == HeaderId.Sender && !(mime.Sender is { } sender && AddressField.Mailboxes([header], header.Id) is [var a] && string.Equals(a.Address, sender.Address, StringComparison.OrdinalIgnoreCase)))
                 {
                     var aside = new Header(StoredHeaders.OtherSender, string.Empty);
                     aside.SetRawValue(header.RawValue);
@@ -331,6 +331,8 @@ public sealed partial class MimeReconstructor : IMimeReconstructor
             var now = current.Mailboxes.Select(a => (AddressField.OnWire(a.Address), NameOf(a))).ToList();
             // The library leaves out somebody without an address.
             if (now.Exists(a => a.Item1.Length == 0) && AddressField.Mailboxes([header], header.Id).Select(a => (AddressField.OnWire(a.Address), NameOf(a))).SequenceEqual(now)) return true;
+            // A PST has the first of several senders. As long as that is the one of now, the field still says who the others are.
+            if (header.Id == HeaderId.Sender && AddressField.Mailboxes([header], header.Id) is { Count: > 1 } senders) return senders.Take(1).Select(a => (AddressField.OnWire(a.Address), NameOf(a))).SequenceEqual(now);
             if (!AddressField.TryParse(header.RawValue, out var original) || original.Count == 0) return false;
             return original.Mailboxes.Select(a => (AddressField.OnWire(a.Address), NameOf(a))).SequenceEqual(now) || AddressField.WithoutGroups(original).Select(p => (AddressField.OnWire(p.Address), p.Name)).SequenceEqual(now);
         }

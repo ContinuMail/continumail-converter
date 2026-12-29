@@ -121,8 +121,6 @@ public class OddFieldTests
     [InlineData("To", "Anna anna@example.com")]
     [InlineData("To", "<@relay.example.com:anna@@example.com>")]
     [InlineData("From", "Anna <mailto:a@example.com>")]
-    [InlineData("Sender", "a@example.com, b@example.com")]
-    [InlineData("Sender", "Team: a@example.com, b@example.com;")]
     public void APersonWhoIsMissing_IsStillReported(string field, string value) =>
         Assert.Contains("address-changed", OriginalBytesTests.RoundTrip(Mail(field, value)).Reading);
 

@@ -89,6 +89,8 @@ public class MimeMessageMapper
     // Thunderbird local folders also use Delivery-Date when no hop supplies a date.
     internal static DateTimeOffset? ParseReceivedDate(MimeMessage mime) => ParseLastHop(mime) ?? InPst(ParseHeaderDate(mime, "Delivery-Date"));
 
+    internal const string SeveralSenders = "additional-sender";
+
     public MailMessage Map(MimeMessage mime, SourceReference sourceRef, List<string> warnings) => Map(mime, sourceRef, warnings, null);
 
     /// <param name="gmailLanguage">The language of the Gmail labels in the whole file. Without it, those of this mail decide.</param>
@@ -120,6 +122,10 @@ public class MimeMessageMapper
         }
         if (authors.Count > 1)
             warnings.Warn("additional-from", "Outlook shows one author. All of them are stored and come back on export.", Reporting.IssueOrigin.Destination);
+        var senders = People(HeaderId.Sender);
+        // The export takes the stored field again, which can only be one.
+        if (senders.Count > 1 && mime.Headers.Count(h => h.Id == HeaderId.Sender) == 1)
+            warnings.Warn(SeveralSenders, "Outlook shows one sender. All of them are in the stored internet headers and come back on export.", Reporting.IssueOrigin.Destination);
         GmailState? gmail = mime.Headers[GmailLabels.Field] is { } labels &&
             !(mozillaStatus is not null && mime.Headers.Contains("X-Mozilla-Keys") && mime.Headers[GmailLabels.History] == GmailLabels.Stamp(labels))
             ? GmailLabels.Parse(labels, gmailLanguage?.Invoke()) : null;
@@ -140,7 +146,7 @@ public class MimeMessageMapper
             Subject = ParseSubject(mime),
             From = authors.FirstOrDefault(),
             AdditionalFrom = authors.Skip(1).ToList(),
-            Sender = People(HeaderId.Sender).FirstOrDefault(),
+            Sender = senders.FirstOrDefault(),
             To = People(HeaderId.To),
             Cc = People(HeaderId.Cc),
             Bcc = People(HeaderId.Bcc),

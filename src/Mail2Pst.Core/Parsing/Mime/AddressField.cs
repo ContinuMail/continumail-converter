@@ -109,7 +109,9 @@ internal static partial class AddressField
         List<MailboxAddress> Known() => id switch
         {
             HeaderId.From => mime.From.Mailboxes.ToList(),
-            HeaderId.Sender => mime.Sender is null ? [] : [mime.Sender],
+            // The library gives only the first of several.
+            HeaderId.Sender => fields is [var one] && one.RawValue.Count(b => b == (byte)'@') > 1 && InternetAddressList.TryParse(one.RawValue, out var all) && all.Mailboxes.ToList() is { Count: > 1 } several ? several
+                : mime.Sender is null ? [] : [mime.Sender],
             HeaderId.ReplyTo => mime.ReplyTo.Mailboxes.ToList(),
             HeaderId.To => mime.To.Mailboxes.ToList(),
             HeaderId.Cc => mime.Cc.Mailboxes.ToList(),

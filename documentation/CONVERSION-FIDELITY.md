@@ -223,6 +223,7 @@ _Thunderbird messages → PST mail items_
 | Delivery report (bounce) | An ordinary mail. Its details are the file `details.txt`, and returned header fields are a text file. Outlook's own window for reports would hide the files and the receiver | None, nothing is missing |
 | Read receipt, or one for a mail that was deleted unread | A receipt of Outlook. The other fields for programs come back on export, unless Outlook says something else about the receipt by then | None, nothing is missing |
 | Any other receipt, or one with files or CC. The window for receipts hides these | An ordinary mail with the details as `details.txt` | None, nothing is missing |
+| Mail with several people in `Sender` | Outlook shows the first. All of them are in the internet headers of the mail (File, Properties), and come back on export if the sender was not changed | `additional-sender` |
 | Mail with several authors | Outlook shows the first. A reply goes to all of them, as in Thunderbird. All of them come back on export if the mail was not changed | `additional-from` |
 | Mail that asks for a reply to very many people, about 80 or more | Outlook cannot open such a mail, so a reply goes to the first of them. The internet headers have them all, and all come back on export if the mail was not changed | `reply-addresses-shortened` |
 | Subject of more than 253 characters | Outlook shows the start. All of it is stored, found by a search and comes back on export | `subject-shown-shortened` |

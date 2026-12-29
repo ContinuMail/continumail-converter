@@ -392,7 +392,7 @@ internal sealed partial class MailComparison(MessageObject message, PSTFolder fo
         // A stored sender that is not the one of now stands under another name.
         var senders = AddressField.Mailboxes(mime, HeaderId.Sender).Select(a => a.Address).ToList();
         var lines = mime.Headers.Where(h => h.Id == HeaderId.Sender).Select(RawValue).ToList();
-        var aside = _stored.Where(f => Same(f.Name, StoredHeaders.OtherSender) || Same(f.Name, "Sender") && f.Value.Trim().Length > 0 && !lines.Contains(f.Value) && !senders.Exists(a => a.Length > 0 && f.Value.Contains(a, StringComparison.OrdinalIgnoreCase))).Select(f => f.Value).ToList();
+        var aside = _stored.Where(f => Same(f.Name, StoredHeaders.OtherSender) || Same(f.Name, "Sender") && f.Value.Trim().Length > 0 && !lines.Contains(f.Value) && !(senders.Exists(a => a.Length > 0 && f.Value.Contains(a, StringComparison.OrdinalIgnoreCase)) && Listed(f.Name).Count < 2)).Select(f => f.Value).ToList();
         if (!mime.Headers.Where(h => Same(h.Field, StoredHeaders.OtherSender)).Select(RawValue).SequenceEqual(aside)) Differs(MboxReadback.Changed);
         marks = [.. marks, StoredHeaders.OtherSender];
         // Of these a mail has one, and a program reads the first. What the others say must still be there.
