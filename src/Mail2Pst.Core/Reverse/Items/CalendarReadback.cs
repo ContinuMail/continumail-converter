@@ -308,7 +308,7 @@ internal static partial class CalendarReadback
             var sums = new Sums { Reach = divided && !codes.Contains("calendar-task-time-omitted") && reach.TryGetValue(mark!.Uid, out DateTime far) ? far : null, Until = until ?? UntilOf(start), Stamps = (Said("CREATED", v.Time("3007")), Said("LAST-MODIFIED", v.Time("3008"))), Title = TitleOf(v, note.Subject, !isTask && ((v.Number("P8217") ?? 0) & 4) != 0), IsTask = isTask };
             DateTime? Said(string name, DateTime? time) => time is { } at && mark?.Filled.Contains($"{name}:{CalendarText.Utc(at)}") == true ? null : To(time);     // else the import filled it in
             if (mark is null) sums.Next = v.Time("C8560");
-            foreach (string code in codes) sums.Excused |= Excused(code);
+            foreach (string code in codes) sums.Excused |= sums.IsTask && code == "calendar-reminder-clock" ? About.Place : Excused(code);     // where the reminder of a task is
             if (!codes.Contains("calendar-event-apart")) sums.Series = SeriesOf(mark);     // else the file cannot have it
             // It was imported on a computer with another zone.
             TimeZoneInfo? there = mark?.Here is { } here && TimeZoneResolver.Resolve(here).Zone is { } zone && !zone.HasSameRules(TimeZoneInfo.Local) ? zone : null;

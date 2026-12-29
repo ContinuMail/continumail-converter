@@ -376,7 +376,7 @@ internal static class ItemIssues
             "calendar-item-incomplete" => $"{items}: a part is missing in the PST, such as the text or the files of one date of a series. The rest is in the file.",
             "calendar-people-damaged" => $"{items}: the list of people is damaged. It does not say of everybody whether they have to come.",
             "calendar-time-shortened" => $"{items}: a part of a second is missing in the times.",
-            "calendar-reminder-clock" => $"{items}: the clock changes shortly before more dates of the series than can be written one by one. On the other ones Thunderbird reminds an hour earlier or later than Outlook.",
+            "calendar-reminder-clock" => $"{items}: on some dates of the series Thunderbird reminds an hour earlier or later than Outlook, because the clock changes. The dates themselves are right.",
             "calendar-reminder-twice" => $"{items} with a reminder in the hour that the clock shows twice when summer ends. Thunderbird can remind an hour earlier or later than Outlook on that date.",
             "calendar-task-time-omitted" => $"{items}: the time of the day of a task that was changed in Outlook is not certain and not in the file. The file has its days.",
             "calendar-task-time-local" => $"{items}: a copied task no longer says its time zone. The file has the hour that Outlook shows in a field, as the time of this computer.",

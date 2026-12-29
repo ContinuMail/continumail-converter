@@ -393,6 +393,56 @@ public class TasksTests
         Assert.Contains("TRIGGER:PT480M", back.Text);
     }
 
+    public static TheoryData<string, int> KindsAndDays()
+    {
+        var all = new TheoryData<string, int>();
+        foreach (string kind in new[] { "days", "times", "due only", "due day", "another reminder", "no end" }) foreach (int before in new[] { 0, 1, 20, 77, 400 }) all.Add(kind, before);
+        return all;
+    }
+
+    /// <summary>The user gives a repeated task of Thunderbird a reminder in Outlook. It is one of every date.</summary>
+    [Theory]
+    [MemberData(nameof(KindsAndDays))]
+    public void AReminderThatARepeatedTaskGotInOutlookIsInTheFile(string kind, int before)
+    {
+        DateTime midnight = TimeZoneInfo.ConvertTimeToUtc(new DateTime(2027, 3, 10), TimeZoneInfo.Local);
+        string source = kind switch
+        {
+            "days" => Days + "RRULE:FREQ=WEEKLY;COUNT=5\n", "times" => Times + "RRULE:FREQ=WEEKLY;COUNT=5\n", "due only" => "DUE:20270310T140000\nRRULE:FREQ=WEEKLY;COUNT=5\n",
+            "due day" => "DUE;VALUE=DATE:20270310\nRRULE:FREQ=WEEKLY;COUNT=5\n", "no end" => Times + "RRULE:FREQ=WEEKLY\n", _ => Times + "RRULE:FREQ=WEEKLY;COUNT=5\n" + Alarm(":-PT15M"),
+        };
+        var back = Changed(source, (f, n) => { n.PC.SetBooleanProperty(Id(f, 0x8503, C), true); foreach (int id in new[] { 0x8502, 0x8560 }) n.PC.SetDateTimeProperty(Id(f, id, C), midnight.AddDays(-before).AddHours(8)); });
+        Assert.Contains("TRIGGER", back.Text);
+        Assert.Contains("RRULE:FREQ=WEEKLY", back.Text);
+        Assert.DoesNotContain("PT15M", back.Text);
+    }
+
+    /// <summary>Outlook reminds at the same time on the clock of this computer. A task in another zone moves on that clock, and Thunderbird reminds before its start.</summary>
+    [Theory]
+    [InlineData("DTSTART:20270310T090000Z\nDUE:20270310T100000Z\nRRULE:FREQ=WEEKLY\n", true)]
+    [InlineData("DTSTART:20270310T090000Z\nDUE:20270310T100000Z\nRRULE:FREQ=WEEKLY;COUNT=2\n", false)]      // over before the clock changes
+    [InlineData("DTSTART:20270310T090000Z\nDUE:20270310T100000Z\nRRULE:FREQ=WEEKLY;COUNT=5\n", true)]
+    [InlineData("DTSTART:20270310T090000Z\nDUE:20270310T100000Z\nRRULE:FREQ=WEEKLY;COUNT=4\nEXDATE:20270331T090000Z\n", false)]     // the only date in summer is taken out
+    [InlineData("DUE:20270310T100000Z\nRRULE:FREQ=WEEKLY\n", true)]
+    [InlineData("DTSTART;TZID=America/New_York:20270310T090000\nDUE;TZID=America/New_York:20270310T100000\nRRULE:FREQ=WEEKLY\n", true)]
+    [InlineData("DTSTART;TZID=Europe/Copenhagen:20270310T090000\nDUE;TZID=Europe/Copenhagen:20270310T100000\nRRULE:FREQ=WEEKLY\n", false)]
+    [InlineData("DTSTART:20270310T090000\nDUE:20270310T100000\nRRULE:FREQ=WEEKLY\n", false)]
+    public void AReminderThatDiffersByAnHourOnSomeDatesIsNamed(string times, bool named)
+    {
+        if (!ClockOfCopenhagen) return;
+        foreach (int before in new[] { 0, 1, 20 })
+        {
+            var back = Changed(times, (f, n) => { n.PC.SetBooleanProperty(Id(f, 0x8503, C), true); foreach (int id in new[] { 0x8502, 0x8560 }) n.PC.SetDateTimeProperty(Id(f, id, C), Utc(2027, 3, 10, 9).AddDays(-before)); });
+            // An hour before the start in Copenhagen is an hour less in UTC, and the file has it for the date that the reminder was set for.
+            string line = back.Text.Split('\n').Single(l => l.StartsWith("TRIGGER")).Trim();
+            int at = times.StartsWith("DUE") ? 60 : times.Contains("New_York") ? 300 : times.Contains("Z\n") ? 0 : -60;
+            int minutes = before * 1440 + at;
+            Assert.EndsWith(minutes == 0 ? ":PT0M" : minutes > 0 ? $":-PT{minutes}M" : $":PT{-minutes}M", line.Replace("PT0S", "PT0M").Replace(":-PT0M", ":PT0M"));
+            bool allInWinter = times.Contains("COUNT=5") && before == 20;     // 20 days before 7 April
+            Assert.Equal(named && !allInWinter, back.Codes.Contains("calendar-reminder-clock"));
+        }
+    }
+
     [Fact]
     public void TheReminderOfARepeatedTaskGoesByTheClockWhenItChangesInBetween()
     {

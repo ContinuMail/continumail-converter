@@ -75,7 +75,7 @@ internal sealed partial class TaskItemReader(ItemContext context) : ItemReader(c
         Files(to, v, kept);
         Pictures(to);
         Others(to, kept);
-        Reminders(to, v, kept, start, due, series is not null, moved, apart, tick != Tick.None);
+        Reminders(to, v, kept, start, due, series, moved, apart, tick != Tick.None);
         if (!to.Lines.Exists(l => l.Text.StartsWith("URL", StringComparison.Ordinal)) && MeetingValue.LinkIn(v.Left().Select(x => x.Value).OfType<MeetingValue>().ToList()) is { } link) to.Lines.Add("URL:" + link);
         if (to.Same) kept.Take(kept.See("Repeat rule"));     // the rules of the mark say it
         to.Uid = to.Mark?.Uid ?? "";
@@ -320,8 +320,9 @@ internal sealed partial class TaskItemReader(ItemContext context) : ItemReader(c
     /// <summary>The reminder of a task is a moment. That of a repeated one comes again on each date, so there it counts from the date.</summary>
     /// <param name="moved">The task has other days than Thunderbird knew, or never was there.</param>
     /// <param name="asMarked">The reminder is that of the import, for another date.</param>
-    private static void Reminders(ExportedItem to, ItemValues v, KeptFields kept, DateTime? start, DateTime? due, bool repeats, bool moved, bool apart, bool asMarked = false)
+    private void Reminders(ExportedItem to, ItemValues v, KeptFields kept, DateTime? start, DateTime? due, MeetingSeries? series, bool moved, bool apart, bool asMarked = false)
     {
+        bool repeats = series is not null;
         bool on = v.Flag("C8503") == true, parts = !apart && (to.Mark?.Rules.Count > 0 || to.Mark?.Parts > 1);
         DateTime? at = v.Time("C8502"), signal = v.Time("C8560");
         if (v.Number("C8501", see: true) is null or 0 || !on) v.Tell("C8501");
@@ -348,6 +349,7 @@ internal sealed partial class TaskItemReader(ItemContext context) : ItemReader(c
             {
                 TimeSpan before = (start is null ? to.EndClock : to.Clock).Before(from, fire, out bool exact);
                 if (!exact) to.Losses.Count("calendar-reminder-twice");
+                else if (Shifts(start is null ? to.EndClock : to.Clock, from, before)) to.Losses.Count("calendar-reminder-clock");
                 lines.AddRange(Usual((start is null ? ";RELATED=END:" : ":") + CalendarText.Trigger(before)));
             }
             else v.Miss("C8503");
@@ -362,6 +364,16 @@ internal sealed partial class TaskItemReader(ItemContext context) : ItemReader(c
             to.Lines.Add($"{CalendarExtras.Snooze}{(repeats || parts && to.Mark!.Date is null ? $"-{(to.Start is { } s ? to.Clock.Micros(s) : to.EndClock.Micros(to.End!.Value))}" : "")}:{CalendarText.Utc(signal.Value)}");
         // An answer that is later than a reminder says that it is over, and this one is not.
         if (answered is { } last && (asImported || !on || last < (signal ?? at))) to.Lines.Add("X-MOZ-LASTACK:" + CalendarText.Utc(last));
+
+        // Outlook gives each date the reminder at the same time on the clock of this computer. Thunderbird counts back from the time of the date, which can move on that clock.
+        bool Shifts(ItemClock clock, DateTime from, TimeSpan before)
+        {
+            if (clock.Kind is not (ItemClock.Form.Utc or ItemClock.Form.Zoned)) return false;
+            ItemZone zone = clock.Zone ?? ItemZone.Fixed(TimeSpan.Zero), here = ItemZone.Here;
+            DateTime first = (start ?? due)!.Value, last = series!.LastDay ?? new DateTime(Math.Max(first.Year, Context.Now.Year) + Years, 1, 1);
+            DateTime Ring(int days) => here.Clock(zone.Utc(zone.Clock(from).AddDays(days) - before)).AddDays(-days);
+            return RecurrencePlanner.OutlookDates(series.Pattern, first, last).Except(series.Out).Union(series.Extra ?? []).Any(d => Ring((d.Date - first).Days) != Ring(0));
+        }
 
         string[] Usual(string trigger) => ["BEGIN:VALARM", "ACTION:DISPLAY", "DESCRIPTION:" + CalendarText.Text(string.IsNullOrWhiteSpace(v.Item.Subject) ? "Reminder" : v.Item.Subject, to.Losses), "TRIGGER" + trigger, "END:VALARM"];
     }
