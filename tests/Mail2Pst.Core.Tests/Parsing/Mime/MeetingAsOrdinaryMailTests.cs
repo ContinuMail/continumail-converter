@@ -164,7 +164,9 @@ public sealed class MeetingAsOrdinaryMailTests : IDisposable
         { "two methods", Part("REPLY", Whole.Replace("VERSION:2.0\n", "VERSION:2.0\nMETHOD:REPLY\n"), "invite.ics") },
         { "a second method in the event", Part("REPLY", Whole.Replace("BEGIN:VEVENT\n", "BEGIN:VEVENT\nMETHOD:CANCEL\n"), "invite.ics") },
         { "a line that is none", Part("REPLY", Whole.Replace("END:VEVENT\n", "lost words\nEND:VEVENT\n"), "invite.ics") },
-        { "no start", Part("REPLY", Whole.Replace("DTSTART:20260310T100000Z\n", ""), "invite.ics") },
+        { "an invitation without a start", Part("REQUEST", Whole.Replace("DTSTART:20260310T100000Z\n", "").Replace("METHOD:REPLY", "METHOD:REQUEST"), "invite.ics") },
+        { "another time without a start", Part("COUNTER", Whole.Replace("DTSTART:20260310T100000Z\n", "").Replace("METHOD:REPLY", "METHOD:COUNTER"), "invite.ics") },
+        { "two starts", Part("REPLY", Whole.Replace("DTSTART:20260310T100000Z\n", "DTSTART:20260310T100000Z\nDTSTART:20260311T100000Z\n"), "invite.ics") },
         { "a start that is no date", Part("REPLY", Whole.Replace("DTSTART:20260310T100000Z", "DTSTART:20261340T100000Z"), "invite.ics") },
         { "an event without its end", Part("REPLY", Whole.Replace("END:VEVENT\n", ""), "invite.ics") },
         { "a task", Part("REPLY", Whole.Replace("VEVENT", "VTODO"), "invite.ics") },
@@ -186,6 +188,17 @@ public sealed class MeetingAsOrdinaryMailTests : IDisposable
         _ = why;
         ConversionReport report = Convert(Mail(part));
         Assert.Equal((IssueOrigin.Converter, RunOutcome.Incomplete), (Origin(report), report.Outcome));
+    }
+
+    /// <summary>RFC 5546 3.2.3, 3.2.5 and 3.2.8: these may leave out the start, so nothing is missing.</summary>
+    [Theory]
+    [InlineData("REPLY")]
+    [InlineData("CANCEL")]
+    [InlineData("DECLINECOUNTER")]
+    public void A_start_that_may_be_left_out_does_not_hold_the_result_back(string method)
+    {
+        ConversionReport report = Convert(Mail(Part(method, Whole.Replace("DTSTART:20260310T100000Z\n", "").Replace("METHOD:REPLY", "METHOD:" + method), "invite.ics")));
+        Assert.Equal((IssueOrigin.Destination, RunOutcome.CompleteWithLimitations), (Origin(report), report.Outcome));
     }
 
     /// <summary>Without other letters the name of the character set makes no difference.</summary>

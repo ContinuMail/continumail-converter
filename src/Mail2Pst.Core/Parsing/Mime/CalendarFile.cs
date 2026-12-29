@@ -63,7 +63,7 @@ internal static partial class CalendarFile
             else if (i == 0) return false;
             else if (line.Name == "END")
             {
-                if (open.Pop() != value || value == "VEVENT" && (dates != 1 || ids != 1)) return false;
+                if (open.Pop() != value || value == "VEVENT" && (dates > 1 || dates == 0 && !MayLeaveOutStart(method) || ids != 1)) return false;
                 if (value == "VEVENT") events++;
             }
             else if (line.Name == "METHOD")
@@ -80,6 +80,9 @@ internal static partial class CalendarFile
         }
         return open.Count == 0 && methods == 1 && events > 0;
     }
+
+    // RFC 5546 3.2.3, 3.2.5 and 3.2.8. The UID says which meeting it is.
+    private static bool MayLeaveOutStart(string method) => method.Trim().ToUpperInvariant() is "REPLY" or "CANCEL" or "DECLINECOUNTER";
 
     private static bool IsDate(string value) =>
         DateTime.TryParseExact(value, ["yyyyMMdd", "yyyyMMdd'T'HHmmss", "yyyyMMdd'T'HHmmss'Z'"], CultureInfo.InvariantCulture, DateTimeStyles.None, out _);
