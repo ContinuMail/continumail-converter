@@ -16,6 +16,8 @@ namespace PSTFileFormat
     // Represents BTree node with PC or TCRowID records
     public class BTreeOnHeapLeaf<T> where T : BTreeOnHeapDataRecord, new()
     {
+        private static readonly int s_recordLength = new T().RecordLength;
+
         public List<T> Records = new List<T>();
 
         // These fields helps us during updates:
@@ -40,7 +42,7 @@ namespace PSTFileFormat
 
         public byte[] GetBytes()
         {
-            int recordLength = new T().RecordLength;
+            int recordLength = s_recordLength;
             int length = Records.Count * recordLength;
             byte[] buffer = new byte[length];
             int offset = 0;
@@ -51,6 +53,34 @@ namespace PSTFileFormat
             }
 
             return buffer;
+        }
+
+        // ContinuMail addition: a message has about 60 properties, and each change of one wrote all the others again. These give the same
+        // bytes as GetBytes after the change. The heap item has the other records as they are, because each change goes to it at once.
+        internal static byte[] InsertBytes(byte[] item, int index, T record)
+        {
+            int at = index * s_recordLength;
+            byte[] result = new byte[item.Length + s_recordLength];
+            Array.Copy(item, 0, result, 0, at);
+            record.WriteBytes(result, at);
+            Array.Copy(item, at, result, at + s_recordLength, item.Length - at);
+            return result;
+        }
+
+        internal static byte[] RemoveBytes(byte[] item, int index)
+        {
+            int at = index * s_recordLength;
+            byte[] result = new byte[item.Length - s_recordLength];
+            Array.Copy(item, 0, result, 0, at);
+            Array.Copy(item, at + s_recordLength, result, at, result.Length - at);
+            return result;
+        }
+
+        internal static byte[] ReplaceBytes(byte[] item, int index, T record)
+        {
+            byte[] result = (byte[])item.Clone();
+            record.WriteBytes(result, index * s_recordLength);
+            return result;
         }
 
         public int GetSortedInsertIndex(T recordToInsert)
@@ -112,8 +142,7 @@ namespace PSTFileFormat
         {
             get
             {
-                int recordLength = new T().RecordLength;
-                return HeapOnNode.MaximumAllocationLength / recordLength;
+                return HeapOnNode.MaximumAllocationLength / s_recordLength;
             }
         }
 

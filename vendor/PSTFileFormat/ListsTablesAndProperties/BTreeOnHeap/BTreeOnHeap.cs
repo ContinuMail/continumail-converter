@@ -308,7 +308,7 @@ namespace PSTFileFormat
                 int insertIndex = leaf.InsertSorted(record);
 
                 HeapID existingHeapID = leaf.HeapID;
-                leaf.HeapID = ReplaceHeapItem(leaf.HeapID, leaf.GetBytes());
+                leaf.HeapID = ReplaceHeapItem(leaf.HeapID, BTreeOnHeapLeaf<T>.InsertBytes(GetHeapItem(leaf.HeapID), insertIndex, record));
                 m_leavesCache[leaf.HeapID.Value] = leaf;
                 if (leaf.HeapID.Value != existingHeapID.Value)
                 {
@@ -500,7 +500,8 @@ namespace PSTFileFormat
                 else
                 {
                     // will always replace in place (the new leaf is smaller than the old one)
-                    ReplaceHeapItem(leaf.HeapID, leaf.GetBytes());
+                    byte[] oldBytes = GetHeapItem(leaf.HeapID);
+                    ReplaceHeapItem(leaf.HeapID, index >= 0 ? BTreeOnHeapLeaf<T>.RemoveBytes(oldBytes, index) : oldBytes);
                     m_leavesCache[leaf.HeapID.Value] = leaf;
 
                     // scanpst.exe report an error if page key does not match the first entry,
@@ -515,6 +516,20 @@ namespace PSTFileFormat
 
         public void UpdateRecord(T record)
         {
+            // ContinuMail modification: with one leaf, which is nearly always so, the record is changed in its place. Taking it out
+            // and adding it again ends with the same bytes in the same heap item.
+            BTreeOnHeapLeaf<T> leaf = FindLeaf(record.Key);
+            if (leaf != null && leaf.Index == null && leaf.Records.Count > 1)
+            {
+                int index = leaf.GetSortedInsertIndex(record);
+                if (index < leaf.Records.Count && record.CompareTo(leaf.Records[index]) == 0 &&
+                    (index == leaf.Records.Count - 1 || record.CompareTo(leaf.Records[index + 1]) < 0))
+                {
+                    leaf.Records[index] = record;
+                    ReplaceHeapItem(leaf.HeapID, BTreeOnHeapLeaf<T>.ReplaceBytes(GetHeapItem(leaf.HeapID), index, record));
+                    return;
+                }
+            }
             RemoveRecord(record.Key);
             AddRecord(record);
         }
