@@ -49,6 +49,30 @@ public class IcsCalendarReaderTests
     public void AnEventAfterACountryChangedItsClocks_HasTheRightHour(string zone, int year, int month, int day, int utc) =>
         Assert.Equal(Micros(year, month, day, utc), One($"DTSTART;TZID={zone}:{year}{month:00}{day:00}T140000\nDURATION:PT1H").EventStart);
 
+    /// <summary>Other programs write the names of Windows, often without rules. Thunderbird 162 does not know them and shows the hour as one of this computer.</summary>
+    [Theory]
+    [InlineData("Romance Standard Time", 8, "Europe/Paris", "calendar-zone-of-windows")]
+    [InlineData("Eastern Standard Time", 14, "America/New_York", "calendar-zone-of-windows")]
+    [InlineData("Tokyo Standard Time", 0, "Asia/Tokyo", "calendar-zone-of-windows")]
+    [InlineData("Customized Time Zone", 9, "floating", "calendar-zone-unknown")]
+    public void A_zone_can_have_its_name_of_Windows(string name, int utc, string zone, string code)
+    {
+        CalendarReadResult read = Read(Head + $"BEGIN:VEVENT\r\nUID:a\r\nDTSTART;TZID={name}:20270310T090000\r\nDURATION:PT1H\r\nEND:VEVENT\r\n" + Tail);
+        RawEvent row = read.Calendars.Single().EventGroups.Single().Master!;
+        Assert.Equal((Micros(2027, 3, 10, utc), zone, Micros(2027, 3, 10, utc + 1)), (row.EventStart!.Value, row.EventStartTz, row.EventEnd!.Value));
+        Assert.Contains(code, read.Warnings.Classified().Select(w => w.Code));
+    }
+
+    /// <summary>With its rules in the file Thunderbird shows the right time too, so there is nothing to say.</summary>
+    [Fact]
+    public void A_name_of_Windows_with_its_rules_needs_no_note()
+    {
+        const string Rules = "BEGIN:VTIMEZONE\r\nTZID:Romance Standard Time\r\nBEGIN:STANDARD\r\nDTSTART:16010101T000000\r\nTZOFFSETFROM:+0100\r\nTZOFFSETTO:+0100\r\nEND:STANDARD\r\nEND:VTIMEZONE\r\n";
+        CalendarReadResult read = Read(Head + Rules + "BEGIN:VEVENT\r\nUID:a\r\nDTSTART;TZID=Romance Standard Time:20270310T090000\r\nEND:VEVENT\r\n" + Tail);
+        Assert.Equal(Micros(2027, 3, 10, 8), read.Calendars.Single().EventGroups.Single().Master!.EventStart);
+        Assert.Empty(read.Warnings);
+    }
+
     [Theory]
     [InlineData("DTSTART:20270310T090000Z\nDTEND:20270310T100000Z", 9, "UTC", 10)]
     [InlineData("DTSTART;TZID=Europe/Oslo:20270310T090000\nDTEND;TZID=Europe/Oslo:20270310T100000", 8, "Europe/Oslo", 9)]

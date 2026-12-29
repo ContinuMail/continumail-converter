@@ -7,7 +7,9 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Text;
+using Mail2Pst.Core.Reporting;
 using NodaTime;
+using NodaTime.TimeZones;
 using NodaTime.TimeZones;
 
 namespace Mail2Pst.Core.Calendar;
@@ -210,6 +212,12 @@ public sealed class IcsCalendarReader : ICalendarReader
         string said = name == "Z" ? "UTC" : name;
         // Then the rules in the file count.
         if (zone is null && zones.TryGetValue(line["TZID"]!, out string? rules) && TimeZoneResolver.Resolve(rules) is { Zone: { } own }) (zone, said) = (BclDateTimeZone.FromTimeZoneInfo(own), rules);
+        // Thunderbird does not know the names of Windows and takes the zone of the computer. The file says which one it is.
+        if (zone is null && TzdbDateTimeZoneSource.Default.WindowsMapping.PrimaryMapping.TryGetValue(name, out string? place))
+        {
+            (zone, said) = (DateTimeZoneProviders.Tzdb[place], place);
+            warnings.Warn("calendar-zone-of-windows", "the calendar file has the name that Windows gives a time zone. Outlook gets the right time, and Thunderbird may show another one", IssueOrigin.Notice);
+        }
         if (zone is null)
         {
             warnings.Warn("calendar-zone-unknown", "the calendar file has a time in a time zone that nobody knows, so it is the time on the clock of this computer");
