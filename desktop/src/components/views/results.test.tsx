@@ -149,7 +149,8 @@ describe("result screens", () => {
   it("names the folders after a cancel or an error", () => {
     const state = { ...initialConvertState, ...base, errorMessage: "boom" };
     for (const View of [CancelledView, ErrorView]) {
-      const page = html(<View state={state} onConvertAnother={none} />);
+      const page = html(<View state={state} onTryAgain={none} onConvertAnother={none} />);
+      expect(page).toContain("Try again");
       expect(page).toContain(partial);
       expect(page).toContain("Old.partial-1");
     }

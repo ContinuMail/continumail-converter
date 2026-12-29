@@ -7,7 +7,7 @@ import { openFolder } from "@/lib/engine";
 import { FolderList, Leftovers } from "@/components/OutcomeNotes";
 import type { ConvertState } from "@/lib/useConvert";
 
-export function ErrorView({ state, onConvertAnother }: { state: ConvertState; onConvertAnother: () => void }) {
+export function ErrorView({ state, onTryAgain, onConvertAnother }: { state: ConvertState; onTryAgain: () => void; onConvertAnother: () => void }) {
   return (
     <div className="flex flex-1 flex-col">
       <div className="flex items-center gap-3.5">
@@ -29,6 +29,7 @@ export function ErrorView({ state, onConvertAnother }: { state: ConvertState; on
             <FolderOpen /> Open folder
           </Button>
         )}
+        <Button variant="outline" onClick={onTryAgain}>Try again</Button>
         <Button variant="outline" onClick={onConvertAnother}>
           Convert another
         </Button>

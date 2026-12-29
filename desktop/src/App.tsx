@@ -75,8 +75,8 @@ function ForwardView({ reverse, cleanCopy }: { reverse: () => void; cleanCopy: (
             onConvertAnother={onConvertAnother}
           />
         )}
-        {conv.phase === "error" && <ErrorView state={conv} onConvertAnother={onConvertAnother} />}
-        {conv.phase === "cancelled" && <CancelledView state={conv} onConvertAnother={onConvertAnother} />}
+        {conv.phase === "error" && <ErrorView state={conv} onTryAgain={reset} onConvertAnother={onConvertAnother} />}
+        {conv.phase === "cancelled" && <CancelledView state={conv} onTryAgain={reset} onConvertAnother={onConvertAnother} />}
       </Shell>
     );
   }
