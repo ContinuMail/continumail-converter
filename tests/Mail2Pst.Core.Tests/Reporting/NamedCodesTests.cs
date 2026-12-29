@@ -86,13 +86,35 @@ public sealed class NamedCodesTests : IDisposable
         return new ConversionRunner().Run(new ConversionConfig { Outputs = { output(path) } }, Path.Combine(_dir, "pst"));
     }
 
-    [Fact]
-    public void An_empty_contact_is_named()
+    /// <summary>A card in which nobody ever wrote anything costs nothing. One with a value that we cannot place, or that we cannot read, does.</summary>
+    [Theory]
+    [InlineData("('b','PopularityIndex','0')", true)]
+    [InlineData("('b','_vCard','BEGIN:VCARD' || char(10) || 'VERSION:4.0' || char(10) || 'UID:b' || char(10) || 'END:VCARD')", true)]
+    [InlineData("('b','_vCard','BEGIN:VCARD' || char(10) || 'VERSION:4.0' || char(10) || 'N:;;;;' || char(10) || 'FN:' || char(10) || 'EMAIL:' || char(10) || 'END:VCARD')", true)]
+    [InlineData("('b','_vCard','')", true)]
+    [InlineData("('b','_vCard','not a card, but words')", false)]
+    [InlineData("('b','_vCard','BEGIN:VCARD')", false)]
+    [InlineData("('b','_vCard','BEGIN:VCARD' || char(10) || 'VERSION:4.0' || char(10) || 'FN:')", false)]        // cut off
+    [InlineData("('b','_vCard','BEGIN:VCARD' || char(10) || 'TEL;TYPE=secret-12345:' || char(10) || 'END:VCARD')", false)]
+    [InlineData("(NULL,'DisplayName','Bo')", false)]
+    public void An_empty_contact_is_named(string rows, bool empty)
     {
-        ConversionReport report = Store("abook.sqlite", "CREATE TABLE properties(card TEXT,name TEXT,value TEXT); INSERT INTO properties VALUES('a','DisplayName','Anna'),('b','PopularityIndex','0');",
+        ConversionReport report = Store("abook.sqlite", "CREATE TABLE properties(card TEXT,name TEXT,value TEXT); INSERT INTO properties VALUES('a','DisplayName','Anna')," + rows,
+            path => new() { Name = "A", Contacts = [new() { Path = path, Format = "thunderbird-sqlite" }] });
+        if (empty) Assert.Equal(1, report.ContactsConverted);
+        Assert.Equal(empty ? (RunOutcome.CompleteWithLimitations, true) : (RunOutcome.Incomplete, false), (report.Outcome, Codes(report).Contains("contact-empty")));
+    }
+
+    /// <summary>The index of the address book has the name that the card does not have.</summary>
+    [Theory]
+    [InlineData("TEL;TYPE=cell:99")]
+    [InlineData("VERSION:4.0")]
+    public void A_card_without_a_name_gets_the_one_of_the_index(string line)
+    {
+        ConversionReport report = Store("abook.sqlite", $"CREATE TABLE properties(card TEXT,name TEXT,value TEXT); INSERT INTO properties VALUES('b','DisplayName','Bo'),('b','_vCard','BEGIN:VCARD' || char(10) || '{line}' || char(10) || 'END:VCARD')",
             path => new() { Name = "A", Contacts = [new() { Path = path, Format = "thunderbird-sqlite" }] });
         Assert.Equal(1, report.ContactsConverted);
-        Assert.Contains("contact-read-failed", Codes(report));
+        Assert.Equal((RunOutcome.CompleteWithLimitations, true), (report.Outcome, Codes(report).Contains("vcard-identity-fallback")));
     }
 
     private const string Tables = """
@@ -125,6 +147,20 @@ public sealed class NamedCodesTests : IDisposable
             + (line is null ? "" : $"INSERT INTO {(line[0] == 'B' ? "cal_alarms" : "cal_recurrence")} (item_id,cal_id,icalString) VALUES ('e','c','{line}');"),
             path => new() { Name = "A", Calendars = [new() { StorePath = path, CalId = "c", IncludeAppointments = !task, IncludeTasks = task, AppointmentFolderPath = ["Calendar"], TaskFolderPath = ["Tasks"] }] }));
         Assert.True(codes.Contains(code), string.Join(" ", codes));
+    }
+
+    /// <summary>A damaged card can have lost its name, and then the index does not say what else is gone.</summary>
+    [Theory]
+    [InlineData("'BEGIN:VCARD' || char(10) || 'VERSION:4.0' || char(10) || 'FN:'")]
+    [InlineData("'BEGIN:VCARD' || char(10) || 'TEL;TYPE=cell:99'")]
+    [InlineData("'BEGIN:VCARD' || char(10) || 'words' || char(10) || 'END:VCARD'")]
+    [InlineData("'BEGIN:VCARD' || char(10) || 'NOTE:a' || char(1) || 'b' || char(10) || 'END:VCARD'")]
+    public void A_damaged_card_with_the_name_of_the_index_is_held_back(string card)
+    {
+        ConversionReport report = Store("abook.sqlite", $"CREATE TABLE properties(card TEXT,name TEXT,value TEXT); INSERT INTO properties VALUES('b','DisplayName','Bo'),('b','_vCard',{card})",
+            path => new() { Name = "A", Contacts = [new() { Path = path, Format = "thunderbird-sqlite" }] });
+        Assert.Equal(1, report.ContactsConverted);
+        Assert.Equal(RunOutcome.Incomplete, report.Outcome);
     }
 
     // ---- Mail back to Thunderbird ----

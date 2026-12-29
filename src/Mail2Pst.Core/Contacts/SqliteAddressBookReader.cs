@@ -9,11 +9,12 @@ using Mail2Pst.Core.Models;
 using Mail2Pst.Core.Reverse.Items;
 using Mail2Pst.Core.Storage;
 using Mail2Pst.Core.Writing;
+using System.Text.RegularExpressions;
 using Microsoft.Data.Sqlite;
 
 namespace Mail2Pst.Core.Contacts;
 
-public class SqliteAddressBookReader : IAddressBookReader
+public partial class SqliteAddressBookReader : IAddressBookReader
 {
     private readonly ContactPropertyMapper _eav = new();
     private readonly VCardContactMapper _vcard = new();
@@ -67,7 +68,7 @@ public class SqliteAddressBookReader : IAddressBookReader
                     NoteLines.Taken? taken = null;
                     string owner = KeptValues.OwnerOf(mark, card);
                     ContactRecord? rec = null;
-                    bool fromCard = true;
+                    bool fromCard = true, blank = false;       // the card says nothing at all
                     var kept = new List<string>();
                     (string Name, string Address) says = (dict.GetValueOrDefault("DisplayName") ?? "", dict.GetValueOrDefault("PrimaryEmail") ?? "");
                     if (large.TryGetValue(card, out long row)) dict = new(dict, StringComparer.Ordinal) { ["_vCard"] = Whole(snap.Connection, row) };
@@ -91,21 +92,26 @@ public class SqliteAddressBookReader : IAddressBookReader
                     }
                     if (rec is null || IsEmpty(rec) && kept.Count == 0)
                     {
-                        if (rec is not null) warnings.Warn("vcard-identity-fallback", $"[{book.DisplayName}#{card}] the vCard is empty, so the index of the address book is used");
+                        blank = IsBlank(raw);
+                        if (rec is not null) warnings.Warn("vcard-identity-fallback", $"[{book.DisplayName}#{card}] the vCard is empty, so the index of the address book is used", blank ? Reporting.IssueOrigin.Destination : null);
                         rec = _eav.Map(dict, card, warnings, folder);
                         fromCard = false;
                     }
                     else if (raw is not null && rec.DisplayName is null && rec.GivenName is null && rec.Surname is null && rec.Emails.Count == 0
                         && _eav.Map(dict, card, new ForwardWarnings(), folder) is { } index && (index.DisplayName is not null || index.GivenName is not null || index.Surname is not null || index.Emails.Count > 0))
                     {
-                        warnings.Warn("vcard-identity-fallback", $"[{book.DisplayName}#{card}] the vCard has no name and no address, so those of the index are used");
+                        warnings.Warn("vcard-identity-fallback", $"[{book.DisplayName}#{card}] the vCard has no name and no address, so those of the index are used", IsWhole(raw) ? Reporting.IssueOrigin.Destination : null);
                         (rec.DisplayName, rec.GivenName, rec.Surname) = (index.DisplayName, index.GivenName, index.Surname);
                         rec.Emails.AddRange(index.Emails);
                     }
                     rec.NoteLines = taken is null ? [] : taken.Whole ? taken.Lines : null;
                     List<string> expected = kept.Count > 0 ? ItemReadback.Expected(rec) : [];
                     KeptValues.Found own = KeptValues.Take(owner, kept, expected, replaced: taken?.Gone);
-                    if (IsEmpty(rec) && own.Values.Count == 0 && own.Files.Count == 0) { results.Add(ContactReadResult.Failed($"{book.DisplayName}#{card}", "the card is empty")); continue; }
+                    if (IsEmpty(rec) && own.Values.Count == 0 && own.Files.Count == 0)
+                    {
+                        results.Add(blank && ItemInventory.Missing(null, dict, rec).Count == 0 ? ContactReadResult.Blank($"{book.DisplayName}#{card}", "the card is empty") : ContactReadResult.Failed($"{book.DisplayName}#{card}", "the card is empty"));
+                        continue;
+                    }
                     if (ItemInventory.Missing(fromCard ? raw : null, dict, rec) is { Count: > 0 } missing) warnings.Warn(ItemInventory.Code, ItemInventory.Message(missing));
                     rec.Uid = card;
                     int fields = rec.UserFields.Count;
@@ -210,6 +216,22 @@ public class SqliteAddressBookReader : IAddressBookReader
                 if (!list.Group.Members.Exists(m => m.Uid == link[KeptValues.Link.Length..])) list.Warnings.Warn("group-link-removed", "the card that stood for a mailing list in another one was deleted in Thunderbird or taken out of the outer list, so the group no longer has the inner one in it", Reporting.IssueOrigin.Notice);
         }
     }
+
+    // A card that is damaged is cut off, or has a line that is no field, or a character that no text has.
+    private static bool IsWhole(string card)
+    {
+        string[] lines = card.Trim().Split('\n').Select(l => l.TrimEnd('\r')).ToArray();
+        return lines[0].Trim().Equals("BEGIN:VCARD", StringComparison.OrdinalIgnoreCase) && lines[^1].Trim().Equals("END:VCARD", StringComparison.OrdinalIgnoreCase)
+            && lines.All(l => !l.Any(c => char.IsControl(c) && c != '\t') && (l.Length == 0 || l[0] is ' ' or '\t' || Field().IsMatch(l)));
+    }
+    [GeneratedRegex("^[A-Za-z0-9._-]+(?:;[^:]*)?:", RegexOptions.CultureInvariant)]
+    private static partial Regex Field();
+
+    // Nobody wrote anything in the card: it has only what every card has, and fields without a value.
+    private static bool IsBlank(string? card) => string.IsNullOrWhiteSpace(card) || IsWhole(card) &&
+        card.Split('\n').All(line => line.Trim().Length == 0 || BlankLine().IsMatch(line.TrimEnd('\r')));
+    [GeneratedRegex(@"^(?:(?:BEGIN|END|VERSION|UID|PRODID|REV)[;:].*|(?!X-CONTINUMAIL)[A-Za-z0-9.-]+(?:;(?:TYPE=(?:HOME|WORK|CELL|FAX|PAGER|VOICE|INTERNET|PREF)|PREF=\d+|VALUE=[A-Z-]+))*:[;,\s]*)$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex BlankLine();
 
     private static bool IsEmpty(ContactRecord c) =>
         new[] { c.DisplayName, c.NamePrefix, c.GivenName, c.MiddleName, c.Surname, c.NameSuffix, c.Nickname, c.CompanyName, c.JobTitle, c.Department, c.Profession, c.BusinessPhone, c.HomePhone,

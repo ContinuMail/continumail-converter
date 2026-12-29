@@ -226,6 +226,8 @@ public class ConversionRunner
                         {
                             if (r.BookFailed)
                                 report.RecordSourceSkipped(book.Path, $"Address book skipped [{book.DisplayName}]: {r.Error}", "address-book-read-failed");
+                            else if (r.IsBlank)
+                                report.RecordContactSkipped(r.Source, r.Error!, "contact-empty", IssueOrigin.Destination);
                             else
                                 report.RecordContactSkipped(r.Source, r.Error!, "contact-read-failed");
                         }

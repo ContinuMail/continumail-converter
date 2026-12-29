@@ -238,6 +238,7 @@ const ISSUES: Record<string, string> = {
   "task-picture-not-shown": "Outlook does not show a picture in the text of a task. The file is with the task",
   "contact-photo-not-shown": "Photo of a contact is in a format that Outlook does not show. It was kept",
   "contact-photo-unknown": "Photo of a contact is in a format that Thunderbird may not show. It was kept",
+  "contact-empty": "Empty contact was left out. It has no name, no address and no other value",
   "contact-read-failed": "Contact could not be read",
   "contact-unreadable": "Contact could not be read",
   "contact-values-not-used": "Values of Outlook beside a contact or a group belong to another one or are damaged, so they were not used",

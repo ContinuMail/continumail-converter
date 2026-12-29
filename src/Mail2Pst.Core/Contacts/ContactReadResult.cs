@@ -15,6 +15,9 @@ public class ContactReadResult
     public string Source { get; private init; } = string.Empty;
     public List<string> Warnings { get; private init; } = new();
     internal bool BookFailed { get; private init; }
+    /// <summary>Nobody ever wrote anything in it, so nothing is lost without it.</summary>
+    internal bool IsBlank { get; private init; }
+    internal static ContactReadResult Blank(string source, string error) => new() { Source = source, Error = error, IsBlank = true };
     internal static ContactReadResult FailedBook(string source, string error) =>
         new() { Source = source, Error = error, BookFailed = true };
 
