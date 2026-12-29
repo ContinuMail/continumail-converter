@@ -114,6 +114,14 @@ describe("result screens", () => {
     expect(held).not.toContain("Keep partial conversion");
   });
 
+  it("lets the user keep a result in which one small detail is missing", () => {
+    const small = { unavailable: null, conversionErrors: 1, issues: [{ code: "original-not-kept", origin: "converter", count: 1 }] };
+    const page = partly(small);
+    for (const text of ["Conversion partially completed", "Mail whose original bytes could not be kept", "Keep partial conversion"]) expect(page).toContain(text);
+    expect(page).not.toContain("could not be converted correctly");
+    expect(partly({ ...small, acceptable: [] })).not.toContain("Keep partial conversion");
+  });
+
   it("names a result that cannot be kept beside one that can", () => {
     const page = partly({ partials: [partial, "D:\\out\\Bad.partial-1"], conversionErrors: 2 });
     expect(page).toMatch(/2<\/dt><dd[^>]*>conversion errors/);

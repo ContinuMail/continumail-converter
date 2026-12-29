@@ -36,8 +36,8 @@ export function IncompleteView({
   const held = result.partials.filter((p) => !canKeep.includes(p));
   const missing = isMailMissing(result);
   const notes = notesLeftOut(result);
-  // Only mail that is not on this computer, or notes of Outlook, are missing in an output, so the user can keep it.
-  const partly = !damaged && (missing || notes > 0) && (accepted || canKeep.length > 0);
+  // The engine offers it only when the rest of the output is right.
+  const partly = !damaged && (accepted || canKeep.length > 0);
   const lost = result.unavailable?.lostLocally ?? 0;
   const asks = lost > 0 && canKeep.length > 0 && !left;
   const reveal = (path: string) => void openFolder(path).catch((e) => setError(String(e)));

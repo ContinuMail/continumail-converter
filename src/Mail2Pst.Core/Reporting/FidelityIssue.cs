@@ -11,7 +11,7 @@ namespace Mail2Pst.Core.Reporting;
 /// <see cref="Unsupported"/>: the other program has no place at all for such an item, so it was left out.</summary>
 public enum IssueOrigin { Converter, Source, Destination, Notice, Unavailable, Unsupported }
 /// <summary>From best to worst. <see cref="SourceIncomplete"/> is an incomplete result in which only mail is missing that is not on this
-/// computer, or that is damaged, or items that the other program has no place for. The user may keep it.</summary>
+/// computer, or that is damaged, items that the other program has no place for, or one small detail of an item. The user may keep it.</summary>
 public enum RunOutcome { Complete, CompleteWithLimitations, SourceDamaged, SourceIncomplete, Incomplete }
 
 public sealed record FidelityIssue(string Code, IssueOrigin Origin, string ItemReference, string Message)
@@ -79,6 +79,9 @@ public abstract class FidelityReport
         }
     }
 
+    /// <summary>The item is there and right but for this one detail, which the report names. The run is not complete, but the user may keep it.</summary>
+    private static bool IsSmall(string code) => code is "original-not-kept" or "calendar-reminder-clock" or "calendar-reminder-twice";
+
     public void RecordIssue(FidelityIssue issue) => RecordIssue(issue, "");
 
     protected internal void RecordIssue(FidelityIssue issue, string source)
@@ -89,6 +92,7 @@ public abstract class FidelityReport
             IssueOrigin.Destination => RunOutcome.CompleteWithLimitations,
             IssueOrigin.Source => RunOutcome.SourceDamaged,
             IssueOrigin.Unavailable or IssueOrigin.Unsupported => RunOutcome.SourceIncomplete,
+            IssueOrigin.Converter when IsSmall(issue.Code) => RunOutcome.SourceIncomplete,
             _ => RunOutcome.Incomplete
         };
         lock (ReportLock)
