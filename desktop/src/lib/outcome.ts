@@ -374,6 +374,8 @@ const ISSUES: Record<string, string> = {
   "part-added": "Converted mail has a part that is not in the source",
   "part-fields-omitted": "Details of a file or text in a mail, such as its description or date, were not converted",
   "part-omitted": "Part of a mail was not converted",
+  "person-name-cut": "The end of a very long name of a person is missing",
+  "person-name-shortened": "Name of a person has more than 4,088 characters, and Outlook crashes at those. It shows the start, and the internet headers have all of it",
   "possible-copy-elsewhere": "Mail that is missing in a folder may be in another folder of the account. Nothing proves that it is the same mail, so it counts as missing",
   "profile-account-not-on-this-computer": "Thunderbird has an account whose mail was not found on this computer. If it is on a drive or network that is not connected, connect it and convert again",
   "profile-addressbook-file-missing": "Thunderbird lists an address book whose file is not in the profile, so its contacts are missing",

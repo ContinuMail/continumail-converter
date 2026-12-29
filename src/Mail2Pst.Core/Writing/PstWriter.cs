@@ -191,6 +191,11 @@ public partial class PstWriter
             var (subject, _) = Titles(message);
             if (subject.Length > ShownSubjectLength)
                 report.RecordWarning(message.Source, "Outlook shows only the start of this long subject. All of it is stored.", "subject-shown-shortened", IssueOrigin.Destination);
+            if (LongName.Shorten(message) is { } whole)
+            {
+                if (whole) report.RecordWarning(message.Source, "The name of a person has more than 4,088 characters, at which Outlook crashes. The PST has its start, and the internet headers have all of it.", LongName.Code, IssueOrigin.Destination);
+                else report.RecordWarning(message.Source, "The name of a person has more than 4,088 characters, at which Outlook crashes. The end of it is not in the PST.", "person-name-cut");
+            }
             if (ReplyRecipientEntries.Of(message).Shortened)
             {
                 if (ReplyRecipientEntries.AreInHeaders(message)) report.RecordWarning(message.Source, "This mail names more people to answer than Outlook can open. A reply in Outlook goes to the first of them. The internet headers have them all.", "reply-addresses-shortened", IssueOrigin.Destination);

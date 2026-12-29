@@ -191,6 +191,7 @@ internal sealed partial class MailComparison
         string? authorName = Text(0x0042), senderName = Text(0x0C1A);
         string? author = AddressOf(Text(0x0065), Text(0x0064), Text(0x5D02)) ?? InDirectory(Text(0x0065), () => Bytes(0x0041), () => Bytes(0x003B));
         string? sender = AddressOf(Text(0x0C1F), Text(0x0C1E), Text(0x5D01)) ?? InDirectory(Text(0x0C1F), () => Bytes(0x0C19), () => Bytes(0x0C1D));
+        authorName = Writing.LongName.Whole(authorName, author, () => _block); senderName = Writing.LongName.Whole(senderName, sender, () => _block);
         bool nobody = string.IsNullOrWhiteSpace(authorName) && string.IsNullOrWhiteSpace(Text(0x0065));
 
         // Somebody whom the PST names has no other address than the one in the PST.
@@ -255,7 +256,7 @@ internal sealed partial class MailComparison
                 int kind = table.ContainsPropertyColumn(PropertyID.PidTagRecipientType, PropertyTypeName.PtypInteger32) ? (table.GetInt32Property(row, PropertyID.PidTagRecipientType) & 0x6FFFFFFF) ?? -1 : -1;
                 if (_delivery) { Told(table, row, Column, who, name, kind); if (kind is >= 0 and < 4) return null; }
                 if (who is not null) _before[$"{kind} {who}"] = _meeting && table.ContainsPropertyColumn((PropertyID)0x5FFF, PropertyTypeName.PtypInteger32) ? table.GetInt32Property(row, (PropertyID)0x5FFF) : null;
-                return Tuple.Create(kind, who is null ? null : new Person(who, name ?? ""));
+                return Tuple.Create(kind, who is null ? null : new Person(who, Writing.LongName.Whole(name, who, () => _block) ?? ""));
             }) is { } found) { rows.Add((found.Item1, found.Item2)); callers.Add(_meeting && IsOrganiser(i)); }
         }
         // Outlook also lists who called the meeting. That says nothing about where the mail went: the stored fields do.

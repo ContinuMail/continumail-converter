@@ -84,6 +84,7 @@ public static partial class PstMailReader
                     others.Add((new PstRecipient(address ?? string.Empty, name, default) { Gap = gap }, raw));
                     continue;
                 }
+                name = Writing.LongName.Whole(name, address, Headers);
                 recipients.Add(rows[i] = new PstRecipient(address ?? string.Empty, name, kind.Value) { Gap = gap, IsOrganizer = table.ContainsPropertyColumn((PropertyID)0x5FFD, PropertyTypeName.PtypInteger32) && ((table.GetInt32Property(i, (PropertyID)0x5FFD) ?? 0) & 2) != 0,
                     Answered = table.ContainsPropertyColumn((PropertyID)0x5FFF, PropertyTypeName.PtypInteger32) ? table.GetInt32Property(i, (PropertyID)0x5FFF) ?? 0 : 0 });
             }
@@ -207,6 +208,9 @@ public static partial class PstMailReader
             sender = Directory(stored, 0x0C19, 0x0C1D, out senderGap, 0x0C1F, 0x5D01) ?? WithType(stored, Text(PropertyID.PidTagSenderAddressType, "sender"));
         }
         string? senderName = Text(PropertyID.PidTagSenderName, "sender name");
+        senderName = Writing.LongName.Whole(senderName, sender, Headers);
+        fromName = Writing.LongName.Whole(fromName, from, Headers);
+        string? Headers() => Optional(() => note.PC.GetStringProperty(PropertyID.PidTagTransportMessageHeaders), $"the header fields of {message}", null);
         // A delegate is not necessarily the author. Use Sender only as a last
         // resort when neither represented identity nor transport From is present.
         bool noAuthor = string.IsNullOrWhiteSpace(from) && string.IsNullOrWhiteSpace(fromName);
