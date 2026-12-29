@@ -225,7 +225,7 @@ internal class VCardContactMapper
         string type = line.Types.FirstOrDefault(t => t != "pref") ?? line.Values("MEDIATYPE").FirstOrDefault() ?? "jpeg";
         if (text.StartsWith("data:", StringComparison.OrdinalIgnoreCase)) IcalDataUri.TryDecode(VCardText.Unescape(text), out type, out bytes);
         else if (line.Values("ENCODING").Any(e => e.ToUpperInvariant() is "B" or "BASE64"))
-            try { bytes = Convert.FromBase64String(Regex.Replace(text, @"\s", "")); } catch (FormatException) { }
+            bytes = IcalDataUri.Base64(text);
         else
         {
             parts.Extra("Photo", line.Text);
@@ -248,7 +248,7 @@ internal class VCardContactMapper
         byte[]? bytes = null;
         if (text.StartsWith("data:", StringComparison.OrdinalIgnoreCase)) IcalDataUri.TryDecode(text, out _, out bytes);
         else if (line.Values("ENCODING").Any(e => e.ToUpperInvariant() is "B" or "BASE64"))
-            try { bytes = Convert.FromBase64String(Regex.Replace(text, @"\s", "")); } catch (FormatException) { }
+            bytes = IcalDataUri.Base64(text);
         if (bytes is not [0x30, ..]) return null;
         try
         {

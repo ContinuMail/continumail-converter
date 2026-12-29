@@ -333,10 +333,11 @@ internal static partial class ItemInventory
         if (!uri.StartsWith("data:", NoCase) || comma < 0) return null;
         string text = uri[(comma + 1)..];
         if (!uri[..comma].EndsWith(";base64", NoCase)) return WebUtility.UrlDecodeToBytes(Encoding.UTF8.GetBytes(text.Replace("+", "%2B")), 0, Encoding.UTF8.GetByteCount(text.Replace("+", "%2B")));
-        return Bytes(text);
+        return Bytes(WebUtility.UrlDecode(text.Replace("+", "%2B")));
     }
 
-    private static byte[]? Bytes(string base64) { try { return Convert.FromBase64String(base64); } catch (FormatException) { return null; } }
+    // The = at the end can be missing.
+    private static byte[]? Bytes(string base64) { try { return Convert.FromBase64String(base64 + (base64.TrimEnd('=').Length == base64.Length ? new string('=', (4 - Regex.Replace(base64, @"\s", "").Length % 4) % 4) : "")); } catch (FormatException) { return null; } }
 
     private static void File(Item i, string text, IReadOnlySet<string> said)
     {

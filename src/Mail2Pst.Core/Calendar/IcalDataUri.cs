@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #nullable enable
 using System;
+using System.Linq;
 using System.Text;
 
 namespace Mail2Pst.Core.Calendar;
@@ -53,28 +54,35 @@ internal static class IcalDataUri
             // charset= is recognised but not used — callers decode bytes themselves.
         }
 
-        if (isBase64)
-        {
-            try
-            {
-                bytes = Convert.FromBase64String(payload);
-                return true;
-            }
-            catch (FormatException)
-            {
-                return false;
-            }
-        }
+        // A sign can be written as %3D, also in base64.
+        byte[] plain = Percent(payload);
+        if (!isBase64) { bytes = plain; return true; }
+        if (Base64(Encoding.Latin1.GetString(plain)) is not { } decoded) return false;
+        bytes = decoded;
+        return true;
+    }
 
-        // Percent-encoded payload (default for text/* without ;base64).
-        try
-        {
-            bytes = Encoding.UTF8.GetBytes(Uri.UnescapeDataString(payload));
-            return true;
-        }
-        catch (UriFormatException)
-        {
-            return false;
-        }
+    /// <summary>Base64 as Thunderbird takes it: with white space, and with or without the = at the end. Null when a part is missing or wrong.</summary>
+    internal static byte[]? Base64(string text)
+    {
+        string letters = string.Concat(text.Where(c => c is not (' ' or '\t' or '\r' or '\n' or '\f')));
+        if (letters.Length % 4 is 2 or 3 && !letters.EndsWith('=')) letters += new string('=', 4 - letters.Length % 4);
+        try { return Convert.FromBase64String(letters); }
+        catch (FormatException) { return null; }
+    }
+
+    // The bytes, which need not be a text. A % that no number follows stays.
+    private static byte[] Percent(string text)
+    {
+        byte[] all = Encoding.UTF8.GetBytes(text);
+        int length = 0;
+        for (int i = 0; i < all.Length; i++)
+            if (all[i] == '%' && i + 2 < all.Length && char.IsAsciiHexDigit((char)all[i + 1]) && char.IsAsciiHexDigit((char)all[i + 2]))
+            {
+                all[length++] = (byte)(Convert.ToInt32(((char)all[i + 1]).ToString(), 16) * 16 + Convert.ToInt32(((char)all[i + 2]).ToString(), 16));
+                i += 2;
+            }
+            else all[length++] = all[i];
+        return all[..length];
     }
 }

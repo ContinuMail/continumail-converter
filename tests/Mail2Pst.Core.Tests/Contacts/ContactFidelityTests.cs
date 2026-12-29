@@ -184,6 +184,33 @@ public class ContactFidelityTests
         Assert.Equal(new[] { "Note details=NOTE;X-A=\"q;:\":text" }, Fields(c));
     }
 
+    /// <summary>Other programs leave out the = at the end or write signs as %3D. Thunderbird shows these photos.</summary>
+    [Theory]
+    [InlineData("PHOTO:data:image/png;base64,iVBORw0KGgo")]
+    [InlineData("PHOTO:data:image/png;base64,iVBORw0KGgo%3D")]
+    [InlineData("PHOTO:data:image/png;base64,iVBORw0K%0AGgo%3d")]
+    [InlineData("PHOTO:data:image/png;base64,iVBO Rw0K Ggo=")]
+    [InlineData("PHOTO:data:image/png,%89PNG%0D%0A%1A%0A")]
+    [InlineData("PHOTO;ENCODING=b;TYPE=PNG:iVBORw0KGgo")]
+    public void A_photo_can_be_written_in_other_forms(string line)
+    {
+        var (c, codes) = Map(line);
+        Assert.Equal([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A], c.Photo!.Bytes);
+        Assert.Empty(codes);
+    }
+
+    [Theory]
+    [InlineData("PHOTO:data:image/png;base64,iVBOR")]       // a letter too many: something is missing
+    [InlineData("PHOTO:data:image/png;base64,iV*ORw0KGgo=")]
+    [InlineData("PHOTO:data:image/png;base64,iVBORw0=GgoA")]
+    [InlineData("PHOTO:data:image/png;base64,")]
+    public void A_damaged_photo_is_reported(string line)
+    {
+        var (c, codes) = Map(line);
+        Assert.Null(c.Photo);
+        Assert.Contains("contact-photo-encoding", codes);
+    }
+
     [Theory]
     [InlineData("iVBORw0KGgo=", false)] [InlineData("/9j/4A==", false)] [InlineData("R0lGODlh", false)] [InlineData("Qk0=", false)] [InlineData("UklGRgAAAABXRUJQ", true)]
     public void A_photo_that_Outlook_cannot_show_is_kept_and_reported(string data, bool reported)

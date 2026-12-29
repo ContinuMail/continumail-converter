@@ -261,10 +261,8 @@ public static class ICalTextParser
         string? fileName = line["FILENAME"] ?? line["X-FILENAME"], formatType = line["FMTTYPE"];
         string value = line.Value.Trim();
         if ("BASE64".Equals(line["ENCODING"], StringComparison.OrdinalIgnoreCase) || "BINARY".Equals(line["VALUE"], StringComparison.OrdinalIgnoreCase))
-        {
-            try { return ParseResult<ParsedAttachment>.Ok(new ParsedAttachment(null, Convert.FromBase64String(value), fileName, formatType) { Picture = PictureLink.Read(line[PictureLink.Parameter]) }); }
-            catch (FormatException) { return ParseResult<ParsedAttachment>.Fail("ATTACH: the data cannot be decoded."); }
-        }
+            return IcalDataUri.Base64(value) is { } data ? ParseResult<ParsedAttachment>.Ok(new ParsedAttachment(null, data, fileName, formatType) { Picture = PictureLink.Read(line[PictureLink.Parameter]) })
+                : ParseResult<ParsedAttachment>.Fail("ATTACH: the data cannot be decoded.");
         if (value.StartsWith("data:", StringComparison.OrdinalIgnoreCase))
         {
             if (!IcalDataUri.TryDecode(value, out var mediaType, out var inlineData)) return ParseResult<ParsedAttachment>.Fail("ATTACH: malformed or undecodable data: URI");
