@@ -592,4 +592,37 @@ public class PstReadbackTests
             Assert.Empty(report.Issues);
             File.Delete(files[0]);
         });
+
+    /// <summary>The report names the place in the source as it was given, also when it is not a plain number.</summary>
+    [Theory]
+    [InlineData("message #1")]
+    [InlineData("message #2147483647")]
+    [InlineData("message #2147483648")]
+    [InlineData("message #4294967297")]
+    [InlineData("message #99999999999999999999999999")]
+    [InlineData("message #0")]
+    [InlineData("message #01")]
+    [InlineData("message #05")]
+    [InlineData("message #+1")]
+    [InlineData("message #-1")]
+    [InlineData("message # 1")]
+    [InlineData("message #  1")]
+    [InlineData("message #1 ")]
+    [InlineData("message #1\0")]
+    [InlineData("message #12\0\0")]
+    [InlineData("message #1\02")]
+    [InlineData("message #\01")]
+    [InlineData("message\0 #1")]
+    [InlineData("message #1\n")]
+    [InlineData("message #\u0661")]
+    [InlineData("message #")]
+    [InlineData("Message #1")]
+    [InlineData("(source)")]
+    [InlineData("")]
+    public void ThePlaceInTheSource_ComesBackAsItWas(string id)
+    {
+        var mail = new ExpectedMail(7, true, new() { SourcePath = "box", Identifier = id });
+        Assert.Equal(("box", id, (UInt128)7, true), (mail.Source.SourcePath, mail.Source.Identifier, mail.Fingerprint, mail.RequiresIndex));
+        Assert.Equal(("box", id, (UInt128)8), ((mail with { Fingerprint = 8 }).Source.SourcePath, (mail with { Fingerprint = 8 }).Source.Identifier, (mail with { Fingerprint = 8 }).Fingerprint));
+    }
 }

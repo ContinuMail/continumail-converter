@@ -21,8 +21,34 @@ using PSTFileFormat;
 
 namespace Mail2Pst.Core.Writing;
 
-/// <summary>What a finished PST must hold for one message: 16 bytes instead of the message itself.</summary>
-internal readonly record struct ExpectedMail(UInt128 Fingerprint, bool RequiresIndex, SourceReference Source);
+/// <summary>
+/// What a finished PST must hold for one message: 16 bytes instead of the message itself. It is kept until the end, so the
+/// place in the source, which only a report needs, is a number where it can be one: 32 bytes in all, and not 110.
+/// </summary>
+internal readonly struct ExpectedMail(UInt128 fingerprint, bool requiresIndex, SourceReference source)
+{
+    private const string Numbered = "message #";
+
+    internal UInt128 Fingerprint { get; init; } = fingerprint;
+    internal bool RequiresIndex { get; init; } = requiresIndex;
+
+    // The path, when there is a number. Otherwise the reference as it is.
+    private readonly object _source = NumberOf(source) > 0 ? source.SourcePath : source;
+    private readonly int _number = NumberOf(source);
+
+    internal SourceReference Source => _number > 0
+        ? new() { SourcePath = (string)_source, Identifier = Numbered + _number.ToString(CultureInfo.InvariantCulture) } : (SourceReference)_source;
+
+    // 0 when the number does not give exactly the same text again. Reading a number passes over a NUL at its end, for example.
+    private static int NumberOf(SourceReference source)
+    {
+        if (source is not { SourcePath: not null, Identifier: { } id } || !id.StartsWith(Numbered, StringComparison.Ordinal)) return 0;
+        ReadOnlySpan<char> text = id.AsSpan(Numbered.Length);
+        Span<char> again = stackalloc char[11];
+        return int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out int number) && number.TryFormat(again, out int length, default, CultureInfo.InvariantCulture)
+            && text.SequenceEqual(again[..length]) ? number : 0;
+    }
+}
 
 /// <summary>
 /// Reopens the finished PST files and compares every message with what should have been written. The stored side is
@@ -33,12 +59,7 @@ internal static class PstReadback
     internal static void Compare(IReadOnlyList<string> files, IReadOnlyList<ExpectedMail> expected, ConversionReport report, CancellationToken token,
         IReadOnlyList<ExpectedCategories?>? categories = null, bool toDoBar = false, IReadOnlyList<IReadOnlySet<uint>>? views = null)
     {
-        var pending = new Dictionary<(UInt128 Fingerprint, bool RequiresIndex), int>();
-        foreach (var mail in expected)
-        {
-            var key = (mail.Fingerprint, mail.RequiresIndex);
-            pending[key] = pending.GetValueOrDefault(key) + 1;
-        }
+        Pending withIndex = new(expected, true), withoutIndex = new(expected, false);
         int extra = 0;
         // The files are closed, so several readers can share the work. Each has its own handle.
         int readers = expected.Count < 200 ? 1 : Math.Clamp(Environment.ProcessorCount / 2, 1, 4);
@@ -46,30 +67,55 @@ internal static class PstReadback
         {
             var parts = new List<(UInt128 With, UInt128 Without)>[readers];
             var toDo = new List<ToDoBar.Hit>[readers];
-            try { Parallel.For(0, readers, new ParallelOptions { CancellationToken = token }, n => parts[n] = Read(files[part], part, n, readers, token, out toDo[n])); }
+            try { Parallel.For(0, readers, new ParallelOptions { CancellationToken = token }, n => parts[n] = Read(files[part], part, n, readers, expected.Count, token, out toDo[n])); }
             catch (AggregateException ex) { ExceptionDispatchInfo.Throw(ex.InnerExceptions.FirstOrDefault(e => e is not OperationCanceledException) ?? ex.InnerExceptions[0]); }
             // One physical row pays for exactly one expectation. Match the more restrictive
             // conversation index first, leaving the remaining rows for index-free originals.
             foreach (var row in parts.SelectMany(p => p))
-                if (!Take((row.With, true)) && !Take((row.Without, false))) extra++;
+                if (!withIndex.Take(row.With) && !withoutIndex.Take(row.Without)) extra++;
             if (!HasToDoBar(files[part], [.. toDo.SelectMany(t => t)], toDoBar)) report.RecordCount("", "readback-mismatch", IssueOrigin.Converter, 1);
             if (!HasViews(files[part], views?.ElementAtOrDefault(part))) report.RecordCount("", "readback-mismatch", IssueOrigin.Converter, 1);
         }
         foreach (ExpectedMail mail in expected)
         {
-            if (!Take((mail.Fingerprint, mail.RequiresIndex))) continue;
+            if (!(mail.RequiresIndex ? withIndex : withoutIndex).Take(mail.Fingerprint)) continue;
             report.RecordWarning(mail.Source, "This item in the finished PST differs from what was converted.", "readback-mismatch");
             if (extra > 0) extra--; // A changed row has already been reported once.
         }
         if (extra > 0) report.RecordCount("", "readback-mismatch", IssueOrigin.Converter, extra);
         for (int part = 0; categories is not null && part < files.Count; part++)
             if (!HasCategories(files[part], categories.ElementAtOrDefault(part), token)) report.RecordCount("", "readback-mismatch", IssueOrigin.Converter, 1);
+    }
 
-        bool Take((UInt128 Fingerprint, bool RequiresIndex) key)
+    // How often each fingerprint is still to be found. 20 bytes for each, where a dictionary takes 70 to 140.
+    private sealed class Pending
+    {
+        private readonly UInt128[] _fingerprints;
+        private readonly int[] _left;
+        private readonly int _count;
+
+        internal Pending(IReadOnlyList<ExpectedMail> expected, bool requiresIndex)
         {
-            if (!pending.TryGetValue(key, out int left)) return false;
-            if (left == 1) pending.Remove(key);
-            else pending[key] = left - 1;
+            int all = 0;
+            foreach (ExpectedMail mail in expected) if (mail.RequiresIndex == requiresIndex) all++;
+            _fingerprints = new UInt128[all];
+            _left = new int[all];
+            all = 0;
+            foreach (ExpectedMail mail in expected) if (mail.RequiresIndex == requiresIndex) _fingerprints[all++] = mail.Fingerprint;
+            Array.Sort(_fingerprints);
+            foreach (UInt128 fingerprint in _fingerprints)
+            {
+                if (_count == 0 || _fingerprints[_count - 1] != fingerprint) _fingerprints[_count++] = fingerprint;
+                _left[_count - 1]++;
+            }
+        }
+
+        /// <summary>False when it is not expected, or not once more.</summary>
+        internal bool Take(UInt128 fingerprint)
+        {
+            int at = Array.BinarySearch(_fingerprints, 0, _count, fingerprint);
+            if (at < 0 || _left[at] == 0) return false;
+            _left[at]--;
             return true;
         }
     }
@@ -134,7 +180,8 @@ internal static class PstReadback
     }
 
     // Reads every message whose number falls to this reader.
-    private static List<(UInt128, UInt128)> Read(string path, int part, int reader, int readers, CancellationToken token, out List<ToDoBar.Hit> toDo)
+    /// <param name="most">No more are expected, so a damaged count does not ask for the memory of more.</param>
+    private static List<(UInt128, UInt128)> Read(string path, int part, int reader, int readers, int most, CancellationToken token, out List<ToDoBar.Hit> toDo)
     {
         var found = new List<(UInt128, UInt128)>();
         PSTFile? pst = null;
@@ -177,7 +224,9 @@ internal static class PstReadback
 
             void Visit(PSTFolder folder)
             {
-                for (int i = reader; i < folder.MessageCount; i += readers)
+                int count = folder.MessageCount;
+                found.EnsureCapacity(found.Count + Math.Clamp(count, 0, most) / readers + 1);
+                for (int i = reader; i < count; i += readers)
                 {
                     token.ThrowIfCancellationRequested();
                     MessageObject message = folder.GetMessage(i);
