@@ -442,10 +442,10 @@ The exact line is in a hidden one, `X-CONTINUMAIL-TIME`. The import puts it back
 
 ### What the check of a series does not compare
 
-The dates are worked out by code of its own, which gives the same dates as Thunderbird 162 for 104 of the 118 rules that were recorded from it. The other 14 are of the kinds below. Series of these kinds are converted, but their dates are **not checked**, and the report says so (`series-dates-unchecked`), apart from the last kind, which has a code of its own:
+The dates are worked out by code of its own, which gives the same dates as Thunderbird 162 for 107 of the 118 rules that were recorded from it. The other 11 are of the kinds below. Series of these kinds are converted, but their dates are **not checked**, and the report says so (`series-dates-unchecked`), apart from the last kind, which has a code of its own:
 
-- Rules with `BYWEEKNO`, `BYYEARDAY`, `BYHOUR`, `BYMINUTE` or `BYSECOND`, rules that repeat by the hour or faster, `EXRULE`, and parts or parameters that are not known.
-- Yearly rules with days of the month or numbered weekdays (`20MO`) but no month, and yearly rules on a day that one of their months does not have in every year, such as 29 February.
+- Rules with `BYWEEKNO`, `BYYEARDAY`, `BYHOUR`, `BYMINUTE` or `BYSECOND`, rules that repeat by the minute or faster, `EXRULE`, rules that repeat by the hour without an end, over a change of the clock or with further parts, and parts or parameters that are not known.
+- Yearly rules with days of the month or numbered weekdays (`20MO`) but no month, and yearly rules on a day that one of their months does not have in every year. A rule of every year, or every second, fourth or eighth year, from 29 February is compared: Thunderbird shows 1 March in the other years, and the PST has further series for those. When it has no end, 1 March 2100 is missing in Outlook.
 - `BYSETPOS` in a daily rule or without days, `BYMONTHDAY` or numbered weekdays in a weekly rule, numbered weekdays in a daily rule, `COUNT` together with `UNTIL`, and an interval of 1,000 or more.
 - An extra date with a time in a series of whole days, and one without a time in a series with times.
 - A series in a time zone that is not known by its name or by rules that Outlook can have, or whose first date is at an hour that the clock skips. Also a series whose first date Thunderbird no longer has, when changed dates are all that is left of it.

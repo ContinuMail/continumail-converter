@@ -153,7 +153,7 @@ EVENTS = [
     ev("yearly", "20260517T120000", "20260517T130000", rule={"freq": "YEARLY", "count": 4}),
     ev("yearly nth", "20261126T120000", "20261126T130000", NY, rule={"freq": "YEARLY", "byday": ["4TH"], "bymonth": [11], "count": 3}),
     ev("yearly second", "20270228T120000", "20270228T130000", rule={"freq": "YEARLY", "interval": 2, "count": 3}),
-    day("birthday", "20200229", "20200301", rule={"freq": "YEARLY", "interval": 4}, issues={"series-dates-unchecked": 1}),
+    day("birthday", "20200229", "20200301", rule={"freq": "YEARLY", "interval": 4}),
     day("days off", "20260401", "20260403", rule={"freq": "WEEKLY", "count": 4}, deleted=["20260415T000000"]),
     ev("deleted", "20260302T090000", "20260302T100000", rule={"freq": "DAILY", "count": 8}, deleted=["20260304T090000", "20260302T090000", "20260309T090000"], parts=[
         {"start": "20260303T090000", "end": "20260303T100000", "rule": {"freq": "DAILY", "count": 6}, "deleted": ["20260304T090000"]}]),

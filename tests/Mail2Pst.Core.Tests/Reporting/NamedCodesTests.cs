@@ -133,7 +133,7 @@ public sealed class NamedCodesTests : IDisposable
     [Theory]
     [InlineData("event-start-substituted", false, null, 8, null)]
     [InlineData("recurrence-parse-failed", false, "2026-03-02T09:00", 0, "RRULE:FREQ=NEVER")]
-    [InlineData("series-dates-unchecked", false, "2020-02-29T00:00", 8, "RRULE:FREQ=YEARLY;INTERVAL=4")]
+    [InlineData("series-dates-unchecked", false, "2026-03-02T09:00", 0, "RRULE:FREQ=DAILY;INTERVAL=1000")]
     [InlineData("recurrence-cut-short", false, "2026-03-02T09:00", 0, "RRULE:FREQ=MONTHLY;INTERVAL=5;BYMONTH=1,2,4,5,7,8,10,11;BYMONTHDAY=4,5,8,16,21,22,23")]
     [InlineData("recurrence-cut-short", true, "2026-03-02T09:00", 0, "RRULE:FREQ=MONTHLY;INTERVAL=5;BYMONTH=1,2,4,5,7,8,10,11;BYMONTHDAY=4,5,8,16,21,22,23")]
     [InlineData("recurrence-end-added", true, "2026-03-02T09:00", 0, "RRULE:FREQ=HOURLY")]      // the hours that are another day here in summer no longer end early

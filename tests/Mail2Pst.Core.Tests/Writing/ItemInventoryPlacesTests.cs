@@ -169,7 +169,7 @@ public class ItemInventoryPlacesTests(Xunit.Abstractions.ITestOutputHelper outpu
 
     private sealed record Case(string name, string start, string[] lines, string[] dates);
     private static readonly TimeZoneInfo Copenhagen = TimeZoneInfo.FindSystemTimeZoneById("Europe/Copenhagen");
-    private static readonly string[] NotCompared = { "byhour", "dayfeb29", "dayrdatetime", "exrule", "feb29", "hourly", "jan31y", "mhour", "minutely", "rdatedate", "y20mo", "yd2", "yearday", "ymd" };
+    private static readonly string[] NotCompared = { "byhour", "dayrdatetime", "exrule", "jan31y", "mhour", "minutely", "rdatedate", "y20mo", "yd2", "yearday", "ymd" };
 
     /// <summary>The recorded dates of Thunderbird itself (see RecurrencePlannerTests): the check has the same, or it does not compare the rule.</summary>
     [Fact]
@@ -188,6 +188,37 @@ public class ItemInventoryPlacesTests(Xunit.Abstractions.ITestOutputHelper outpu
         }
         Assert.Empty(wrong);
         Assert.Equal(NotCompared, skipped.Order(StringComparer.Ordinal));
+    }
+
+    /// <summary>Thunderbird moves 29 February to 1 March in the other years, and an hourly series becomes one series for each hour.</summary>
+    [Theory]
+    [InlineData("20280229T100000", "FREQ=YEARLY", true)]
+    [InlineData("20280229T100000", "FREQ=YEARLY;INTERVAL=2", true)]
+    [InlineData("20280229T100000", "FREQ=YEARLY;INTERVAL=3", false)]          // every 144 months, and Outlook has 99
+    [InlineData("20280229T100000", "FREQ=YEARLY;INTERVAL=4", true)]
+    [InlineData("20280229T100000", "FREQ=YEARLY;COUNT=5", true)]
+    [InlineData("20270601T100000", "FREQ=HOURLY;INTERVAL=6;COUNT=6", true)]
+    [InlineData("20270601T100000", "FREQ=HOURLY;COUNT=30", true)]
+    [InlineData("20270601T100000", "FREQ=HOURLY;INTERVAL=5;UNTIL=20270620T120000Z", true)]
+    [InlineData("20271030T100000", "FREQ=HOURLY;COUNT=40", false)]            // over the end of summer time: not known what programs do
+    [InlineData("20270601T100000", "FREQ=HOURLY;INTERVAL=6", false)]          // without an end
+    [InlineData("20270601T100000", "FREQ=HOURLY;BYDAY=TU;COUNT=6", false)]
+    [InlineData("20270601T100000", "FREQ=DAILY;INTERVAL=1000", false)]        // Outlook has no room for more than 999
+    [InlineData("20280229T100000", "FREQ=YEARLY;BYMONTH=2,3", false)]
+    public void An_odd_series_is_compared_and_a_lost_date_is_found(string start, string rule, bool compared)
+    {
+        DateTime first = DateTime.ParseExact(start, "yyyyMMdd'T'HHmmss", null);
+        var group = new RawEventGroup { Master = Raw(TimeZoneInfo.ConvertTimeToUtc(first, Copenhagen), "RRULE:" + rule) }; group.Master!.EventStartTz = group.Master.EventEndTz = "Europe/Copenhagen";
+        AppointmentRecord item = CalendarEventMapper.Map(group, out _)!;
+        List<AppointmentRecord> all = item.Others.Prepend(item).ToList(); bool said = false;
+        List<string> Missing(IReadOnlyList<AppointmentRecord> items) => ItemInventory.Missing(group, items, None, () => said = true);
+        Assert.Empty(Missing(all));
+        Assert.Equal(compared, !said);
+        if (!compared) return;
+        for (int i = 1; i < all.Count; i++) Assert.NotEmpty(Missing(all.Where((_, n) => n != i).ToList()));
+        AppointmentRecord series = all.First(a => a.Recurrence is not null);
+        series.StartUtc = series.StartUtc.AddDays(1); series.EndUtc = series.EndUtc.AddDays(1);
+        Assert.NotEmpty(Missing(all));
     }
 
     /// <summary>Random series through the mapper: no alarm for the right result, and one when a date of it is taken away.</summary>

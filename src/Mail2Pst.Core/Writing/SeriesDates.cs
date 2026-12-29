@@ -80,6 +80,7 @@ internal sealed class SeriesDates
 
         private bool Plain(DateTime first, DateTime d)
         {
+            if (IsLeapDay(first)) return d == new DateTime(d.Year, 3, 1).AddDays(DateTime.IsLeapYear(d.Year) ? -1 : 0);
             if (Months.Count > 0 ? !Months.Contains(d.Month) : Every == "YEARLY" && (Days.Count == 0 || MonthDays.Count > 0) && d.Month != first.Month) return false;
             if (MonthDays.Count > 0 || (Days.Count == 0 && Every is "MONTHLY" or "YEARLY"))
             {
@@ -122,7 +123,7 @@ internal sealed class SeriesDates
                 string value = pair[1].Trim(); bool ok;
                 switch (pair[0].Trim())
                 {
-                    case "FREQ": rule.Every = value; ok = value is "DAILY" or "WEEKLY" or "MONTHLY" or "YEARLY"; break;
+                    case "FREQ": rule.Every = value; ok = value is "HOURLY" or "DAILY" or "WEEKLY" or "MONTHLY" or "YEARLY"; break;
                     case "INTERVAL": ok = int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out rule.Interval) && rule.Interval is > 0 and < 1000; break;
                     case "COUNT": ok = int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out rule.Count) && rule.Count > 0; break;
                     case "UNTIL":
@@ -141,6 +142,7 @@ internal sealed class SeriesDates
                 if (!ok) return null;
             }
             bool counted = rule.Days.Exists(d => d.Nth != 0);
+            if (rule.Every == "HOURLY" && (!rule.Ends || rule.Days.Count + rule.Months.Count + rule.MonthDays.Count + rule.Positions.Count > 0)) return null;
             // What programs do in different ways.
             if (rule.Every is "" || (rule.Count > 0 && rule.Until is not null) || (counted && (rule.Every is "DAILY" or "WEEKLY" || (rule.Every == "YEARLY" && rule.Months.Count == 0)))
                 || (rule.Every == "YEARLY" && rule.Months.Count == 0 && rule.MonthDays.Count > 0) || (rule.Positions.Count > 0 && (rule.Every == "DAILY" || rule.Days.Count + rule.MonthDays.Count == 0))
@@ -156,8 +158,11 @@ internal sealed class SeriesDates
             }
         }
 
+        /// <summary>Each 29 February. In the other years Thunderbird shows 1 March. Outlook has patterns of 99 months at most (MS-OXOCAL 2.2.1.44.1).</summary>
+        public bool IsLeapDay(DateTime first) => Every == "YEARLY" && Interval is 1 or 2 or 4 or 8 && Months.Count + Days.Count + MonthDays.Count == 0 && first is { Month: 2, Day: 29 };
+
         /// <summary>A day of each year that some of its months do not have, such as 29 February. Programs differ: Thunderbird takes the next day.</summary>
-        public bool Moves(DateTime first) => Every == "YEARLY" && Days.Count + MonthDays.Count == 0 && first.Day > 28 && (Months.Count == 0 ? new List<int> { first.Month } : Months).Exists(m => first.Day > DateTime.DaysInMonth(2001, m));
+        public bool Moves(DateTime first) => !IsLeapDay(first) && Every == "YEARLY" && Days.Count + MonthDays.Count == 0 && first.Day > 28 && (Months.Count == 0 ? new List<int> { first.Month } : Months).Exists(m => first.Day > DateTime.DaysInMonth(2001, m));
 
         /// <summary>What Outlook makes of a stored pattern (MS-OXOCAL 2.2.1.44.1). The month of a yearly one is that of its first date.</summary>
         public static Rule Of(RecurrenceSpec s, DateTime first)
@@ -247,12 +252,26 @@ internal sealed class SeriesDates
         bool Out(DateTime t) => gone.Contains(t) || goneDays.Contains(t.Date);
         bool endless = rules.Exists(r => !r.Ends), goesOn = false;
         DateTime far = start.Year > 3900 ? start : start.AddYears(rules.Where(r => !r.Ends).Select(r => r.Cycle()).Append(28).Max()), last = start.Year > 3900 ? start : start.AddDays(MaxDays), until = endless ? far : last;
+        // Outlook has no 1 March for a 29 February that a century does not have. CONVERSION-FIDELITY.md says so.
+        if (endless && until.Year >= 2100 && start.Year < 2096 && rules.Exists(r => !r.Ends && r.IsLeapDay(start))) until = new DateTime(2099, 12, 31);
         if (endless && reach?.AddDays(1) > until) until = reach.Value.AddDays(1);
         bool whole = !endless;
         foreach (Rule rule in rules.OrderBy(r => r.Ends))   // one without an end says how far to look
         {
             int n = 0; bool ended = false;
             var own = new List<DateTime>();
+            if (rule.Every == "HOURLY")
+            {
+                // Over a change of the clock it is not known what programs do.
+                for (DateTime t = start; !ended; t = t.AddHours(rule.Interval))
+                {
+                    if (days || zone.Utc(t) - zone.Utc(start) != t - start || n > MaxDates * 10) return null;
+                    if (rule.Until is { } stop && (rule.UntilIsUtc ? zone.Utc(t) : t) > stop) break;
+                    own.Add(t); ended = ++n == rule.Count;
+                }
+                wanted.UnionWith(own);
+                continue;
+            }
             for (DateTime d = start.Date; d <= until.Date; d = rule.Next(start.Date, d))
             {
                 if (!rule.Has(start.Date, d)) continue;
