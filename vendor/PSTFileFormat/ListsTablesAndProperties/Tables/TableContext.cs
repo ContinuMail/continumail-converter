@@ -505,7 +505,7 @@ namespace PSTFileFormat
         public byte[] GetInternalCellBytes(int rowIndex, int columnIndex)
         {
             TableColumnDescriptor columnDescriptor = m_tcInfo.rgTCOLDESC[columnIndex];
-            byte[] rowBytes = GetRowBytes(rowIndex);
+            byte[] rowBytes = GetRowForCell(rowIndex);
             bool inUse = IsCellInUse(columnDescriptor, rowBytes);
             if (!inUse)
             {
@@ -521,20 +521,33 @@ namespace PSTFileFormat
             }
         }
 
+        // ContinuMail addition: the open row itself. A new row has about 50 cells, and each took two or three copies of the row.
+        private byte[] GetRowForCell(int rowIndex)
+        {
+            return rowIndex == m_openRow && rowIndex >= 0 ? m_openRowBytes : GetRowBytes(rowIndex);
+        }
+
         private void SetInternalCellBytes(int rowIndex, int columnIndex, byte[] cellBytes)
         {
             TableColumnDescriptor columnDescriptor = m_tcInfo.rgTCOLDESC[columnIndex];
             int cellLength = columnDescriptor.cbData;
             if (cellBytes.Length == cellLength)
             {
-                byte[] rowBytes = GetRowBytes(rowIndex);
+                byte[] rowBytes = GetRowForCell(rowIndex);
                 int cellOffset = columnDescriptor.ibData;
                 Array.Copy(cellBytes, 0, rowBytes, cellOffset, cellBytes.Length);
 
                 // update CEB:
                 UpdateCellExistenceBlock(columnDescriptor, rowBytes, true);
 
-                SetRowBytes(rowIndex, rowBytes);
+                if (rowBytes == m_openRowBytes)
+                {
+                    m_openRowChanged = true;
+                }
+                else
+                {
+                    SetRowBytes(rowIndex, rowBytes);
+                }
             }
             else
             {

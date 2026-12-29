@@ -77,6 +77,21 @@ public class LargeTableTests : IDisposable
         Assert.Equal(Enumerable.Range(390, 10).Select(i => (int?)i), Enumerable.Range(390, 10).Select(i => table.GetInt32Property(i, PropertyID.PidTagRecipientType)));
     }
 
+    // Each cell of the row of a mail took two or three copies of the row.
+    [Fact]
+    public void A_cell_of_an_open_row_does_not_copy_the_row()
+    {
+        PSTFile file = Create();
+        RecipientsTable table = WithRecipients(file, file.TopOfPersonalFolders.NodeID, 5).RecipientsTable;
+        Assert.True(table.OpenRow(3));
+        table.SetInt32Property(3, PropertyID.PidTagRecipientType, 1);
+        long each = Bytes(() => { for (int i = 0; i < 100; i++) table.SetInt32Property(3, PropertyID.PidTagRecipientType, i); }) / 100;
+        table.CloseRow();
+        Assert.Equal(99, table.GetInt32Property(3, PropertyID.PidTagRecipientType));
+        Assert.Equal("Person 3", table.GetStringProperty(3, PropertyID.PidTagDisplayName));
+        Assert.True(each < 100, $"{each} bytes for each cell");
+    }
+
     // A block that is in the file is never changed. The changed one takes its place, also when the change is of one cell.
     [Fact]
     public void A_change_after_saving_leaves_the_block_in_the_file_as_it_was()
