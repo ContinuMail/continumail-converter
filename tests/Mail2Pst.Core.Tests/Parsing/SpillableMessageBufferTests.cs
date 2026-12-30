@@ -132,6 +132,33 @@ public class SpillableMessageBufferTests
         buffer.Verify();
     }
 
+    // The file is compared in pieces of 64 KB. The end of a piece can be the end of the file, and damage can be on both sides of it.
+    [Theory]
+    [InlineData(65_535)]
+    [InlineData(65_536)]
+    [InlineData(65_537)]
+    [InlineData(131_072)]
+    [InlineData(200_000)]
+    public void Verify_ReadsEveryPiece(int size)
+    {
+        foreach (int at in new[] { -1, 0, 65_534, 65_535, 65_536, 131_071, 131_072, size - 1 })
+        {
+            if (at >= size) continue;
+            using var buffer = new SpillableMessageBuffer(1000, verified: true);
+            buffer.Write(Data(size, ""));
+            buffer.OpenRead().Dispose();
+            if (at < 0) { buffer.Verify(); continue; }
+            using (var file = new FileStream(buffer.TempPathForTest!, FileMode.Open, FileAccess.ReadWrite))
+            {
+                file.Position = at;
+                int old = file.ReadByte();
+                file.Position = at;
+                file.WriteByte((byte)(old ^ 1));
+            }
+            Assert.True(Assert.Throws<RawMessageSpillException>(buffer.Verify).Damaged);
+        }
+    }
+
     [Fact]
     public void Verify_WithAReaderThatIsStillOpen()
     {

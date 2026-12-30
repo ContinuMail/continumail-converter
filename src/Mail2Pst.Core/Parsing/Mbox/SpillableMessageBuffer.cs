@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #nullable enable
 using System;
+using System.Buffers;
 using System.IO;
 using System.Security.Cryptography;
 using Mail2Pst.Core.Parsing;
@@ -137,11 +138,25 @@ internal sealed class SpillableMessageBuffer : IDisposable
         _hash = null;
         using Stream file = OpenRead();
         byte[] there;
-        try { there = SHA256.HashData(file); }
+        try { there = HashOf(file); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         { throw new RawMessageSpillException("Failed to read the raw-message spill temp file.", ex); }
         if (!there.AsSpan().SequenceEqual(written)) throw new RawMessageSpillException("The raw-message spill temp file is not what was written.") { Damaged = true };
     }
+
+    // The library reads 4 KB at a time, which takes long for a large file.
+    private static byte[] HashOf(Stream file)
+    {
+        byte[] buffer = ArrayPool<byte>.Shared.Rent(PieceSize);
+        try
+        {
+            using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+            for (int read; (read = file.Read(buffer)) > 0;) hash.AppendData(buffer, 0, read);
+            return hash.GetHashAndReset();
+        }
+        finally { ArrayPool<byte>.Shared.Return(buffer); }
+    }
+    private const int PieceSize = 64 * 1024;
 
     /// <summary>Returns a FRESH, read-only, seek-0 stream the caller OWNS and disposes. For a spilled message
     /// this flushes+closes the write handle and opens a new read-only FileStream over the temp.</summary>
