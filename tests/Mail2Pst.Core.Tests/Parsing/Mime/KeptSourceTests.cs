@@ -75,9 +75,12 @@ public class KeptSourceTests
         var random = new Random(size);
         var text = new StringBuilder("Subject: a\r\n\r\n");
         while (text.Length < size) text.Append((char)('a' + random.Next(26)), random.Next(1, 4)).Append(random.Next(9) == 0 ? "\r\n" : " the quick brown ");
-        byte[] mail = Encoding.ASCII.GetBytes(text.ToString()), value = Keep(mail)!.ToBytes(Seal);
+        byte[] mail = Encoding.ASCII.GetBytes(text.ToString());
+        var source = new Pieces(mail);
+        byte[] value = KeptSource.Of(source, [], [])!.ToBytes(Seal);
+        // Each piece is read, hashed and compressed as one. Other pieces can give the same bytes by chance, so their sizes are compared too.
+        Assert.Equal(mail.Chunk(81_920).Select(p => p.Length), source.Sizes);
         Assert.True(value.AsSpan().EndsWith(Compressed(81_920)));
-        Assert.False(value.AsSpan().EndsWith(Compressed(131_072)));     // otherwise this test could not see the difference
 
         byte[] Compressed(int piece)
         {
@@ -85,6 +88,24 @@ public class KeptSourceTests
             using (var small = new ZLibStream(target, CompressionLevel.Optimal, leaveOpen: true))
                 foreach (byte[] some in mail.Chunk(piece)) small.Write(some);
             return target.ToArray();
+        }
+    }
+
+    /// <summary>A mail that remembers how much was read at a time since the last change of place.</summary>
+    private sealed class Pieces(byte[] mail) : MemoryStream
+    {
+        private int _at;
+        internal List<int> Sizes { get; } = [];
+        public override long Length => mail.Length;
+        public override long Position { get => _at; set { _at = (int)value; Sizes.Clear(); } }
+        public override int Read(byte[] buffer, int offset, int count) => Read(buffer.AsSpan(offset, count));
+        public override int Read(Span<byte> buffer)
+        {
+            int size = Math.Min(buffer.Length, mail.Length - _at);
+            mail.AsSpan(_at, size).CopyTo(buffer);
+            _at += size;
+            if (size > 0) Sizes.Add(size);
+            return size;
         }
     }
 
