@@ -883,6 +883,45 @@ public class DamagedPstExportTests
         finally { Directory.Delete(dir, true); }
     }
 
+    // The mail around it was edited in Outlook, so its own original does not count any more. That of the mail inside does.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void DamageUnderTheOriginalOfAnAttachedMail_IsSaidAfterAnEditOutside(bool damaged)
+    {
+        string dir = Directory.CreateTempSubdirectory().FullName;
+        try
+        {
+            string data = System.Convert.ToBase64String(Enumerable.Range(0, 30_000).Select(i => (byte)(i * 7 % 251)).ToArray());
+            string source = Path.Combine(dir, "source");
+            File.WriteAllText(source, "From - Mon Jan 01 00:00:00 2024\nFrom: a@example.com\nSubject: Bad\nMIME-Version: 1.0\nContent-Type: multipart/mixed; boundary=o\n\n--o\nContent-Type: text/plain\n\nouter body\n--o\nContent-Type: message/rfc822\n\n" +
+                "From: c@example.com\nSubject: Inner\nMIME-Version: 1.0\nContent-Type: multipart/mixed; boundary=m\n\n--m\nContent-Type: text/plain\n\nkept body\n" +
+                $"--m\nContent-Type: application/pdf; name=lost.pdf\nContent-Disposition: attachment; filename=lost.pdf\nContent-Transfer-Encoding: base64\n\n{data}\n--m--\n\n--o--\n\n");
+            string pst = Assert.Single(new PstWriter().WritePlan(new PstOutputPlan { Name = "A" },
+                new MboxParser(keepOriginals: true).Parse(source).Select(p => new PlannedMessage { TargetFolderPath = ["Inbox"], Message = p.Message! }), dir, new ConversionReport()));
+            var file = new PSTFile(pst, FileAccess.ReadWrite);
+            try
+            {
+                file.BeginSavingChanges();
+                Note note = Note.GetNote(file, file.TopOfPersonalFolders.FindChildFolder("Inbox").GetMessage(0).NodeID);
+                note.PC.SetStringProperty(PropertyID.PidTagBody, "edited in Outlook");
+                note.SaveChanges();
+                file.EndSavingChanges();
+            }
+            finally { file.CloseFile(); }
+            if (damaged) SetOffset(pst, n => n.GetAttachmentObject(0).OpenMessage() is var inner && inner.GetAttachmentObject(0) is var lost ? lost.SubnodeBTree.GetSubnode(lost.PC.GetRecordByPropertyID(PropertyID.PidTagAttachData).HeapOrNodeID.NodeID).DataTree.RootBlock.BlockID.Value : 0, 0x4400);
+
+            ExportReport report = new PstExportRunner().Run(pst, Path.Combine(dir, "out"), false);
+            string text = File.ReadAllText(Assert.Single(report.MboxFiles));
+            Assert.Contains("edited in Outlook", text);
+            Assert.Contains("kept body", text);
+            Assert.Equal(damaged ? (0, 0, 1) : (0, 1, 0), (report.OriginalsReturned, report.ChangedSinceImport, report.OriginalsDamaged));
+            Assert.Equal(damaged, report.Issues.Any(i => i.Code == "original-damaged"));
+            Assert.Equal(damaged, report.ExitCode != 0);
+        }
+        finally { Directory.Delete(dir, true); }
+    }
+
     [Fact]
     public void FalseBodyLength_KeepsTheMessage()
     {

@@ -62,6 +62,9 @@ public sealed partial class MimeReconstructor
     /// <summary>An attached mail that has no mail around it.</summary>
     internal static MimeEntity AttachedPart(PstAttachment mail, string key, Action<string> onWarning) => new MimeReconstructor(onWarning) { _key = key }.BuildRegularPart(mail);
 
+    private bool _unreadableOriginal;
+    bool IMimeReconstructor.TakeUnreadableOriginal() => (_unreadableOriginal, _unreadableOriginal = false).Item1;
+
     // Attached emails become message/rfc822 parts, which mail clients open as emails. That covers
     // Outlook's embedded messages (attach method 5) and .eml bytes typed message/rfc822, which RFC 2046
     // forbids sending base64-encoded under that type.
@@ -70,7 +73,9 @@ public sealed partial class MimeReconstructor
         if (a.EmbeddedMessage is { } embedded)
         {
             // Not changed since the conversion, whatever happened to the mail around it.
-            if (embedded.OpenOriginal() is { } original)
+            Stream? original = embedded.OpenOriginal(out bool unreadable);
+            _unreadableOriginal |= unreadable;
+            if (original is not null)
             {
                 MemoryStream bytes = ReadAll(a with { OpenRead = () => original });
                 return BuildPart(a with { FileName = MailName(a), ContentType = "message/rfc822", OpenRead = () => bytes }, inlinePart: false);

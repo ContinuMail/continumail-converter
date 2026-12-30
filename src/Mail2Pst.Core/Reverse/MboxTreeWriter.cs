@@ -180,17 +180,26 @@ public sealed class MboxTreeWriter
             using Stream? mail = message.OpenOriginal(out unreadable);
             if (mail is not null) { AppendOriginal(fs, message, mail, onWarning); KeptMail.Check(mail); Originals++; LastOriginal = kept; return; }
         }
-        if (unreadable || (message.Kept is null || !message.KeptIsOld) && message.KeptIsDamaged())
-        {
-            DamagedOriginals++;
-            onWarning?.Report("original-damaged", "The kept original of an email is damaged in the PST. The email was made from what Outlook shows.", Reporting.IssueOrigin.Source);
-        }
-        else if (message.Kept is not null)
+        // For the signatures an edited mail stays one, whatever is damaged in it.
+        bool edited = message.Kept is not null && message.KeptIsOld;
+        LastChanged = edited && !message.SealIsUnreadable;
+        bool damaged = unreadable || OriginalIsDamaged(message);
+        if (damaged) ReportDamaged();
+        using MimeMessage mime = _reconstructor.Reconstruct(message);
+        // A damaged file of an attached mail shows itself only when its original is made.
+        if (_reconstructor.TakeUnreadableOriginal() && !damaged && edited) ReportDamaged();
+        else if (!damaged && message.Kept is not null)
         {
             ChangedMails++;
             LastChanged = true;
         }
-        using MimeMessage mime = _reconstructor.Reconstruct(message);
+
+        void ReportDamaged()
+        {
+            DamagedOriginals++;
+            onWarning?.Report("original-damaged", "The kept original of an email is damaged in the PST. The email was made from what Outlook shows.", Reporting.IssueOrigin.Source);
+        }
+
         LastMessageId = mime.Headers[HeaderId.MessageId]?.Trim() is { Length: > 0 } id ? id is ['<', .. var inner, '>'] ? inner : id : null;
         MozillaStatusHeaders h = MozillaStatusMapper.Map(message, onWarning, Tags,
             receiptHandled: message.ReadReceiptRequested == false && mime.Headers.Contains(HeaderId.DispositionNotificationTo));
@@ -221,6 +230,12 @@ public sealed class MboxTreeWriter
         // blank-line separator before the next From_ boundary. The library has written one for a mail without text.
         if (mime.Body is not TextPart { Text.Length: 0 }) WriteAscii(fs, "\r\n");
     }
+
+    // After an edit nobody needs the original of the mail itself. A mail that is attached to it can still have one that counts.
+    // An attached mail that was edited is called damaged too when the seal of its original is damaged, because nobody can tell an edit
+    // from damage then, or when any part of it is damaged and the mail around it was not edited or has no original.
+    private static bool OriginalIsDamaged(PstMailMessage mail) =>
+        mail.Kept is not null && mail.KeptIsOld ? mail.Attachments.Any(a => a.EmbeddedMessage is { } inside && OriginalIsDamaged(inside)) : mail.KeptIsDamaged();
 
     private const int SpillAbove = 4 << 20;
 

@@ -17,5 +17,8 @@ public interface IMimeReconstructor
     /// <summary>See <see cref="MimeReconstructor.ValueField"/>.</summary>
     internal string? ValueField(PstMailMessage m, string? key, Func<MimeMessage> written, string end) => null;
 
+    /// <summary>Whether the original of an attached mail was there since the last call, but a file or a table that belongs to it is damaged.</summary>
+    internal bool TakeUnreadableOriginal() => false;
+
     MimeMessage Reconstruct(PstMailMessage message);
 }
