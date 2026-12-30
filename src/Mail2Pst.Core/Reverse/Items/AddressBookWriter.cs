@@ -6,6 +6,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Threading;
 using Mail2Pst.Core.Contacts;
 using Mail2Pst.Core.Models;
 using Microsoft.Data.Sqlite;
@@ -19,8 +20,17 @@ public static class AddressBookWriter
     /// <summary>What Outlook has about a group and Thunderbird has no column for. Thunderbird looks only at its own tables.</summary>
     internal const string GroupValues = "continumail_group_values";
 
+    /// <summary>For tests: a command to SQLite before anything is written.</summary>
+    internal static AsyncLocal<string?> AtStart { get; } = new();
+
     /// <param name="sqlitePath">A new file. Thunderbird takes a name of letters, digits, points, _ and -, with an ending.</param>
     public static void Write(string sqlitePath, IReadOnlyList<ExportedContact> items)
+    {
+        try { WriteAll(sqlitePath, items); }
+        catch (SqliteException ex) when (AddressBookException.IsOfTheDisk(ex)) { throw new AddressBookException(ex); }
+    }
+
+    private static void WriteAll(string sqlitePath, IReadOnlyList<ExportedContact> items)
     {
         if (File.Exists(sqlitePath)) throw new IOException("The address book exists already.");
         var uids = new Dictionary<ContactRecord, string>(ReferenceEqualityComparer.Instance);
@@ -28,6 +38,7 @@ public static class AddressBookWriter
 
         using var db = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = sqlitePath, Pooling = false }.ToString());
         db.Open();
+        if (AtStart.Value is { } first) Run(first);
         using SqliteTransaction all = db.BeginTransaction();
         Run("""
             CREATE TABLE properties (card TEXT, name TEXT, value TEXT);

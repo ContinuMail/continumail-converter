@@ -29,6 +29,7 @@ internal static class UserMessage
         {
             _ when AboutTemporaryFile(ex, fallback, "Your mail files were not changed.") is { } own => own,
             PSTFileFormat.InvalidChecksumException => $"{fallback} The PST file is damaged (checksum mismatch).",
+            Reverse.Items.AddressBookException { IsFull: false } => $"{fallback} The address book could not be written. Your PST file was not changed. Check the folder for the result and try again.",
             UnauthorizedAccessException => $"{fallback} Access to a file or folder was denied. Check its permissions.",
             FileNotFoundException or DirectoryNotFoundException => $"{fallback} A file or folder could not be found.",
             IOException when IsAny(ex, 0x80070020, 0x80070021, 11, 35) =>
@@ -54,11 +55,13 @@ internal static class UserMessage
         if (ex is not (RawMessageSpillException or AttachmentSpillException) || ex.Data.Contains(Key)) return null;
         if (ex is RawMessageSpillException { Damaged: true })
             return $"{fallback} A temporary file on this computer was damaged while it was in use. {unchanged} Check the disk that has the folder for temporary files, and try again.";
-        // A quota that is used up is a full disk for the user: EDQUOT is 122 or 69.
-        bool full = ex.InnerException is IOException cause && (IsAny(cause, 0x80070070, 0x80070027, 28, 28) || !OperatingSystem.IsWindows() && cause.HResult == (OperatingSystem.IsMacOS() ? 69 : 122));
-        return full ? $"{fallback} A temporary file could not be written, because the disk with the folder for temporary files is full. {unchanged} Free some space there and try again."
+        return ex.InnerException is { } cause && IsFull(cause) ? $"{fallback} A temporary file could not be written, because the disk with the folder for temporary files is full. {unchanged} Free some space there and try again."
             : $"{fallback} A temporary file could not be written or read. {unchanged} Check the folder for temporary files and try again.";
     }
+
+    /// <summary>A quota that is used up is a full disk for the user: EDQUOT is 122 or 69.</summary>
+    internal static bool IsFull(Exception ex) =>
+        ex is IOException && (IsAny(ex, 0x80070070, 0x80070027, 28, 28) || !OperatingSystem.IsWindows() && ex.HResult == (OperatingSystem.IsMacOS() ? 69 : 122));
 
     /// <summary>Linux and macOS give their own numbers: EWOULDBLOCK (11 or 35) and ENOSPC (28).</summary>
     private static bool IsAny(Exception ex, uint one, uint other, int linux, int mac) =>

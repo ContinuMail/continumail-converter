@@ -8,6 +8,7 @@ using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
 using System.Threading;
+using Mail2Pst.Core.Parsing;
 using Mail2Pst.Core.Reporting;
 using Microsoft.Data.Sqlite;
 using PSTFileFormat;
@@ -24,6 +25,9 @@ internal sealed record AttachedItem(string Type, string Ending, byte[] File, IRe
     // Each one is read twice, once for the check, so every step doubles the work. Deeper ones keep their title, text and files.
     private const int MostInside = 3;
     [ThreadStatic] private static int _depth;
+
+    /// <summary>For tests: called before the file is written.</summary>
+    internal static AsyncLocal<Action?> BeforeWriting { get; } = new();
 
     internal static bool IsKind(string? kind) => Is(kind, "IPM.Contact") || IsCalendar(kind);
     private static bool IsCalendar(string? kind) => Is(kind, "IPM.Appointment") || Is(kind, "IPM.Task");
@@ -43,6 +47,7 @@ internal sealed record AttachedItem(string Type, string Ending, byte[] File, IRe
             var folder = new OneItem(around, OfItsOwn(item));
             var issues = new List<(string, string, IssueOrigin, int)>();
             directory ??= new(() => new DirectoryAddresses());
+            BeforeWriting.Value?.Invoke();
             if (IsCalendar(kind))
             {
                 string path = Path.Combine(dir, "item.ics");
@@ -57,6 +62,9 @@ internal sealed record AttachedItem(string Type, string Ending, byte[] File, IRe
             holds = check && ContactReadback.Holds(item.File, folder, null, book, directory, token, inNotes: true);
             return new("text/vcard", ".vcf", new UTF8Encoding(false).GetBytes(card), issues);
         }
+        // Other errors can come from reading the PST.
+        catch (Exception ex) when (ex is AddressBookException or UnauthorizedAccessException || UserMessage.IsFull(ex) || ex is SqliteException error && AddressBookException.IsOfTheDisk(error))
+        { throw new RawMessageSpillException("Failed to write the temp file of an attached item.", ex); }
         finally { _depth--; Directory.Delete(dir, recursive: true); }
     }
 
