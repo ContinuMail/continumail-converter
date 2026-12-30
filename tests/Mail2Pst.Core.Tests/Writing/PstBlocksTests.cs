@@ -282,6 +282,55 @@ public sealed class PstBlocksTests : IDisposable
         PstBlocks.Check(file, CancellationToken.None);
     }
 
+    // A value of more than 8.3 MB has a list of lists, and this one has more blocks than one part of the marks holds.
+    [Fact]
+    public void A_missing_block_of_a_very_large_value_is_found()
+    {
+        string source = Path.Combine(_dir, "Large.mbox"), output = Path.Combine(_dir, "large");
+        using (var mbox = new StreamWriter(source))
+        {
+            mbox.Write("From a@example.com Mon Jan  1 10:00:00 2024\r\nFrom: a@example.com\r\nTo: b@example.com\r\nDate: Mon, 01 Jan 2024 10:00:00 +0000\r\nSubject: large\r\n"
+                + "MIME-Version: 1.0\r\nContent-Type: application/x-a; name=a.bin\r\nContent-Disposition: attachment; filename=a.bin\r\n\r\n");
+            string line = new string('x', 70) + "\r\n";
+            for (int i = 0; i < 40_000_000 / 72; i++) mbox.Write(line);
+            mbox.Write("\r\n");
+        }
+        Directory.CreateDirectory(output);
+        var group = new OutputGroupConfig { Name = "Mail", Sources = { new SourceConfig { Type = "mbox", Path = source, TargetFolderPath = ["Box"] } } };
+        new ConversionRunner(1, 1).Run(new ConversionConfig { Outputs = { group } }, output);
+        string pst = Path.Combine(output, "Mail.pst");
+        List<Part> parts = Parts(pst), pages = parts.FindAll(p => p.What == "page of a tree");
+        using var file = new FileStream(pst, FileMode.Open, FileAccess.ReadWrite, FileShare.Read, bufferSize: 0);
+        List<(Part Page, byte[] Data)> good = pages.ConvertAll(p => (p, Bytes(p.At, 512)));
+
+        var blocks = parts.FindAll(p => !p.Page).ConvertAll(p => (p.At, p.Length, Id: BitConverter.ToUInt64(Bytes(p.At + Block.GetTotalBlockLength(p.Length) - 8, 8)), Start: Bytes(p.At, 2)));
+        var lists = blocks.FindAll(b => (b.Id & 2) != 0 && b.Start[0] == 1);
+        var ofLists = lists.FindAll(b => b.Start[1] == 2);
+        Assert.NotEmpty(ofLists);
+        ulong[] below = [.. ofLists.SelectMany(b => Bytes(b.At + 8, b.Length - 8).Chunk(8)).Select(b => BitConverter.ToUInt64(b))];
+        Assert.True(below.Length >= 5);
+        // All lists, those that only a list of lists names among them, and data from the whole file, the highest number too.
+        var data = blocks.FindAll(b => (b.Id & 2) == 0).OrderBy(b => b.Id).ToList();
+        Assert.True(data[^1].Id / 2 > 2 * 4096);
+        var unseen = new List<string>();
+        foreach (var block in lists.Concat(data.Where((_, i) => i % 97 == 0)).Append(data[^1]))
+        {
+            Remove(file, block.At);
+            if (Record.Exception(() => PstBlocks.Check(file, CancellationToken.None)) is not InvalidChecksumException) unseen.Add($"{block.Id:X}");
+            foreach (var (page, was) in good) { file.Position = page.At; file.Write(was); }
+        }
+        Assert.Empty(unseen);
+        PstBlocks.Check(file, CancellationToken.None);
+
+        byte[] Bytes(long at, int length)
+        {
+            var read = new byte[length];
+            file.Position = at;
+            file.ReadExactly(read);
+            return read;
+        }
+    }
+
     [Fact]
     public void A_run_with_a_missing_block_ends_as_with_a_damaged_one()
     {
