@@ -213,6 +213,100 @@ public sealed class PstBlocksTests : IDisposable
         Assert.Equal(when < 0 ? 12 : 0, Directory.GetFiles(output, "*.pst").Length);
     }
 
+    // Takes a block out of the tree of blocks, with a right checksum. The block itself stays where it is, and so does all that names it.
+    private static void Remove(FileStream file, long block)
+    {
+        var start = new byte[8];
+        file.Position = 180 + 52 + 8;
+        file.ReadExactly(start);
+        Assert.True(In(BitConverter.ToInt64(start)));
+
+        bool In(long at)
+        {
+            var page = new byte[512];
+            file.Position = at;
+            file.ReadExactly(page);
+            for (int i = 0; i < page[488]; i++)
+                if (page[491] > 0) { if (In(BitConverter.ToInt64(page, i * page[490] + 16))) return true; }
+                else if (BitConverter.ToInt64(page, i * page[490] + 8) == block)
+                {
+                    page.AsSpan((i + 1) * page[490], (page[488] - i - 1) * page[490]).CopyTo(page.AsSpan(i * page[490]));
+                    page[488]--;
+                    BitConverter.TryWriteBytes(page.AsSpan(500), PSTCRCCalculation.ComputeCRC(page, 496));
+                    file.Position = at;
+                    file.Write(page);
+                    return true;
+                }
+            return false;
+        }
+    }
+
+    // A wrong bit cannot do this, but a fault in the program that writes could.
+    [Theory]
+    [InlineData("rows of a folder")]
+    [InlineData("rows of the attachments of a mail")]
+    [InlineData("empty table of recipients")]
+    [InlineData("recipients of a mail")]
+    [InlineData("text of a mail")]
+    [InlineData("part of a long text")]
+    [InlineData("list of what is in a mail")]
+    public void A_block_that_is_named_but_not_in_the_tree_is_found(string what)
+    {
+        Assert.Null(Run("good", null));
+        string pst = Path.Combine(_dir, "good", "Mail.pst");
+        long block = Find(pst, what);
+        using (var file = new FileStream(pst, FileMode.Open, FileAccess.ReadWrite)) Remove(file, block);
+        Assert.IsType<InvalidChecksumException>(Record.Exception(() => Check(pst)));
+    }
+
+    // With 400 files a mail has a list of lists.
+    [Theory]
+    [InlineData(13)]
+    [InlineData(400)]
+    public void Every_block_that_is_taken_out_of_the_tree_is_missed(int attachments)
+    {
+        Assert.Null(Run("good", null, attachments: attachments));
+        string pst = Path.Combine(_dir, "good", "Mail.pst");
+        List<Part> parts = Parts(pst), blocks = parts.FindAll(p => !p.Page), pages = parts.FindAll(p => p.What == "page of a tree");
+        byte[] good = File.ReadAllBytes(pst);
+        Assert.Equal(attachments > 340, blocks.Exists(b => good[b.At] == 2 && good[b.At + 1] == 1 && (good[b.At + Block.GetTotalBlockLength(b.Length) - 8] & 2) != 0));
+        var unseen = new List<string>();
+        using var file = new FileStream(pst, FileMode.Open, FileAccess.ReadWrite, FileShare.Read, bufferSize: 0);
+        foreach (Part block in blocks)
+        {
+            Remove(file, block.At);
+            if (Record.Exception(() => PstBlocks.Check(file, CancellationToken.None)) is not InvalidChecksumException) unseen.Add($"{block.At:X}");
+            foreach (Part page in pages) { file.Position = page.At; file.Write(good, (int)page.At, 512); }
+        }
+        Assert.Empty(unseen);
+        PstBlocks.Check(file, CancellationToken.None);
+    }
+
+    [Fact]
+    public void A_run_with_a_missing_block_ends_as_with_a_damaged_one()
+    {
+        Exception? error = Run("bad", pst => { long rows = Find(pst, "rows of a folder"); using var file = new FileStream(pst, FileMode.Open, FileAccess.ReadWrite); Remove(file, rows); });
+        Assert.Contains("PstBlocks", error?.StackTrace);
+        Assert.Equal("Conversion failed. The PST file is damaged (checksum mismatch).", Text(error));
+        Assert.Empty(Directory.GetFiles(Path.Combine(_dir, "bad"), "*.pst"));
+        Assert.Single(Directory.GetDirectories(Path.Combine(_dir, "bad")));
+    }
+
+    // Memory must not follow a number in the header.
+    [Fact]
+    public void An_absurd_counter_of_blocks_costs_no_memory()
+    {
+        Assert.Null(Run("good", null));
+        string pst = Path.Combine(_dir, "good", "Mail.pst");
+        byte[] data = File.ReadAllBytes(pst);
+        BitConverter.TryWriteBytes(data.AsSpan(516), ulong.MaxValue & ~7UL);
+        BitConverter.TryWriteBytes(data.AsSpan(524), PSTCRCCalculation.ComputeCRC(data, 8, 516));
+        File.WriteAllBytes(pst, data);
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        Check(pst);
+        Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - before, 0, 10_000_000);
+    }
+
     // These three are read by nothing else.
     [Theory]
     [InlineData("rows of a folder")]
@@ -232,6 +326,14 @@ public sealed class PstBlocksTests : IDisposable
         try
         {
             if (what == "empty table of recipients") return (long)file.FindBlockEntryByBlockID(file.GetNode(InternalNodeName.NID_RECIPIENT_TABLE).DataTree.RootBlock.BlockID.LookupValue).BREF.ib;
+            if (what is "recipients of a mail" or "part of a long text" or "list of what is in a mail")
+            {
+                MessageObject second = file.GetMessage(new NodeID(file.TopOfPersonalFolders.FindChildFolder("Box").GetContentsTable().GetRowID(1)));
+                ulong id = what == "list of what is in a mail" ? second.SubnodeBTree.RootBlock.BlockID.LookupValue
+                    : what == "recipients of a mail" ? second.SubnodeBTree.GetSubnode((uint)InternalNodeName.NID_RECIPIENT_TABLE).DataTree.RootBlock.BlockID.LookupValue
+                    : Assert.IsType<XBlock>(second.SubnodeBTree.GetSubnode(second.PC.GetRecordByPropertyID(PropertyID.PidTagBody).HeapOrNodeID.NodeID).DataTree.RootBlock).rgbid[3].LookupValue;
+                return (long)file.FindBlockEntryByBlockID(id).BREF.ib;
+            }
             if (what == "text of a mail")
             {
                 MessageObject letter = file.GetMessage(new NodeID(file.TopOfPersonalFolders.FindChildFolder("Box").GetContentsTable().GetRowID(0)));
@@ -278,7 +380,7 @@ public sealed class PstBlocksTests : IDisposable
         }
     }
 
-    private Exception? Run(string name, Action<string>? spoil, int large = 0)
+    private Exception? Run(string name, Action<string>? spoil, int large = 0, int attachments = 13)
     {
         var mbox = new StringBuilder();
         for (int i = 0; i < (large > 0 ? large : 60); i++)
@@ -287,7 +389,7 @@ public sealed class PstBlocksTests : IDisposable
                 .Append("Subject: ").Append(i).Append("\r\n");
             if (i == 2) mbox.Append("MIME-Version: 1.0\r\nContent-Type: multipart/mixed; boundary=b\r\n\r\n--b\r\n");
             mbox.Append("\r\n").Append(string.Join("\r\n", Enumerable.Repeat(new string('x', 70), large > 0 ? 4200 : i == 1 ? 1000 : i == 0 ? 40 : 1))).Append("\r\n");
-            for (int n = 0; i == 2 && n < 13; n++) mbox.Append($"--b\r\nContent-Type: application/x-a; name={n}.bin\r\nContent-Disposition: attachment; filename={n}.bin\r\n\r\n{n}\r\n");
+            for (int n = 0; i == 2 && n < attachments; n++) mbox.Append($"--b\r\nContent-Type: application/x-a; name={n}.bin\r\nContent-Disposition: attachment; filename={n}.bin\r\n\r\n{n}\r\n");
             if (i == 2) mbox.Append("--b--\r\n");
             mbox.Append("\r\n");
         }

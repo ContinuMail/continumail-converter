@@ -13,6 +13,7 @@ namespace Mail2Pst.Core.Writing;
 /// <summary>
 /// Reads every block, page and map of a finished PST once, and the header, and compares the checksum, the ID and the signature. The other
 /// checks read what they compare, and that is not everything: not the rows of the list of mails in a folder, for example.
+/// A block that something names has to be in the tree of blocks as well. One that is there and that nothing names is only lost space.
 /// Nothing is taken from the writer or from pages that the library keeps. Windows can answer from its own memory, so this
 /// finds what was written wrongly or changed since, and not a disk that fails later. It does not tell whether a value is the right one.
 /// No checksum covers the filling of a block and the lowest bit of its ID, which readers ignore, and the first four bytes of the file, which
@@ -53,6 +54,7 @@ internal static class PstBlocks
         private readonly long _length = file.Length;
         private readonly byte[] _buffer = new byte[1 << 20], _one = new byte[LargestBlock];
         private readonly List<Piece> _pieces = [];
+        private readonly Marks _named = new(), _there = new();
         private ulong _nextPage;
 
         internal void Check()
@@ -66,15 +68,17 @@ internal static class PstBlocks
             _nextPage = BinaryPrimitives.ReadUInt64LittleEndian(header.AsSpan(32));
             using IEnumerator<Piece> maps = Maps(end).GetEnumerator();
             bool more = maps.MoveNext();
-            foreach (Piece _ in Leaves(header.AsSpan(NodeRoot, 16).ToArray(), (byte)PageTypeName.ptypeNBT)) { }     // the pages are all there is of this tree
+            foreach (Piece _ in Leaves(header.AsSpan(NodeRoot, 16).ToArray(), (byte)PageTypeName.ptypeNBT)) { }     // it marks what the nodes name
             foreach (Piece block in Leaves(header.AsSpan(BlockRoot, 16).ToArray(), (byte)PageTypeName.ptypeBBT))
             {
+                _there.Add(block.Id);
                 _pieces.Add(block);
                 if (_pieces.Count == Most) ReadPieces();
             }
             ReadPieces();
             while (more) { AddMap(); if (_pieces.Count == Most) ReadPieces(); }
             ReadPieces();
+            if (!_named.AreAllIn(_there)) throw new InvalidChecksumException();
 
             void AddMap() { _pieces.Add(maps.Current); more = maps.MoveNext(); }
 
@@ -117,6 +121,27 @@ internal static class PstBlocks
             data[..size].CopyTo(_one);
             if (!good || BinaryPrimitives.ReadUInt16LittleEndian(end[2..]) != signature || BinaryPrimitives.ReadUInt32LittleEndian(end[4..]) != PSTCRCCalculation.ComputeCRC(_one, size))
                 throw new InvalidChecksumException();
+            if (piece.Kind == Whole && (piece.Id & 2) != 0) Name(data[..size]);
+        }
+
+        // [MS-PST] 2.2.2.8.3: these blocks hold no data, only which blocks belong to a large value or to what lies in a node.
+        private void Name(ReadOnlySpan<byte> list)
+        {
+            if (list.Length < 8) throw new InvalidChecksumException();
+            int count = BinaryPrimitives.ReadUInt16LittleEndian(list[2..]);
+            var (step, first, second) = ((BlockType)list[0], list[1]) switch
+            {
+                (BlockType.XBlock, 1 or 2) => (8, 0, -1),
+                (BlockType.SLBLOCK, 0) => (24, 8, 16),
+                (BlockType.SLBLOCK, 1) => (16, 8, -1),
+                _ => throw new InvalidChecksumException(),
+            };
+            if (8 + count * step > list.Length) throw new InvalidChecksumException();
+            for (int i = 0; i < count; i++)
+            {
+                _named.Add(BinaryPrimitives.ReadUInt64LittleEndian(list[(8 + i * step + first)..]));
+                if (second > 0) _named.Add(BinaryPrimitives.ReadUInt64LittleEndian(list[(8 + i * step + second)..]));
+            }
         }
 
         // [MS-PST] 2.2.2.7: each map is at a fixed distance from the one before.
@@ -158,6 +183,13 @@ internal static class PstBlocks
                         if (block.Length > LargestBlock) throw new InvalidChecksumException();
                         yield return block;
                     }
+                else if (count > 0 && size < 32) throw new InvalidChecksumException();
+                else
+                    for (int i = 0; i < count; i++)
+                    {
+                        _named.Add(BinaryPrimitives.ReadUInt64LittleEndian(page.AsSpan(i * size + 8)));
+                        _named.Add(BinaryPrimitives.ReadUInt64LittleEndian(page.AsSpan(i * size + 16)));
+                    }
             }
 
             Piece At(byte[] from, int at) => new(BinaryPrimitives.ReadInt64LittleEndian(from.AsSpan(at + 8)), BinaryPrimitives.ReadUInt64LittleEndian(from.AsSpan(at)), 0, kind);
@@ -169,6 +201,41 @@ internal static class PstBlocks
             if (at < 0 || at > _length - data.Length) throw new InvalidChecksumException();
             file.Position = at;
             file.ReadExactly(data);
+        }
+    }
+
+    /// <summary>
+    /// A bit for each ID. The IDs are given out by counting up, so they lie close together. Only the parts that have one take memory: the
+    /// highest ID, or the counter in the header, can be any number in a damaged file.
+    /// </summary>
+    private sealed class Marks
+    {
+        private const int Bits = 4096;
+        private readonly Dictionary<ulong, ulong[]> _parts = [];
+        private ulong _at = ulong.MaxValue;
+        private ulong[] _last = [];
+
+        internal void Add(ulong id)
+        {
+            id >>= 1;       // readers ignore the lowest bit
+            if (id == 0) return;        // nothing there
+            if (id / Bits != _at)
+            {
+                _at = id / Bits;
+                if (!_parts.TryGetValue(_at, out _last!)) _parts[_at] = _last = new ulong[Bits / 64];
+            }
+            _last[id % Bits / 64] |= 1UL << (int)(id % 64);
+        }
+
+        internal bool AreAllIn(Marks other)
+        {
+            foreach (var (at, bits) in _parts)
+            {
+                other._parts.TryGetValue(at, out ulong[]? there);
+                for (int i = 0; i < bits.Length; i++)
+                    if ((bits[i] & ~(there?[i] ?? 0)) != 0) return false;
+            }
+            return true;
         }
     }
 
