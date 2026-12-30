@@ -73,8 +73,8 @@ public class LargeTableTests : IDisposable
         RecipientsTable table = WithRecipients(file, file.TopOfPersonalFolders.NodeID, 400).RecipientsTable;
         for (int i = 390; i < 400; i++) table.SetInt32Property(i, PropertyID.PidTagRecipientType, 1);      // the block gets a new number once
         long each = Bytes(() => { for (int i = 390; i < 400; i++) table.SetInt32Property(i, PropertyID.PidTagRecipientType, i); }) / 10;
-        Assert.True(each < 2_000, $"{each} bytes for each cell");
         Assert.Equal(Enumerable.Range(390, 10).Select(i => (int?)i), Enumerable.Range(390, 10).Select(i => table.GetInt32Property(i, PropertyID.PidTagRecipientType)));
+        Assert.True(each < 2_000, $"{each} bytes for each cell");
     }
 
     // Each cell of the row of a mail took two or three copies of the row.
