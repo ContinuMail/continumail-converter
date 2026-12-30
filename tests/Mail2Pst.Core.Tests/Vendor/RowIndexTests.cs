@@ -72,6 +72,22 @@ public class RowIndexTests : IDisposable
         Assert.Equal(Tree(general.Heap, IndexOf(general)), tree);
     }
 
+    // An ID that is there already is no error. The general way puts the new entry before the old one.
+    [Theory]
+    [InlineData(20)]
+    [InlineData(1000)]     // more than one leaf
+    public void An_ID_that_is_given_twice_goes_where_the_general_way_puts_it(int rows)
+    {
+        TableContext table = Table(), general = _file.TopOfPersonalFolders.CreateChildFolder("Other", FolderItemTypeName.Note).GetContentsTable();
+        foreach (uint id in Enumerable.Range(1, rows).Append(rows).Append(rows + 1).Select(i => (uint)i * 32))
+        {
+            int row = table.AddRow(id);
+            new BTreeOnHeap<TableContextRowID>(general.Heap, IndexOf(general)).AddRecord(new TableContextRowID(id, (uint)row));
+        }
+        Assert.Equal(rows + 2, table.RowCount);
+        Assert.Equal(Tree(general.Heap, IndexOf(general)), Tree(table.Heap, IndexOf(table)));
+    }
+
     [Fact]
     public void A_new_row_does_not_read_all_rows_of_the_last_leaf()
     {
