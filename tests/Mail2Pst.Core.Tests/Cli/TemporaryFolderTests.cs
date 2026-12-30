@@ -149,4 +149,87 @@ public sealed class TemporaryFolderTests : IDisposable
         Assert.Equal((1, ""), (exit, output));
         Assert.StartsWith("The scan failed. A temporary file ", error, StringComparison.Ordinal);
     }
+
+    // An item attached to a mail gets a folder of its own there. A healthy one must not be left out as damaged.
+    [SkippableTheory]
+    [InlineData("IPM.Contact", "text/vcard", true)]
+    [InlineData("IPM.Contact", "text/vcard", false)]
+    [InlineData("IPM.Appointment", "text/calendar", true)]
+    [InlineData("IPM.Appointment", "text/calendar", false)]
+    [InlineData("IPM.Task", "text/calendar", true)]
+    [InlineData("IPM.Task", "text/calendar", false)]
+    public async Task AnAttachedItemWithoutAFolderThere_StopsAndCanBeRunAgain(string kind, string type, bool refused)
+    {
+        string pst = PstWithItem(kind);
+        byte[] before = File.ReadAllBytes(pst);
+        DirectoryInfo result = _folder.CreateSubdirectory("result");
+        string[] args = ["export", "--input", pst, "--output", Path.Combine(result.FullName, "mail")];
+        string place = Path.Combine(_folder.FullName, "no folders");
+
+        int exit; string error, events;
+        if (refused)
+        {
+            Directory.CreateDirectory(place);
+            Writing.DestinationTests.Close(place, true);
+            try
+            {
+                // An administrator can have rights that go before this, and then there is nothing to see.
+                Skip.If(CanMakeFolder(place), "This user may make a folder everywhere.");
+                (exit, _, error) = await ExportCommandE2ETests.RunCliAsync(new DirectoryInfo(place), args);
+            }
+            finally { Writing.DestinationTests.Close(place, false); }
+        }
+        else
+        {
+            File.WriteAllText(place, "a file has the name");
+            (exit, _, error) = await ExportCommandE2ETests.RunCliAsync(new DirectoryInfo(place), args);
+        }
+        Assert.Equal((1, "Export failed. A temporary file could not be written or read. Your PST file was not changed. Check the folder for temporary files and try again."), (exit, error.Trim()));
+        Assert.Empty(result.EnumerateFileSystemInfos());
+        Assert.True(before.AsSpan().SequenceEqual(File.ReadAllBytes(pst)));
+
+        DirectoryInfo temporary = _folder.CreateSubdirectory("temporary");
+        (exit, events, _) = await ExportCommandE2ETests.RunCliAsync(temporary, args);
+        Assert.Equal(0, exit);
+        Assert.DoesNotContain("embedded-message-omitted", events, StringComparison.Ordinal);
+        Assert.Empty(temporary.EnumerateDirectories("cm-item-*"));
+        Assert.Contains("Content-Type: " + type, File.ReadAllText(Path.Combine(ThunderbirdProfileWriter.MailRoot(args[^1]), "Inbox"), Encoding.Latin1), StringComparison.Ordinal);
+    }
+
+    private static bool CanMakeFolder(string place)
+    {
+        try { Directory.Delete(Directory.CreateDirectory(Path.Combine(place, "try")).FullName); return true; }
+        catch (UnauthorizedAccessException) { return false; }
+    }
+
+    private string PstWithItem(string kind)
+    {
+        ParseResult read = Assert.Single(new MboxParser().Parse(Mbox("From: anna@example.com\nSubject: small\n\nHello\n")));
+        string pst = Assert.Single(new PstWriter().WritePlan(new PstOutputPlan { Name = "A" }, [new PlannedMessage { TargetFolderPath = ["Inbox"], Message = read.Message! }], _folder.FullName, new ConversionReport()));
+        var file = new PSTFile(pst, FileAccess.ReadWrite);
+        try
+        {
+            file.BeginSavingChanges();
+            Note note = Note.GetNote(file, file.TopOfPersonalFolders.FindChildFolder("Inbox").GetMessage(0).NodeID);
+            note.CreateSubnodeBTreeIfNotExist();
+            AttachmentObject at = AttachmentObject.CreateNewAttachmentObject(file, note.SubnodeBTree);
+            at.PC.SetInt32Property(PropertyID.PidTagAttachMethod, (int)AttachMethod.EmbeddedMessage);
+            at.PC.SetStringProperty(PropertyID.PidTagDisplayName, "The plan");
+            Note item = Note.CreateAttachedNote(file, at);
+            item.PC.SetStringProperty(PropertyID.PidTagMessageClass, kind);
+            item.PC.SetStringProperty(PropertyID.PidTagSubject, "The plan");
+            if (kind == "IPM.Contact") item.PC.SetStringProperty(PropertyID.PidTagDisplayName, "The plan");
+            if (kind == "IPM.Appointment")
+                foreach (var (name, hour) in new[] { (PropertyLongID.PidLidAppointmentStartWhole, 9), (PropertyLongID.PidLidAppointmentEndWhole, 10) })
+                    item.PC.SetDateTimeProperty(file.NameToIDMap.ObtainIDFromName(new PropertyName(name, PropertySetGuid.PSETID_Appointment)), new DateTime(2027, 3, 10, hour, 0, 0, DateTimeKind.Utc));
+            item.SaveChanges();
+            at.StoreMessage(item);
+            at.SaveChanges(note.SubnodeBTree);
+            note.AddAttachment(at);
+            note.SaveChanges();
+            file.EndSavingChanges();
+        }
+        finally { file.CloseFile(); }
+        return pst;
+    }
 }

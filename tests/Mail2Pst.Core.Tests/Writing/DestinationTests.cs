@@ -107,7 +107,7 @@ public sealed class DestinationTests : IDisposable
         Assert.Empty(Directory.GetFileSystemEntries(closed));
     }
 
-    private static void Close(string folder, bool close)
+    internal static void Close(string folder, bool close)
     {
         if (!OperatingSystem.IsWindows())
         {

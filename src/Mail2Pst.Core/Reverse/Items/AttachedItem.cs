@@ -40,10 +40,11 @@ internal sealed record AttachedItem(string Type, string Ending, byte[] File, IRe
         holds = false;
         string? kind = item.PC.GetStringProperty(PropertyID.PidTagMessageClass);
         if (!IsKind(kind) || _depth >= MostInside) return null;
-        string dir = Directory.CreateTempSubdirectory("cm-item-").FullName;
+        string? dir = null;
         _depth++;
         try
         {
+            dir = Directory.CreateTempSubdirectory("cm-item-").FullName;
             var folder = new OneItem(around, OfItsOwn(item));
             var issues = new List<(string, string, IssueOrigin, int)>();
             directory ??= new(() => new DirectoryAddresses());
@@ -62,10 +63,10 @@ internal sealed record AttachedItem(string Type, string Ending, byte[] File, IRe
             holds = check && ContactReadback.Holds(item.File, folder, null, book, directory, token, inNotes: true);
             return new("text/vcard", ".vcf", new UTF8Encoding(false).GetBytes(card), issues);
         }
-        // Other errors can come from reading the PST.
-        catch (Exception ex) when (ex is AddressBookException or UnauthorizedAccessException || UserMessage.IsFull(ex) || ex is SqliteException error && AddressBookException.IsOfTheDisk(error))
+        // Until there is a folder, nothing here reads the PST. After that, other errors can come from reading it.
+        catch (Exception ex) when (dir is null && ex is IOException || ex is AddressBookException or UnauthorizedAccessException || UserMessage.IsFull(ex) || ex is SqliteException error && AddressBookException.IsOfTheDisk(error))
         { throw new RawMessageSpillException("Failed to write the temp file of an attached item.", ex); }
-        finally { _depth--; Directory.Delete(dir, recursive: true); }
+        finally { _depth--; if (dir is not null) Directory.Delete(dir, recursive: true); }
     }
 
     // An item without an ID gets one of its number, and in every mail the attached items are numbered anew. So the number comes from what is in it.
