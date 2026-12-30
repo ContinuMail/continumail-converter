@@ -50,6 +50,8 @@ public class MailAttachment
 
     /// <summary>What was reported about the link, for when the file is found after all.</summary>
     internal string? LinkWarning { get; init; }
-    /// <summary>Hash of the file in the original mail, when it is known.</summary>
-    internal byte[]? Sha256 { get; set; }
+    /// <summary>Hash of the file in the original mail, when it is known. A temporary file can be damaged while it waits,
+    /// so it is never read to find out what the file must be.</summary>
+    internal byte[]? Sha256 { get => _sha256 ?? Content.Sha256; set => _sha256 = value; }
+    private byte[]? _sha256;
 }

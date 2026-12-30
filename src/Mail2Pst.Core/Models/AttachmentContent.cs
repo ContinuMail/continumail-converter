@@ -26,6 +26,8 @@ public sealed class AttachmentContent : IDisposable
 
     internal bool IsTempFileBacked => _tempPath is not null;
     internal string? TempPath => _tempPath;
+    /// <summary>Of the bytes that were written to the temporary file, not of what is in it now. Null for all other content.</summary>
+    internal byte[]? Sha256 { get; private init; }
 
     private AttachmentContent(byte[]? bytes, string? tempPath, long length, bool lengthOnly = false, bool ownsFile = true)
     {
@@ -41,6 +43,9 @@ public sealed class AttachmentContent : IDisposable
 
     public static AttachmentContent FromTempFile(string path, long length) =>
         new(null, path, length);
+
+    internal static AttachmentContent FromTempFile(string path, long length, byte[] sha256) =>
+        new(null, path, length) { Sha256 = sha256 };
 
     /// <summary>A non-owning reference to an existing file. The file is read on demand but NEVER
     /// deleted or mutated on <see cref="Dispose"/>. Use this for user's real calendar attachment

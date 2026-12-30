@@ -4,6 +4,7 @@
 #nullable enable
 using System;
 using System.IO;
+using System.Security.Cryptography;
 using Mail2Pst.Core.Models;
 
 namespace Mail2Pst.Core.Parsing.Mime;
@@ -13,6 +14,7 @@ internal sealed class AttachmentBuffer(long threshold, Func<string> newPath) : S
 {
     private readonly MemoryStream _memory = new();
     private FileStream? _file;
+    private IncrementalHash? _hash;     // of what went into the file
     private string? _ownedPath;
     private bool _closed;
 
@@ -42,9 +44,12 @@ internal sealed class AttachmentBuffer(long threshold, Func<string> newPath) : S
                 string path = newPath();
                 _file = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None);
                 _ownedPath = path;
+                _hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+                _hash.AppendData(_memory.GetBuffer(), 0, (int)_memory.Length);
                 _memory.WriteTo(_file);
                 _memory.Dispose();
             }
+            _hash!.AppendData(buffer);
             _file.Write(buffer);
         }
         catch (Exception ex) when (ex is not OutOfMemoryException) { throw new AttachmentSpillException(ex); }
@@ -65,7 +70,7 @@ internal sealed class AttachmentBuffer(long threshold, Func<string> newPath) : S
         long length = _file.Position;
         try { _file.Dispose(); }
         catch (IOException ex) { throw new AttachmentSpillException(ex); }
-        var content = AttachmentContent.FromTempFile(_ownedPath!, length);
+        var content = AttachmentContent.FromTempFile(_ownedPath!, length, _hash!.GetHashAndReset());
         _ownedPath = null;
         return content;
     }
@@ -76,6 +81,7 @@ internal sealed class AttachmentBuffer(long threshold, Func<string> newPath) : S
         {
             _closed = true;
             _memory.Dispose();
+            _hash?.Dispose();
             try { _file?.Dispose(); }
             catch (IOException ex) { throw new AttachmentSpillException(ex); }
             finally
