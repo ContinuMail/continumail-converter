@@ -125,7 +125,9 @@ public class BodyStructureTests
         var warnings = new List<string>();
         MailInventory.Compare(original, m, warnings);
         Assert.Empty(warnings);
-        Assert.Contains(original.BodyParts.OfType<TextPart>().First().FileName, m.Layout);
+        string? name = original.BodyParts.OfType<TextPart>().First().FileName;
+        Assert.NotNull(name);
+        Assert.Contains(name, m.Layout);
     }
 
     [Theory]
@@ -465,7 +467,9 @@ public class BodyStructureTests
     {
         string mail = Multi("related", Html + "<img src=\"cid:p@example.com\">", Image + "Content-ID: <p@example.com>\n\niVBORw0KGgo=").Replace("multipart/related", "multipart/" + subtype);
         using MimeMessage original = Load(mail);
-        Assert.Equal(original.Body.ContentType.Parameters["type"], new MimeReconstructor().Reconstruct(Stored(Map(mail))).Body.ContentType.Parameters["type"]);
+        MimeEntity? back = new MimeReconstructor().Reconstruct(Stored(Map(mail))).Body;
+        Assert.NotNull(original.Body); Assert.NotNull(back);
+        Assert.Equal(original.Body.ContentType.Parameters["type"], back.ContentType.Parameters["type"]);
     }
 
     // The signature needs the original bytes, so a rebuilt mail must not claim to be signed.
@@ -539,20 +543,21 @@ public class BodyStructureTests
             _ => m with { Attachments = [added] },
         };
         var codes = new List<string>();
-        MimeEntity back = new MimeReconstructor(ExportIssues.Sink<string>((_, c, _) => codes.Add(c))).Reconstruct(m).Body;
+        MimeEntity? back = new MimeReconstructor(ExportIssues.Sink<string>((_, c, _) => codes.Add(c))).Reconstruct(m).Body;
         Assert.Equal(wanted, Shape(back));
         Assert.Equal(code, string.Join(",", codes));
         foreach (MimePart file in back is Multipart ? ((Multipart)back).OfType<MimePart>().Where(p => p.FileName == "a.pdf") : [])
         {
             Assert.Equal("The offer", file.ContentDescription);
-            Assert.Equal(3, file.ContentDisposition.Size);
+            Assert.Equal(3, file.ContentDisposition?.Size);
         }
     }
 
     private static (MimeEntity Body, string Codes) Edited(PstMailMessage m)
     {
         var codes = new List<string>();
-        MimeEntity body = new MimeReconstructor(ExportIssues.Sink<string>((_, c, _) => codes.Add(c))).Reconstruct(m).Body;
+        MimeEntity? body = new MimeReconstructor(ExportIssues.Sink<string>((_, c, _) => codes.Add(c))).Reconstruct(m).Body;
+        Assert.NotNull(body);
         return (body, string.Join(",", codes));
     }
 

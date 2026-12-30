@@ -12,6 +12,7 @@ public class IcalNetAvailableTests
     {
         var cal = IcalCalendar.Load("BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//x//x//EN\r\n" +
             "BEGIN:VEVENT\r\nUID:1\r\nSUMMARY:Hi\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n");
+        Assert.NotNull(cal);
         Assert.Equal("Hi", cal.Events.Single().Summary);
     }
 }

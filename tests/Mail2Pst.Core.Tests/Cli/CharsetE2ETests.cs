@@ -60,7 +60,7 @@ public class CharsetE2ETests
             foreach (var (charset, _, text) in cases)
             {
                 using MimeMessage mail = parser.ParseMessage();
-                Assert.Equal((charset, text, text, text), (charset, mail.TextBody.TrimEnd(), mail.Subject, mail.From[0].Name));
+                Assert.Equal((charset, text, text, text), (charset, mail.TextBody?.TrimEnd(), mail.Subject, mail.From[0].Name));
             }
             Assert.True(parser.IsEndOfStream);
         }

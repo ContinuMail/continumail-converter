@@ -10,6 +10,7 @@ using System.Security.Cryptography;
 using System.Text;
 using Microsoft.Data.Sqlite;
 using MimeKit;
+using Xunit;
 using Ics = Mail2Pst.Core.Tests.Reverse.Items.Ics;
 
 namespace Mail2Pst.Core.Tests.Changes;
@@ -48,10 +49,12 @@ internal static class Meaning
         static string Text(string? text) => text is null ? "-" : HashOf(Encoding.UTF8.GetBytes(text.Replace("\r\n", "\n").TrimEnd()));
         IEnumerable<string> files = m.BodyParts.Where(p => p is MessagePart || p is MimePart { FileName: not null } or MimePart { ContentId: not null }).Select(p =>
         {
-            if (p is MessagePart inner) return "{" + Of(inner.Message) + "}";
+            if (p is MessagePart inner) { Assert.NotNull(inner.Message); return "{" + Of(inner.Message) + "}"; }
             using var data = new MemoryStream();
-            ((MimePart)p).Content.DecodeTo(data);
-            return $"{((MimePart)p).FileName}<{p.ContentId}>{HashOf(data.ToArray())}";
+            var file = (MimePart)p;
+            Assert.NotNull(file.Content);
+            file.Content.DecodeTo(data);
+            return $"{file.FileName}<{p.ContentId}>{HashOf(data.ToArray())}";
         });
         return string.Create(Same, $"{m.Subject?.Trim()}|{m.MessageId}|{m.Date.UtcDateTime:s}|from={People(m.From)}|to={People(m.To)}|cc={People(m.Cc)}|bcc={People(m.Bcc)}|plain={Text(m.TextBody)}|rich={Text(m.HtmlBody)}|files={string.Join(',', files)}");
     }

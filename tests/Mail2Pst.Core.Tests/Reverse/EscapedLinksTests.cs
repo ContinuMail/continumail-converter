@@ -105,6 +105,7 @@ public sealed class EscapedLinksTests
         Assert.Equal(link, EscapedLinks.LocationOf(copy));
         Assert.StartsWith("copy; ", copy.Headers[Mark]);
         using var content = new MemoryStream();
+        Assert.NotNull(copy.Content);
         copy.Content.DecodeTo(content);
         Assert.Equal([fill, 2, 3], content.ToArray());
     }
@@ -113,7 +114,7 @@ public sealed class EscapedLinksTests
     public void ExistingLocation_IsNotChanged()
     {
         var (_, mime, codes) = Export("<img src=\"cid:x%40y\">", Picture("x@y", 1, "http://example.com/a.gif"));
-        Assert.Equal("http://example.com/a.gif", Part(mime).ContentLocation.OriginalString);
+        Assert.Equal("http://example.com/a.gif", Part(mime).ContentLocation?.OriginalString);
         Assert.Null(Part(mime).Headers[Mark]);
         IsCopy(mime, 2, 1, "cid:x%40y");
         Assert.Empty(codes);
@@ -123,7 +124,7 @@ public sealed class EscapedLinksTests
     public void TwoSpellings_BothAreShown()
     {
         var (_, mime, codes) = Export("<img src=\"cid:x%40y\"><img src=\"cid:%78@y\">", Picture("x@y"));
-        Assert.Equal("cid:x%40y", Part(mime).ContentLocation.OriginalString);
+        Assert.Equal("cid:x%40y", Part(mime).ContentLocation?.OriginalString);
         IsCopy(mime, 2, 1, "cid:%78@y");
         Assert.Empty(codes);
     }
@@ -180,7 +181,7 @@ public sealed class EscapedLinksTests
     public void CopyThatIsTheOnlyOneLeft_IsKept()
     {
         MimeMessage mime = Export("<img src=\"cid:x%40y\">", Picture("x@y", 1, "http://example.com/a.gif")).Mail;
-        ((Multipart)mime.Body).Remove(Part(mime));
+        Assert.IsAssignableFrom<Multipart>(mime.Body).Remove(Part(mime));
         Assert.Single(Import(mime).Attachments);
 
         mime = Export("<img src=\"cid:x%40y\">", Picture("x@y", 1, "http://example.com/a.gif")).Mail;
@@ -246,7 +247,7 @@ public sealed class EscapedLinksTests
         Assert.Equal(html.Contains("z@y") ? "2" : html.Contains("img") ? "4" : "", string.Concat(mail.Attachments.Where(a => a.IsInline).Select(a => a.FileName![..1])));
         // Thunderbird gets them in the order of the mail, and shows the same one.
         var (_, back, codes) = Export(mail);
-        Assert.Equal("1,2,3,4,5", string.Join(",", back.BodyParts.OfType<MimePart>().Where(p => p.ContentType.IsMimeType("image", "*")).Select(p => p.FileName[..1])));
+        Assert.Equal("1,2,3,4,5", string.Join(",", back.BodyParts.OfType<MimePart>().Where(p => p.ContentType.IsMimeType("image", "*")).Select(p => p.FileName?[..1])));
         Assert.Empty(codes);
     }
 
@@ -264,8 +265,8 @@ public sealed class EscapedLinksTests
     public void TwoPictures_GetTheirOwn()
     {
         var (_, mime, codes) = Export("<img src=\"cid:x%40y\"><img src=\"cid:z%40y\">", Picture("x@y"), Picture("z@y", 9));
-        Assert.Equal("cid:x%40y", Part(mime).ContentLocation.OriginalString);
-        Assert.Equal("cid:z%40y", Part(mime, 1).ContentLocation.OriginalString);
+        Assert.Equal("cid:x%40y", Part(mime).ContentLocation?.OriginalString);
+        Assert.Equal("cid:z%40y", Part(mime, 1).ContentLocation?.OriginalString);
         Assert.Empty(codes);
     }
 
@@ -308,7 +309,9 @@ public sealed class EscapedLinksTests
     public void MarkCopiedToAnotherPart_KeepsTheLocation()
     {
         MimeMessage mime = Export("<img src=\"cid:x%40y\"><img src=\"cid:z@y\">", Picture("x@y"), Picture("z@y", 9)).Mail;
-        Part(mime, 1).Headers.Add(Mark, Part(mime).Headers[Mark]);
+        string? mark = Part(mime).Headers[Mark];
+        Assert.NotNull(mark);
+        Part(mime, 1).Headers.Add(Mark, mark);
         Part(mime, 1).Headers.Add("Content-Location", "cid:x%40y");
         Assert.Equal([null, "cid:x%40y"], Import(mime).Attachments.Select(a => a.ContentLocation));
     }

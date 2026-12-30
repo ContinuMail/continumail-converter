@@ -32,10 +32,10 @@ public sealed class TagTableTests : IDisposable
     {
         var table = new TagTable();
         string[] names = ["Kundemøde", "Important", "Work", "work", "A/B", "A-B", "東京"];
-        string?[] keys = names.Select(table.KeyFor).ToArray();
+        string[] keys = names.Select(n => table.KeyFor(n)!).ToArray();      // the list below has no missing key
         Assert.Equal(7, keys.Distinct(StringComparer.OrdinalIgnoreCase).Count());
         Assert.Equal(["cmtag_4bundem_c3_b8de", "cmtag_49mportant", "cmtag_57ork", "cmtag_77ork", "cmtag_41_2f_42", "cmtag_41_2d_42", "cmtag_e6_9d_b1_e4_ba_ac"], keys);
-        Assert.Equal(names, keys.Select(k => Name(k!)));
+        Assert.Equal(names, keys.Select(k => Name(k)));
         Assert.Equal(keys, names.Select(table.KeyFor));      // the same name always has the same key
         Assert.Equal(names, table.Entries.Select(e => e.Name));
     }
@@ -64,9 +64,9 @@ public sealed class TagTableTests : IDisposable
     public void NamesThatDifferInCase_KeepTheirNamesWithoutTheTable()
     {
         var table = new TagTable();
-        string?[] keys = new[] { "Home", "home", "HOME" }.Select(table.KeyFor).ToArray();
+        string[] keys = new[] { "Home", "home", "HOME" }.Select(n => table.KeyFor(n)!).ToArray();      // the list below has no missing key
         Assert.Equal(["cmtag_48ome", "cmtag_68ome", "cmtag_48_4f_4d_45"], keys);
-        Assert.Equal(["Home", "home", "HOME"], keys.Select(k => Name(k!)));
+        Assert.Equal(["Home", "home", "HOME"], keys.Select(k => Name(k)));
     }
 
     // Thunderbird makes keys of its own from the names of tags. They are not ours to read.

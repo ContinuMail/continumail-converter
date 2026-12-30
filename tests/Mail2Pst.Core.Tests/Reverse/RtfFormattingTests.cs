@@ -186,7 +186,7 @@ public class RtfFormattingTests
     {
         RtfBody body = Convert(@"\pard a\sect\pard b\par\pard\sl240\slmult1 c\par\pard\sl360\slmult1 d\par\pard{\fs40\par}long text in the usual size");
         Assert.Equal("a\r\nb\r\nc\r\nd\r\n\r\nlong text in the usual size", body.Plain);
-        Assert.Equal(1, Regex.Matches(body.Html!, "line-height").Count);   // one line high is as usual
+        Assert.Single(Regex.Matches(body.Html!, "line-height"));   // one line high is as usual
         Assert.Contains("line-height:150%", body.Html);
         Assert.Contains("<span style=\"font-size:20pt\"><br></span></p>", body.Html);
         Assert.Empty(body.Lost);
@@ -316,7 +316,7 @@ public class RtfFormattingTests
         var styles = new Stack<(string Tag, string Css)>();
         var runs = new List<(string, char)>();
         var reader = new HtmlTokenizer(new System.IO.StringReader(html));
-        while (reader.ReadNextToken(out HtmlToken token))
+        while (reader.ReadNextToken(out HtmlToken? token))
         {
             if (token is HtmlTagToken { IsEndTag: false, IsEmptyElement: false } open && open.Name is "body" or "p" or "span")
                 styles.Push((((HtmlTagToken)token).Name, ((HtmlTagToken)token).Attributes.FirstOrDefault(x => x.Name == "style")?.Value ?? ""));

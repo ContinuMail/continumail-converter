@@ -87,7 +87,7 @@ public class AttachmentWriterTests
             {
                 Note note = Note.GetNote(file, file.TopOfPersonalFolders.FindChildFolder("Inbox").GetMessage(0).NodeID);
                 return Enumerable.Range(0, note.AttachmentCount).Select(i => note.GetAttachmentObject(i).PC)
-                    .Select(pc => (pc.GetBytesProperty(PropertyID.PidTagAttachData), pc.GetInt32Property(PropertyID.PidTagAttachSize))).ToList();
+                    .Select(pc => ((byte[]?)pc.GetBytesProperty(PropertyID.PidTagAttachData), pc.GetInt32Property(PropertyID.PidTagAttachSize))).ToList();
             }
             finally { file.CloseFile(); }
         }

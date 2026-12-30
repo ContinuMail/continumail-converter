@@ -65,7 +65,9 @@ public class WrittenMimeTests
     private static byte[] Bytes(MimeEntity part)
     {
         using var ms = new MemoryStream();
-        ((MimePart)part).Content.DecodeTo(ms);
+        var file = (MimePart)part;
+        Assert.NotNull(file.Content);
+        file.Content.DecodeTo(ms);
         return ms.ToArray();
     }
 
@@ -147,7 +149,7 @@ public class WrittenMimeTests
     {
         var w = Write(Mail(Signed, null, File("smime.p7m", "multipart/signed", B(
             "From: evil@example.com\r\nBcc: hidden@example.com\r\nSubject: Fake\r\nX-Mozilla-Status: 0008\r\nMIME-Version: 1.0\r\n" + Entity))));
-        Assert.Equal("multipart/signed", w.Mime.Body.ContentType.MimeType);
+        Assert.Equal("multipart/signed", w.Mime.Body?.ContentType.MimeType);
         Assert.Equal("a@example.com", Assert.Single(w.Mime.From.Mailboxes).Address);
         Assert.Empty(w.Mime.Bcc);
         Assert.Equal("Subject", w.Mime.Subject);
@@ -161,7 +163,7 @@ public class WrittenMimeTests
     public void DamagedAttachment_IsOmittedWithWarning_AndTheRestIsKept(string type)
     {
         var w = Write(Mail(attachments: new[] { Damaged("lost.bin", type), File("sentinel.pdf", "application/pdf", B("important")) }));
-        Assert.Equal("Outlook copy", w.Mime.TextBody.Trim());
+        Assert.Equal("Outlook copy", w.Mime.TextBody?.Trim());
         AssertSentinel(w, type);
         Assert.Contains(w.Warnings, x => x.Contains("lost.bin") && x.Contains("Omitted"));
     }
@@ -171,7 +173,7 @@ public class WrittenMimeTests
     {
         var w = Write(Mail(attachments: Embedded(Mail(attachments: Damaged("lost.bin", "application/pdf")))));
         var inner = Assert.IsType<MessagePart>(Assert.Single(w.Mime.Attachments)).Message;
-        Assert.Equal("Outlook copy", inner.TextBody.Trim());
+        Assert.Equal("Outlook copy", inner?.TextBody?.Trim());
         Assert.Contains(w.Warnings, x => x.Contains("lost.bin"));
     }
 
@@ -181,7 +183,7 @@ public class WrittenMimeTests
     public void DamagedSmimeEntity_KeepsReadableCopy(string cls, string type)
     {
         var w = Write(Mail(cls, null, Damaged("smime.p7m", type)));
-        Assert.Equal("Outlook copy", w.Mime.TextBody.Trim());
+        Assert.Equal("Outlook copy", w.Mime.TextBody?.Trim());
         Assert.Contains(w.Warnings, x => x.Contains("smime.p7m"));
     }
 
@@ -220,7 +222,7 @@ public class WrittenMimeTests
     {
         var w = Write(Mail(null, "<p>hi</p><img src=\"cid:mail@example.com\">",
             File("x.eml", "message/rfc822", B("From: a@example.com\r\nSubject: in\r\n\r\nbody\r\n"), inline, cid)));
-        Assert.Equal("in", Assert.IsType<MessagePart>(Assert.Single(w.Mime.Attachments)).Message.Subject);
+        Assert.Equal("in", Assert.IsType<MessagePart>(Assert.Single(w.Mime.Attachments)).Message?.Subject);
         Assert.Single(w.Forward.Attachments);
     }
 
@@ -231,6 +233,7 @@ public class WrittenMimeTests
         var w = Write(message);
         Assert.DoesNotContain(w.Mime.Headers, h => h.Id == HeaderId.MessageId);
         var inner = Assert.IsType<MessagePart>(Assert.Single(w.Mime.Attachments)).Message;
+        Assert.NotNull(inner);
         Assert.DoesNotContain(inner.Headers, h => h.Id == HeaderId.MessageId);
     }
 
@@ -242,7 +245,7 @@ public class WrittenMimeTests
     public void CompleteEmailWithoutAFinalLineBreak_StaysAnAttachedEmail(string eml)
     {
         var w = Write(Mail(attachments: new[] { File("x.eml", "message/rfc822", B(eml)), File("sentinel.pdf", "application/pdf", B("important")) }));
-        Assert.Equal("in", Assert.Single(w.Mime.Attachments.OfType<MessagePart>()).Message.Subject);
+        Assert.Equal("in", Assert.Single(w.Mime.Attachments.OfType<MessagePart>()).Message?.Subject);
         AssertSentinel(w, eml);
         Assert.Empty(w.Warnings);
     }
@@ -280,6 +283,7 @@ public class WrittenMimeTests
     {
         byte[] cms = Cms(Pkcs.Concat(kind).ToArray(), size);
         var w = Write(Mail("IPM.Note.SMIME", null, File("smime.p7m", "application/pkcs7-mime", cms)));
+        Assert.NotNull(w.Mime.Body);
         Assert.Equal("application/pkcs7-mime", w.Mime.Body.ContentType.MimeType);
         Assert.Equal(cms, Bytes(w.Mime.Body));
         Assert.Empty(w.Warnings);

@@ -89,7 +89,7 @@ public class CategoryFaiBakeTests
         return profile;
     }
 
-    private static ConversionConfig MailOnlyConfig(string profilePath, string groupName = "Personal", int maxSizeMB = 100)
+    private static ConversionConfig MailOnlyConfig(string? profilePath, string groupName = "Personal", int maxSizeMB = 100)
     {
         string mbox = Path.Combine(AppContext.BaseDirectory, "fixtures", "sample.mbox");
         return new ConversionConfig

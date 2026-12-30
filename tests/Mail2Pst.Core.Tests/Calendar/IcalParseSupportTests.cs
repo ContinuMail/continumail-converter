@@ -19,7 +19,9 @@ public class IcalParseSupportTests
         Assert.Contains("BEGIN:VEVENT", ics);
         Assert.Contains("DTSTART:", ics);
         Assert.Contains("SUMMARY:Hi", ics);
-        Assert.Equal("Hi", Ical.Net.Calendar.Load(ics).Events[0].Summary);
+        var calendar = Ical.Net.Calendar.Load(ics);
+        Assert.NotNull(calendar);
+        Assert.Equal("Hi", calendar.Events[0]?.Summary);
     }
 
     [Fact]

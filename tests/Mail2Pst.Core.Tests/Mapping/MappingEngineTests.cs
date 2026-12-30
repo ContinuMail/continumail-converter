@@ -261,7 +261,7 @@ public class MappingEngineTests
                 {
                     Name = "Personal",
                     MaxSizeMB = 100,
-                    Sources = null,
+                    Sources = null!,   // what a config without sources gives
                     Contacts = new List<ContactSourceConfig>
                     {
                         new() { Path = "abook.sqlite", Format = "thunderbird-sqlite" },

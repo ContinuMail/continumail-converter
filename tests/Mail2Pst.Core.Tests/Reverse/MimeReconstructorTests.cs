@@ -91,7 +91,7 @@ public class MimeReconstructorTests
         using var result = new MimeReconstructor().Reconstruct(Msg(subject: inOutlook, transportHeaders: $"Subject:{raw}\r\n"));
         string written = System.Text.Encoding.ASCII.GetString(result.Headers.Single(h => h.Id == HeaderId.Subject).RawValue);
         if (same) Assert.Equal(raw + "\r\n", written);
-        else { Assert.NotEqual(raw + "\r\n", written); Assert.Equal(inOutlook.Trim(), result.Subject.Trim()); }
+        else { Assert.NotEqual(raw + "\r\n", written); Assert.Equal(inOutlook.Trim(), result.Subject?.Trim()); }
     }
 
     // Outlook shows the title of the meeting. The one of the mail stays in the topic and in the stored field.
@@ -397,7 +397,7 @@ public class MimeReconstructorTests
         // Non-ASCII content proves the bytes are decoded (not mangled). Forward writer always writes UTF-8.
         MimeMessage m = new MimeReconstructor().Reconstruct(
             Msg(plainBody: null, htmlBody: Utf8("<p>café — naïve</p>"), codepage: 65001));
-        Assert.Contains("café — naïve", ((TextPart)m.Body).Text);
+        Assert.Contains("café — naïve", Assert.IsType<TextPart>(m.Body).Text);
     }
 
     [Fact]
@@ -410,7 +410,7 @@ public class MimeReconstructorTests
         MimeMessage m = new MimeReconstructor().Reconstruct(
             Msg(plainBody: null, htmlBody: cp1252, codepage: 1252));
 
-        string text = ((TextPart)m.Body).Text;
+        string text = Assert.IsType<TextPart>(m.Body).Text;
         Assert.Contains("café", text);            // 0xE9 -> é
         Assert.Contains("“", text);          // 0x93 -> left double quotation mark
         Assert.Contains("”", text);          // 0x94 -> right double quotation mark
@@ -424,7 +424,7 @@ public class MimeReconstructorTests
         // DecoderFallbackException; DecodeHtml then decodes tolerantly (invalid -> U+FFFD '�') and warns.
         MimeMessage m = rec.Reconstruct(Msg(plainBody: null, htmlBody: new byte[] { 0xC3, 0x28 }, codepage: 65001));
 
-        Assert.Contains("�", ((TextPart)m.Body).Text);     // '�' replacement char
+        Assert.Contains("�", Assert.IsType<TextPart>(m.Body).Text);     // '�' replacement char
         Assert.Contains(warnings, w => w.Contains("failed to decode HTML body"));
     }
 
@@ -435,7 +435,7 @@ public class MimeReconstructorTests
         // 999999 is not a real code page -> Encoding.GetEncoding throws -> UTF-8 fallback + warning.
         MimeMessage m = rec.Reconstruct(Msg(plainBody: null, htmlBody: Utf8("<p>hi</p>"), codepage: 999999));
 
-        Assert.Contains("hi", ((TextPart)m.Body).Text);
+        Assert.Contains("hi", Assert.IsType<TextPart>(m.Body).Text);
         Assert.Contains(warnings, w => w.Contains("999999") && w.Contains("UTF-8", StringComparison.OrdinalIgnoreCase));
     }
 
@@ -464,6 +464,7 @@ public class MimeReconstructorTests
         var part = Assert.IsType<MimeKit.Cryptography.ApplicationPkcs7Mime>(mime.Body);
         Assert.Equal(MimeKit.Cryptography.SecureMimeType.EnvelopedData, part.SecureMimeType);
         using var bytes = new MemoryStream();
+        Assert.NotNull(part.Content);
         part.Content.DecodeTo(bytes);
         Assert.Equal(der, bytes.ToArray());
         Assert.Equal("Secure", mime.Subject);
@@ -490,6 +491,7 @@ public class MimeReconstructorTests
     {
         byte[] der = { 0x30, 0x80, 0x06, 0x09, 0x2A, 0x86, 0x48, 0x86, 0xF7, 0x0D, 0x01, 0x07, 0x03, 0xA0, 0x80, 0x04, 1, 7, 0, 0, 0, 0 };
         using var mime = NewReconstructor(out var warnings).Reconstruct(Smime("IPM.Note.SMIME", Att("smime.p7m", type, null, false, der)));
+        Assert.NotNull(mime.Body);
         Assert.Equal("application/pkcs7-mime", mime.Body.ContentType.MimeType);
         Assert.Equal("enveloped-data", mime.Body.ContentType.Parameters["smime-type"]);
         Assert.Empty(warnings);
@@ -555,7 +557,9 @@ public class MimeReconstructorTests
     {
         string[] names = Enumerable.Range(1, 12).Select(i => $"Category number {i}").ToArray();
         using var mime = NewReconstructor(out _).Reconstruct(Msg(attachments: new[] { Embedded("Inner", Msg(subject: "Inner") with { Categories = names }) }));
-        Header keys = Assert.IsType<MessagePart>(Assert.Single(mime.Attachments)).Message.Headers.Single(h => h.Field == "X-Mozilla-Keys");
+        MimeMessage? inner = Assert.IsType<MessagePart>(Assert.Single(mime.Attachments)).Message;
+        Assert.NotNull(inner);
+        Header keys = inner.Headers.Single(h => h.Field == "X-Mozilla-Keys");
         Assert.Equal(names, keys.Value.Split(' ').Select(TagTable.NameOf));
         Assert.Equal(1, System.Text.Encoding.ASCII.GetString(keys.RawValue).Count(c => c == '\n'));
     }
@@ -689,7 +693,7 @@ public class MimeReconstructorTests
         var inner = Msg(subject: "Inner", plainBody: text) with { TransportHeaders = $"Subject: Inner\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: {encoding}\r\n" };
         using var mime = NewReconstructor(out _).Reconstruct(Msg(attachments: new[] { Embedded("Inner", inner) }));
         using var read = MimeMessage.Load(new MemoryStream(Utf8(Serialize(mime))));
-        var part = (TextPart)Assert.IsType<MessagePart>(Assert.Single(read.Attachments)).Message.Body;
+        var part = Assert.IsType<TextPart>(Assert.IsType<MessagePart>(Assert.Single(read.Attachments)).Message?.Body);
         Assert.Equal(encoding, part.Headers[HeaderId.ContentTransferEncoding]);
         Assert.Equal(text, LineEnds.TextOf(part));
     }
@@ -703,11 +707,14 @@ public class MimeReconstructorTests
             Embedded("Inner", inner), Embedded("", Msg(subject: null)) }));
 
         var parts = mime.Attachments.Cast<MessagePart>().ToList();
-        Assert.Equal(new[] { "Inner.eml", null }, parts.Select(p => p.ContentDisposition.FileName));
-        Assert.Equal("middle", parts[0].Message.TextBody);
-        var nested = Assert.IsType<MessagePart>(Assert.Single(parts[0].Message.Attachments));
-        Assert.Equal("Innermost", nested.Message.Subject);
-        Assert.Equal("deep", nested.Message.TextBody);
+        Assert.All(parts, p => Assert.NotNull(p.ContentDisposition));
+        Assert.Equal(new[] { "Inner.eml", null }, parts.Select(p => p.ContentDisposition!.FileName));
+        MimeMessage? middle = parts[0].Message;
+        Assert.NotNull(middle);
+        Assert.Equal("middle", middle.TextBody);
+        var nested = Assert.IsType<MessagePart>(Assert.Single(middle.Attachments));
+        Assert.Equal("Innermost", nested.Message?.Subject);
+        Assert.Equal("deep", nested.Message?.TextBody);
         Assert.Empty(warnings);
     }
 
@@ -719,9 +726,9 @@ public class MimeReconstructorTests
             Att("Forwarded.eml", "message/rfc822", null, false, eml) }));
 
         var part = Assert.IsType<MessagePart>(Assert.Single(mime.Attachments));
-        Assert.Equal("Forwarded.eml", part.ContentDisposition.FileName);
-        Assert.Equal("Forwarded", part.Message.Subject);
-        Assert.Equal("Inner text", part.Message.TextBody.Trim());
+        Assert.Equal("Forwarded.eml", part.ContentDisposition?.FileName);
+        Assert.Equal("Forwarded", part.Message?.Subject);
+        Assert.Equal("Inner text", part.Message?.TextBody?.Trim());
         Assert.DoesNotContain("base64", Serialize(mime), StringComparison.OrdinalIgnoreCase);
         Assert.Empty(warnings);
     }
@@ -745,7 +752,7 @@ public class MimeReconstructorTests
         using var mime = NewReconstructor(out var warnings).Reconstruct(Msg(attachments: new[] {
             Att("empty.eml", "message/rfc822", null, false, Array.Empty<byte>()) }));
         var part = Assert.Single(mime.Attachments);
-        Assert.Equal(("message/rfc822", "empty.eml"), (part.ContentType.MimeType, part.ContentDisposition.FileName));
+        Assert.Equal(("message/rfc822", "empty.eml"), (part.ContentType.MimeType, part.ContentDisposition?.FileName));
         Assert.Empty(warnings);
     }
 
@@ -754,7 +761,7 @@ public class MimeReconstructorTests
     {
         using var mime = NewReconstructor(out var warnings).Reconstruct(
             Smime("IPM.Note.SMIME", Embedded("Inner", Msg(subject: "Inner"))));
-        Assert.Equal("Inner", Assert.IsType<MessagePart>(Assert.Single(mime.Attachments)).Message.Subject);
+        Assert.Equal("Inner", Assert.IsType<MessagePart>(Assert.Single(mime.Attachments)).Message?.Subject);
         Assert.Contains(warnings, w => w.Contains("S/MIME"));
     }
 
@@ -774,8 +781,9 @@ public class MimeReconstructorTests
         using var mime = new MimeReconstructor(warnings.Add).Reconstruct(Msg(
             inReplyTo: "<first@example.com> <second@example.com>",
             references: "<a@example.com> <not an id> <c@example.com>\r\nInjected: x"));
-        Assert.Equal("<first@example.com> <second@example.com>", mime.Headers[HeaderId.InReplyTo].Trim());
-        string refs = mime.Headers[HeaderId.References];
+        Assert.Equal("<first@example.com> <second@example.com>", mime.Headers[HeaderId.InReplyTo]?.Trim());
+        string? refs = mime.Headers[HeaderId.References];
+        Assert.NotNull(refs);
         Assert.Contains("<a@example.com>", refs);
         Assert.Contains("<not an id>", refs);
         Assert.Contains("<c@example.com>", refs);
@@ -817,6 +825,7 @@ public class MimeReconstructorTests
         Assert.Equal(ContentDisposition.Attachment, att.ContentDisposition!.Disposition);
 
         using var got = new MemoryStream();
+        Assert.NotNull(att.Content);
         att.Content.DecodeTo(got);
         Assert.Equal(payload, got.ToArray());
     }
@@ -834,7 +843,7 @@ public class MimeReconstructorTests
         MultipartRelated related = Assert.IsType<MultipartRelated>(m.Body);
         Assert.Equal(2, related.Count);                                          // root + one inline, no duplicate
         Assert.Same(related[0], related.Root);                                   // body is the root, added once
-        Assert.True(related.Root.ContentType.IsMimeType("text", "html"));        // root document is the html
+        Assert.True(related.Root!.ContentType.IsMimeType("text", "html"));       // root document is the html
         MimePart inline = related.OfType<MimePart>().Single(p => p.ContentId is not null);
         Assert.Equal("img1@example", inline.ContentId);                          // matches the cid: reference
         Assert.Equal(ContentDisposition.Inline, inline.ContentDisposition!.Disposition);
@@ -1130,6 +1139,7 @@ public class MimeReconstructorTests
             Msg(attachments: new[] { Att("bad.png", "image/png", "<>", true, bytes) }));
         var part = Assert.IsType<MimePart>(Assert.IsType<MultipartRelated>(mime.Body)[1]);
         using var stream = new MemoryStream();
+        Assert.NotNull(part.Content);
         part.Content.DecodeTo(stream);
         Assert.Equal(bytes, stream.ToArray());
         Assert.Contains(warnings, w => w.Contains("Content-ID"));
@@ -1421,8 +1431,8 @@ public class MimeReconstructorTests
     public void Sender_IsWrittenOnlyWhenItDiffersFromFrom()
     {
         var m = new MimeReconstructor().Reconstruct(Msg(from: "mona@example.com") with { SenderAddress = "sam@example.com", SenderName = "Sam" });
-        Assert.Equal("sam@example.com", m.Sender.Address);
-        Assert.Equal("Sam", m.Sender.Name);
+        Assert.Equal("sam@example.com", m.Sender?.Address);
+        Assert.Equal("Sam", m.Sender?.Name);
         m = new MimeReconstructor().Reconstruct(Msg(from: "mona@example.com") with { SenderAddress = "MONA@example.com" });
         Assert.False(m.Headers.Contains(HeaderId.Sender));
     }
@@ -1445,7 +1455,7 @@ public class MimeReconstructorTests
     }
 
     // The library does not read a person without an address back.
-    private static (string, string)[] People(MimeMessage mail, HeaderId field) =>
+    private static (string?, string)[] People(MimeMessage mail, HeaderId field) =>
         Mail2Pst.Core.Parsing.Mime.AddressField.Mailboxes(mail, field).Select(p => (p.Name, p.Address)).ToArray();
 
     private static (MimeMessage Mail, string[] Codes) Rebuild(PstMailMessage message)
@@ -1545,8 +1555,8 @@ public class MimeReconstructorTests
     {
         var m = new MimeReconstructor().Reconstruct(Msg(from: "a@example.com", transportHeaders: "From: a@example.com\r\nSender: Anna <a@example.com>\r\n") with
             { SenderAddress = "a@example.com", SenderName = "Anna" });
-        Assert.Equal("a@example.com", m.Sender.Address);
-        Assert.Equal("Anna", m.Sender.Name);
+        Assert.Equal("a@example.com", m.Sender?.Address);
+        Assert.Equal("Anna", m.Sender?.Name);
     }
 
     [Fact]

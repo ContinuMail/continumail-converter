@@ -350,6 +350,7 @@ public class CalendarEventMapperTests
         Assert.Contains(warnings1, w => w.Contains("missing start"));
 
         // Deterministic: two calls produce identical output
+        Assert.NotNull(appt2);
         Assert.Equal(appt1.StartUtc, appt2.StartUtc);
         Assert.Equal(warnings1.Count, warnings2.Count);
     }

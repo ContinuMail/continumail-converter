@@ -94,7 +94,7 @@ public class TaskMessageFactoryTests
                 // read them back via the raw PC so we can assert the values set in CreateNewTask.
                 return (
                     m.MessageFlags,
-                    (MessageImportance)m.PC.GetInt32Property(PropertyID.PidTagImportance)
+                    (MessageImportance)Assert.NotNull(m.PC.GetInt32Property(PropertyID.PidTagImportance))
                 );
             });
 

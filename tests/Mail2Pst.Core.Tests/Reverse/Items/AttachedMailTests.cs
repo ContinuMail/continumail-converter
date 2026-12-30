@@ -50,7 +50,7 @@ public class AttachedMailTests
         Assert.Contains(("FMTTYPE", "message/rfc822"), Ics.Parameters(line));
         Assert.Contains(("FILENAME", "The plan.eml"), Ics.Parameters(line));
         MimeMessage mail = MailIn(line);
-        Assert.Equal(("The plan", "Bring the plan, Zoë.", "plan@example.com", "anna@example.com"), (mail.Subject, mail.TextBody.Trim(), mail.MessageId, mail.From.Mailboxes.Single().Address));
+        Assert.Equal(("The plan", "Bring the plan, Zoë.", "plan@example.com", "anna@example.com"), (mail.Subject, mail.TextBody?.Trim(), mail.MessageId, mail.From.Mailboxes.Single().Address));
         Assert.Equal(["calendar-attachment-inside"], back.Codes);
     }
 
@@ -108,7 +108,7 @@ public class AttachedMailTests
     {
         CalendarLoop.Result back = Run(source, (_, item) => item.PC.SetStringProperty(PropertyID.PidTagMessageClass, kind));
         MimeMessage mail = MailIn(LineOf(back)!);
-        Assert.Equal(("The plan", "Bring the plan, Zoë."), (mail.Subject, mail.TextBody.Trim()));
+        Assert.Equal(("The plan", "Bring the plan, Zoë."), (mail.Subject, mail.TextBody?.Trim()));
         Assert.Contains(back.Issues, i => i.Code == "calendar-attachment-omitted" && i.Text.Contains("a part of an attached email or item"));
     }
 }
