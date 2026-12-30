@@ -11,6 +11,7 @@ using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using Mail2Pst.Core.Parsing;
+using Mail2Pst.Core.Parsing.Mime;
 using Mail2Pst.Core.Reporting;
 
 namespace Mail2Pst.Core.Scanning;
@@ -137,7 +138,8 @@ public class ScanRunner
         foreach (var e in errors)
         {
             if (e is null) continue;
-            if (keepGoing) { failed.Add(e.Value.sourceIndex); continue; }
+            // A temporary file that cannot be written says nothing about the mailbox, and the next large mail needs one too.
+            if (keepGoing && e.Value.ex is not (RawMessageSpillException or AttachmentSpillException)) { failed.Add(e.Value.sourceIndex); continue; }
             if (lowest is null
                 || e.Value.sourceIndex < lowest.Value.sourceIndex
                 || (e.Value.sourceIndex == lowest.Value.sourceIndex && e.Value.offset < lowest.Value.offset))

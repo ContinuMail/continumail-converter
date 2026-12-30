@@ -104,4 +104,49 @@ public sealed class TemporaryFolderTests : IDisposable
         Assert.Single(result.EnumerateFiles("*.pst"));
         Assert.Empty(temporary.EnumerateFiles("mail2pst-*"));
     }
+
+    // The app always scans with --keep-going. That is for a mailbox that cannot be read, and this one can.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task AScanThatCannotWriteThere_StopsAndCanBeRunAgain(bool keepGoing)
+    {
+        string large = Mbox(Mail), small = Path.Combine(_folder.FullName, "Small"), gone = Path.Combine(_folder.FullName, "no mailbox");
+        byte[] before = File.ReadAllBytes(large);
+        File.WriteAllText(small, "From - Tue Mar  5 10:41:00 2024\nFrom: bo@example.org\nSubject: small\n\nHello\n");
+        // The mailbox that is not there comes first, so its error is met before the other.
+        string[] args = keepGoing ? ["scan", "--input", gone, "--input", small, "--input", large, "--keep-going"] : ["scan", "--input", small, "--input", large];
+
+        var (exit, output, error) = await ExportCommandE2ETests.RunCliAsync(new DirectoryInfo(Path.Combine(_folder.FullName, "gone")), args);
+        Assert.Equal((1, "The scan failed. A temporary file could not be written or read. Your mail files were not changed. Check the folder for temporary files and try again.", ""), (exit, error.Trim(), output));
+
+        DirectoryInfo temporary = _folder.CreateSubdirectory("temporary");
+        (exit, output, _) = await ExportCommandE2ETests.RunCliAsync(temporary, args);
+        Assert.Equal(0, exit);
+        using var read = System.Text.Json.JsonDocument.Parse(output);
+        Assert.Equal(keepGoing ? [(true, 0), (false, 1), (false, 1)] : [(false, 1), (false, 1)],
+            read.RootElement.GetProperty("sources").EnumerateArray().Select(s => (s.GetProperty("failed").GetBoolean(), s.GetProperty("messages").GetInt32())));
+        Assert.Empty(temporary.EnumerateFiles("mail2pst-*"));
+        Assert.True(before.AsSpan().SequenceEqual(File.ReadAllBytes(large)));
+    }
+
+    // One mailbox is held by another program, so its error comes from reading it, as the error of the temporary file does.
+    [Fact]
+    public async Task AMailboxThatCannotBeRead_OnlyCountsForItself()
+    {
+        string large = Mbox(Mail), held = Path.Combine(_folder.FullName, "Held");
+        File.WriteAllText(held, "From - Tue Mar  5 10:41:00 2024\nFrom: bo@example.org\nSubject: small\n\nHello\n");
+        string[] args = ["scan", "--input", held, "--input", large, "--keep-going"];
+        using var other = new FileStream(held, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+
+        var (exit, output, _) = await ExportCommandE2ETests.RunCliAsync(_folder.CreateSubdirectory("temporary"), args);
+        Assert.Equal(0, exit);
+        using var read = System.Text.Json.JsonDocument.Parse(output);
+        Assert.Equal([(true, 0), (false, 1)], read.RootElement.GetProperty("sources").EnumerateArray().Select(s => (s.GetProperty("failed").GetBoolean(), s.GetProperty("messages").GetInt32())));
+
+        string error;
+        (exit, output, error) = await ExportCommandE2ETests.RunCliAsync(new DirectoryInfo(Path.Combine(_folder.FullName, "gone")), args);
+        Assert.Equal((1, ""), (exit, output));
+        Assert.StartsWith("The scan failed. A temporary file ", error, StringComparison.Ordinal);
+    }
 }

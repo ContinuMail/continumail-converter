@@ -170,7 +170,7 @@ internal sealed class SpillableMessageBuffer : IDisposable
         _disposed = true;
         _memory?.Dispose();
         _hash?.Dispose();
-        try { _writeFile?.Dispose(); } catch (IOException) { /* a full disk; nobody needs its last bytes any more */ }
+        try { _writeFile?.Dispose(); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { /* a full disk and the like; nobody needs its last bytes any more */ }
         if (_tempPath is not null)
             try { File.Delete(_tempPath); } catch { /* best-effort: delete failure is a warning, not fatal */ }
     }

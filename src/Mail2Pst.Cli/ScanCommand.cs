@@ -8,6 +8,9 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using Mail2Pst.Core.Cli;
+using Mail2Pst.Core.Parsing;
+using Mail2Pst.Core.Parsing.Mime;
+using Mail2Pst.Core.Reporting;
 using Mail2Pst.Core.Scanning;
 
 namespace Mail2Pst.Cli;
@@ -142,6 +145,11 @@ internal static class ScanCommand
         catch (NotSupportedException ex)
         {
             Console.Error.WriteLine($"Unsupported source type '{sourceType}': {ex.Message}");
+            return 1;
+        }
+        catch (Exception ex) when (ex is RawMessageSpillException or AttachmentSpillException)
+        {
+            Console.Error.WriteLine(UserMessage.ForError(ex, "The scan failed."));
             return 1;
         }
         catch (Exception ex)

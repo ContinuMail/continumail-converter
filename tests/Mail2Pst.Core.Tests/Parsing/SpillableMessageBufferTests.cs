@@ -172,4 +172,26 @@ public class SpillableMessageBufferTests
             else buffer.Verify();       // nobody asked for the hash
         }
     }
+
+    /// <summary>The last bytes are written at the end, and the folder can have been closed to us by then.</summary>
+    private sealed class NoAccess(string path) : FileStream(path, FileMode.Open, FileAccess.Write, FileShare.Delete)
+    {
+        protected override void Dispose(bool disposing) { base.Dispose(disposing); if (disposing) throw new UnauthorizedAccessException(); }
+    }
+
+    [Theory]
+    [InlineData("read")]
+    [InlineData("leave")]
+    public void NoAccessAtTheEnd_IsSaidAndLeavesNoFile(string when)
+    {
+        var buffer = new SpillableMessageBuffer(4);
+        buffer.Write("abcdefghij"u8);
+        string path = buffer.TempPathForTest!;
+        FieldInfo file = typeof(SpillableMessageBuffer).GetField("_writeFile", BindingFlags.Instance | BindingFlags.NonPublic)!;
+        ((FileStream)file.GetValue(buffer)!).Dispose();
+        file.SetValue(buffer, new NoAccess(path));
+        if (when == "read") Assert.IsType<UnauthorizedAccessException>(Assert.Throws<RawMessageSpillException>(() => buffer.OpenRead().Dispose()).InnerException);
+        buffer.Dispose();
+        Assert.False(File.Exists(path));
+    }
 }
