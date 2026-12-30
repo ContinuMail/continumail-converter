@@ -4,6 +4,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.IO.Compression;
 using System.Linq;
 using System.Text;
 using Mail2Pst.Core.Models;
@@ -63,6 +64,45 @@ public class KeptSourceTests
             Assert.False(check.IsIn(new MemoryStream(other), out _));
         }
         Assert.False(check.IsIn(new MemoryStream(mail[..^1]), out _));
+    }
+
+    // The size of the pieces decides the compressed bytes. A buffer from the pool is longer than that.
+    [Theory]
+    [InlineData(300_000)]
+    [InlineData(1_070_000)]
+    public void ALongText_IsCompressedInPiecesOf80KB(int size)
+    {
+        var random = new Random(size);
+        var text = new StringBuilder("Subject: a\r\n\r\n");
+        while (text.Length < size) text.Append((char)('a' + random.Next(26)), random.Next(1, 4)).Append(random.Next(9) == 0 ? "\r\n" : " the quick brown ");
+        byte[] mail = Encoding.ASCII.GetBytes(text.ToString()), value = Keep(mail)!.ToBytes(Seal);
+        Assert.True(value.AsSpan().EndsWith(Compressed(81_920)));
+        Assert.False(value.AsSpan().EndsWith(Compressed(131_072)));     // otherwise this test could not see the difference
+
+        byte[] Compressed(int piece)
+        {
+            using var target = new MemoryStream();
+            using (var small = new ZLibStream(target, CompressionLevel.Optimal, leaveOpen: true))
+                foreach (byte[] some in mail.Chunk(piece)) small.Write(some);
+            return target.ToArray();
+        }
+    }
+
+    // The buffers are used again, and can hold the bytes of the mail before.
+    [Theory]
+    [InlineData("\r\n")]
+    [InlineData("\n")]
+    public void TheMailBefore_ChangesNothing(string end)
+    {
+        byte[] file = Data(400, 1), text = Encoding.ASCII.GetBytes($"one{end}two{end}{new string('x', 300)}"), large = Data(300_000, 2);
+        byte[] small = Encoding.Latin1.GetBytes(Mail(end, ("base64", Base64(file, 76, end)), ("7bit", Encoding.ASCII.GetString(text)), ("base64", Convert.ToBase64String(file))));
+        byte[] value = Keep(small, file, text, file)!.ToBytes(Seal);
+        byte[] big = Encoding.Latin1.GetBytes(Mail(end, ("base64", Base64(large, 76, end))));
+        Assert.Equal(big, Back(Keep(big, large)!, large));
+        KeptSource again = Keep(small, file, text, file)!;
+        Assert.Equal(3, again.Holes.Count);
+        Assert.Equal(value, again.ToBytes(Seal));
+        Assert.Equal(small, Back(again, file, text, file));
     }
 
     public static TheoryData<string, int, int> Shapes()
