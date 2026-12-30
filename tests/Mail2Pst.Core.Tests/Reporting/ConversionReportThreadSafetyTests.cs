@@ -23,7 +23,7 @@ public class ConversionReportThreadSafetyTests
     // The reader works only while the writer does: afterwards nothing can clash. Each round starts with an empty
     // report, so the lists stay small.
     [Fact]
-    public void ConcurrentRecordAndRead_DoesNotThrow()
+    public async Task ConcurrentRecordAndRead_DoesNotThrow()
     {
         Exception? captured = null;
         int overlapping = 0;
@@ -55,7 +55,7 @@ public class ConversionReportThreadSafetyTests
                 } while (!writer.IsCompleted);
             }
             catch (Exception ex) { captured = ex; read.Set(); }
-            writer.Wait();
+            await writer;
         }
 
         Assert.True(overlapping > 0, "The reader never ran beside the writer.");

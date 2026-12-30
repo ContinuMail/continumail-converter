@@ -763,6 +763,7 @@ public class CalendarLimitsTests
         {
             var date = DateIn(m, id);
             Assert.Equal((state, answer, noAnswer, (uint?)state), (date.Number(0x8217), date.Number(0x8218), date.Number(0x8207), date.InSeries));
+            Assert.Equal(what, date.Number(0x8217) == 4 ? "nobody" : date.Number(0x8218) switch { 1 => "own", 3 => "accepted", _ => "no guest" });
             Assert.Equal(state == 4 ? null : state - 4, m.PC.GetInt32Property(id(0x8217)));
             return 0;
         });

@@ -170,7 +170,7 @@ public class LimitsAndDamageTests : IDisposable
     }
 
     [Fact]
-    public void MapThatCallsItselfFree_IsAnError()
+    public async System.Threading.Tasks.Task MapThatCallsItselfFree_IsAnError()
     {
         Pst.CreateEmptyStore(_path);
         byte[] all = File.ReadAllBytes(_path);
@@ -178,7 +178,7 @@ public class LimitsAndDamageTests : IDisposable
         File.WriteAllBytes(_path, all);
         Pst file = Writer();
         var error = System.Threading.Tasks.Task.Run(() => Record.Exception(() => AllocationHelper.AllocateSpaceForPage(file)));
-        Assert.True(error.Wait(TimeSpan.FromSeconds(20)), "it does not end");
-        Assert.IsType<InvalidDataException>(error.Result);
+        Assert.True(error == await System.Threading.Tasks.Task.WhenAny(error, System.Threading.Tasks.Task.Delay(TimeSpan.FromSeconds(20))), "it does not end");
+        Assert.IsType<InvalidDataException>(await error);
     }
 }

@@ -50,7 +50,7 @@ public class MboxParserRangeTests
             var left  = p.ScanRange(path, 0,  o3, null);  // owns m1, m2
             var right = p.ScanRange(path, o3, Encoding.ASCII.GetByteCount(all), null); // owns m3
             Assert.Equal(2, left.Messages.Count);
-            Assert.Equal(1, right.Messages.Count);
+            Assert.Single(right.Messages);
             Assert.Equal(0, left.StartOffset);
             Assert.Equal(o3, right.StartOffset);
             // Whole-file count equals the sum of the two ranges (no overlap, no drop)

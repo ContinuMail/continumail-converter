@@ -180,7 +180,7 @@ public class IcsCalendarReaderTests
     {
         static string One(string id, string offset) => Head + $"BEGIN:VEVENT\r\nUID:{id}\r\nDTSTART;TZID=Local:20260610T090000\r\nDURATION:PT1H\r\nEND:VEVENT\r\n" +
             $"BEGIN:VTIMEZONE\r\nTZID:Local\r\nBEGIN:STANDARD\r\nDTSTART:19700101T000000\r\nTZOFFSETFROM:{offset}\r\nTZOFFSETTO:{offset}\r\nEND:STANDARD\r\nEND:VTIMEZONE\r\n" + Tail;
-        var events = Read(One("pune", "+0530") + One("recife", "-0300")).Calendars.Single().EventGroups.Select(g => g.Master!).ToDictionary(e => e.Id, e => e.EventStart);
+        var events = Read(One("pune", "+0530") + One("recife", "-0300")).Calendars.Single().EventGroups.Select(g => g.Master!).ToDictionary(e => e.Id!, e => e.EventStart);   // a missing id is refused here
         Assert.Equal(Micros(2026, 6, 10, 3, 30), events["pune"]);
         Assert.Equal(Micros(2026, 6, 10, 12), events["recife"]);
     }
@@ -233,7 +233,7 @@ public class IcsCalendarReaderTests
     }
 
     [Fact]
-    public void AFileThatIsWrittenAllTheTimeIsAnError()
+    public async System.Threading.Tasks.Task AFileThatIsWrittenAllTheTimeIsAnError()
     {
         string path = Path.GetTempFileName(), item = "BEGIN:VEVENT\r\nUID:{0}\r\nDTSTART:20270310T090000Z\r\nEND:VEVENT\r\n";
         try
@@ -244,7 +244,7 @@ public class IcsCalendarReaderTests
             var writer = System.Threading.Tasks.Task.Run(() => { for (int i = 0; !stop.IsCancellationRequested; i++) { File.SetLastWriteTimeUtc(path, DateTime.UtcNow.AddSeconds(i)); runs.Set(); } });
             runs.Wait();
             Exception? error = Record.Exception(() => new IcsCalendarReader().Read(path));
-            stop.Cancel(); writer.Wait();
+            stop.Cancel(); await writer;
             Assert.IsType<IOException>(error);
         }
         finally { File.Delete(path); }

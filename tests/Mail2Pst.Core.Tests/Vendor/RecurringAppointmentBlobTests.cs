@@ -153,7 +153,7 @@ public class RecurringAppointmentBlobTests
             Assert.Equal(0x0A, blob[4]); Assert.Equal(0x20, blob[5]);              // Daily
             Assert.Equal(RecurrenceEndType.EndAfterNOccurrences, s.EndType);
             Assert.Equal(5u, s.OccurrenceCount);                                   // raw COUNT, not 4
-            Assert.Equal(1, s.DeletedInstanceDates.Count);
+            Assert.Single(s.DeletedInstanceDates);
             Assert.Empty(s.ModifiedInstanceDates);
             Assert.Empty(s.ExceptionList);
             Assert.Equal(new DateTime(2026, 7, 3), s.DeletedInstanceDates[0].Date);
@@ -197,7 +197,7 @@ public class RecurringAppointmentBlobTests
             Assert.Equal(0x0B, blob[4]); Assert.Equal(0x20, blob[5]);   // Weekly
             Assert.Single(s.ExceptionList);
             Assert.Single(s.ModifiedInstanceDates);
-            Assert.Equal(1, s.DeletedInstanceDates.Count);
+            Assert.Single(s.DeletedInstanceDates);
             Assert.Equal(s.DeletedInstanceDates[0].Date, s.ModifiedInstanceDates[0].Date);  // both arrays
         }
         finally { if (File.Exists(path)) File.Delete(path); }

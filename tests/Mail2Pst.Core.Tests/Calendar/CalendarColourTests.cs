@@ -66,7 +66,7 @@ public class CalendarColourTests : IDisposable
     {
         const string prefs = "user_pref(\"calendar.registry.a.name\", \"Work\");\nuser_pref(\"calendar.registry.a.color\", \"#1a5fb4\");\nuser_pref(\"calendar.registry.b.name\", \"Home\");\nuser_pref(\"calendar.registry.c.type\", \"storage\");\nuser_pref(\"calendar.registry.c.color\", \"#123456\");\n";
         ConversionReport report = Convert(prefs, ("a", "Work"), ("b", "Home"), ("c", "Work\u001F2"));
-        Assert.Empty(report.Issues.Where(i => i.Code == "readback-mismatch"));
+        Assert.DoesNotContain(report.Issues, i => i.Code == "readback-mismatch");
         Assert.Equal(["Calendars/Calendars=", "Calendars/Home=", "Calendars/Work=#123456", "Calendars/Work=#1a5fb4", "Tasks/Home=", "Tasks/Tasks=", "Tasks/Work=#123456", "Tasks/Work=#1a5fb4"], Colours(Assert.Single(report.OutputFiles)));
         FidelityIssue issue = Assert.Single(report.Issues);
         Assert.Equal(("calendar-color-kept", IssueOrigin.Notice, 2), (issue.Code, issue.Origin, issue.Count));

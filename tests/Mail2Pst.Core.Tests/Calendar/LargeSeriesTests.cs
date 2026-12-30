@@ -142,7 +142,7 @@ public class LargeSeriesTests
             HashSet<DateTime> shown = series.SelectMany(a => RecurrencePlanner.OutlookDates(a.Recurrence!, a.Recurrence!.FirstStartLocal.Date, a.Recurrence.LastDay ?? dates[^1].Date).Except(a.DeletedOccurrences.Select(d => d.OriginalStartLocal.Date)))
                 .Concat(item.Others.Where(a => a.Recurrence is null).Select(a => TimeZoneInfo.ConvertTimeFromUtc(a.StartUtc, zone).Date)).Where(d => d <= dates[^1].Date).ToHashSet();
             Assert.Equal(dates.Select(d => d.Date).Where(d => !gone.Contains(d)), shown.Order());
-            Assert.Equal(changed, series.SelectMany(a => a.Exceptions).Select(x => x.OriginalInstance.OriginalStartLocal.Date).Order());
+            Assert.Equal(changed.Order(), series.SelectMany(a => a.Exceptions).Select(x => x.OriginalInstance.OriginalStartLocal.Date).Order());
             Assert.Empty(ItemInventory.Missing(group, [item, .. item.Others], warnings.Classified().Select(w => w.Code).ToHashSet()));
         }
         Assert.True(divided > 60);
