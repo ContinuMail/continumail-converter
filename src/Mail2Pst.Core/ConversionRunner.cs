@@ -480,6 +480,7 @@ public class ConversionRunner
                     report.RecordCount("", "calendar-color-kept", IssueOrigin.Notice, bundle.Plan.CalendarColours.Count);
                     report.RecordCount("", "invalid-folder-name", IssueOrigin.Notice, bundle.Plan.FolderNames.Calendars);
                     PstReadback.Compare(files, _writer.Expected, report, cancellationToken, _writer.ExpectedCategories, bundle.Plan.ToDoBar, _writer.ExpectedViews);
+                    PstBlocks.Check(files, cancellationToken);
 
                     // These decide whether this output is published. An approximated colour does not hold it back: Outlook
                     // has no other, and the exact one was found again in the finished file.
