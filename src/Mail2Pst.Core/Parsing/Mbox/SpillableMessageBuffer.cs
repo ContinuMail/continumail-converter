@@ -87,7 +87,14 @@ internal sealed class SpillableMessageBuffer : IDisposable
     {
         if (_tempPath is not null)
         {
-            if (_writeFile is not null) { _writeFile.Flush(); _writeFile.Dispose(); _writeFile = null; }
+            if (_writeFile is { } written)
+            {
+                _writeFile = null;
+                // The last bytes are written only now, so a full disk can show itself here too.
+                try { written.Dispose(); }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                { throw new RawMessageSpillException("Failed to write the raw-message spill temp file.", ex); }
+            }
             try { return new FileStream(_tempPath, FileMode.Open, FileAccess.Read, FileShare.Read); }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             { throw new RawMessageSpillException("Failed to read the raw-message spill temp file.", ex); }
@@ -100,7 +107,7 @@ internal sealed class SpillableMessageBuffer : IDisposable
         if (_disposed) return;
         _disposed = true;
         _memory?.Dispose();
-        _writeFile?.Dispose();
+        try { _writeFile?.Dispose(); } catch (IOException) { /* a full disk; nobody needs its last bytes any more */ }
         if (_tempPath is not null)
             try { File.Delete(_tempPath); } catch { /* best-effort: delete failure is a warning, not fatal */ }
     }

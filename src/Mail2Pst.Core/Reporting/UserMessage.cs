@@ -4,6 +4,8 @@
 using System;
 using System.IO;
 using Mail2Pst.Core.Config;
+using Mail2Pst.Core.Parsing;
+using Mail2Pst.Core.Parsing.Mime;
 
 namespace Mail2Pst.Core.Reporting;
 
@@ -25,6 +27,7 @@ internal static class UserMessage
         if (ex is ConfigValidationException || ex.Data.Contains(Key)) return ex.Message;
         return ex switch
         {
+            _ when AboutTemporaryFile(ex, fallback, "Your mail files were not changed.") is { } own => own,
             PSTFileFormat.InvalidChecksumException => $"{fallback} The PST file is damaged (checksum mismatch).",
             UnauthorizedAccessException => $"{fallback} Access to a file or folder was denied. Check its permissions.",
             FileNotFoundException or DirectoryNotFoundException => $"{fallback} A file or folder could not be found.",
@@ -38,10 +41,21 @@ internal static class UserMessage
     /// <summary>A PST that breaks off or has damaged parts gives errors of many kinds. The user can do the same about all of them.</summary>
     internal static string AboutPst(Exception ex, string text)
     {
+        if (AboutTemporaryFile(ex, text[..(text.IndexOf('.') + 1)], "Your PST file was not changed.") is { } own) return own;
         string kind = $"({ex.GetType().Name})";
         bool damaged = ex is PSTFileFormat.InvalidChecksumException || ex is not OutOfMemoryException && text.EndsWith(kind, StringComparison.Ordinal);
         return damaged && !ex.Data.Contains(Key)
             ? $"{text[..(text.IndexOf('.') + 1)]} The PST file may be damaged. Make a copy of it, repair the copy with Outlook's Inbox Repair Tool (scanpst.exe) and try again with that. {kind}" : text;
+    }
+
+    /// <summary>The disk or the folder for temporary files is the cause, not the file of the user. Null for any other error.</summary>
+    private static string? AboutTemporaryFile(Exception ex, string fallback, string unchanged)
+    {
+        if (ex is not (RawMessageSpillException or AttachmentSpillException) || ex.Data.Contains(Key)) return null;
+        // A quota that is used up is a full disk for the user: EDQUOT is 122 or 69.
+        bool full = ex.InnerException is IOException cause && (IsAny(cause, 0x80070070, 0x80070027, 28, 28) || !OperatingSystem.IsWindows() && cause.HResult == (OperatingSystem.IsMacOS() ? 69 : 122));
+        return full ? $"{fallback} A temporary file could not be written, because the disk with the folder for temporary files is full. {unchanged} Free some space there and try again."
+            : $"{fallback} A temporary file could not be written or read. {unchanged} Check the folder for temporary files and try again.";
     }
 
     /// <summary>Linux and macOS give their own numbers: EWOULDBLOCK (11 or 35) and ENOSPC (28).</summary>

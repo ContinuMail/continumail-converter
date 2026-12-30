@@ -22,7 +22,10 @@ public class ExportCommandE2ETests
     // Concurrent async reads + an enforced timeout: reading one stream to end while the child fills
     // the other can deadlock, and Process.WaitForExit(ms) does NOT bound ReadToEnd(). Start both reads
     // first, await exit under a CancellationTokenSource, kill the tree AND drain the exit on timeout.
-    internal static async Task<(int exit, string stdout, string stderr)> RunCliAsync(params string[] cliArgs)
+    internal static Task<(int exit, string stdout, string stderr)> RunCliAsync(params string[] cliArgs) => RunCliAsync(null, cliArgs);
+
+    /// <param name="temporary">The folder for temporary files, when it is not that of the computer.</param>
+    internal static async Task<(int exit, string stdout, string stderr)> RunCliAsync(DirectoryInfo? temporary, string[] cliArgs)
     {
         var psi = new ProcessStartInfo("dotnet")
         {
@@ -33,6 +36,7 @@ public class ExportCommandE2ETests
         };
         psi.ArgumentList.Add(CliE2EProcess.CliDllPath());
         foreach (string a in cliArgs) psi.ArgumentList.Add(a);
+        if (temporary is not null) foreach (string name in new[] { "TMP", "TEMP", "TMPDIR" }) psi.Environment[name] = temporary.FullName;
 
         using Process proc = Process.Start(psi)!;
         Task<string> outTask = proc.StandardOutput.ReadToEndAsync();

@@ -10,6 +10,7 @@ using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
 using Mail2Pst.Core.Models;
+using Mail2Pst.Core.Parsing;
 using Mail2Pst.Core.Parsing.Mime;
 using Mail2Pst.Core.Reporting;
 using MimeKit;
@@ -42,6 +43,7 @@ public sealed partial class MimeReconstructor
 
     internal static bool IsDamage(Exception ex) =>
         ex is not (OutOfMemoryException or OperationCanceledException or ObjectDisposedException) &&
+        ex is not (RawMessageSpillException or AttachmentSpillException) &&      // a temporary file of ours, on the disk of the user
         ex is not IOException or EndOfStreamException;
 
     private static MemoryStream ReadAll(PstAttachment a)
