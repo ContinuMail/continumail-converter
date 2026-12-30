@@ -86,18 +86,20 @@ public class ReadOnceTests : IDisposable
     }
 
     // The check after writing must not read a block less often because a row is kept. A large heap is not kept as a whole.
+    // Our own tables have their rows in blocks of their own before the heap is that large, so other items fill the heap here.
     [Fact]
     public void Keeping_a_row_does_not_save_a_reading_of_its_block()
     {
-        string Long(int i, char c) => i + new string(c, 1700);
         PSTFile.CreateEmptyStore(_path);
         var file = new PSTFile(_path, FileAccess.ReadWrite, WriterCompatibilityMode.Outlook2007RTM);
         NodeID id;
+        HeapID[] others;
         try
         {
             file.BeginSavingChanges();
             Note note = Note.CreateNewNote(file, file.TopOfPersonalFolders.NodeID);
-            note.AddRecipients(Enumerable.Range(0, 40).Select(i => new MessageRecipient(Long(i, 'n'), Long(i, 'a'), false)).ToList());
+            note.AddRecipients(Enumerable.Range(0, 5).Select(i => new MessageRecipient($"Person {i}", $"p{i}@example.com", false)).ToList());
+            others = Enumerable.Range(0, 200).Select(_ => note.RecipientsTable.Heap.AddItemToHeap(new byte[3500])).ToArray();
             note.SaveChanges();
             id = note.NodeID;
             file.EndSavingChanges();
@@ -113,23 +115,21 @@ public class ReadOnceTests : IDisposable
             var counting = new Counting(_path);
             stream.SetValue(_file, counting);
             RecipientsTable table = _file.GetMessage(id).RecipientsTable;
-            var heap = (HeapOnNode)typeof(TableContext).GetField("m_heap", hidden)!.GetValue(table)!;
             HeapOrNodeID rows = ((TableContextInfo)typeof(TableContext).GetField("m_tcInfo", hidden)!.GetValue(table)!).hnidRows;
-            Assert.False(heap.StaysInMemory, "the heap is too small for this test");
+            Assert.False(table.Heap.StaysInMemory, "the heap is too small for this test");
             Assert.True(rows.IsHeapID, "the rows are not in the heap");
-            counting.Place = (long)_file.FindBlockEntryByBlockID(((XBlock)heap.DataTree.RootBlock).rgbid[rows.HeapID.hidBlockIndex].LookupValue).BREF.ib;
-            for (int again = 0; again < 3; again++)
-                for (int row = 0; row < 40; row++)
-                    foreach (PropertyID text in new[] { PropertyID.PidTagDisplayName, PropertyID.PidTagEmailAddress, PropertyID.PidTagRecipientDisplayName })
-                    {
-                        if (rowEachTime) table.GetRowBytes(row);
-                        Assert.NotNull(table.GetStringProperty(row, text));
-                    }
+            counting.Place = (long)_file.FindBlockEntryByBlockID(((XBlock)table.Heap.DataTree.RootBlock).rgbid[rows.HeapID.hidBlockIndex].LookupValue).BREF.ib;
+            foreach (PropertyID number in new[] { PropertyID.PidTagRecipientType, PropertyID.PidTagObjectType, PropertyID.PidTagLtpRowId })
+            {
+                if (rowEachTime) table.GetRowBytes(1);
+                Assert.NotNull(table.GetInt32Property(1, number));
+                foreach (HeapID other in others.Where(o => o.hidBlockIndex != rows.HeapID.hidBlockIndex)) Assert.Equal(3500, table.Heap.GetHeapItem(other).Length);
+            }
             _file.CloseFile();
             return counting.Count;
         }
         int before = Readings(true);
-        Assert.True(before > 1, "the block of the rows was read only once");
+        Assert.True(before >= 2, $"the block of the rows was read only {before} times");
         Assert.Equal(before, Readings(false));
     }
 }
