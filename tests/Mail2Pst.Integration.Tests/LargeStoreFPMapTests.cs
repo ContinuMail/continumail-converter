@@ -74,6 +74,17 @@ public class LargeStoreFPMapTests
                 Assert.Equal(computed, reopened.Header.root.cbAMapFree);
             }
             finally { reopened.CloseFile(); }
+
+            // (3) The check before publishing reads the page too.
+            Mail2Pst.Core.Writing.PstBlocks.Check([path], default);
+            using (var stream = new FileStream(path, FileMode.Open, FileAccess.ReadWrite))
+            {
+                stream.Position = FPMapPage.FirstPageOffset + 100;
+                int was = stream.ReadByte();
+                stream.Position--;
+                stream.WriteByte((byte)(was ^ 1));
+            }
+            Assert.Throws<InvalidChecksumException>(() => Mail2Pst.Core.Writing.PstBlocks.Check([path], default));
         }
         finally
         {

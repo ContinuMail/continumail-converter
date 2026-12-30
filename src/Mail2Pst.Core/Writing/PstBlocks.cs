@@ -15,6 +15,8 @@ namespace Mail2Pst.Core.Writing;
 /// checks read what they compare, and that is not everything: not the rows of the list of mails in a folder, for example.
 /// Nothing is taken from the writer or from pages that the library keeps. Windows can answer from its own memory, so this
 /// finds what was written wrongly or changed since, and not a disk that fails later. It does not tell whether a value is the right one.
+/// No checksum covers the filling of a block and the lowest bit of its ID, which readers ignore, and the first four bytes of the file, which
+/// are looked at when it is opened. Only for a PST that we made: one from Outlook can have other values at the end of its header.
 /// </summary>
 internal static class PstBlocks
 {
@@ -46,7 +48,7 @@ internal static class PstBlocks
     {
         // Blocks are written in the order of their IDs, nearly. So the blocks of a part of the tree lie together, and
         // a PST of 50 GB does not need a list of all its blocks in memory.
-        private const int Most = 1 << 16, Gap = 1 << 16;
+        private const int Most = 1 << 16;
 
         private readonly long _length = file.Length;
         private readonly byte[] _buffer = new byte[1 << 20], _one = new byte[LargestBlock];
@@ -58,6 +60,7 @@ internal static class PstBlocks
             byte[] header = new byte[PSTHeader.HeaderLength];
             Read(0, header);
             if (Number(header, 4) != PSTCRCCalculation.ComputeCRC(header, 8, 471) || Number(header, 524) != PSTCRCCalculation.ComputeCRC(header, 8, 516)
+                || header.AsSpan(528).ContainsAnyExcept((byte)0)      // reserved and in no checksum: our writer leaves zeros, and Outlook may use it
                 || BinaryPrimitives.ReadInt64LittleEndian(header.AsSpan(184)) is var end && (end <= AllocationMapPage.FirstPageOffset || end > _length)) throw new InvalidChecksumException();
 
             _nextPage = BinaryPrimitives.ReadUInt64LittleEndian(header.AsSpan(32));
@@ -75,7 +78,7 @@ internal static class PstBlocks
 
             void AddMap() { _pieces.Add(maps.Current); more = maps.MoveNext(); }
 
-            // In the order of the file, with the maps that lie between.
+            // In the order of the file, with the maps that lie between. Free space is not read: a bad place on the disk there harms nobody.
             void ReadPieces()
             {
                 long last = 0;
@@ -86,7 +89,7 @@ internal static class PstBlocks
                 {
                     token.ThrowIfCancellationRequested();
                     long start = _pieces[i].At, stop = start;
-                    for (next = i; next < _pieces.Count && _pieces[next].At <= stop + Gap && _pieces[next].At + _pieces[next].Length <= start + _buffer.Length; next++)
+                    for (next = i; next < _pieces.Count && _pieces[next].At <= stop && _pieces[next].At + _pieces[next].Length <= start + _buffer.Length; next++)
                         stop = Math.Max(stop, _pieces[next].At + _pieces[next].Length);
                     Read(start, _buffer.AsSpan(0, (int)(stop - start)));
                     for (int n = i; n < next; n++) Compare(_pieces[n], _buffer.AsSpan((int)(_pieces[n].At - start), _pieces[n].Length));
@@ -100,8 +103,9 @@ internal static class PstBlocks
             ReadOnlySpan<byte> end = data[^BlockTrailer.Length..];
             int size = piece.Kind == Whole ? piece.Size : PageEnd;
             ulong id = BinaryPrimitives.ReadUInt64LittleEndian(end[8..]);
-            // Nothing leads to the list of densities with its ID, and its signature covers only half of that. But the IDs of pages are given out by
-            // counting up, and the header has the next one (bidNextP, 2.2.2.6). So a page that is there has a lower one. PSTHeader does it like that.
+            // Nothing leads to the list of densities with its ID, and its signature covers only half of that. But its ID comes from a
+            // counter in the header, which has the next one (bidNextP, 2.2.2.6 and 2.2.2.7.1), and our writer only counts up. That it is lower follows from
+            // this, the specification does not say it. Two wrong bits can stay unseen here.
             bool good;
             if (piece.Kind == Whole)
                 good = BinaryPrimitives.ReadUInt16LittleEndian(end) == size && (id | 1) == (piece.Id | 1);     // readers must ignore the lowest bit ([MS-PST] 2.2.2.2)

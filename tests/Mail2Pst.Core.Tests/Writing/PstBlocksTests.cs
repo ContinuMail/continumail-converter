@@ -94,8 +94,8 @@ public sealed class PstBlocksTests : IDisposable
             foreach (int at in new[] { 0, random.Next(part.Page ? 496 : part.Length), (part.Page ? 496 : part.Length) - 1, trailer, trailer + 1, trailer + 2, trailer + 5, trailer + 9, trailer + 15 })
                 Try(part.What, part.At + at, random.Next(8));
         }
-        // The two checksums of the header, and what they are for.
-        for (int at = 4; at < 528; at++) Try("header", at, random.Next(8));
+        // The two checksums of the header, what they are for, and the zeros at its end.
+        for (int at = 4; at < PSTHeader.HeaderLength; at++) Try("header", at, random.Next(8));
         Assert.Empty(missed);
         PstBlocks.Check(file, CancellationToken.None);
 
@@ -105,6 +105,40 @@ public sealed class PstBlocksTests : IDisposable
             if (Record.Exception(() => PstBlocks.Check(file, CancellationToken.None)) is not InvalidChecksumException) missed.Add($"{what}, byte {at:X}");
             Flip(file, at, bit);
         }
+    }
+
+    // No checksum covers the first four bytes, but nothing can open such a file.
+    [Fact]
+    public void A_file_with_a_wrong_beginning_is_not_published()
+    {
+        Assert.StartsWith("Failed to open output PST", Run("bad", pst => Flip(pst, 1, 3))?.Message);
+        Assert.Empty(Directory.GetFiles(Path.Combine(_dir, "bad"), "*.pst"));
+    }
+
+    // The first of these maps comes at 32.5 MB. LargeStoreFPMapTests has the one that comes at 2 GB.
+    [Fact]
+    public void One_wrong_bit_is_found_in_the_map_of_free_space()
+    {
+        string pst = Path.Combine(_dir, "large.pst");
+        PSTFile.CreateEmptyStore(pst);
+        var large = new PSTFile(pst, FileAccess.ReadWrite, WriterCompatibilityMode.Outlook2007RTM);
+        try
+        {
+            large.BeginSavingChanges();
+            while (large.BaseStream.Length < FreeMapPage.FirstPageOffset + 512) AllocationHelper.AllocateSpaceForBlock(large, 8192);
+            large.EndSavingChanges();
+        }
+        finally { large.CloseFile(); }
+        using var file = new FileStream(pst, FileMode.Open, FileAccess.ReadWrite, FileShare.Read, bufferSize: 0);
+        PstBlocks.Check(file, CancellationToken.None);
+        for (int at = 0; at < 512; at += at < 490 ? 49 : 1)
+            for (int bit = 0; bit < 8; bit++)
+            {
+                Flip(file, FreeMapPage.FirstPageOffset + at, bit);
+                Assert.Throws<InvalidChecksumException>(() => PstBlocks.Check(file, CancellationToken.None));
+                Flip(file, FreeMapPage.FirstPageOffset + at, bit);
+            }
+        PstBlocks.Check(file, CancellationToken.None);
     }
 
     // The map of the file says which space is taken. Nothing that is taken may be left unread.
@@ -159,9 +193,9 @@ public sealed class PstBlocksTests : IDisposable
     [InlineData(-1, -1)]
     [InlineData(1, 1)]
     [InlineData(2, 2)]
-    [InlineData(4, 4)]
-    [InlineData(1, 4)]
-    [InlineData(2, 4)]
+    [InlineData(12, 12)]
+    [InlineData(1, 12)]
+    [InlineData(2, 12)]
     public void Every_part_of_a_split_output_is_read(int damaged, int when)
     {
         int closed = 0;
@@ -172,11 +206,11 @@ public sealed class PstBlocksTests : IDisposable
             Assert.Equal(when, parts.Length);
             Flip(parts[damaged - 1], Find(parts[damaged - 1], "empty table of recipients"), 3);
         }, large: 12);
-        Assert.Equal(4, closed);
+        Assert.Equal(12, closed);      // one mail in each
         string output = Path.Combine(_dir, "split");
         if (when < 0) Assert.Null(error);
         else Assert.Contains("PstBlocks", Assert.IsType<InvalidChecksumException>(error).StackTrace);
-        Assert.Equal(when < 0 ? 4 : 0, Directory.GetFiles(output, "*.pst").Length);
+        Assert.Equal(when < 0 ? 12 : 0, Directory.GetFiles(output, "*.pst").Length);
     }
 
     // These three are read by nothing else.
@@ -200,8 +234,8 @@ public sealed class PstBlocksTests : IDisposable
             if (what == "empty table of recipients") return (long)file.FindBlockEntryByBlockID(file.GetNode(InternalNodeName.NID_RECIPIENT_TABLE).DataTree.RootBlock.BlockID.LookupValue).BREF.ib;
             if (what == "text of a mail")
             {
-                MessageObject first = file.GetMessage(new NodeID(file.TopOfPersonalFolders.FindChildFolder("Box").GetContentsTable().GetRowID(0)));
-                Block text = first.SubnodeBTree.GetSubnode(first.PC.GetRecordByPropertyID(PropertyID.PidTagBody).HeapOrNodeID.NodeID).DataTree.RootBlock;
+                MessageObject letter = file.GetMessage(new NodeID(file.TopOfPersonalFolders.FindChildFolder("Box").GetContentsTable().GetRowID(0)));
+                Block text = letter.SubnodeBTree.GetSubnode(letter.PC.GetRecordByPropertyID(PropertyID.PidTagBody).HeapOrNodeID.NodeID).DataTree.RootBlock;
                 return (long)file.FindBlockEntryByBlockID(text.BlockID.LookupValue).BREF.ib;
             }
             TableContext table = file.TopOfPersonalFolders.FindChildFolder("Box").GetContentsTable();
