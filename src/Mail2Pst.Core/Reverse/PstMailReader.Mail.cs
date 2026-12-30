@@ -450,7 +450,7 @@ public static partial class PstMailReader
             SealIsUnreadable = sealed_ is null,
             SealedWith = same ? Optional(() => note.PC.GetBytesProperty(OriginalKey.Property), $"the key of {message}", null) is { Length: OriginalKey.Length } sealedWith ? sealedWith : null : null,
             KeptIsDamaged = () => Optional<bool?>(() => KeptMail.IsDamaged(note, depth), $"the original of {message}", null) == true,
-            KeptFile = index => KeptMail.FileOf(note, index, depth),
+            KeptFile = index => KeptMail.FileOf(note, index, depth, verified: true),
             Report = about,
             Meeting = calendar,
             Topic = calendar is { Title: null } && Optional<bool?>(() => Writing.MeetingWriter.IsImported(note), $"the meeting of {message}", null) != true ? Text(PropertyID.PidTagConversationTopic, "topic") : null,

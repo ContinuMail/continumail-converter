@@ -51,6 +51,7 @@ public sealed partial class MimeReconstructor
         using Stream source = a.OpenRead();
         var content = new MemoryStream();   // owned, so GetBuffer is available
         source.CopyTo(content);
+        KeptMail.Check(source);
         content.Position = 0;
         return content;
     }

@@ -296,6 +296,7 @@ public sealed partial class MimeReconstructor
             using Stream? stored = file.EmbeddedMessage is { } mail ? mail.OpenOriginal() : file.OpenRead();
             if (stored is null) return null;
             stored.CopyTo(lines);
+            KeptMail.Check(stored);
             return lines.Finish();
         }
 

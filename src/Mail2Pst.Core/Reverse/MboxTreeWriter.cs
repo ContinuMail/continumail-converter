@@ -178,7 +178,7 @@ public sealed class MboxTreeWriter
         if (message.Kept is { } kept && !message.KeptIsOld)
         {
             using Stream? mail = message.OpenOriginal(out unreadable);
-            if (mail is not null) { AppendOriginal(fs, message, mail, onWarning); Originals++; LastOriginal = kept; return; }
+            if (mail is not null) { AppendOriginal(fs, message, mail, onWarning); KeptMail.Check(mail); Originals++; LastOriginal = kept; return; }
         }
         if (unreadable || (message.Kept is null || !message.KeptIsOld) && message.KeptIsDamaged())
         {
@@ -209,12 +209,13 @@ public sealed class MboxTreeWriter
             if (message.OutlookValues.Count == 0) mime.WriteTo(LineEnds.CrLf, escaped);
             else
             {
-                using var bytes = new SpillableMessageBuffer(SpillAbove);
+                using SpillableMessageBuffer bytes = KeptMail.Buffer(SpillAbove);
                 using (var target = new BufferedStream(new KeptMail.Target(bytes))) mime.WriteTo(LineEnds.CrLf, target);
-                using Stream written = bytes.OpenRead();
+                using Stream written = KeptMail.Read(bytes);
                 WriteValues(fs, message, written, "\r\n");
                 written.Position = 0;
                 written.CopyTo(escaped);
+                KeptMail.Check(written);
             }
 
         // blank-line separator before the next From_ boundary. The library has written one for a mail without text.
@@ -226,7 +227,14 @@ public sealed class MboxTreeWriter
     // They stand among the state, so the mail itself stays as it is.
     private void WriteValues(FileStream fs, PstMailMessage message, Stream mail, string end)
     {
-        if (_reconstructor.ValueField(message, message.Key, () => OutlookValueField.Load(mail), end) is { } text) WriteAscii(fs, OutlookValueField.Field + ":" + text);
+        if (_reconstructor.ValueField(message, message.Key, Load, end) is { } text) WriteAscii(fs, OutlookValueField.Field + ":" + text);
+
+        MimeMessage Load()
+        {
+            try { return OutlookValueField.Load(mail); }
+            // A damaged file of ours can be the reason, and then that is what has to be said.
+            catch (FormatException) { KeptMail.Check(mail); throw; }
+        }
     }
 
     // The mail as it was before it went into the PST. Only the state is of now.
