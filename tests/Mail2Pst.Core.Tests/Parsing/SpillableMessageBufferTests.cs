@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Aksel Visby (ContinuMail)
 // SPDX-License-Identifier: GPL-3.0-or-later
 #nullable enable
+using System;
 using System.IO;
 using System.Reflection;
 using System.Text;
@@ -66,5 +67,109 @@ public class SpillableMessageBufferTests
         }
         buffer.Dispose();
         Assert.False(File.Exists(path));
+    }
+
+    private static byte[] Data(int size, string end)
+    {
+        var data = new byte[size];
+        new Random(size).NextBytes(data);
+        byte[] last = Encoding.ASCII.GetBytes(end);
+        if (size >= last.Length) last.CopyTo(data, size - last.Length);
+        return data;
+    }
+
+    private static byte[] All(SpillableMessageBuffer buffer)
+    {
+        using Stream stream = buffer.OpenRead();
+        using var all = new MemoryStream();
+        stream.CopyTo(all);
+        return all.ToArray();
+    }
+
+    // Just below, at and above the size at which it goes to disk, in pieces of every kind, with every end that can be taken away.
+    [Theory]
+    [InlineData("")]
+    [InlineData("a\r\n")]
+    [InlineData("\r\n\r\n")]
+    [InlineData("\n\n")]
+    [InlineData("\n\r\n")]
+    public void Verify_FindsNothingInAGoodFile(string end)
+    {
+        foreach (int size in new[] { 0, 1, 4, 5, 999, 1000, 1001, 1002, 1003, 1004, 1005, 3000 })
+            foreach (int piece in new[] { 1, 2, 3, 4, 5, 7, 999, 1000, 1001, 5000 })
+                foreach (bool separator in new[] { false, true })
+                {
+                    byte[] data = Data(size, end);
+                    using var buffer = new SpillableMessageBuffer(1000, verified: true);
+                    foreach (byte[] some in System.Linq.Enumerable.Chunk(data, piece)) buffer.Write(some);
+                    Assert.Equal(size > 1000, buffer.SpilledToDisk);
+                    if (separator) { buffer.RemoveSeparator(); buffer.RemoveSeparator(); }
+                    byte[] there = All(buffer);
+                    Assert.Equal(data[..there.Length], there);
+                    buffer.Verify();
+                    buffer.Verify();
+                    Assert.Equal(there, All(buffer));
+                }
+    }
+
+    [Theory]
+    [InlineData(500, 0)]        // back to a place that was in memory
+    [InlineData(1500, 0)]
+    [InlineData(1500, 1)]
+    [InlineData(1500, 3)]
+    [InlineData(1500, 700)]
+    public void Verify_AfterReturn(int kept, int more)
+    {
+        byte[] first = Data(kept, "a\r\n"), last = Data(more, "");
+        using var buffer = new SpillableMessageBuffer(1000, verified: true);
+        buffer.Write(first);
+        var mark = buffer.Mark();
+        buffer.Write(Data(2000, "b"));
+        buffer.Return(mark);
+        buffer.Write(last);
+        buffer.RemoveSeparator();
+        Assert.Equal([.. first, .. last], All(buffer));
+        buffer.Verify();
+    }
+
+    [Fact]
+    public void Verify_WithAReaderThatIsStillOpen()
+    {
+        using var buffer = new SpillableMessageBuffer(10, verified: true);
+        buffer.Write(Data(100, ""));
+        using Stream one = buffer.OpenRead(), two = buffer.OpenRead();
+        one.ReadByte();
+        buffer.Verify();
+        Assert.Equal(99, one.Read(new byte[100]));
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(50)]
+    [InlineData(95)]
+    [InlineData(96)]
+    [InlineData(99)]
+    [InlineData(-1)]       // one byte is missing
+    [InlineData(100)]      // one byte too many
+    [InlineData(-100)]     // empty
+    public void Verify_FindsDamage(int at)
+    {
+        foreach (bool verified in new[] { true, false })
+        {
+            using var buffer = new SpillableMessageBuffer(10, verified);
+            buffer.Write(Data(100, "ab"));
+            buffer.OpenRead().Dispose();
+            using (var file = new FileStream(buffer.TempPathForTest!, FileMode.Open, FileAccess.ReadWrite))
+                if (at < 0) file.SetLength(100 + at);
+                else
+                {
+                    file.Position = at;
+                    int old = file.ReadByte();
+                    file.Position = at;
+                    file.WriteByte((byte)(old ^ 1));
+                }
+            if (verified) Assert.True(Assert.Throws<RawMessageSpillException>(buffer.Verify).Damaged);
+            else buffer.Verify();       // nobody asked for the hash
+        }
     }
 }

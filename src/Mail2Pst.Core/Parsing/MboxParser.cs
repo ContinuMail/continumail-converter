@@ -174,6 +174,19 @@ public class MboxParser : IMailSourceParser
     {
         using SpillableMessageBuffer raw = chunk.Buffer!;   // null only for an oversized mail, which the callers handle
         if (!single) raw.RemoveSeparator();
+        var mail = ReadFrom(raw, chunk, sourceRef, keys, gmail, single);
+        // Also when it failed: a damaged file can be the reason.
+        try { raw.Verify(); }
+        catch
+        {
+            foreach (MailAttachment file in mail.Message?.OwnedFiles ?? []) file.Content.Dispose();
+            throw;
+        }
+        return mail;
+    }
+
+    private (MailMessage? Message, List<string> Warnings, string? Failure, string? Code) ReadFrom(SpillableMessageBuffer raw, MessageChunk chunk, SourceReference sourceRef, Func<IReadOnlyList<byte[]>> keys, Func<GmailLabels.Found>? gmail, bool single)
+    {
         using Stream content = raw.OpenRead();
         var damage = new DamageLog();
         var warnings = new ForwardWarnings();
@@ -543,7 +556,7 @@ public class MboxParser : IMailSourceParser
                 }
                 else if (materialize)
                 {
-                    current ??= new SpillableMessageBuffer(_rawSpillThreshold);
+                    current ??= new SpillableMessageBuffer(_rawSpillThreshold, verified: !_measureOnly);     // a scan writes nothing
                     // A byte order mark belongs to the file. The first field comes right after it.
                     int mark = firstLine && lines.IsFirst && lines.Current.StartsWith("\uFEFF"u8) && MboxPostmark.IsHeader(lines.Current[3..]) ? 3 : 0;
                     if (mark > 0) mail = mail with { HasBadFirstLine = true };

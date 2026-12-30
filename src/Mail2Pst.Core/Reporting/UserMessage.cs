@@ -52,6 +52,8 @@ internal static class UserMessage
     private static string? AboutTemporaryFile(Exception ex, string fallback, string unchanged)
     {
         if (ex is not (RawMessageSpillException or AttachmentSpillException) || ex.Data.Contains(Key)) return null;
+        if (ex is RawMessageSpillException { Damaged: true })
+            return $"{fallback} A temporary file on this computer was damaged while it was in use. {unchanged} Check the disk that has the folder for temporary files, and try again.";
         // A quota that is used up is a full disk for the user: EDQUOT is 122 or 69.
         bool full = ex.InnerException is IOException cause && (IsAny(cause, 0x80070070, 0x80070027, 28, 28) || !OperatingSystem.IsWindows() && cause.HResult == (OperatingSystem.IsMacOS() ? 69 : 122));
         return full ? $"{fallback} A temporary file could not be written, because the disk with the folder for temporary files is full. {unchanged} Free some space there and try again."

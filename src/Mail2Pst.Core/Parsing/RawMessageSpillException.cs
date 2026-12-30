@@ -10,5 +10,8 @@ namespace Mail2Pst.Core.Parsing;
 /// the per-message skip taxonomy never swallows it as "corrupt mail": it must surface through the fatal path.</summary>
 public sealed class RawMessageSpillException : Exception
 {
-    public RawMessageSpillException(string message, Exception inner) : base(message, inner) { }
+    public RawMessageSpillException(string message, Exception? inner = null) : base(message, inner) { }
+
+    /// <summary>The file could be read, but it is not what was written.</summary>
+    internal bool Damaged { get; init; }
 }

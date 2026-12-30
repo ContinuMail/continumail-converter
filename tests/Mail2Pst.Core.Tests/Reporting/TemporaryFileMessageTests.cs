@@ -44,6 +44,16 @@ public class TemporaryFileMessageTests
     }
 
     [Fact]
+    public void ADamagedFile_IsNamed()
+    {
+        var ex = new RawMessageSpillException("x") { Damaged = true };
+        Assert.Equal("Conversion failed. A temporary file on this computer was damaged while it was in use. Your mail files were not changed. Check the disk that has the folder for temporary files, and try again.", UserMessage.ForError(ex, "Conversion failed."));
+        Assert.Equal("Export failed. A temporary file on this computer was damaged while it was in use. Your PST file was not changed. Check the disk that has the folder for temporary files, and try again.",
+            UserMessage.AboutPst(ex, UserMessage.ForError(ex, "Export failed.")));
+        Assert.False(MimeReconstructor.IsDamage(ex));
+    }
+
+    [Fact]
     public void ATextOfOurOwn_Stays()
     {
         foreach (Exception ex in Both(new IOException("x", Full[0]))) Assert.Equal(ex.Message, UserMessage.AboutPst(ex.Shown(), UserMessage.ForError(ex, "Export failed.")));
