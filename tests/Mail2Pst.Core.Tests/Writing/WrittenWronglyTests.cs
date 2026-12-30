@@ -121,7 +121,7 @@ public sealed class WrittenWronglyTests : IDisposable
     [InlineData("recipients of a mail", "InvalidChecksumException, not published, nothing left")]      // only the reading for the size of the mail finds it so early
     [InlineData("index of blocks", "InvalidDataException, not published, partial folder")]
     [InlineData("index of nodes", "InvalidDataException, not published, partial folder")]
-    [InlineData("rows of a folder", "no error, published, nothing left")]      // the check does not read them
+    [InlineData("rows of a folder", "InvalidChecksumException, not published, partial folder")]      // only the reading of every block finds it
     public void A_wrong_bit_is_found_when_it_was_found_before(string what, string expected)
     {
         Assert.Equal("no error, published, nothing left", Run("good", new Writer(ulong.MaxValue, false)));
