@@ -78,7 +78,7 @@ internal static class SignatureCheck
 
     // ---- S/MIME ----------------------------------------------------------------------------------------
 
-    private static CmsSignedData? Cms(IMimeContent content, CmsProcessable? signed = null)
+    private static CmsSignedData? Cms(IMimeContent content, CmsTypedData? signed = null)
     {
         using var bytes = new MemoryStream();
         content.DecodeTo(bytes);
@@ -86,7 +86,7 @@ internal static class SignatureCheck
         catch (Exception ex) when (ex is CmsException or IOException or ArgumentException or InvalidCastException or InvalidOperationException) { return null; }
     }
 
-    private static State CheckCms(IMimeContent signature, CmsProcessable signed) => Cms(signature, signed) is { } cms ? CheckCms(cms) : State.Unavailable;
+    private static State CheckCms(IMimeContent signature, CmsTypedData signed) => Cms(signature, signed) is { } cms ? CheckCms(cms) : State.Unavailable;
 
     private static State CheckCms(CmsSignedData cms)
     {
@@ -156,8 +156,9 @@ internal static class SignatureCheck
     }
 
     // A signature is over lines that end in CRLF.
-    private sealed class Part(Stream mail, long start, long end) : CmsProcessable
+    private sealed class Part(Stream mail, long start, long end) : CmsTypedData
     {
+        public Org.BouncyCastle.Asn1.DerObjectIdentifier ContentType => Org.BouncyCastle.Asn1.Cms.CmsObjectIdentifiers.Data;     // RFC 8551 2.4.1
         public void Write(Stream target)
         {
             using var lines = new ProtectedMail.CrLfStream(target);
