@@ -1,6 +1,6 @@
 <Project>
   <!-- The published program is compiled before it runs. In a Release build the tests, the converter and its libraries are too.
-       Else every start of the program and every test compiles the same code again, which is a third of the work of all tests. -->
+       Else every start of the program and every test compiles the same code again, which is about a quarter of the work of all tests. -->
   <PropertyGroup>
     <PublishReadyToRun>true</PublishReadyToRun>
     <!-- Not only in Release: a restore does not know what will be built. -->
