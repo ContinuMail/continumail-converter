@@ -178,13 +178,14 @@ public class ProtectedMailRoundTripTests
     [Theory, MemberData(nameof(Mails))]
     public void Scan_TakesTheMailToo(string mail, string type, string exact)
     {
-        Assert.NotNull((type, exact));
+        Assert.Contains(exact, mail);
         string path = Path.GetTempFileName();
         try
         {
             System.IO.File.WriteAllText(path, "From - Mon Jan 01 00:00:00 2024\nX-Mozilla-Status: 0001\nFrom: a@example.com\nSubject: x\nMIME-Version: 1.0\n" + mail);
             ParseResult found = Assert.Single(new MboxParser(measureOnly: true, rawSpillThreshold: 4L << 20).Parse(path));
             Assert.NotNull(found.Message);
+            Assert.Equal(type, found.Message.MessageClass);
             Assert.Empty(found.Warnings ?? []);
         }
         finally { System.IO.File.Delete(path); }
