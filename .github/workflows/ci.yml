@@ -45,7 +45,7 @@ jobs:
             tests: Mail2Pst.Core.Tests
             filter: FullyQualifiedName!~.Core.Tests.Cli.&FullyQualifiedName!~.Core.Tests.Reverse.
             list: true
-          # Whole conversions. These tests run one after another.
+          # Whole conversions, in two halves that take about the same time.
           - part: whole-1
             build: tests/Mail2Pst.Integration.Tests
             tests: Mail2Pst.Integration.Tests
