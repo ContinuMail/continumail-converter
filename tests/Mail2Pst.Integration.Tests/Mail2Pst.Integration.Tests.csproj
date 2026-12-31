@@ -1,4 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
+  <Import Project="../TestRun.targets" />
   <PropertyGroup>
     <!-- Guard.cs of the fuzzer asks Windows for its debugger. -->
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>

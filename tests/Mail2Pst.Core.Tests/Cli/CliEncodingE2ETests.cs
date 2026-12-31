@@ -30,13 +30,7 @@ public class CliEncodingE2ETests
         return dir?.FullName ?? throw new InvalidOperationException("Could not locate repo root (Mail2Pst.sln).");
     }
 
-    private static string CliDllPath()
-    {
-        string config = AppContext.BaseDirectory.Replace('\\', '/').Contains("/bin/Release/") ? "Release" : "Debug";
-        string dll = Path.Combine(RepoRoot(), "src", "Mail2Pst.Cli", "bin", config, "net10.0", "Mail2Pst.Cli.dll");
-        Assert.True(File.Exists(dll), $"CLI build output not found at {dll}");
-        return dll;
-    }
+    private static string CliDllPath() => CliE2EProcess.CliDllPath();
 
     // Reads stdout as raw bytes so we observe the exact encoding the process wrote.
     private static (int exitCode, byte[] stdout, string stderr) RunCliRaw(string args)

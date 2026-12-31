@@ -1,0 +1,30 @@
+<Project>
+  <!-- The published program is compiled before it runs. In a Release build the tests, the converter and its libraries are too.
+       Else every start of the program and every test compiles the same code again, which is a third of the work of all tests. -->
+  <PropertyGroup>
+    <PublishReadyToRun>true</PublishReadyToRun>
+    <!-- Not only in Release: a restore does not know what will be built. -->
+    <UseCurrentRuntimeIdentifier>true</UseCurrentRuntimeIdentifier>
+    <SelfContained>false</SelfContained>
+    <AppendRuntimeIdentifierToOutputPath>false</AppendRuntimeIdentifierToOutputPath>
+    <!-- As in the program. -->
+    <TieredPGO>false</TieredPGO>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- Large and hardly used, or not at all: compiling them takes longer than it saves. -->
+    <PublishReadyToRunExclude Include="BouncyCastle.Cryptography.dll;Microsoft.TestPlatform.CommunicationUtilities.dll;Microsoft.TestPlatform.CoreUtilities.dll;Microsoft.TestPlatform.CrossPlatEngine.dll;Microsoft.TestPlatform.PlatformAbstractions.dll;Microsoft.TestPlatform.Utilities.dll;Microsoft.VisualStudio.CodeCoverage.Shim.dll;Microsoft.VisualStudio.TestPlatform.Common.dll;Microsoft.VisualStudio.TestPlatform.ObjectModel.dll" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="$(MSBuildThisFileDirectory)LongestFirst.cs" LinkBase="TestRun" />
+    <AssemblyAttribute Include="Xunit.TestCollectionOrdererAttribute">
+      <_Parameter1>Mail2Pst.Tests.LongestFirst</_Parameter1>
+      <_Parameter2>$(MSBuildProjectName)</_Parameter2>
+    </AssemblyAttribute>
+  </ItemGroup>
+
+  <!-- The two targets are those of a publish. Only what changed is compiled again. -->
+  <Target Name="PrecompileTests" AfterTargets="Build" Condition="'$(Configuration)' == 'Release'" DependsOnTargets="ComputeResolvedFilesToPublishList;CreateReadyToRunImages">
+    <Copy SourceFiles="@(_ReadyToRunCompileList->'%(OutputR2RImage)')" DestinationFiles="@(_ReadyToRunCompileList->'$(OutDir)%(RelativePath)')" SkipUnchangedFiles="true" />
+  </Target>
+</Project>

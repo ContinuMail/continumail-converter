@@ -21,10 +21,10 @@ internal static class CliE2EProcess
         return dir?.FullName ?? throw new InvalidOperationException("Could not locate repo root (Mail2Pst.sln).");
     }
 
+    /// <summary>The copy beside the tests. In a Release build it is compiled before it runs, as the published program is.</summary>
     internal static string CliDllPath()
     {
-        string config = AppContext.BaseDirectory.Replace('\\', '/').Contains("/bin/Release/") ? "Release" : "Debug";
-        string dll = Path.Combine(RepoRoot(), "src", "Mail2Pst.Cli", "bin", config, "net10.0", "Mail2Pst.Cli.dll");
+        string dll = Path.Combine(AppContext.BaseDirectory, "Mail2Pst.Cli.dll");
         Assert.True(File.Exists(dll), $"CLI build output not found at {dll}");
         return dll;
     }
