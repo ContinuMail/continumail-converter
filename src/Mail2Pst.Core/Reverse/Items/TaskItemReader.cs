@@ -315,7 +315,7 @@ internal sealed partial class TaskItemReader(ItemContext context) : ItemReader(c
 
     // ------------------------------------------------------------------ reminder
 
-    [GeneratedRegex(@"^(\d{8}T\d{6}): (\d{8}T\d{6}Z)\z")] private static partial Regex Snoozed();
+    [GeneratedRegex(@"^([0-9]{8}T[0-9]{6}): ([0-9]{8}T[0-9]{6}Z)\z")] private static partial Regex Snoozed();
 
     /// <summary>The reminder of a task is a moment. That of a repeated one comes again on each date, so there it counts from the date.</summary>
     /// <param name="moved">The task has other days than Thunderbird knew, or never was there.</param>

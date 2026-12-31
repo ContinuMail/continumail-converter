@@ -252,14 +252,18 @@ internal static class CalendarExtras
     /// <summary>The same as lines, for the note of the import.</summary>
     internal static IEnumerable<string> SnoozeLines(IEnumerable<RawProperty> properties) => properties.Where(p => p.Value is { Length: > 0 } && p.Key.StartsWith(Snooze, StringComparison.OrdinalIgnoreCase)).Select(p => $"{p.Key.ToUpperInvariant()}:{Encoding.UTF8.GetString(p.Value!).Trim()}");
 
+    private static readonly long Earliest = (DateTime.MinValue - DateTime.UnixEpoch).Ticks / 10, Latest = (DateTime.MaxValue - DateTime.UnixEpoch).Ticks / 10;
+
     public static IEnumerable<(long? Occurrence, DateTime To)> Snoozes(List<RawProperty> properties)
     {
         foreach (RawProperty p in properties)
         {
-            Match key = Regex.Match(p.Key, "^" + Snooze + @"(?:-(-?\d+))?$", RegexOptions.IgnoreCase);
-            if (key.Success && p.Value is not null && DateTime.TryParseExact(Encoding.UTF8.GetString(p.Value).Trim(), "yyyyMMdd'T'HHmmss'Z'", CultureInfo.InvariantCulture,
+            Match key = Regex.Match(p.Key, "^" + Snooze + @"(?:-(-?[0-9]+))?$", RegexOptions.IgnoreCase);
+            // The name of a date is its time in microseconds. One that no calendar has belongs to none.
+            long micros = 0;
+            if (key.Success && (!key.Groups[1].Success || long.TryParse(key.Groups[1].Value, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out micros) && micros >= Earliest && micros <= Latest) && p.Value is not null && DateTime.TryParseExact(Encoding.UTF8.GetString(p.Value).Trim(), "yyyyMMdd'T'HHmmss'Z'", CultureInfo.InvariantCulture,
                     DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out DateTime to))
-                yield return (key.Groups[1].Success ? long.Parse(key.Groups[1].Value, CultureInfo.InvariantCulture) : null, to);
+                yield return (key.Groups[1].Success ? micros : null, to);
         }
     }
 

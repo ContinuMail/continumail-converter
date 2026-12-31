@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #nullable enable
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text;
@@ -144,6 +145,86 @@ public class CalendarExtrasTests
         var (item, _) = Event(e => { e.Alarms.Add(Alarm(":-PT15M")); e.Recurrence.Add(new RawSideText("RRULE:FREQ=DAILY;COUNT=5")); e.Properties.Add(Prop($"X-MOZ-SNOOZE-TIME-{Micros(Start)}", $"{Start.AddMinutes(20):yyyyMMdd'T'HHmmss'Z'}")); });
         Assert.Equal(Start.AddDays(3).AddMinutes(-15), item.ReminderSignalUtc);
         Assert.Contains(item.UserFields, f => f.Name == "Reminder put off" && f.Value.Contains($"{Start.AddMinutes(20):yyyyMMdd'T'HHmmss'Z'}"));
+    }
+
+    /// <summary>The number is one of microseconds. With any other the event was lost.</summary>
+    [Theory]
+    [InlineData("18\u0661")]
+    [InlineData("253402300800000000")]       // the first after the year 9999, and the last before the year 1
+    [InlineData("-62135596800000001")]
+    [InlineData("-99999999999999999")]
+    [InlineData("9223372036854775807")]
+    [InlineData("99999999999999999999")]
+    public void A_date_with_a_number_that_is_no_time_is_not_put_off(string number)
+    {
+        foreach (string rule in new[] { "", "RRULE:FREQ=DAILY;COUNT=5" })
+        {
+            var (item, _) = Event(e => { e.Alarms.Add(Alarm(":-PT15M")); if (rule.Length > 0) e.Recurrence.Add(new RawSideText(rule)); e.Properties.Add(Prop($"X-MOZ-SNOOZE-TIME-{number}", $"{Start.AddMinutes(20):yyyyMMdd'T'HHmmss'Z'}")); });
+            Assert.Equal((true, 15), (item.ReminderSet, item.ReminderMinutesBefore));
+            Assert.DoesNotContain(item.UserFields, f => f.Name == "Reminder put off");
+            Assert.Equal(["X-MOZ-SNOOZE-TIME"], MissingOfEvent(Prop($"X-MOZ-SNOOZE-TIME-{number}", $"{Start.AddMinutes(20):yyyyMMdd'T'HHmmss'Z'}"), rule.Length > 0 ? new RawSideText(rule) : null));
+        }
+        Assert.NotNull(Todo(t => { t.Alarms.Add(Alarm(":-PT15M")); t.Properties.Add(Prop($"X-MOZ-SNOOZE-TIME-{number}", $"{Start.AddMinutes(20):yyyyMMdd'T'HHmmss'Z'}")); }).Item);
+    }
+
+    /// <summary>A series has a field for the date of every other time. An item of its own has none, and the report says so.</summary>
+    [Theory]
+    [InlineData("99999999999999999", "51381116T094639")]
+    [InlineData("253402300799999999", "99991231T235959")]
+    [InlineData("-62135596800000000", "00010101T000000")]
+    public void A_date_that_is_far_away_is_still_a_time(string number, string clock)
+    {
+        RawProperty put = Prop($"X-MOZ-SNOOZE-TIME-{number}", $"{Start.AddMinutes(20):yyyyMMdd'T'HHmmss'Z'}");
+        var field = new UserField("Reminder put off", $"{clock}: {Start.AddMinutes(20):yyyyMMdd'T'HHmmss'Z'}");
+        var daily = new RawSideText("RRULE:FREQ=DAILY;COUNT=5");
+        Assert.Contains(field, Event(e => { e.Alarms.Add(Alarm(":-PT15M")); e.Recurrence.Add(daily); e.Properties.Add(put); }).Item.UserFields);
+        Assert.Contains(field, Todo(t => { t.Alarms.Add(Alarm(":-PT15M")); t.Recurrence.Add(daily); t.Properties.Add(put); }).Item.UserFields);
+        Assert.Equal(["X-MOZ-SNOOZE-TIME"], MissingOfEvent(put, null));
+        Assert.Empty(MissingOfEvent(put, daily));
+    }
+
+    /// <summary>Outlook has one time for the reminder of a task. One that was put off under the name of a date is named in the report when it is in no place.</summary>
+    [Theory]
+    [InlineData("-1812614400000000", false, true)]       // the start of the task itself
+    [InlineData("-1812700800000000", false, true)]
+    [InlineData("-18\u0661", false, true)]
+    [InlineData("-18\u0661", true, true)]
+    [InlineData("-abc", true, true)]
+    [InlineData("-1812614400000000", true, false)]       // the reminder of the series
+    [InlineData("-1812700800000000", true, false)]       // in a field
+    [InlineData("", false, false)]
+    [InlineData("", true, true)]                         // no date of the series
+    public void A_task_that_was_put_off_has_the_time_or_a_warning(string number, bool repeats, bool named)
+    {
+        foreach (bool answered in new[] { false, true })
+        {
+            var t = new RawTodo { Id = "t", Title = "T", TodoEntry = Micros(Start), TodoEntryTz = "UTC", TodoDue = Micros(Start.AddHours(1)), TodoDueTz = "UTC", AlarmLastAck = answered ? Micros(Start.AddMinutes(30)) : null };
+            t.Alarms.Add(Alarm(":-PT15M")); t.Properties.Add(Prop("X-MOZ-SNOOZE-TIME" + number, $"{Start.AddMinutes(20):yyyyMMdd'T'HHmmss'Z'}"));
+            if (repeats) t.Recurrence.Add(new RawSideText("RRULE:FREQ=DAILY;COUNT=5"));
+            var group = new RawTodoGroup { Master = t };
+            TaskRecord item = CalendarTaskMapper.Map(group, out var warnings)!;
+            // A time that was answered later is over, and nobody misses it.
+            string[] missing = named && !answered ? ["X-MOZ-SNOOZE-TIME"] : [];
+            Assert.Equal(missing, ItemInventory.Missing(group, item.Others.Prepend(item).ToList(), warnings.Classified().Select(w => w.Code).ToHashSet()));
+        }
+    }
+
+    [Fact]
+    public void A_series_that_was_put_off_as_a_whole_has_a_warning()
+    {
+        RawProperty put = Prop("X-MOZ-SNOOZE-TIME", $"{Start.AddMinutes(20):yyyyMMdd'T'HHmmss'Z'}");
+        Assert.Equal(["X-MOZ-SNOOZE-TIME"], MissingOfEvent(put, new RawSideText("RRULE:FREQ=DAILY;COUNT=5")));
+        Assert.Empty(MissingOfEvent(put, null));
+    }
+
+    private static List<string> MissingOfEvent(RawProperty put, RawSideText? rule)
+    {
+        var e = new RawEvent { Id = "e", Title = "E", EventStart = Micros(Start), EventStartTz = "UTC", EventEnd = Micros(Start.AddHours(1)), EventEndTz = "UTC" };
+        e.Alarms.Add(Alarm(":-PT15M")); e.Properties.Add(put);
+        if (rule is not null) e.Recurrence.Add(rule);
+        var group = new RawEventGroup { Master = e };
+        AppointmentRecord item = CalendarEventMapper.Map(group, out var warnings)!;
+        return ItemInventory.Missing(group, item.Others.Prepend(item).ToList(), warnings.Classified().Select(w => w.Code).ToHashSet());
     }
 
     [Fact]

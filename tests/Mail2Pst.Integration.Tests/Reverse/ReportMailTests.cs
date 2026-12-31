@@ -237,6 +237,24 @@ public class ReportMailTests
         Assert.DoesNotContain("X-Outlook", text);
     }
 
+    /// <summary>Another computer wrote the details. Only digits that mail knows are a status.</summary>
+    [Fact]
+    public void StatusInOtherDigits_IsNone() =>
+        Assert.Equal(["5.1.10", "5.1.0"], new[] { "<mx #5.1.\u0661\u0660; #5.1.1\u0660; #5.1.10>", "#5.\u0661.0" }.Select(d => new ReportPerson("gone@example.org", null) { Status = 510, Details = d }.FullStatus(true)));
+
+    /// <summary>The check does not know what kind of person it is, but another text is still another one.</summary>
+    [Theory]
+    [InlineData("\u0667", "\u0668")]
+    [InlineData("99999999999", "99999999998")]
+    public void PersonOfAKindThatIsNoNumber_IsStillCompared(string kind, string other)
+    {
+        static string Field(string kind) => $"Old <old@example.com> (type {kind})";
+        void Stored(Note n) => n.PC.SetStringProperty(PropertyID.PidTagTransportMessageHeaders, $"X-Outlook-Other-Recipient: {Field(kind)}\r\n");
+        void Change(MimeKit.MimeMessage m) => m.Headers.Single(h => h.Field == "X-Outlook-Other-Recipient").SetRawValue(System.Text.Encoding.UTF8.GetBytes($" {Field(other)}\r\n"));
+        Assert.DoesNotContain(Native("REPORT.IPM.Note.NDR", [Gone], change: Stored).Report.Issues, i => i.Code == "address-changed");
+        Assert.Contains(Native("REPORT.IPM.Note.NDR", [Gone], change: Stored, tamper: Change).Report.Issues, i => i.Code == "address-changed");
+    }
+
     [Fact]
     public void ReportForThreePeople_KeepsEach()
     {

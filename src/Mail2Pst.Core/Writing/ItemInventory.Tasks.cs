@@ -68,6 +68,8 @@ internal static partial class ItemInventory
                 bool plain = !single && line.Name is "RRULE" or "RDATE" or "EXDATE" && line.Parameters.All(p => p.Key is "TZID" or "VALUE") && !(line.Name == "RDATE" && line.Value.Contains('/'));
                 if (!plain && !items.Any(t => See(t)?.Has(line.Whole) == true)) missing.Add(line.Name0);
             }
+            foreach (var (at, to) in Snoozes(master.Properties, master.AlarmLastAck))
+                if ((at is not null || master.Recurrence.Count > 0 || items.Any(t => t.ReminderTime?.UtcDateTime < to)) && !items.Any(t => t.ReminderSnoozedTo?.UtcDateTime == to || t.UserFields.Any(f => f.Value.Contains($"{to:yyyyMMdd'T'HHmmss'Z'}", StringComparison.Ordinal)))) missing.Add("X-MOZ-SNOOZE-TIME");
         }
         if ((master.Recurrence.Count > 0 || items.Count > 1) && !master.Properties.Exists(p => p.Key.Equals("X-MOZ-FAKED-MASTER", NoCase))) missing.AddRange(Dates(group, items, whole, said, notCompared));
         return missing.Distinct().ToList();

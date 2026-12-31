@@ -108,6 +108,6 @@ internal static partial class MaildirStore
         static long Of(Group g) => g.Success && long.TryParse(g.ValueSpan, out long n) ? n : 0;
     }
 
-    [GeneratedRegex(@"^(\d{1,18})\.(?:M(\d{1,18}))?(?:P\d+)?(?:Q(\d{1,18}))?", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"^([0-9]{1,18})\.(?:M([0-9]{1,18}))?(?:P[0-9]+)?(?:Q([0-9]{1,18}))?", RegexOptions.CultureInvariant)]
     private static partial Regex NameForm();
 }

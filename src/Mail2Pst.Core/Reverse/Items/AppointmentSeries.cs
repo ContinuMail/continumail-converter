@@ -298,7 +298,7 @@ internal sealed partial class AppointmentItemReader
         return [.. lines];
     }
 
-    [GeneratedRegex(@"^(\d{8}T\d{6}): (\d{8}T\d{6}Z)\z")] private static partial Regex PutOff();
+    [GeneratedRegex(@"^([0-9]{8}T[0-9]{6}): ([0-9]{8}T[0-9]{6}Z)\z")] private static partial Regex PutOff();
 
     /// <summary>What was put off, and which reminders are over. Outlook keeps the time of the next one.</summary>
     private void NextReminder(ExportedItem to, ItemValues v, KeptFields kept, Facts facts, MeetingSeries? series, ItemZone? zone, List<DateTime> dates)

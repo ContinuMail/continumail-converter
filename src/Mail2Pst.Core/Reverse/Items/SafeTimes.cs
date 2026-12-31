@@ -210,7 +210,7 @@ internal static partial class SafeTimes
     private static long Micros(DateTime time) => (time.Ticks - DateTime.UnixEpoch.Ticks) / 10;
     private static DateTime At(long micros) => DateTime.UnixEpoch.AddTicks(micros * 10);
 
-    [GeneratedRegex(@"^X-MOZ-SNOOZE-TIME-(\d{1,17}):(.*)$")] private static partial Regex PutOff();
+    [GeneratedRegex(@"^X-MOZ-SNOOZE-TIME-([0-9]{1,17}):(.*)$")] private static partial Regex PutOff();
     [GeneratedRegex(@"(?<=[;:]COUNT=)\d+", RegexOptions.IgnoreCase)] private static partial Regex Number();
     [GeneratedRegex(@"(?<=[;:]UNTIL=)\d{8}T\d{6}Z?", RegexOptions.IgnoreCase)] private static partial Regex Until();
     [GeneratedRegex(@"^(EXDATE|RDATE|EXRULE)((?:;(?:[^"":;]|""[^""]*"")*)*):(.*)$", RegexOptions.IgnoreCase | RegexOptions.Singleline)] private static partial Regex Dated();

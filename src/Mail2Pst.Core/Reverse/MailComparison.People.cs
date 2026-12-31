@@ -309,17 +309,19 @@ internal sealed partial class MailComparison
     // Somebody of another kind has a field of the header: the address, and the number in a comment.
     private void Others(IEnumerable<(int Kind, Person Who)> people)
     {
-        static (int, string, string)? Said(string value)
+        static (string, string, string)? Said(string value)
         {
             Match m = Regex.Match(value, @"^(.*) \((?:type (\d+)|no type)\)$", RegexOptions.Singleline);
             var field = new Header(HeaderId.To, "");
             field.SetRawValue(Encoding.UTF8.GetBytes(" " + m.Groups[1].Value + "\r\n"));
+            // One that is no number for Outlook is compared as it is written.
+            string kind = !m.Groups[2].Success ? "-1" : int.TryParse(m.Groups[2].Value, NumberStyles.None, CultureInfo.InvariantCulture, out int number) ? number.ToString(CultureInfo.InvariantCulture) : m.Groups[2].Value;
             return m.Success && PeopleOf(AddressField.Mailboxes([field], HeaderId.To)) is [var one]
-                ? (m.Groups[2].Success ? int.Parse(m.Groups[2].Value, CultureInfo.InvariantCulture) : -1, AddressField.OnWire(one.Address), Label(one)) : null;
+                ? (kind, AddressField.OnWire(one.Address), Label(one)) : null;
         }
         var before = _stored.Where(f => Same(f.Name, "X-Outlook-Other-Recipient")).Select(f => Said(f.Value.Trim())).ToList();
         var written = mime.Headers.Where(h => Same(h.Field, "X-Outlook-Other-Recipient")).Select(h => Said(Encoding.UTF8.GetString(h.RawValue).ReplaceLineEndings("").Trim())).ToList();
-        if (!written.SequenceEqual(before.Concat(people.Select(p => ((int, string, string)?)(p.Kind, AddressField.OnWire(p.Who.Address), Label(p.Who))).Where(p => !before.Contains(p))))) Differs(MboxReadback.Address);
+        if (!written.SequenceEqual(before.Concat(people.Select(p => ((string, string, string)?)(p.Kind.ToString(CultureInfo.InvariantCulture), AddressField.OnWire(p.Who.Address), Label(p.Who))).Where(p => !before.Contains(p))))) Differs(MboxReadback.Address);
     }
 
     // The same directory name with an address elsewhere in the PST.

@@ -7,6 +7,7 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Text;
+using Mail2Pst.Core.Calendar;
 using Mail2Pst.Core.Models;
 using Mail2Pst.Core.Reverse;
 using Mail2Pst.Core.Reverse.Items;
@@ -65,6 +66,41 @@ public class ClockChangeTests
         CalendarLoop.Result back = CalendarLoop.Run(Event(zone, from, to), Outlook(start, end));
         Assert.Equal(["DTSTART" + starts, "DTEND" + ends], Times(Assert.Single(back.Events)));
         Assert.Equal([code], Codes(back));
+    }
+
+    /// <summary>A line that somebody changed. No calendar can read such a time, so it is not put there.</summary>
+    [Theory]
+    [InlineData("20270610T080000: 2027061\u0660T082000Z")]
+    [InlineData("2027061\u0660T080000: 20270610T082000Z")]
+    public void AReminderPutOffInOtherDigitsIsNotInTheCalendar(string line)
+    {
+        const string task = "BEGIN:VTODO\nUID:x\nSUMMARY:Night\nDUE;TZID=Europe/Paris:20270610T100000\nEND:VTODO\n";
+        foreach (CalendarLoop.Result back in new[]
+        {
+            CalendarLoop.Run(Event("Europe/Paris", "20270610T100000", "20270610T110000"), a => a.UserFields = [.. a.UserFields, new("Reminder put off", line)]),
+            CalendarLoop.Run(task, beforeTask: t => t.UserFields = [.. t.UserFields, new("Reminder put off", line)]),
+        })
+        {
+            Assert.Single(back.Events);
+            Assert.DoesNotContain("SNOOZE", back.Text);
+            Assert.Contains("calendar-value-kept", back.Codes);      // it stays in a line of the export, and that is reported
+        }
+    }
+
+    /// <summary>The name of a line in the store of Thunderbird, in an event that the export wrote without its zone.</summary>
+    [Fact]
+    public void AStoreWithOtherDigitsInANameIsRead()
+    {
+        static RawProperty Line(string key, string value) => new(key, System.Text.Encoding.UTF8.GetBytes(value), null, null);
+        DateTime clock = new(2021, 10, 31, 2, 30, 0), exact = Utc("20211031T003000Z");
+        var e = new RawEvent { Id = "x", Title = "Night", EventStart = (clock - DateTime.UnixEpoch).Ticks / 10, EventStartTz = "floating" };
+        e.Properties.Add(Line(SafeTimes.Key, "S=20211031T023000/20211031T003000Z/Europe%2FParis"));
+        e.Properties.Add(Line("X-MOZ-SNOOZE-TIME-18\u0661", "20211031T004000Z"));
+        var store = new RawCalendarRead();
+        store.EventGroups.Add(new() { Master = e });
+        SafeTimes.Restore(store);
+        Assert.Equal((exact - DateTime.UnixEpoch).Ticks / 10, e.EventStart);
+        Assert.Equal(["X-MOZ-SNOOZE-TIME-18\u0661"], e.Properties.Select(p => p.Key));
     }
 
     /// <summary>What Thunderbird has at 02:30 is the second hour. Outlook shows 02:30 too, and the line comes back as it was.</summary>

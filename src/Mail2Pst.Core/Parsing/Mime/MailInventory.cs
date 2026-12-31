@@ -193,7 +193,7 @@ internal static class MailInventory
             return CalendarFile.SaysOnce(part.Headers[HeaderId.ContentType]) && CalendarFile.IsWhole(bytes.ToArray(), part.ContentType.Charset, part.ContentType.Parameters["method"]);
         }
 
-        bool Unreadable(string field) => original.Headers[field] is { } value && value.Any(char.IsAsciiDigit) && value.Any(c => char.IsLetter(c) || c == ':') && MailDate.Read(value) is null;
+        bool Unreadable(string field) => original.Headers[field] is { } value && value.Any(char.IsDigit) && value.Any(c => char.IsLetter(c) || c == ':') && MailDate.Read(value) is null;
 
         if (MimeMessageMapper.ParseLastHop(original) is { } hop && MimeMessageMapper.ParseHeaderDate(original, "Delivery-Date") is { } delivery &&
             !MimeMessageMapper.IsSameDelivery(hop, delivery) && !(mapped.ReceivedDate is { } own && MimeMessageMapper.IsSameDelivery(own, delivery)))

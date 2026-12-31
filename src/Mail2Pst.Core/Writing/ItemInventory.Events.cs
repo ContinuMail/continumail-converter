@@ -79,7 +79,7 @@ internal static partial class ItemInventory
             }
             if (master.Recurrence.Count > 0 || items.Count > 1) missing.AddRange(Dates(group, items, whole, said, notCompared));
             foreach (var (at, to) in Snoozes(master.Properties, master.AlarmLastAck))
-                if (at is not null && !items.Any(a => a.ReminderSignalUtc == to || a.UserFields.Any(f => f.Value.Contains($"{to:yyyyMMdd'T'HHmmss'Z'}", StringComparison.Ordinal)))) missing.Add("X-MOZ-SNOOZE-TIME");
+                if ((at is not null || master.Recurrence.Count > 0) && !items.Any(a => a.ReminderSignalUtc == to || a.UserFields.Any(f => f.Value.Contains($"{to:yyyyMMdd'T'HHmmss'Z'}", StringComparison.Ordinal)))) missing.Add("X-MOZ-SNOOZE-TIME");
         }
         return missing.Distinct().ToList();
     }

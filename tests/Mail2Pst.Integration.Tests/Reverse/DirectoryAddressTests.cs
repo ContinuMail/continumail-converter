@@ -149,6 +149,19 @@ public sealed class DirectoryAddressTests : IDisposable
         Assert.Equal(4, report.Issues.Where(i => i.Code == "recipient-type-unsupported").Sum(i => i.Count));
     }
 
+    /// <summary>A stored field that no export wrote. The mail is exported and compared as any other.</summary>
+    [Theory]
+    [InlineData("\u0667")]
+    [InlineData("99999999999")]
+    public void PersonOfAKindThatIsNoNumber(string kind)
+    {
+        var (report, text, _) = Export(("Odd", [new("Me", "me@example.com", "SMTP")], note =>
+            note.PC.SetStringProperty(Headers, $"X-Outlook-Other-Recipient: Old <old@example.com> (type {kind})\r\nX-Other: 1\r\n")));
+        Assert.Contains("X-Other: 1", text);
+        Assert.Contains("X-Outlook-Other-Recipient:", text);
+        Assert.Empty(Codes(report));
+    }
+
     [Fact]
     public void PersonOfAnUnknownKind_InADeliveryReport()
     {

@@ -175,7 +175,7 @@ internal sealed partial class FollowUpReturn
         }
     }
 
-    [GeneratedRegex(@"^1 status=([012]) colour=(-?\d{1,9}) mail=([0-9a-f]{64})(?: marked=(\d{8}T\d{6}Z))?(?: done=(\d{8}T\d{6}Z))?( todo=1)?(?: order=([0-9]+/[0-9]*))?( times=1)?(?: at=([A-Za-z0-9_+/-]{0,64}),([A-Za-z0-9_+/-]{0,64}))?$", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"^1 status=([012]) colour=(-?[0-9]{1,9}) mail=([0-9a-f]{64})(?: marked=([0-9]{8}T[0-9]{6}Z))?(?: done=([0-9]{8}T[0-9]{6}Z))?( todo=1)?(?: order=([0-9]+/[0-9]*))?( times=1)?(?: at=([A-Za-z0-9_+/-]{0,64}),([A-Za-z0-9_+/-]{0,64}))?$", RegexOptions.CultureInvariant)]
     private static partial Regex MarkForm();
 
     // Everything that Thunderbird keeps of the exported task, and what it notes itself.

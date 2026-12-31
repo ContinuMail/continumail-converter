@@ -100,6 +100,14 @@ public sealed class MaildirTests : IDisposable
         Assert.Equal(4, ParserRegistry.Get("maildir").CountMessages(folder));
     }
 
+    /// <summary>A name with digits of another script tells no time, as any other name.</summary>
+    [Fact]
+    public void AMailWithOtherDigitsInItsName_ComesLast()
+    {
+        string folder = Folder(("cur/1700000000.M5P1Q10.HOST.eml", Text("first")), ("cur/\u0661\u0667.eml", Text("last")));
+        Assert.Equal(["first", "last"], Read(folder).Select(r => r.Message!.Subject));
+    }
+
     [Fact]
     public void EveryMailFile_IsRead_AndNoOther()
     {

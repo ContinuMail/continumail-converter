@@ -391,8 +391,26 @@ public sealed class FollowUpReturnTests : IDisposable
         Assert.False(FollowUpReturn.Holds(file, [task, task with { Flag = Dated with { Text = "Other" } }]));
         Assert.False(FollowUpReturn.Holds(file, [task, task with { Flag = Dated with { Due = Day } }]));
         Assert.False(FollowUpReturn.Holds(file, [task, task with { Flag = Dated, MailHash = new string('b', 64) }]));
+        string written = File.ReadAllText(file);
+        Assert.Contains(" colour=6 ", written);
+        // A digit of another script is no number, and then the task is none of ours.
+        File.WriteAllText(file, written.Replace(" colour=6 ", " colour=\u0666 "));
+        Assert.False(FollowUpReturn.Holds(file, [task, task with { Flag = Dated }]));
         File.WriteAllText(file, "BEGIN:VCALENDAR");
         Assert.False(FollowUpReturn.Holds(file, [task]));
+    }
+
+    /// <summary>Such a task is an ordinary one, and nothing of it is lost.</summary>
+    [Theory]
+    [InlineData("x")]
+    [InlineData("\u0666")]
+    public void TaskWithAMarkThatNobodyCanRead_StaysATask(string colour)
+    {
+        string root = Exported(Mail("A", Dated));
+        ImportCalendar(root, $"UPDATE cal_properties SET value=replace(value,' colour=6 ',' colour={colour} ')");
+        Result result = Convert(root);
+        Assert.Single(result.Tasks);
+        Assert.True(result.Flags.ContainsKey("A"));
     }
 
     /// <summary>The mail must arrive whatever stands in the calendar.</summary>

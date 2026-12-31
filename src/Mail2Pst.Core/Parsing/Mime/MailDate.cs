@@ -47,7 +47,8 @@ internal static class MailDate
         // Nobody writes a longer one, and a stranger could make it slow.
         if (string.IsNullOrWhiteSpace(field) || field.Length > 1000) return null;
         string text = WithoutComments(field).Replace('"', ' ').Replace('@', ' ');
-        if (Clock.Matches(text) is not [var clock] || Day.Match(text.Remove(clock.Index, clock.Length).Insert(clock.Index, " @ ")) is not { Success: true } day) return null;
+        if (Clock.Matches(text) is not [var clock] || Day.Match(text.Remove(clock.Index, clock.Length).Insert(clock.Index, " @ ")) is not { Success: true } day ||
+            !AreNumbers(clock, "h", "m", "s", "f") || !AreNumbers(day, "d", "mo", "y")) return null;
 
         int Number(Match match, string group) => match.Groups[group].Success ? int.Parse(match.Groups[group].ValueSpan, NumberStyles.None, CultureInfo.InvariantCulture) : 0;
         int hour = Number(clock, "h"), minute = Number(clock, "m"), second = Number(clock, "s"), year = Number(day, "y");
@@ -65,7 +66,7 @@ internal static class MailDate
         int date = Number(day, "d");
         if (year < 1 || month is < 1 or > 12 || date < 1 || date > DateTime.DaysInMonth(year, month)) return null;
 
-        var (offset, certain) = Zone(day.Groups["zone"].Success ? day.Groups["zone"].Value : day.Groups["rest"].Value);
+        if (Zone(day.Groups["zone"].Success ? day.Groups["zone"].Value : day.Groups["rest"].Value) is not var (offset, certain)) return null;
         long ticks = clock.Groups["f"].Success ? long.Parse(clock.Groups["f"].Value.PadRight(7, '0'), CultureInfo.InvariantCulture) : 0;
         try
         {
@@ -73,6 +74,13 @@ internal static class MailDate
             return new(new DateTimeOffset(new DateTime(year, month, date, hour, minute, 0).AddSeconds(second).AddTicks(ticks), offset), certain);
         }
         catch (ArgumentOutOfRangeException) { return null; }
+    }
+
+    // \d takes the digits of every script. The patterns keep it, or they would read "1" and a digit of Arabic as the first of the month.
+    private static bool AreNumbers(Match match, params ReadOnlySpan<string> groups)
+    {
+        foreach (string group in groups) if (match.Groups[group].ValueSpan.ContainsAnyExceptInRange('0', '9')) return false;
+        return true;
     }
 
     private static readonly Regex Numbers = new(@"^(?<name>\p{L}+)?\s*(?<sign>[+\-])(?<h>\d{1,2}?)(?::?(?<m>\d{2}))?(?!\d)", RegexOptions.CultureInvariant);
@@ -88,11 +96,13 @@ internal static class MailDate
     // Thunderbird takes these as British, Atlantic and Newfoundland time. Each is also the time of another place.
     private static readonly Dictionary<string, double> Others = new(StringComparer.OrdinalIgnoreCase) { ["BST"] = 1, ["AST"] = -4, ["NST"] = -3.5 };
 
-    private static (TimeSpan Offset, bool Certain) Zone(string text)
+    /// <summary>Null when it is a number in the digits of another script.</summary>
+    private static (TimeSpan Offset, bool Certain)? Zone(string text)
     {
         text = text.Trim(' ', '\t', '\r', '\n', ',', ';');
         if (Numbers.Match(text) is { Success: true } number)
         {
+            if (!AreNumbers(number, "h", "m")) return null;
             int hours = int.Parse(number.Groups["h"].ValueSpan, CultureInfo.InvariantCulture), minutes = number.Groups["m"].Success ? int.Parse(number.Groups["m"].ValueSpan, CultureInfo.InvariantCulture) : 0;
             var offset = new TimeSpan(hours, minutes, 0);
             if (minutes > 59 || offset > TimeSpan.FromHours(14)) return (TimeSpan.Zero, false);

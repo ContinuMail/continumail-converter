@@ -37,7 +37,7 @@ internal sealed record ReportPerson(string? Address, string? Name)
     internal string? FullStatus(bool failed)
     {
         if (Code(failed) is not (>= 200 and <= 599 and var number)) return null;
-        foreach (Match m in Regex.Matches(Details ?? "", @"#([245])\.(\d{1,3})\.(\d{1,3})(?!\d)", RegexOptions.CultureInvariant))
+        foreach (Match m in Regex.Matches(Details ?? "", @"#([245])\.([0-9]{1,3})\.([0-9]{1,3})(?!\d)", RegexOptions.CultureInvariant))
             if (StatusCodes.Short(m.Value[1..]) == number) return m.Value[1..];
         return $"{number / 100}.{number / 10 % 10}.{number % 10}";
     }
