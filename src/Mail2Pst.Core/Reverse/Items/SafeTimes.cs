@@ -361,7 +361,8 @@ internal static partial class SafeTimes
         for (int i = 0; i < row.Rules.Count; i++)
             if (row.Rules[i].IcalString?.TrimEnd() is { } text)
                 row.Rules[i] = new((row.Every("R").FirstOrDefault(r => Same(text, Uri.UnescapeDataString(r[1]))) is { } was ? Uri.UnescapeDataString(was[2]) : loose ? Tied(text, name, zone) : text) + "\r\n");
-        if (!loose) return;
+        // The export gives them the clock of the dates in a series only.
+        if (!loose || row.Rules.Count == 0) return;
         for (int i = 0; i < row.Properties.Count; i++)
             if (PutOff().Match(row.Properties[i].Key + ":") is { Success: true } put) row.Properties[i] = row.Properties[i] with { Key = $"{CalendarExtras.Snooze}-{Micros(zone.Thunderbird(At(long.Parse(put.Groups[1].Value, CultureInfo.InvariantCulture))))}" };
     }

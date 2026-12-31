@@ -58,12 +58,14 @@ public static partial class CalendarEventMapper
             return alone[0];
         }
 
-        AppointmentRecord whole = MapOne(master, master, w, user);
-        return master.Recurrence.Count > 0 || group.Overrides.Count > 0 ? ApplyRecurrence(whole, master, group, w, user) : whole;
+        bool repeats = master.Recurrence.Count > 0 || group.Overrides.Count > 0;
+        AppointmentRecord whole = MapOne(master, master, w, user, alone: !repeats);
+        return repeats ? ApplyRecurrence(whole, master, group, w, user) : whole;
     }
 
     /// <summary>One row of the calendar without its repeat rule: an event, a series or one changed date of it.</summary>
-    private static AppointmentRecord MapOne(RawEvent master, RawEvent parent, ForwardWarnings w, IReadOnlySet<string>? user)
+    /// <param name="alone">It has no other date.</param>
+    private static AppointmentRecord MapOne(RawEvent master, RawEvent parent, ForwardWarnings w, IReadOnlySet<string>? user, bool alone = false)
     {
         string title = master.Title ?? "";
         var appt = new AppointmentRecord
@@ -263,6 +265,7 @@ public static partial class CalendarEventMapper
             }
             if (snoozed > reminder.Fire) appt.ReminderSignalUtc = snoozed;
         }
+        if (alone) fields.AddRange(CalendarExtras.OtherSnoozes(master.Properties, master.AlarmLastAck, null));
         notable |= fields.Count > before;
 
         // --- Attendees (after reminder block, before return) ---

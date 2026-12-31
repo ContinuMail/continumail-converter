@@ -298,14 +298,10 @@ internal sealed partial class AppointmentItemReader
         return [.. lines];
     }
 
-    [GeneratedRegex(@"^([0-9]{8}T[0-9]{6}): ([0-9]{8}T[0-9]{6}Z)\z")] private static partial Regex PutOff();
-
     /// <summary>What was put off, and which reminders are over. Outlook keeps the time of the next one.</summary>
-    private void NextReminder(ExportedItem to, ItemValues v, KeptFields kept, Facts facts, MeetingSeries? series, ItemZone? zone, List<DateTime> dates)
+    private void NextReminder(ExportedItem to, ItemValues v, KeptFields kept, Facts facts, MeetingSeries? series, ItemZone? zone, List<DateTime> dates, bool apart)
     {
-        foreach (KeptFields.Field field in kept.See("Reminder put off").ToList())
-            if (PutOff().Match(field.Value) is { Success: true } put && DateTime.TryParseExact(put.Groups[1].Value, "yyyyMMdd'T'HHmmss", CultureInfo.InvariantCulture, DateTimeStyles.None, out DateTime of))
-            { kept.Take(field); to.Lines.Add($"{CalendarExtras.Snooze}-{(of - new DateTime(1970, 1, 1)).Ticks / 10}:{put.Groups[2].Value}"); }
+        TimesPutOff(to, kept, series is not null, apart);
         DateTime? answered = to.Mark?.Answered, signal = v.Time("C8560", see: true) is { } at ? Whole(at) : null;
         if (signal is not { } next || !facts.Reminds && series?.Changes.Any(c => c.Reminds == true) != true)
         {
@@ -320,7 +316,9 @@ internal sealed partial class AppointmentItemReader
             List<DateTime> fires = Enumerable.Range(0, lines.Count).Where(i => lines[i] == "BEGIN:VALARM").Select(i => Parsed(string.Join("\r\n", lines.Skip(i + 1).TakeWhile(l => l != "END:VALARM"))) is { } alarm && FireOf(alarm, to) is { } exact ? Whole(exact) : to.Start!.Value - before).ToList();
             // The import counts the minutes that go by for all that has a rule, also when one date is left of it.
             DateTime fire = fires.Contains(next) || to.Mark?.Rules.Count > 0 && next == to.Start!.Value - before ? next : fires.FirstOrDefault(to.Start!.Value - before);
-            if (next > fire) to.Lines.Add($"{CalendarExtras.Snooze}:{CalendarText.Utc(next)}");
+            // The first of several items that the import made of a series is one date of it.
+            bool ofDate = !apart && to.Mark is { Date: null, Rules.Count: > 0 };
+            if (next > fire && !(ofDate && IsKept(to, next))) to.Lines.Add($"{CalendarExtras.Snooze}{(ofDate ? $"-{to.Clock.Micros(to.Start!.Value)}" : "")}:{CalendarText.Utc(next)}");
             if (next >= fire) v.Tell("C8560");       // an earlier one is no setting of Outlook
             if (answered is { } last) to.Lines.Add("X-MOZ-LASTACK:" + CalendarText.Utc(last));
             return;
@@ -332,7 +330,7 @@ internal sealed partial class AppointmentItemReader
         DateTime over = next.AddSeconds(-1);
         if (!all.Exists(a => a.Fire == next) && all.Where(a => a.Fire < next).DefaultIfEmpty().MaxBy(a => a.Fire) is { Fire.Ticks: > 0 } late)
         {
-            to.Lines.Add($"{CalendarExtras.Snooze}-{to.Clock.Micros(late.Was)}:{CalendarText.Utc(next)}");
+            if (!IsKept(to, next)) to.Lines.Add($"{CalendarExtras.Snooze}-{to.Clock.Micros(late.Was)}:{CalendarText.Utc(next)}");
             over = late.Fire.AddSeconds(-1);
         }
         // The answer of Thunderbird itself, unless more reminders are over by now.

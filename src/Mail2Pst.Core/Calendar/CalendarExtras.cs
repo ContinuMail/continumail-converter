@@ -267,12 +267,19 @@ internal static class CalendarExtras
         }
     }
 
-    /// <summary>A snooze that is still to come and that no item has as the time of its reminder. The rest is over, or belongs to a date that nobody sees.</summary>
-    public static List<UserField> OtherSnoozes(List<RawProperty> properties, long? lastAck, IEnumerable<DateTime?> used)
+    /// <summary>The field for a time that a reminder was put off to, and what stands before the time when it has no date of the series.</summary>
+    internal const string PutOff = "Reminder put off", WholeSeries = "whole series";
+
+    /// <summary>A snooze that is still to come and that no item has as the time of its reminder. The rest is over. It is only kept: Outlook does not remind of it.</summary>
+    /// <param name="used">The times that the items of a series have. Null for an item that does not repeat: its own is the one without a date.</param>
+    public static List<UserField> OtherSnoozes(List<RawProperty> properties, long? lastAck, IEnumerable<DateTime?>? used)
     {
-        var there = used.OfType<DateTime>().ToHashSet(); DateTime? answered = PrTime.FromMicros(lastAck)?.UtcDateTime;
-        return Snoozes(properties).Where(s => s.Occurrence is not null && !there.Contains(s.To) && !(s.To <= answered)).Select(s => new UserField("Reminder put off",
-            $"{DateTime.UnixEpoch.AddTicks(s.Occurrence!.Value * 10):yyyyMMdd'T'HHmmss}: {s.To:yyyyMMdd'T'HHmmss'Z'}")).ToList();
+        var there = used?.OfType<DateTime>().ToHashSet(); DateTime? answered = PrTime.FromMicros(lastAck)?.UtcDateTime;
+        var open = Snoozes(properties).Where(s => !(s.To <= answered)).Distinct().ToList();
+        // Of two with one time nobody can say later which of them the item has.
+        bool IsKept((long? Occurrence, DateTime To) s) => there is null ? s.Occurrence is not null : s.Occurrence is null || !there.Contains(s.To) || open.Count(o => o.To == s.To) > 1;
+        return open.Where(IsKept).Select(s => new UserField(PutOff,
+            $"{(s.Occurrence is { } at ? $"{DateTime.UnixEpoch.AddTicks(at * 10):yyyyMMdd'T'HHmmss}" : WholeSeries)}: {s.To:yyyyMMdd'T'HHmmss'Z'}")).ToList();
     }
 
     // Outlook has required, optional and resource, and four answers. A line that says anything else is kept as it is written.

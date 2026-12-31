@@ -24,7 +24,8 @@ internal sealed partial class AppointmentItemReader(ItemContext context) : ItemR
     private const int Cancelled = 4, Received = 2, Meeting = 1;
 
     /// <param name="onlyFirst">Why the item gets only its first date: nobody can say the others.</param>
-    internal ExportedItem Read(ItemValues v, string? onlyFirst = null)
+    /// <param name="apart">Others that the import made of the same event are gone or changed.</param>
+    internal ExportedItem Read(ItemValues v, string? onlyFirst = null, bool apart = false)
     {
         var to = new ExportedItem();
         (to.Mark, to.Same) = MarkOf(v);
@@ -80,7 +81,7 @@ internal sealed partial class AppointmentItemReader(ItemContext context) : ItemR
         string[] alarms = Alarms(to, v, kept, facts);
         Event(to, v, kept, facts, people, v, v);
         to.Lines.AddRange(alarms.Select(a => (CalendarLine)a));
-        NextReminder(to, v, kept, facts, series, zone, dates);
+        NextReminder(to, v, kept, facts, series, zone, dates, apart);
         if (series is not null) Changed(to, v, whole, facts, series, zone!, people, alarms);
         if (to.Same) kept.Take(kept.See("Repeat rule"));     // the rules of the mark say it
         Identity(to, v);

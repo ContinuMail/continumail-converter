@@ -315,8 +315,6 @@ internal sealed partial class TaskItemReader(ItemContext context) : ItemReader(c
 
     // ------------------------------------------------------------------ reminder
 
-    [GeneratedRegex(@"^([0-9]{8}T[0-9]{6}): ([0-9]{8}T[0-9]{6}Z)\z")] private static partial Regex Snoozed();
-
     /// <summary>The reminder of a task is a moment. That of a repeated one comes again on each date, so there it counts from the date.</summary>
     /// <param name="moved">The task has other days than Thunderbird knew, or never was there.</param>
     /// <param name="asMarked">The reminder is that of the import, for another date.</param>
@@ -356,12 +354,11 @@ internal sealed partial class TaskItemReader(ItemContext context) : ItemReader(c
         }
         to.Lines.AddRange(lines.Select(l => (CalendarLine)l));
 
-        foreach (KeptFields.Field field in kept.See("Reminder put off").ToList())
-            if (Snoozed().Match(field.Value) is { Success: true } put && DateTime.TryParseExact(put.Groups[1].Value, "yyyyMMdd'T'HHmmss", CultureInfo.InvariantCulture, DateTimeStyles.None, out DateTime of))
-            { kept.Take(field); to.Lines.Add($"{CalendarExtras.Snooze}-{(of - DateTime.UnixEpoch).Ticks / 10}:{put.Groups[2].Value}"); }
+        TimesPutOff(to, kept, repeats, apart);
         DateTime? answered = to.Mark?.Answered;
-        if (signal > at && (on || asImported))
-            to.Lines.Add($"{CalendarExtras.Snooze}{(repeats || parts && to.Mark!.Date is null ? $"-{(to.Start is { } s ? to.Clock.Micros(s) : to.EndClock.Micros(to.End!.Value))}" : "")}:{CalendarText.Utc(signal.Value)}");
+        bool ofDate = repeats || parts && to.Mark!.Date is null;
+        if (signal > at && (on || asImported) && !(ofDate && IsKept(to, signal.Value)))
+            to.Lines.Add($"{CalendarExtras.Snooze}{(ofDate ? $"-{(to.Start is { } s ? to.Clock.Micros(s) : to.EndClock.Micros(to.End!.Value))}" : "")}:{CalendarText.Utc(signal.Value)}");
         // An answer that is later than a reminder says that it is over, and this one is not.
         if (answered is { } last && (asImported || !on || last < (signal ?? at))) to.Lines.Add("X-MOZ-LASTACK:" + CalendarText.Utc(last));
 

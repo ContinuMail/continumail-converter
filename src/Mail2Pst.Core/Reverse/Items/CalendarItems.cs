@@ -137,13 +137,13 @@ internal static partial class CalendarItems
 
         void Omit(string code, int row) { omitted++; losses.Count(code); said[row] = new HashSet<string> { CalendarExport.Left }; }
 
-        ExportedItem ReadOne(Entry entry, string? onlyFirst = null, bool apart = false) => entry.IsTask ? todos.Read(Open(entry.Index), onlyFirst, apart, hour: entry.Mark is null ? hours.GetValueOrDefault(entry.Index) : null) : events.Read(Open(entry.Index), onlyFirst);
+        ExportedItem ReadOne(Entry entry, string? onlyFirst = null, bool apart = false) => entry.IsTask ? todos.Read(Open(entry.Index), onlyFirst, apart, hour: entry.Mark is null ? hours.GetValueOrDefault(entry.Index) : null) : events.Read(Open(entry.Index), onlyFirst, apart);
 
-        ExportedItem? Read(Entry entry)
+        ExportedItem? Read(Entry entry, bool apart = false)
         {
             try
             {
-                bool apart = entry.Mark?.Parts > 1;
+                apart |= entry.Mark?.Parts > 1;
                 try { return ReadOne(entry, apart: apart); }
                 // One date that is certain is more than none.
                 catch (UnfitItemException ex) when (ex.Code is "calendar-series-unreadable" or "calendar-series-zone" or "calendar-task-regenerates") { return ReadOne(entry, ex.Code, apart); }
@@ -155,11 +155,13 @@ internal static partial class CalendarItems
         ExportedItem? Single(Entry entry)
         {
             if (Read(entry) is not { } item) return null;
-            bool alone = entry.Mark is { Parts: > 1, Leads: false } && item.Date is null, beside = item.Date is not null && series.Contains(item.Uid);
+            bool alone = entry.Mark is { Parts: > 1, Leads: false } && item.Date is null, beside = item.Date is not null && series.Contains(item.Uid), repeated = false;
             if (item.Uid.Length == 0 || alone || beside) (item.Uid, item.Date) = (Own(entry), null);
-            else if (!taken.Add(item.Uid + "\n" + item.Date)) { (item.Uid, item.Date) = (Own(entry), null); item.Losses.Count("calendar-id-repeated"); }
+            else if (repeated = !taken.Add(item.Uid + "\n" + item.Date)) { (item.Uid, item.Date) = (Own(entry), null); item.Losses.Count("calendar-id-repeated"); }
             // Unedited, but some of the other items are gone or changed.
             if (item is { Same: true, Mark: { Parts: 1, Leads: true } } && Whole(item, [], context.Zones) is { } whole) return whole;
+            // One date in the file is not the series, so what was put off with the series is not for it.
+            if (item is { Rules.Count: 0, Dates.Count: 0 } && (item.OfSeries.Count > 0 || !item.IsTask && item.Mark?.Rules.Count > 0) && Read(entry, apart: true) is { } one) { (one.Uid, one.Date) = (item.Uid, item.Date); item = one; if (repeated) one.Losses.Count("calendar-id-repeated"); }
             if (item.Same && item.Mark is { Parts: > 1 }) item.Losses.Count("calendar-event-apart");
             return item;
         }
@@ -264,6 +266,7 @@ internal static partial class CalendarItems
 
         void Put(StreamWriter to, ExportedItem item, List<Entry> from)
         {
+            foreach (string line in item.OfSeries) if (!item.Lines.Exists(l => l.Text == line)) item.Lines.Add(line);
             SafeTimes.Apply(item, context.Zones);
             foreach (Entry entry in from) said[entry.Index] = item.Losses.All.Select(l => l.Code).ToHashSet();
             CalendarItemWriter.Write(to, item);
@@ -323,6 +326,7 @@ internal static partial class CalendarItems
                     string own = line.StartsWith(CalendarExtras.Snooze + ":", StringComparison.Ordinal) ? $"{CalendarExtras.Snooze}-{MicrosOf(other)}{line[CalendarExtras.Snooze.Length..]}" : line;
                     if (!main.Lines.Exists(l => l.Text == own)) main.Lines.Add(own);
                 }
+                main.OfSeries.AddRange(other.OfSeries);
                 main.Dates.AddRange(other.Dates);
                 if (other.Mark!.Date is null) { foreach (ExportedItem date in other.Dates) main.Losses.Add(date.Losses); continue; }
                 other.Lines.RemoveAll(l => l.Text.StartsWith(CalendarExtras.Snooze, StringComparison.Ordinal) || l.Text.StartsWith("X-MOZ-LASTACK:", StringComparison.Ordinal));

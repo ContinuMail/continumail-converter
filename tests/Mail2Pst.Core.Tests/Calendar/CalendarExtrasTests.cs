@@ -167,7 +167,7 @@ public class CalendarExtrasTests
         Assert.NotNull(Todo(t => { t.Alarms.Add(Alarm(":-PT15M")); t.Properties.Add(Prop($"X-MOZ-SNOOZE-TIME-{number}", $"{Start.AddMinutes(20):yyyyMMdd'T'HHmmss'Z'}")); }).Item);
     }
 
-    /// <summary>A series has a field for the date of every other time. An item of its own has none, and the report says so.</summary>
+    /// <summary>A field says to which date of the calendar the time belongs, for a series and for an item of its own.</summary>
     [Theory]
     [InlineData("99999999999999999", "51381116T094639")]
     [InlineData("253402300799999999", "99991231T235959")]
@@ -177,23 +177,25 @@ public class CalendarExtrasTests
         RawProperty put = Prop($"X-MOZ-SNOOZE-TIME-{number}", $"{Start.AddMinutes(20):yyyyMMdd'T'HHmmss'Z'}");
         var field = new UserField("Reminder put off", $"{clock}: {Start.AddMinutes(20):yyyyMMdd'T'HHmmss'Z'}");
         var daily = new RawSideText("RRULE:FREQ=DAILY;COUNT=5");
-        Assert.Contains(field, Event(e => { e.Alarms.Add(Alarm(":-PT15M")); e.Recurrence.Add(daily); e.Properties.Add(put); }).Item.UserFields);
-        Assert.Contains(field, Todo(t => { t.Alarms.Add(Alarm(":-PT15M")); t.Recurrence.Add(daily); t.Properties.Add(put); }).Item.UserFields);
-        Assert.Equal(["X-MOZ-SNOOZE-TIME"], MissingOfEvent(put, null));
-        Assert.Empty(MissingOfEvent(put, daily));
+        foreach (RawSideText? rule in new[] { null, daily })
+        {
+            Assert.Contains(field, Event(e => { e.Alarms.Add(Alarm(":-PT15M")); if (rule is not null) e.Recurrence.Add(rule); e.Properties.Add(put); }).Item.UserFields);
+            Assert.Contains(field, Todo(t => { t.Alarms.Add(Alarm(":-PT15M")); if (rule is not null) t.Recurrence.Add(rule); t.Properties.Add(put); }).Item.UserFields);
+            Assert.Empty(MissingOfEvent(put, rule));
+        }
     }
 
     /// <summary>Outlook has one time for the reminder of a task. One that was put off under the name of a date is named in the report when it is in no place.</summary>
     [Theory]
-    [InlineData("-1812614400000000", false, true)]       // the start of the task itself
-    [InlineData("-1812700800000000", false, true)]
+    [InlineData("-1812614400000000", false, false)]      // the start of the task itself, in a field
+    [InlineData("-1812700800000000", false, false)]
     [InlineData("-18\u0661", false, true)]
     [InlineData("-18\u0661", true, true)]
     [InlineData("-abc", true, true)]
     [InlineData("-1812614400000000", true, false)]       // the reminder of the series
     [InlineData("-1812700800000000", true, false)]       // in a field
     [InlineData("", false, false)]
-    [InlineData("", true, true)]                         // no date of the series
+    [InlineData("", true, false)]                        // no date of the series, in a field
     public void A_task_that_was_put_off_has_the_time_or_a_warning(string number, bool repeats, bool named)
     {
         foreach (bool answered in new[] { false, true })
@@ -210,10 +212,14 @@ public class CalendarExtrasTests
     }
 
     [Fact]
-    public void A_series_that_was_put_off_as_a_whole_has_a_warning()
+    public void A_series_that_was_put_off_as_a_whole_has_the_time_in_a_field()
     {
         RawProperty put = Prop("X-MOZ-SNOOZE-TIME", $"{Start.AddMinutes(20):yyyyMMdd'T'HHmmss'Z'}");
-        Assert.Equal(["X-MOZ-SNOOZE-TIME"], MissingOfEvent(put, new RawSideText("RRULE:FREQ=DAILY;COUNT=5")));
+        var daily = new RawSideText("RRULE:FREQ=DAILY;COUNT=5");
+        var (item, codes) = Event(e => { e.Alarms.Add(Alarm(":-PT15M")); e.Recurrence.Add(daily); e.Properties.Add(put); });
+        Assert.Contains(new UserField("Reminder put off", $"whole series: {Start.AddMinutes(20):yyyyMMdd'T'HHmmss'Z'}"), item.UserFields);
+        Assert.Equal(["values-in-user-fields"], codes);
+        Assert.Empty(MissingOfEvent(put, daily));
         Assert.Empty(MissingOfEvent(put, null));
     }
 

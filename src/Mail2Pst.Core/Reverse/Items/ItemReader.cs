@@ -329,6 +329,27 @@ internal abstract partial class ItemReader(ItemContext context)
         to.Lines.Add(MeetingValue.Line + string.Join('|', all.Distinct()));
     }
 
+    [GeneratedRegex("^(?:([0-9]{8}T[0-9]{6})|" + CalendarExtras.WholeSeries + @"): ([0-9]{8}T[0-9]{6}Z)\z")] private static partial Regex PutOffField();
+
+    /// <summary>The times that a reminder was put off to and that Outlook has no place for, as the import wrote them.</summary>
+    /// <param name="apart">Others that the import made of the same item are gone or changed, so this one is not the series.</param>
+    protected static void TimesPutOff(ExportedItem to, KeptFields kept, bool repeats, bool apart)
+    {
+        static bool Is(string text, string form, out DateTime time) => DateTime.TryParseExact(text, form, CultureInfo.InvariantCulture, DateTimeStyles.None, out time);
+        foreach (KeptFields.Field field in kept.See(CalendarExtras.PutOff).ToList())
+        {
+            if (PutOffField().Match(field.Value) is not { Success: true } put) continue;
+            string until = put.Groups[2].Value;
+            if (Is(put.Groups[1].Value, "yyyyMMdd'T'HHmmss", out DateTime of)) to.Lines.Add($"{CalendarExtras.Snooze}-{(of - new DateTime(1970, 1, 1)).Ticks / 10}:{until}");
+            else if (!put.Groups[1].Success && Is(until, "yyyyMMdd'T'HHmmss'Z'", out _) && (repeats || !apart && (to.Mark?.Rules.Count > 0 || to.Mark?.Parts > 1 || to.Mark?.Series is not null))) to.OfSeries.Add($"{CalendarExtras.Snooze}:{until}");
+            else continue;
+            kept.Take(field);
+        }
+    }
+
+    /// <summary>A field says which date was put off to this time, or that the series was.</summary>
+    protected static bool IsKept(ExportedItem to, DateTime until) => to.Lines.Select(l => l.Text).Concat(to.OfSeries).Any(l => l.StartsWith(CalendarExtras.Snooze, StringComparison.Ordinal) && l.EndsWith(":" + CalendarText.Utc(until), StringComparison.Ordinal));
+
     protected static string[] AlarmOf(string lines) => ["BEGIN:VALARM", .. IcalParseSupport.UnfoldIcalLines(lines).Split('\n').Select(l => l.TrimEnd('\r')).Where(l => l.Length > 0), "END:VALARM"];
     protected static ParsedAlarm? Parsed(string lines) => ICalTextParser.ParseAlarm(string.Join("\r\n", AlarmOf(lines))).Value;
 

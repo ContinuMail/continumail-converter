@@ -34,6 +34,8 @@ internal sealed class ExportedItem
     internal string? StartText, EndText;
     internal List<string> Rules = [];
     internal readonly List<CalendarLine> Lines = [];
+    /// <summary>The lines of the times that a whole series was put off to. They are only for a series, not for one of its items.</summary>
+    internal readonly List<string> OfSeries = [];
     /// <summary>The changed dates of a series.</summary>
     internal readonly List<ExportedItem> Dates = [];
     internal readonly ItemLosses Losses = new();

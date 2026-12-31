@@ -41,12 +41,14 @@ public static class CalendarTaskMapper
             return alone[0];
         }
 
-        TaskRecord t = MapOne(master, master, w);
-        return master.Recurrence.Count > 0 || group.Overrides.Count > 0 ? ApplyRecurrence(t, master, group, w) : t;
+        bool repeats = master.Recurrence.Count > 0 || group.Overrides.Count > 0;
+        TaskRecord t = MapOne(master, master, w, alone: !repeats);
+        return repeats ? ApplyRecurrence(t, master, group, w) : t;
     }
 
     /// <summary>One row without its repeat rule: a task, a series or one changed date of it.</summary>
-    private static TaskRecord MapOne(RawTodo row, RawTodo parent, ForwardWarnings w)
+    /// <param name="alone">It has no other date.</param>
+    private static TaskRecord MapOne(RawTodo row, RawTodo parent, ForwardWarnings w, bool alone = false)
     {
         string title = row.Title ?? "", item = $"task '{title}'";
         var fields = CalendarExtras.Fields(row.Properties, row.Parameters, row.Relations, "DESCRIPTION", "CATEGORIES", "CLASS", "STATUS", "PRIORITY", "PERCENT-COMPLETE", "SEQUENCE", "COMPLETED", KeptItemValues.Key);
@@ -138,6 +140,7 @@ public static class CalendarTaskMapper
             t.ReminderSet = reminder.Pending && t.Status != TaskStatusKind.Complete && !IsCancelled(row);     // neither program reminds of a finished task
             if (snoozed > reminder.Fire) t.ReminderSnoozedTo = new DateTimeOffset(snoozed.Value, TimeSpan.Zero);
         }
+        if (alone) fields.AddRange(CalendarExtras.OtherSnoozes(row.Properties, row.AlarmLastAck, null));
 
         KeptItemValues.Take(t, row, parent == row ? null : parent, status, cls, fields);
         t.UserFields = fields;
@@ -208,6 +211,11 @@ public static class CalendarTaskMapper
                 w.Warn(micros is null ? "task-recurrence-anchor-missing" : "task-completed-recurrence", $"{item}: {(micros is null ? "repeats but has no date" : "a finished task cannot repeat in Outlook")}");
             t.Others = group.Overrides.Select(o => MapOne(o, row, w)).ToList();
             Divide(t, [t, .. t.Others]);
+            if (CalendarExtras.OtherSnoozes(row.Properties, row.AlarmLastAck, t.Others.Prepend(t).Select(o => o.ReminderSnoozedTo?.UtcDateTime)) is { Count: > 0 } put)
+            {
+                t.UserFields = t.UserFields.Concat(put).ToList();
+                w.Warn("values-in-user-fields", $"{item}: values that Outlook has no field for are in user-defined fields", Reporting.IssueOrigin.Destination);
+            }
             return lines.Count > 0 ? With(string.Join("\r\n", lines)) : t;
         }
 
