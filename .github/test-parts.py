@@ -20,29 +20,33 @@ def listed(path):
 
 
 def ran(path):
-    """Project and names of one result file. A test case with rows made at run time counts once, as in the list."""
+    """Project, names and number of skipped tests of one result file. A test case with rows made at run time counts once, as in the list."""
     root, names, projects = xml.parse(path).getroot(), collections.Counter(), set()
-    results = {result.get("testId") for result in root.iter(SPACE + "UnitTestResult")}
+    results, skipped = set(), 0
+    for result in root.iter(SPACE + "UnitTestResult"):
+        results.add(result.get("testId"))
+        skipped += result.get("outcome") == "NotExecuted"
     for test in root.iter(SPACE + "UnitTest"):
         if test.get("id") in results:
             names[plain(test.get("name"))] += 1
             projects.add(pathlib.PureWindowsPath(test.find(SPACE + "TestMethod").get("codeBase")).stem)
     if len(projects) != 1:
         raise SystemExit(f"{path}: expected the tests of one project, found {sorted(projects)}")
-    return projects.pop(), names
+    return projects.pop(), names, skipped
 
 
 def main(folder):
-    done, faults = collections.defaultdict(collections.Counter), 0
+    done, skips, faults = collections.defaultdict(collections.Counter), collections.Counter(), 0
     for path in sorted(pathlib.Path(folder).rglob("*.trx")):
-        project, names = ran(path)
+        project, names, skipped = ran(path)
         print(f"{path.name}: {sum(names.values())} tests of {project}")
         done[project] += names
+        skips[project] += skipped
     for project in PROJECTS:
         lists = list(pathlib.Path(folder).rglob(project + ".list"))
         whole = listed(lists[0]) if len(lists) == 1 else collections.Counter()
         missing, extra = whole - done[project], done[project] - whole
-        print(f"{project}: {sum(whole.values())} in the list, {sum(done[project].values())} ran, {sum(missing.values())} missing, {sum(extra.values())} too many")
+        print(f"{project}: {sum(whole.values())} in the list, {sum(done[project].values())} ran, {sum(missing.values())} missing, {sum(extra.values())} too many, {skips[project]} skipped themselves")
         for word, names in ("missing", missing), ("too many", extra):
             for name, count in list(names.items())[:20]:
                 print(f"  {word}, {count} times: {name}")

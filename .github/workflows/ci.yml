@@ -391,9 +391,9 @@ jobs:
           grep -Eq 'Skipped: +0,' validation.log
 
   # Judges converted mail against the originals with tools that share no code with the converter.
-  # It runs for every change, but main does not require it (30 December 2026), so look at its result before a merge. One command per step, because
-  # PowerShell only reports the exit code of the last command. Two parts run at the same time; each step below the common ones
-  # belongs to one of them.
+  # It has no path filter, because a job skipped by a filter counts as passed. One command per step, because PowerShell only
+  # reports the exit code of the last command. Two parts run at the same time, and both must pass; each step below the common
+  # ones belongs to one of them.
   fidelity-parts:
     name: Mail fidelity (${{ matrix.part }})
     strategy:
