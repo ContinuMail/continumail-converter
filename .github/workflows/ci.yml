@@ -20,12 +20,41 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  build-test:
-    name: Build & test (engine, ${{ matrix.os }})
+  # The .NET tests in parts that run at the same time. The last part of a project takes all that the others do not name,
+  # so a new test always runs. The job "Build & test" below compares what ran with the whole list.
+  tests:
+    name: Tests (${{ matrix.part }}, ${{ matrix.os }})
     strategy:
       fail-fast: false
       matrix:
         os: ${{ fromJSON((github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && '["windows-latest","ubuntu-latest","macos-latest"]' || '["windows-latest","ubuntu-latest"]') }}
+        part: [core-1, core-2, core-3, whole-1, whole-2]
+        include:
+          # First the four slowest classes, then the rest of the program and of the way back to Thunderbird, then all others. A filter
+          # that is moved to one part must be taken out of another, or the comparison with the whole list fails.
+          - part: core-1
+            build: tests/Mail2Pst.Core.Tests
+            tests: Mail2Pst.Core.Tests
+            filter: FullyQualifiedName~.Cli.FirstUseTests|FullyQualifiedName~.Cli.SavedSearchConversionTests|FullyQualifiedName~.Cli.FolderStateE2ETests|FullyQualifiedName~.Cli.DamagedMailboxStartTests
+          - part: core-2
+            build: tests/Mail2Pst.Core.Tests
+            tests: Mail2Pst.Core.Tests
+            filter: (FullyQualifiedName~.Core.Tests.Cli.|FullyQualifiedName~.Core.Tests.Reverse.)&FullyQualifiedName!~.Cli.FirstUseTests&FullyQualifiedName!~.Cli.SavedSearchConversionTests&FullyQualifiedName!~.Cli.FolderStateE2ETests&FullyQualifiedName!~.Cli.DamagedMailboxStartTests
+          - part: core-3
+            build: tests/Mail2Pst.Core.Tests
+            tests: Mail2Pst.Core.Tests
+            filter: FullyQualifiedName!~.Core.Tests.Cli.&FullyQualifiedName!~.Core.Tests.Reverse.
+            list: true
+          # Whole conversions. These tests run one after another.
+          - part: whole-1
+            build: tests/Mail2Pst.Integration.Tests
+            tests: Mail2Pst.Integration.Tests
+            filter: FullyQualifiedName~.Integration.Tests.Harness.|FullyQualifiedName~.Reverse.Damaged|FullyQualifiedName~.Reverse.Odd|FullyQualifiedName~.Reverse.FollowUp
+          - part: whole-2
+            build: Mail2Pst.sln
+            tests: Mail2Pst.Integration.Tests Mail2Pst.Property.Tests
+            filter: FullyQualifiedName!~.Integration.Tests.Harness.&FullyQualifiedName!~.Reverse.Damaged&FullyQualifiedName!~.Reverse.Odd&FullyQualifiedName!~.Reverse.FollowUp
+            list: true
     runs-on: ${{ matrix.os }}
     steps:
       - name: Checkout
@@ -47,17 +76,77 @@ jobs:
         run: echo "TZ=Europe/Copenhagen" >> "$GITHUB_ENV"
 
       - name: Build (Release)
-        run: dotnet build Mail2Pst.sln -c Release
+        run: dotnet build ${{ matrix.build }} -c Release
 
       - name: Test (Release)
-        run: dotnet test Mail2Pst.sln -c Release --no-build
+        shell: pwsh
+        env:
+          TESTS: ${{ matrix.tests }}
+          FILTER: ${{ matrix.filter }}
+          PART: ${{ matrix.part }}
+          DOTNET_CLI_UI_LANGUAGE: en
+        run: |
+          $failed = @()
+          foreach ($name in $env:TESTS.Split(' ')) {
+            $only = if ($env:FILTER) { '--filter', $env:FILTER } else { @() }
+            dotnet test "tests/$name" -c Release --no-build --results-directory results --logger "trx;LogFileName=$name-$env:PART.trx" @only `
+              -- RunConfiguration.TreatNoTestsAsError=true
+            if ($LASTEXITCODE -ne 0) { $failed += $name }
+          }
+          if ($failed) { throw "Failed: $failed" }
+
+      - name: List all tests of the project
+        if: matrix.list
+        shell: pwsh
+        env:
+          TESTS: ${{ matrix.tests }}
+          DOTNET_CLI_UI_LANGUAGE: en
+        run: |
+          foreach ($name in $env:TESTS.Split(' ')) {
+            dotnet test "tests/$name" -c Release --no-build --list-tests | Set-Content -Encoding utf8 "results/$name.list"
+            if ($LASTEXITCODE -ne 0) { throw "The list of $name exited $LASTEXITCODE" }
+          }
+
+      - name: Keep the results
+        uses: actions/upload-artifact@v7
+        with:
+          name: tests-${{ matrix.os }}-${{ matrix.part }}
+          path: results
+          if-no-files-found: error
+          retention-days: 3
+          overwrite: true    # when the run is started again
+
+  packaged:
+    name: Packaged program (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: ${{ fromJSON((github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && '["windows-latest","ubuntu-latest","macos-latest"]' || '["windows-latest","ubuntu-latest"]') }}
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up .NET 10 SDK
+        uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Use a clock that has summer time
+        if: runner.os == 'Windows'
+        run: tzutil /s "Romance Standard Time"
+
+      - name: Use a clock that has summer time (Linux and macOS)
+        if: runner.os != 'Windows'
+        run: echo "TZ=Europe/Copenhagen" >> "$GITHUB_ENV"
 
       # Prove the actual published CLI runs end-to-end on this OS, not just unit tests.
       # Use the SAME single-file self-contained packaging shape as the desktop sidecar
       # (PublishSingleFile + IncludeNativeLibrariesForSelfExtract, no trimming) so this also
       # de-risks Tier 2's per-RID sidecar cross-compile. `scan` without --progress pretty-prints
       # a multi-line JSON object, so parse the WHOLE stdout as one document. shell: pwsh
-      # (PowerShell Core) is on every GitHub runner.
+      # (PowerShell Core) is on every GitHub runner. Code that does not work in a single file stops the build here (IL3000-IL3003).
+      # The sidecar script leaves that slow check out.
       - name: Scan and round-trip mail with the packaged CLI
         shell: pwsh
         env:
@@ -68,6 +157,7 @@ jobs:
             -p:PublishSingleFile=true `
             -p:IncludeNativeLibrariesForSelfExtract=true `
             -p:PublishTrimmed=false `
+            "-p:WarningsAsErrors=IL3000%3BIL3001%3BIL3002%3BIL3003" `
             -o publish-smoke
           if ($LASTEXITCODE -ne 0) { throw "publish exited $LASTEXITCODE" }
           $exe = if ($env:RID -like 'win-*') { ".\publish-smoke\Mail2Pst.Cli.exe" } else { "./publish-smoke/Mail2Pst.Cli" }
@@ -119,6 +209,38 @@ jobs:
           } finally {
             Remove-Item -LiteralPath $temp.FullName -Recurse -Force
           }
+
+  # main requires these two names, so they stay. A job that is skipped counts as passed on GitHub: this one always runs, and
+  # fails unless every part has passed and every test has run once.
+  build-test:
+    name: Build & test (engine, ${{ matrix.os }})
+    if: always()
+    needs: [tests, packaged]
+    strategy:
+      fail-fast: false
+      matrix:
+        os: ${{ fromJSON((github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && '["windows-latest","ubuntu-latest","macos-latest"]' || '["windows-latest","ubuntu-latest"]') }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Look at the results of the parts
+        env:
+          TESTS: ${{ needs.tests.result }}
+          PACKAGED: ${{ needs.packaged.result }}
+        run: |
+          echo "Tests: $TESTS. Packaged program: $PACKAGED."
+          [ "$TESTS" = success ] && [ "$PACKAGED" = success ]
+
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Get the results
+        uses: actions/download-artifact@v8
+        with:
+          pattern: tests-${{ matrix.os }}-*
+          path: results
+
+      - name: Compare the tests that ran with the whole list
+        run: python3 .github/test-parts.py results
 
   desktop-test:
     name: Test (desktop frontend)
