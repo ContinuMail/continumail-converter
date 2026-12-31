@@ -8,6 +8,7 @@
  */
 // ContinuMail modification 2026: added string-named (MNID_STRING) property support.
 // See vendor/PSTFileFormat-MODIFICATIONS.md for details.
+#nullable enable
 using System;
 using System.Collections.Generic;
 using System.Text;
@@ -39,7 +40,7 @@ namespace PSTFileFormat
             IsStringIdentifier = true;
         }
 
-        public override bool Equals(object obj)
+        public override bool Equals(object? obj)
         {
             if (obj is PropertyName other)
             {
