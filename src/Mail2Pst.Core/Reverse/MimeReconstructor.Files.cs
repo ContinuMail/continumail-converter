@@ -248,8 +248,9 @@ public sealed partial class MimeReconstructor
     // MS-OXCMAIL 2.1.3.4.2.2. A mail that said it in other words gets these back from the note.
     private static void AddDates(MimeEntity part, PstAttachment a)
     {
-        if (a.Created is { } created) part.ContentDisposition.Parameters[MimeMessageMapper.CreationDate] = MimeKit.Utils.DateUtils.FormatDate(new DateTimeOffset(DateTime.SpecifyKind(created, DateTimeKind.Utc)));
-        if (a.Modified is { } modified) part.ContentDisposition.Parameters[MimeMessageMapper.ModificationDate] = MimeKit.Utils.DateUtils.FormatDate(new DateTimeOffset(DateTime.SpecifyKind(modified, DateTimeKind.Utc)));
+        ContentDisposition shown = part.ContentDisposition!;     // whoever calls this has set it
+        if (a.Created is { } created) shown.Parameters[MimeMessageMapper.CreationDate] = MimeKit.Utils.DateUtils.FormatDate(new DateTimeOffset(DateTime.SpecifyKind(created, DateTimeKind.Utc)));
+        if (a.Modified is { } modified) shown.Parameters[MimeMessageMapper.ModificationDate] = MimeKit.Utils.DateUtils.FormatDate(new DateTimeOffset(DateTime.SpecifyKind(modified, DateTimeKind.Utc)));
     }
 
     // The names that a body can use to link to an attachment.

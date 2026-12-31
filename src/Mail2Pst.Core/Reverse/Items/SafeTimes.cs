@@ -341,7 +341,7 @@ internal static partial class SafeTimes
         foreach (string[] was in row.Every("A"))
         {
             string trigger = Uri.UnescapeDataString(was[2]);
-            int at = row.Alarms.FindIndex(a => ICalTextParser.ParseAlarm(a.IcalString).Value?.AbsoluteTimeUtc is { } fire && CalendarText.Utc(fire) == was[1]);
+            int at = row.Alarms.FindIndex(a => ICalTextParser.ParseAlarm(a.IcalString ?? "").Value?.AbsoluteTimeUtc is { } fire && CalendarText.Utc(fire) == was[1]);
             if (at < 0) continue;
             string text = string.Join("\r\n", IcalParseSupport.UnfoldIcalLines(row.Alarms[at].IcalString!).TrimEnd().Split('\n').Select(l => l.TrimEnd('\r')).Select(l => l.StartsWith("TRIGGER", StringComparison.OrdinalIgnoreCase) ? trigger : l)) + "\r\n";
             // The report of the export stands on this: the moment is that of the old line.
@@ -399,7 +399,7 @@ internal static partial class SafeTimes
         // A reminder that counts from a time in another form than the exact one can come an hour early or late.
         bool Rings(RawSideText alarm)
         {
-            if (repeats || ICalTextParser.ParseAlarm(alarm.IcalString).Value is not { AbsoluteTimeUtc: null, RelativeOffset: { } offset } a) return true;
+            if (repeats || ICalTextParser.ParseAlarm(alarm.IcalString ?? "").Value is not { AbsoluteTimeUtc: null, RelativeOffset: { } offset } a) return true;
             var (line, exact) = a.Related == "END" ? (was.End, now.End) : (was.Start, now.Start);
             if (line == exact || line.At is not { } from || ItemZone.OfRow(exact.Zone) is not { } zone) return true;
             return line.Zone is not (null or "floating") && At(from) + offset == AppointmentItemReader.Back(new(ItemClock.Form.Zoned, zone, exact.Zone), At(exact.At!.Value), offset);

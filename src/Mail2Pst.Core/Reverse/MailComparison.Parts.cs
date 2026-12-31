@@ -335,7 +335,7 @@ internal sealed partial class MailComparison
         // The end of a mail without its closing boundary reads otherwise inside of another mail. These are the same lines.
         if (asSource) original!.Position = 0;
         using MimeMessage? alone = asSource ? new SourceParser(PartFields.NoLimit, original!).Read(token) : null;
-        var comparison = new MailComparison(inner, folder, alone ?? ((MessagePart)found.Part).Message, names, reported, token, attached: true, _looks, asSource);
+        var comparison = new MailComparison(inner, folder, alone ?? ((MessagePart)found.Part).Message ?? throw new InvalidDataException("There is no mail in the attached mail."), names, reported, token, attached: true, _looks, asSource);
         _found.UnionWith(comparison.Run());
         bool ours = Read(() => inner.PC.GetBytesProperty(Parsing.Mime.KeptSource.Property)) is not null ||
             names.UnknownRead is { } unknown && Read(() => inner.PC.GetBooleanProperty((PropertyID)unknown)) == true;

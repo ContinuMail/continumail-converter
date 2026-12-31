@@ -206,7 +206,7 @@ internal static class ProtectedMail
     // The way to make the encoded content of the file itself, and the line breaks after it. Null when there is none.
     private static (int Line, string End)? HoleFor(IMimeContent content, MailAttachment file)
     {
-        Stream encoded = content.Stream;
+        if (content.Stream is not { } encoded) return null;
         var tail = new byte[(int)Math.Min(encoded.Length, 4096)];
         encoded.Position = encoded.Length - tail.Length;
         encoded.ReadExactly(tail);

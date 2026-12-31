@@ -504,10 +504,11 @@ internal static partial class CalendarReadback
         return (days, moved) =>
         {
             int by = days;
+            // With another zone there is a mark, and a mark without a zone of this computer did not come this far.
             if (other && (from ?? until) is { Zone: { } zone } one)
             {
                 // In its zone the date is so many days after the first one, or a day more or less: the one that is on this day here. A moved date is not the one that the pattern has there.
-                DateTime day = (start ?? due)!.Value.AddDays(days); int n = (day - here.Clock(one.At).Date).Days;
+                DateTime day = (start ?? due)!.Value.AddDays(days); int n = (day - here!.Clock(one.At).Date).Days;
                 by = (moved ? new[] { n - 1, n + 1, n } : mark!.Later ? [n + 1, n, n - 1] : [n, n - 1, n + 1]).Where(i => here.Clock(zone.Utc(zone.Clock(one.At).AddDays(i))).Date == day).DefaultIfEmpty(n).First();
             }
             return (UInt128)On(from, by) << 64 | On(until, by);

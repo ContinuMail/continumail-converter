@@ -106,7 +106,7 @@ public sealed partial class MimeReconstructor : IMimeReconstructor
     private void SetBoundaries(MimeEntity entity, ref int count)
     {
         if (entity is not Multipart group) return;
-        if (group.Boundary == Unset) group.Boundary = _key is null ? new Multipart().Boundary
+        if (group.Boundary == Unset) group.Boundary = _key is null ? new Multipart().Boundary!     // the library makes one
             : "=-" + Convert.ToBase64String(SHA256.HashData(Encoding.ASCII.GetBytes($"{_key} {count++}")), 0, 16);   // as long as MimeKit makes them
         foreach (MimeEntity part in group) SetBoundaries(part, ref count);
     }
@@ -184,7 +184,7 @@ public sealed partial class MimeReconstructor : IMimeReconstructor
         if (!BodyMapper.HasOwnLineEnds(part)) return part;
         var file = (MimePart)part;
         var bytes = new MemoryStream();
-        file.Content.WriteTo(bytes);
+        file.Content!.WriteTo(bytes);     // it has content, or it would have no line ends of its own
         file.Content = new MimeContent(bytes);
         file.ContentTransferEncoding = ContentEncoding.Base64;
         return part;

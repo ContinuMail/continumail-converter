@@ -240,7 +240,7 @@ internal sealed partial class MailComparison
         (string Address, string Name) caller = _caller is not null ? (_caller, Called(_callerName, _caller)) : !reply ? by : _guests is [(_, { } one)] ? (one.Address, Called(one.Name, one.Address)) : ("", "");
         List<(string Role, string Address, string Name, string? State, bool Asked)> wanted = [("ORGANIZER", caller.Address, caller.Name, "", false)];
         if (reply) wanted.Add(("1", by.Address, by.Name, kind[^1] switch { "POS" => "ACCEPTED", "TENT" => "TENTATIVE", _ => "DECLINED" }, false));
-        else wanted.AddRange(_guests.Where(g => !Same(g.Who?.Address, caller.Address)).Select(g => (g.Kind.ToString(CultureInfo.InvariantCulture), g.Who?.Address ?? "", Called(g.Who?.Name, g.Who?.Address), (g.Who is { } guest ? _before.GetValueOrDefault($"{g.Kind} {guest.Address}") : null) switch { 3 => "ACCEPTED", 4 => "DECLINED", 2 => "TENTATIVE", _ => "NEEDS-ACTION" }, asks)));
+        else wanted.AddRange(_guests.Where(g => !Same(g.Who?.Address, caller.Address)).Select(g => (g.Kind.ToString(CultureInfo.InvariantCulture), g.Who?.Address ?? "", Called(g.Who?.Name, g.Who?.Address), (string?)((g.Who is { } guest ? _before.GetValueOrDefault($"{g.Kind} {guest.Address}") : null) switch { 3 => "ACCEPTED", 4 => "DECLINED", 2 => "TENTATIVE", _ => "NEEDS-ACTION" }), asks)));
         if (!people.OrderBy(p => p.ToString(), StringComparer.Ordinal).SequenceEqual(wanted.OrderBy(p => p.ToString(), StringComparer.Ordinal))) Differs(MboxReadback.Changed);
         return part;
 

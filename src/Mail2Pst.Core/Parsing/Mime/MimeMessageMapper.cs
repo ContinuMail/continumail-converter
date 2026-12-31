@@ -619,7 +619,7 @@ public class MimeMessageMapper
         using var counter = _measureOnly ? new CountingStream() : null;
         using var buffer = _measureOnly ? null : new AttachmentBuffer(_tempFileThresholdBytes, NewTempPath);
         Stream target = (Stream?)counter ?? buffer!;
-        using var end = new ProtectedMail.EndStream(target, mail.Boundary);
+        using var end = new ProtectedMail.EndStream(target, mail.Boundary!);     // IsSigned asks for one
         end.Write("MIME-Version: 1.0\r\n"u8);   // as Outlook 16 stores it
         ProtectedMail.WriteTo(mail, end);
         if (!end.Closed) return null;

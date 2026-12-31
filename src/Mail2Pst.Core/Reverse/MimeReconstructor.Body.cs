@@ -458,10 +458,10 @@ public sealed partial class MimeReconstructor
         bool Is(PstAttachment file, string? kind) => ContentType.TryParse(file.ContentType ?? "", out ContentType? own) && own.MimeType.Equals(kind, StringComparison.OrdinalIgnoreCase);
         if (type.IsMimeType("multipart", "encrypted"))
         {
-            if (m.Attachments.Count != 2 || !Is(m.Attachments[0], type.Parameters["protocol"]) || !Is(m.Attachments[1], "application/octet-stream")) return null;
+            if (m.Attachments.Count != 2 || type.Parameters["protocol"] is not { } protocol || !Is(m.Attachments[0], protocol) || !Is(m.Attachments[1], "application/octet-stream")) return null;
             var parts = m.Attachments.Select(a => TryBuild(a, () => BuildPart(a, inlinePart: false))).OfType<MimeEntity>().ToList();
             if (parts.Count < 2) return null;
-            return new Multipart("encrypted", parts[0], parts[1]) { Boundary = Unset, ContentType = { Parameters = { { "protocol", type.Parameters["protocol"] } } } };
+            return new Multipart("encrypted", parts[0], parts[1]) { Boundary = Unset, ContentType = { Parameters = { { "protocol", protocol } } } };
         }
         if (m.Attachments.Count != 1 || type.IsMimeType("multipart", "*") || type.IsMimeType("message", "*") || !Is(m.Attachments[0], type.MimeType)) return null;
         return (type.Name ?? StoredBodyFields.FileNameOf(m.TransportHeaders)) == m.Attachments[0].FileName ? TryBuild(m.Attachments[0], () => BuildPart(m.Attachments[0], m.Attachments[0].IsInline)) : null;

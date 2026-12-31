@@ -219,7 +219,7 @@ public static class ICalTextParser
             if (evt.Alarms is null || evt.Alarms.Count == 0)
                 return ParseResult<ParsedAlarm>.Fail("VALARM: alarm list is empty.");
 
-            var alarm = evt.Alarms[0];
+            var alarm = evt.Alarms[0]!;
 
             // Trigger.Related is a TriggerRelation enum (Start/End); normalise to
             // uppercase to match the raw iCal convention ("START"/"END").

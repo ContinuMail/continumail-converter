@@ -117,7 +117,7 @@ public sealed class MboxTreeWriter
                 token.ThrowIfCancellationRequested();
                 string mboxPath = plan[item.FolderId].MboxFilePath;
                 EnsureMbox(mboxPath, created, createdSet);
-                if (!string.Equals(openPath, mboxPath, StringComparison.Ordinal))
+                if (open is null || !string.Equals(openPath, mboxPath, StringComparison.Ordinal))
                 {
                     open?.Dispose();
                     open = null;

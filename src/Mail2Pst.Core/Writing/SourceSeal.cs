@@ -115,7 +115,7 @@ internal static class SourceSeal
                 continue;
             }
             if (file.PC.GetRecordByPropertyID(PropertyID.PidTagAttachData) is not { } data) { seal.Add((string?)null); continue; }
-            using Stream content = data.wPropType == PropertyTypeName.PtypObject ? file.AttachedNode.DataTree.OpenRead()
+            using Stream content = data.wPropType == PropertyTypeName.PtypObject ? (file.AttachedNode ?? throw new InvalidDataException("The content of an attached file is missing.")).DataTree.OpenRead()
                 : data.IsExternal ? file.PC.OpenExternalRecordData(data) : new MemoryStream(file.PC.GetBytesProperty(PropertyID.PidTagAttachData) ?? []);
             seal.Add(SHA256.HashData(content));
         }

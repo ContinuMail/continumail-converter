@@ -117,7 +117,8 @@ internal sealed partial class TextSearch(MailMessage mail)
     private static List<string>? Shown(string raw)
     {
         List<string?> all = Readings(raw).Select(Decoded).Distinct().ToList();
-        return all.Contains(null) ? null : all!;
+        if (all.Contains(null)) return null;
+        return all!;
     }
 
     private static string? Decoded(string text)

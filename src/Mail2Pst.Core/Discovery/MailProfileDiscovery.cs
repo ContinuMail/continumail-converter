@@ -279,7 +279,7 @@ public static class MailProfileDiscovery
         // Without the settings nothing says whether there is mail in another place. A zero needs a reason too.
         if (settings == SettingsState.Missing && layout == "thunderbird-profile"
             || !string.IsNullOrEmpty(prefsRoot) && prefs.Count == 0 && settings is SettingsState.Fine or SettingsState.Missing && sources.GroupBy(s => s.AccountId).Any(a => a.All(s => s.State == FolderState.Empty)))
-            warnings.Add(new("settings-missing", prefsRoot, null, null, null, null,
+            warnings.Add(new("settings-missing", prefsRoot!, null, null, null, null,
                 "The settings file of this profile (prefs.js) is missing or names no account. If Thunderbird keeps mail in another place, that mail is not in this list."));
 
         PlaceResult ReadPlace(string place, PrefsAccount account)

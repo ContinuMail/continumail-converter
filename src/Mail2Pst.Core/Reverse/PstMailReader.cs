@@ -6,6 +6,7 @@ using Mail2Pst.Core.OutlookCategories;
 using Mail2Pst.Core.Parsing.Mime;
 using Mail2Pst.Core.Reporting;
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using System.IO;
 using System.Text;
 using System.Linq;
@@ -608,7 +609,7 @@ public static partial class PstMailReader
         }
     }
 
-    internal static bool IsMailbox(string? address) =>
+    internal static bool IsMailbox([NotNullWhen(true)] string? address) =>
         address is not null && address.Contains('@') && !address.StartsWith("/o=", StringComparison.OrdinalIgnoreCase) &&
         MimeKit.MailboxAddress.TryParse(address, out var parsed) && parsed.Address == address;
 
@@ -616,9 +617,9 @@ public static partial class PstMailReader
     internal static bool IsDirectoryName(string? address) => address?.StartsWith("/o=", StringComparison.OrdinalIgnoreCase) == true;
 
     // Mail from the system itself, such as MAILER-DAEMON or root, has no domain.
-    internal static bool IsAddress(string? address) => IsMailbox(address) || IsLocalName(address);
+    internal static bool IsAddress([NotNullWhen(true)] string? address) => IsMailbox(address) || IsLocalName(address);
 
-    internal static bool IsLocalName(string? address) =>
+    internal static bool IsLocalName([NotNullWhen(true)] string? address) =>
         address is not null && System.Text.RegularExpressions.Regex.IsMatch(address, @"^[A-Za-z0-9!#$%&'*+=?^_`{|}~.-]+\z");
 
     // Under another address type the same text is a directory name or a fax number. "EX:NAME" is how MAPI writes both together.

@@ -88,6 +88,7 @@ public static partial class PstMailReader
             return text;
         }
 
+        [return: System.Diagnostics.CodeAnalysis.NotNullIfNotNull(nameof(data))]
         public byte[]? Add(byte[]? data)
         {
             Add(ref _content, data?.LongLength ?? 0);

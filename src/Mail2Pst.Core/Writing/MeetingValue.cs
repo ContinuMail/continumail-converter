@@ -124,7 +124,7 @@ internal sealed record MeetingValue(Guid Set, int Id, string? Name, PropertyType
                 if (name.IsStringIdentifier)
                 {
                     (id, called) = (0, name.PropertyStringName);
-                    if (!IsOnline(called)) continue;
+                    if (!IsOnline(called!)) continue;     // a name of this kind is a text
                     if (set != Public && set != Shared && set != Appointment) return null;
                 }
                 else if (set == Appointment || set == Shared || set == General && reminds && Alarm.Contains((int)(uint)name.PropertyLongID)) id = (int)(uint)name.PropertyLongID;
@@ -204,7 +204,8 @@ internal sealed record MeetingValue(Guid Set, int Id, string? Name, PropertyType
         if (lines.Where(l => l.StartsWith(Seal, StringComparison.Ordinal)).ToList() is not [var seal] || seal != SealOf(lines)) return null;
         var values = lines.Where(l => l.StartsWith(Line, StringComparison.Ordinal)).Select(Read).ToList();
         lines.RemoveAll(l => l.StartsWith(Line, StringComparison.Ordinal) || l.StartsWith(Seal, StringComparison.Ordinal));
-        return values.Contains(null) || values.Select(v => v!.Key).Distinct().Count() < values.Count ? null : values!;
+        if (values.Contains(null) || values.Select(v => v!.Key).Distinct().Count() < values.Count) return null;
+        return values!;
     }
 
     /// <summary>Not a text with half of a character pair, which a decoder replaces.</summary>

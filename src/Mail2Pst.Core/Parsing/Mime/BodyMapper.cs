@@ -392,7 +392,7 @@ internal sealed class BodyMapper(Func<MimeEntity, MailAttachment?> addFile, Func
         if (HasOwnLineEnds(part))
         {
             part.Headers.WriteTo(LineEnds.CrLf, stream);     // with the empty line after them
-            ((MimePart)part).Content.WriteTo(stream);
+            ((MimePart)part).Content!.WriteTo(stream);     // it has content, or it would have no line ends of its own
         }
         else part.WriteTo(LineEnds.CrLf, stream);
         return Encoding.Latin1.GetString(stream.GetBuffer(), 0, (int)stream.Length);

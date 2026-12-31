@@ -111,7 +111,7 @@ public partial class PstWriter
         HtmlTagId hidden = HtmlTagId.Unknown;
         bool gap = false;       // white space that shows only between two words
         int kept = 0;           // inside <pre>, where every space shows
-        while (tokenizer.ReadNextToken(out HtmlToken token))
+        while (tokenizer.ReadNextToken(out HtmlToken? token))
         {
             if (token is HtmlTagToken tag)
             {

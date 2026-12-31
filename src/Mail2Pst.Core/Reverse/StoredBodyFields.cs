@@ -3,6 +3,7 @@
 #nullable enable
 using System;
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using System.IO;
 using System.Linq;
 using System.Text;
@@ -24,7 +25,7 @@ internal static class StoredBodyFields
     private static string? Only(string? block, string name) => MailComparison.Split(block, only: name) is [var one] ? one.Value : null;
 
     /// <summary>Whether a mail program reads this body in the same way when nothing describes it (RFC 2045 5.2).</summary>
-    internal static bool IsDefault(MimeEntity? body) => body is TextPart text && text.ContentType.IsMimeType("text", "plain") && text.ContentDisposition is null &&
+    internal static bool IsDefault([NotNullWhen(true)] MimeEntity? body) => body is TextPart text && text.ContentType.IsMimeType("text", "plain") && text.ContentDisposition is null &&
         text.ContentTransferEncoding is default(ContentEncoding) or ContentEncoding.SevenBit && Ascii.IsValid(text.Text);
 
     internal static void Restore(MimeEntity body, IReadOnlyList<(string Name, string Value)> fields)

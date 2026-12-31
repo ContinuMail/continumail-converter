@@ -522,7 +522,7 @@ internal static class CleanCopy
         CompareUnder(a, b, gone, (entry, one, two) =>
         {
             if (entry.Value == (uint)InternalNodeName.NID_ATTACHMENT_TABLE)
-                Compare(one, two, PropertyID.PidTagAttachSize, file => new AttachmentObject(b.SubnodeBTree.GetSubnode(file)).PC.GetInt32Property(PropertyID.PidTagAttachSize) ?? 0);
+                Compare(one, two, PropertyID.PidTagAttachSize, file => new AttachmentObject(b.SubnodeBTree!.GetSubnode(file)).PC.GetInt32Property(PropertyID.PidTagAttachSize) ?? 0);
             else if (entry.nidType == NodeTypeName.NID_TYPE_ATTACHMENT && new AttachmentObject(one).OpenMailNode() is { } inner && Needs(inner, names)) CompareFile(new(one), new(two), inner, names);
             else Compare(one, two);
         });
