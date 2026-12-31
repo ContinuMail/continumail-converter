@@ -305,6 +305,13 @@ jobs:
       - name: Set up Rust
         uses: dtolnay/rust-toolchain@stable
 
+      # Only the crates of others are kept. Our own crate is compiled in each run. Only main writes the cache.
+      - name: Cache cargo (desktop)
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: desktop/src-tauri
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+
       - name: Cargo test
         working-directory: desktop/src-tauri
         run: cargo test --locked
