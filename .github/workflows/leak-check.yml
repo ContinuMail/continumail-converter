@@ -18,7 +18,7 @@ jobs:
           fetch-depth: 0
       - uses: actions/setup-node@v7
         with:
-          node-version: '20'
+          node-version: 'lts/*'
       - name: Test the leak check itself
         run: node --test .githooks/leak-check.test.mjs
       - name: Run leak-check over the pushed/PR range
