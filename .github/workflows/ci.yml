@@ -390,11 +390,16 @@ jobs:
             -- RunConfiguration.TreatNoTestsAsError=true | tee validation.log
           grep -Eq 'Skipped: +0,' validation.log
 
-  # Mandatory: judges converted mail against the originals with tools that share no code with the converter.
-  # It has no path filter, because a job skipped by a filter counts as passed. One command per step, because
-  # PowerShell only reports the exit code of the last command.
-  fidelity:
-    name: Mail fidelity
+  # Judges converted mail against the originals with tools that share no code with the converter.
+  # It runs for every change, but main does not require it (30 December 2026), so look at its result before a merge. One command per step, because
+  # PowerShell only reports the exit code of the last command. Two parts run at the same time; each step below the common ones
+  # belongs to one of them.
+  fidelity-parts:
+    name: Mail fidelity (${{ matrix.part }})
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [mail, items]
     runs-on: windows-latest
     env:
       MAIL2PST_FIDELITY_REQUIRED: '1'
@@ -421,6 +426,7 @@ jobs:
         uses: Swatinem/rust-cache@v2
         with:
           workspaces: tools/pst-validate
+          save-if: ${{ matrix.part == 'mail' }}
 
       - name: Use a clock that has summer time
         if: runner.os == 'Windows'
@@ -430,6 +436,7 @@ jobs:
         run: dotnet build src/Mail2Pst.Cli -c Release
 
       - name: Test the PST reader against converter output
+        if: matrix.part == 'mail'
         run: cargo test --locked --manifest-path tools/pst-validate/Cargo.toml
 
       - name: Build the PST reader
@@ -439,39 +446,61 @@ jobs:
         run: python -m pip install tzdata==2026.6
 
       - name: Test the comparison, also with damaged converter output (fails when no test is found)
+        if: matrix.part == 'mail'
         run: python -m unittest discover tools/fidelity
 
       - name: Compare the corpus with the converter's output
+        if: matrix.part == 'mail'
         run: python tools/fidelity/run.py --cli $env:MAIL2PST_CLI --validator $env:MAIL2PST_VALIDATOR
 
       - name: Compare calendars, contacts, tasks and saved searches with their source
+        if: matrix.part == 'mail'
         run: python tools/fidelity/pim.py --cli $env:MAIL2PST_CLI --validator $env:MAIL2PST_VALIDATOR
 
       - name: Build the tests that make address books from a PST
+        if: matrix.part == 'items'
         run: dotnet build tests/Mail2Pst.Core.Tests -c Release
 
       - name: Compare address books made from a PST with that PST
+        if: matrix.part == 'items'
         run: python tools/fidelity/contacts_back.py --cli $env:MAIL2PST_CLI --validator $env:MAIL2PST_VALIDATOR --tests tests/Mail2Pst.Core.Tests/bin/Release/net10.0/Mail2Pst.Core.Tests.dll
 
       - name: Compare exported calendars and tasks with the PST and with Thunderbird
+        if: matrix.part == 'items'
         run: |
           dotnet build tools/calendar-export -c Release
           python tools/fidelity/calendar_out.py --cli $env:MAIL2PST_CLI --validator $env:MAIL2PST_VALIDATOR --exporter tools/calendar-export/bin/Release/net10.0/Mail2Pst.Core.Tests.exe
 
       - name: Compare the views of folders with outgoing mail with those of Outlook
+        if: matrix.part == 'items'
         run: python tools/fidelity/outgoing.py --cli $env:MAIL2PST_CLI --validator $env:MAIL2PST_VALIDATOR
 
       # Both tools are outside the solution. A case fails when it converts nothing.
       - name: Run one case of the stress tool
+        if: matrix.part == 'items'
         run: dotnet run --project tools/Mail2Pst.Soak -c Release -- case 1000000
 
       - name: Run the fixtures through the fuzz target (fails when a file is not tested)
+        if: matrix.part == 'items'
         run: dotnet run --project tools/Mail2Pst.Fuzz -c Release -- mbox-replay fixtures
 
       - name: Upload the comparison results
-        if: always()
+        if: always() && matrix.part == 'mail'
         uses: actions/upload-artifact@v7
         with:
           name: fidelity-results
           path: tools/fidelity/out/results.json
           if-no-files-found: warn
+
+  fidelity:
+    name: Mail fidelity
+    if: always()
+    needs: fidelity-parts
+    runs-on: ubuntu-latest
+    steps:
+      - name: Look at the results of both parts
+        env:
+          PARTS: ${{ needs.fidelity-parts.result }}
+        run: |
+          echo "Parts: $PARTS"
+          [ "$PARTS" = success ]
