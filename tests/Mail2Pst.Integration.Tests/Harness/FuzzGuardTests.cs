@@ -7,6 +7,7 @@ using Xunit;
 namespace Mail2Pst.Integration.Tests.Harness;
 
 /// <summary>A process that ends itself is reported by the one that started it.</summary>
+[Collection("Alone")]
 public sealed class FuzzGuardTests
 {
     [Fact]

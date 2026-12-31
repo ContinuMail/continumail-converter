@@ -18,6 +18,7 @@ using Xunit;
 namespace Mail2Pst.Integration.Tests.Reverse;
 
 /// <summary>Signed and encrypted mail, through a real PST and back. A signature holds only while every byte stays.</summary>
+[Collection("Alone")]
 public class ProtectedMailRoundTripTests
 {
     private const string Signed = "IPM.Note.SMIME.MultipartSigned", Cms = "IPM.Note.SMIME";

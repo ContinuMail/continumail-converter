@@ -22,6 +22,7 @@ using Xunit;
 namespace Mail2Pst.Integration.Tests.Reverse;
 
 /// <summary>Exports small synthetic PSTs that are damaged, unusual or crafted, and reads the mbox back.</summary>
+[Collection("Alone")]
 public class DamagedPstExportTests
 {
     private sealed class Store(PSTFile file, PSTFolder folder)

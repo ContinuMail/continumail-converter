@@ -16,6 +16,7 @@ namespace Mail2Pst.Integration.Tests.Reverse;
 /// The program on mails that lie in themselves, or so deep in each other that the stack is used up. It costs that mail and no other one.
 /// Each run is a process of its own: without the repair it ends with a stack overflow.
 /// </summary>
+[Collection("Alone")]
 public sealed class MailInItselfTests : IDisposable
 {
     private readonly string _dir = Directory.CreateTempSubdirectory().FullName;

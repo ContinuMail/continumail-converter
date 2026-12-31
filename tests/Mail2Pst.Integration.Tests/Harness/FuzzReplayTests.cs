@@ -8,6 +8,7 @@ using Fuzzing = Mail2Pst.Fuzz.Harness;
 namespace Mail2Pst.Integration.Tests.Harness;
 
 /// <summary>The targets of the fuzzer on their first inputs and on every saved case. No fuzzer is needed for it.</summary>
+[Collection("Alone")]
 public sealed class FuzzReplayTests
 {
     public static TheoryData<string> Targets => [.. Fuzzing.Targets.Keys];

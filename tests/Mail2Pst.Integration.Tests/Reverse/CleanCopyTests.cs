@@ -15,6 +15,7 @@ using Xunit;
 
 namespace Mail2Pst.Integration.Tests.Reverse;
 
+[Collection("Alone")]
 public sealed class CleanCopyTests : IDisposable
 {
     private readonly string _dir = Directory.CreateTempSubdirectory().FullName;
