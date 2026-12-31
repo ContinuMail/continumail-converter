@@ -1,11 +1,31 @@
 # SPDX-FileCopyrightText: 2026 Aksel Visby (ContinuMail)
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""The tests run in parts on GitHub. This checks that the parts together are the whole list, with each test once.
+"""The tests run in parts on GitHub. This checks that the parts together are the whole list, with each test once,
+and that no test project of the solution is left out.
 python .github/test-parts.py <folder>     the folder holds <project>.list (dotnet test --list-tests) and the .trx files of the parts"""
 import collections, pathlib, re, sys, xml.etree.ElementTree as xml
 
 SPACE = "{http://microsoft.com/schemas/VisualStudio/TeamTest/2010}"
+ROOT = pathlib.Path(__file__).resolve().parent.parent
 PROJECTS = "Mail2Pst.Core.Tests", "Mail2Pst.Integration.Tests", "Mail2Pst.Property.Tests"
+
+
+def in_solution():
+    """The test projects of the solution: each that uses Microsoft.NET.Test.Sdk or calls itself a test project, whatever its name."""
+    solution, tests = ROOT / "Mail2Pst.sln", set()
+    if not solution.is_file():
+        raise SystemExit(f"{solution} is missing, so nobody knows which test projects there are.")
+    for path in re.findall(r'^Project\(.*?\) = ".*?", "(.*?\.\w*proj)"', solution.read_text("utf-8-sig"), re.MULTILINE):
+        file = ROOT / path.replace("\\", "/")
+        if not file.is_file():
+            raise SystemExit(f"{path} is in the solution, but there is no such file.")
+        for item in xml.parse(file).getroot().iter():
+            tag, package = item.tag.rpartition("}")[2], (item.get("Include") or "").strip().lower()
+            if tag == "PackageReference" and package == "microsoft.net.test.sdk" or tag == "IsTestProject" and (item.text or "").strip().lower() == "true":
+                tests.add(file.stem)
+    if not tests:
+        raise SystemExit("No test project was found in the solution.")
+    return tests
 
 
 def plain(name):
@@ -36,6 +56,10 @@ def ran(path):
 
 
 def main(folder):
+    there = in_solution()
+    if there != set(PROJECTS):
+        raise SystemExit("The test projects of Mail2Pst.sln are not those that run here. Change the parts in ci.yml and PROJECTS in this file.\n"
+                         f"Only in the solution, so never run: {sorted(there - set(PROJECTS))}. Only here: {sorted(set(PROJECTS) - there)}.")
     done, skips, faults = collections.defaultdict(collections.Counter), collections.Counter(), 0
     for path in sorted(pathlib.Path(folder).rglob("*.trx")):
         project, names, skipped = ran(path)
