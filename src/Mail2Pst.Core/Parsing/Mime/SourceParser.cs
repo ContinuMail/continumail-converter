@@ -18,6 +18,7 @@ namespace Mail2Pst.Core.Parsing.Mime;
 /// </summary>
 internal sealed class SourceParser(ParserOptions options, Stream stream) : MimeParser(options, stream, MimeFormat.Entity, MimeContentStorage.Source)
 {
+    private readonly Stream _source = stream;
     private sealed record Place(Stream Mail, long Start, long End);
     private static readonly ConditionalWeakTable<MessagePart, Place> Sources = new();
     private static readonly ConditionalWeakTable<MimeMessage, List<(long Start, long End)>> Places = new();
@@ -59,7 +60,7 @@ internal sealed class SourceParser(ParserOptions options, Stream stream) : MimeP
         if (_places.Count == 0) return mail;
         foreach (var (part, _) in MailInventory.Leaves(mail.Body))
             if (part is MessagePart attached && _places.TryGetValue(part.ContentType, out var place) && place.End >= place.Start)
-                Sources.AddOrUpdate(attached, new(stream, place.Start, place.End));
+                Sources.AddOrUpdate(attached, new(_source, place.Start, place.End));
         return mail;
     }
 
