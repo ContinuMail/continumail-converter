@@ -151,7 +151,7 @@ public static class Harness
     internal static string Text(ReadOnlySpan<byte> data) => Utf8.GetString(data);
 
     /// <summary>The properties that were looked at, when somebody asks for them. An input that is refused early looks at none.</summary>
-    internal static HashSet<string>? Looked;
+    internal static HashSet<string>? Looked { get; set; }
 
     internal static void Check(bool holds, string property, string detail, string kind = "")
     {

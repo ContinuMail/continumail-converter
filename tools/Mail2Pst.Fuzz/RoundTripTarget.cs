@@ -47,8 +47,9 @@ internal static class RoundTripTarget
         Check(files.Select(f => f.FileName).SequenceEqual(built.Files.Select(f => f.Name)), "roundtrip.same", $"{Short(string.Join('|', built.Files.Select(f => f.Name)))} became {Short(string.Join('|', files.Select(f => f.FileName)))}", "names");
         foreach (var (part, (_, bytes)) in files.Zip(built.Files))
         {
+            if (part.Content is not { } stored) throw new FuzzFinding("roundtrip.same", $"a file of {bytes.Length} bytes has no content", "files");
             using var content = new MemoryStream();
-            part.Content.DecodeTo(content);
+            stored.DecodeTo(content);
             Check(content.ToArray().AsSpan().SequenceEqual(bytes), "roundtrip.same", $"a file of {bytes.Length} bytes became {content.Length}", "files");
         }
         // Property "roundtrip.false-alarm": nothing is called damaged when nothing was.
