@@ -119,7 +119,7 @@ public sealed class TagNameRoundTripTests : IDisposable
         });
 
         ExportReport exported = new PstExportRunner().Run(pst, Out, false);
-        Assert.Empty(exported.Issues.Where(i => i.Origin != IssueOrigin.Notice));
+        Assert.DoesNotContain(exported.Issues, i => i.Origin != IssueOrigin.Notice);
         TagEntry tag = Assert.Single(TagTable.Read(Table)!.Entries);
         Assert.Equal(expected, tag.Hex);
         Assert.Contains($"color\", \"{expected}\"", File.ReadAllText(Path.Combine(Out, "prefs.js")));

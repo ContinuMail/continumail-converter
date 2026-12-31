@@ -29,7 +29,7 @@ public sealed class OddHeaderRoundTripTests : IDisposable
         string dir = Directory.CreateDirectory(Path.Combine(_dir, Guid.NewGuid().ToString("N"))).FullName, file = Path.Combine(dir, "Inbox");
         File.WriteAllText(file, mbox, encoding ?? new UTF8Encoding(false));
         ConversionReport report = new ConversionRunner().Run(new() { KeepOriginals = originals, Outputs = { new() { Name = "B", Sources = { new() { Path = file, Type = "mbox" } } } } }, Directory.CreateDirectory(Path.Combine(dir, "o")).FullName);
-        Assert.Empty(report.Issues.Where(i => i.Origin != IssueOrigin.Notice));
+        Assert.DoesNotContain(report.Issues, i => i.Origin != IssueOrigin.Notice);
         return (report, Assert.Single(report.OutputFiles));
     }
 
@@ -173,7 +173,7 @@ public sealed class OddHeaderRoundTripTests : IDisposable
         finally { file.CloseFile(); }
         string target = pst + "-x";
         ExportReport report = new PstExportRunner().Run(pst, target, false);
-        Assert.Empty(report.Issues.Where(i => i.Origin != IssueOrigin.Notice));
+        Assert.DoesNotContain(report.Issues, i => i.Origin != IssueOrigin.Notice);
         string text = File.ReadAllText(Path.Combine(ThunderbirdProfileWriter.MailRoot(target), "Inbox"), Encoding.Latin1);
         if (originals) Assert.Contains(field, text);
         else Assert.Equal(subject, MimeKit.MimeMessage.Load(new MemoryStream(Encoding.Latin1.GetBytes(text[(text.IndexOf('\n') + 1)..]))).Subject);

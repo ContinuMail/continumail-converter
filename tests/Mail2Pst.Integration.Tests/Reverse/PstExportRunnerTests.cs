@@ -482,12 +482,12 @@ public class PstExportRunnerTests
             Assert.True(File.Exists(inbox));
             string[] lines = File.ReadAllLines(inbox);
 
-            string status = Assert.Single(lines.Where(l => l.StartsWith("X-Mozilla-Status:", StringComparison.Ordinal)));
+            string status = Assert.Single(lines, l => l.StartsWith("X-Mozilla-Status:", StringComparison.Ordinal));
             Assert.Equal("X-Mozilla-Status: 0005", status);
             Assert.Contains("X-Mozilla-Status2: 00000000", lines);
 
             // EXACT keyword tokens: split the Keys value on spaces.
-            string keysLine = Assert.Single(lines.Where(l => l.StartsWith("X-Mozilla-Keys:", StringComparison.Ordinal)));
+            string keysLine = Assert.Single(lines, l => l.StartsWith("X-Mozilla-Keys:", StringComparison.Ordinal));
             string[] keys = keysLine.Substring("X-Mozilla-Keys:".Length)
                                     .Split(' ', StringSplitOptions.RemoveEmptyEntries);
             Assert.Equal(new[] { "cmtag_57ork" }, keys);

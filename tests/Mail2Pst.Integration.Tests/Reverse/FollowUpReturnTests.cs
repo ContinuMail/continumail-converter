@@ -141,7 +141,7 @@ public sealed class FollowUpReturnTests : IDisposable
         Assert.Null(result.Flags["B"]);
         Assert.Equal((All[kind].Status, 0), (result.Stars["A"], result.Stars["B"]));
         Assert.Empty(result.Tasks);
-        Assert.Empty(result.Codes.Where(c => !c.EndsWith("/Notice")));
+        Assert.DoesNotContain(result.Codes, c => !c.EndsWith("/Notice"));
     }
 
     [Theory, MemberData(nameof(Kinds))]

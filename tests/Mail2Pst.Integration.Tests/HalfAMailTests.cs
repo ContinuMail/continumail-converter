@@ -43,7 +43,7 @@ public sealed class HalfAMailTests : IDisposable
         File.WriteAllText(msf, index);
         var config = new ConversionConfig { Outputs = { new OutputGroupConfig { Name = "Out", Sources = { new SourceConfig { Path = path, Type = type, MsfPath = msf } } } } };
         ConversionReport report = new ConversionRunner().Run(config, Directory.CreateDirectory(Path.Combine(_root, "out")).FullName);
-        Assert.Equal(0, report.Skipped.Count);
+        Assert.Empty(report.Skipped);
         return report.Warnings.Count(w => w.Code == "source-data-damaged");
     }
 

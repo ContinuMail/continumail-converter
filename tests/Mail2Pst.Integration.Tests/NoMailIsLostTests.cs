@@ -117,7 +117,7 @@ public sealed class NoMailIsLostTests(ITestOutputHelper output) : IDisposable
         (report, mails) = Convert(Bytes(Quoted), Index(Quoted.Length, (0, 1, 1)));
         Assert.Contains("Please review", Assert.Single(mails).TextBody);
         Assert.Equal("complete", report.OutcomeName);
-        Assert.Empty(report.Issues.Where(i => i.Code == "boundary-unclear"));
+        Assert.DoesNotContain(report.Issues, i => i.Code == "boundary-unclear");
     }
 
     // Thunderbird takes a deleted mail out of the index, but it stays in the file until the folder is compacted.
