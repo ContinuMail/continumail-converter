@@ -223,6 +223,35 @@ public class CalendarExtrasTests
         Assert.Empty(MissingOfEvent(put, null));
     }
 
+    /// <summary>A changed date without its series. Nothing is said of a time that the item has, and all of one that nobody can read.</summary>
+    [Theory]
+    [InlineData("", false)]
+    [InlineData("-1812614400000000", false)]
+    [InlineData("-1812700800000000", false)]
+    [InlineData("-18\u0661", true)]
+    [InlineData("-abc", true)]
+    public void A_date_without_its_series_that_was_put_off_has_the_time_or_a_warning(string number, bool named)
+    {
+        RawProperty put = Prop("X-MOZ-SNOOZE-TIME" + number, $"{Start.AddMinutes(20):yyyyMMdd'T'HHmmss'Z'}");
+        foreach (bool reminds in new[] { true, false })
+        {
+            var e = new RawEvent { Id = "e", Title = "E", EventStart = Micros(Start), EventStartTz = "UTC", EventEnd = Micros(Start.AddHours(1)), EventEndTz = "UTC", RecurrenceId = Micros(Start), RecurrenceIdTz = "UTC" };
+            var t = new RawTodo { Id = "t", Title = "T", TodoEntry = Micros(Start), TodoEntryTz = "UTC", TodoDue = Micros(Start.AddHours(1)), TodoDueTz = "UTC", RecurrenceId = Micros(Start), RecurrenceIdTz = "UTC" };
+            if (reminds) { e.Alarms.Add(Alarm(":-PT15M")); t.Alarms.Add(Alarm(":-PT15M")); }
+            e.Properties.Add(put); t.Properties.Add(put);
+            var events = new RawEventGroup(); events.Overrides.Add(e); var tasks = new RawTodoGroup(); tasks.Overrides.Add(t);
+            string[] missing = named ? ["X-MOZ-SNOOZE-TIME"] : [];
+            AppointmentRecord item = CalendarEventMapper.Map(events, out var said)!;
+            Assert.Equal(missing, ItemInventory.Missing(events, [item], said.Classified().Select(w => w.Code).ToHashSet()));
+            item.ReminderSignalUtc = null; item.UserFields = [];     // without the value the check speaks up
+            Assert.Contains("X-MOZ-SNOOZE-TIME", ItemInventory.Missing(events, [item], said.Classified().Select(w => w.Code).ToHashSet()));
+            TaskRecord task = CalendarTaskMapper.Map(tasks, out said)!;
+            Assert.Equal(missing, ItemInventory.Missing(tasks, [task], said.Classified().Select(w => w.Code).ToHashSet()));
+            task.ReminderSnoozedTo = null; task.UserFields = [];
+            Assert.Contains("X-MOZ-SNOOZE-TIME", ItemInventory.Missing(tasks, [task], said.Classified().Select(w => w.Code).ToHashSet()));
+        }
+    }
+
     private static List<string> MissingOfEvent(RawProperty put, RawSideText? rule)
     {
         var e = new RawEvent { Id = "e", Title = "E", EventStart = Micros(Start), EventStartTz = "UTC", EventEnd = Micros(Start.AddHours(1)), EventEndTz = "UTC" };

@@ -46,11 +46,11 @@ public static partial class CalendarEventMapper
         if (master?.RecurrenceId is not null || master is null)
         {
             w.Warn(master is null ? "event-orphan-override" : "event-misgrouped-override", "event override without its master became an event of its own");
-            var alone = group.Overrides.Select(o => MapOne(o, o, w, user)).ToList();
+            var alone = group.Overrides.Select(o => MapOne(o, o, w, user, alone: true)).ToList();
             for (int i = 0; i < alone.Count; i++) alone[i].Mark = alone[i].Mark! with { Date = ItemMark.TimeOf(group.Overrides[i].RecurrenceId, group.Overrides[i].RecurrenceIdTz, alone[i].IsAllDay) };
             if (master is not null)
             {
-                alone.Insert(0, MapOne(master, master, w, user));
+                alone.Insert(0, MapOne(master, master, w, user, alone: true));
                 alone[0].Mark = alone[0].Mark! with { Date = ItemMark.TimeOf(master.RecurrenceId, master.RecurrenceIdTz, alone[0].IsAllDay) };
                 alone[0].UserFields = alone[0].UserFields.Concat(CalendarExtras.Rules(master.Recurrence)).ToList();
             }
@@ -64,7 +64,7 @@ public static partial class CalendarEventMapper
     }
 
     /// <summary>One row of the calendar without its repeat rule: an event, a series or one changed date of it.</summary>
-    /// <param name="alone">It has no other date.</param>
+    /// <param name="alone">No other date of it is there.</param>
     private static AppointmentRecord MapOne(RawEvent master, RawEvent parent, ForwardWarnings w, IReadOnlySet<string>? user, bool alone = false)
     {
         string title = master.Title ?? "";
@@ -245,7 +245,8 @@ public static partial class CalendarEventMapper
         notable |= appt.Sensitivity == 2 && fields.Exists(f => f.Name == "Class");
 
         int before = fields.Count; string? alarm = null;
-        DateTime? snoozed = CalendarExtras.SnoozedTo(parent.Properties, master.RecurrenceId);
+        var own = alone ? CalendarExtras.OwnSnooze(master.Properties, master.RecurrenceId, master.AlarmLastAck) : null;
+        DateTime? snoozed = alone ? own?.To : CalendarExtras.SnoozedTo(parent.Properties, master.RecurrenceId);
         if (CalendarExtras.Reminder(master.Alarms, appt.StartUtc, appt.EndUtc, PrTime.FromMicros(parent.AlarmLastAck)?.UtcDateTime, snoozed, title, fields, w, $"event '{title}'",
             isAllDay ? null : master.EventStartTz, isAllDay ? null : master.EventEndTz ?? master.EventStartTz, parent.Recurrence.Count > 0 ? parent.Alarms : null, exact: false, oneDate: master.RecurrenceId is not null) is { } reminder)
         {
@@ -265,7 +266,8 @@ public static partial class CalendarEventMapper
             }
             if (snoozed > reminder.Fire) appt.ReminderSignalUtc = snoozed;
         }
-        if (alone) fields.AddRange(CalendarExtras.OtherSnoozes(master.Properties, master.AlarmLastAck, null));
+        if (own is not null && appt.ReminderSignalUtc != own.Value.To) own = null;     // no reminder comes at that time
+        if (alone) fields.AddRange(CalendarExtras.OtherSnoozes(master.Properties, master.AlarmLastAck, null, own, appt.ReminderSet));
         notable |= fields.Count > before;
 
         // --- Attendees (after reminder block, before return) ---
@@ -354,7 +356,7 @@ public static partial class CalendarEventMapper
         {
             Uid = master.Id ?? "", Zone = Name(master.EventStartTz), EndZone = Name(master.EventEndTz), SkippedStart = ItemMark.SkippedOf(master.EventStart, master.EventStartTz, isAllDay), SkippedEnd = ItemMark.SkippedOf(master.EventEnd, master.EventEndTz ?? master.EventStartTz, isAllDay), Here = rz.IsFloating || isAllDay ? TimeZoneInfo.Local.Id : null,
             Answered = PrTime.FromMicros(master.AlarmLastAck ?? parent.AlarmLastAck)?.UtcDateTime, Keys = CalendarExtras.UnclearKeys(master.Properties, master.Parameters),
-            Alarm = alarm, People = attendeeLines.Select(l => IcalParseSupport.UnfoldIcalLines(l).Trim()).ToList(), Said = [.. CalendarExtras.Said(master.Properties, priority, cls), .. lines], Kept = KeptItemValues.Marked(appt.Kept),
+            Alarm = alarm, People = attendeeLines.Select(l => IcalParseSupport.UnfoldIcalLines(l).Trim()).ToList(), Said = [.. CalendarExtras.Said(master.Properties, priority, cls), .. lines, .. CalendarExtras.OwnLine(own)], Kept = KeptItemValues.Marked(appt.Kept),
         };
         if (notable) w.Warn("values-in-user-fields", $"event '{title}': values that Outlook has no field for are in user-defined fields", Reporting.IssueOrigin.Destination);
         return appt;

@@ -329,7 +329,7 @@ internal abstract partial class ItemReader(ItemContext context)
         to.Lines.Add(MeetingValue.Line + string.Join('|', all.Distinct()));
     }
 
-    [GeneratedRegex("^(?:([0-9]{8}T[0-9]{6})|" + CalendarExtras.WholeSeries + @"): ([0-9]{8}T[0-9]{6}Z)\z")] private static partial Regex PutOffField();
+    [GeneratedRegex("^(?:([0-9]{8}T[0-9]{6})|" + CalendarExtras.WholeSeries + "|(" + CalendarExtras.ThisItem + @")): ([0-9]{8}T[0-9]{6}Z)\z")] private static partial Regex PutOffField();
 
     /// <summary>The times that a reminder was put off to and that Outlook has no place for, as the import wrote them.</summary>
     /// <param name="apart">Others that the import made of the same item are gone or changed, so this one is not the series.</param>
@@ -339,12 +339,21 @@ internal abstract partial class ItemReader(ItemContext context)
         foreach (KeptFields.Field field in kept.See(CalendarExtras.PutOff).ToList())
         {
             if (PutOffField().Match(field.Value) is not { Success: true } put) continue;
-            string until = put.Groups[2].Value;
+            string until = put.Groups[3].Value;
+            bool ofSeries = repeats || !apart && (to.Mark?.Rules.Count > 0 || to.Mark?.Parts > 1 || to.Mark?.Series is not null);
             if (Is(put.Groups[1].Value, "yyyyMMdd'T'HHmmss", out DateTime of)) to.Lines.Add($"{CalendarExtras.Snooze}-{(of - new DateTime(1970, 1, 1)).Ticks / 10}:{until}");
-            else if (!put.Groups[1].Success && Is(until, "yyyyMMdd'T'HHmmss'Z'", out _) && (repeats || !apart && (to.Mark?.Rules.Count > 0 || to.Mark?.Parts > 1 || to.Mark?.Series is not null))) to.OfSeries.Add($"{CalendarExtras.Snooze}:{until}");
+            else if (!put.Groups[1].Success && Is(until, "yyyyMMdd'T'HHmmss'Z'", out _) && put.Groups[2].Success != ofSeries) { if (ofSeries) to.OfSeries.Add($"{CalendarExtras.Snooze}:{until}"); else to.Lines.Add($"{CalendarExtras.Snooze}:{until}"); }
             else continue;
             kept.Take(field);
         }
+    }
+
+    /// <summary>The line of an item that stands alone. A date without its series can have had its number there.</summary>
+    protected static void PutOffTo(ExportedItem to, DateTime until)
+    {
+        string line = $"{CalendarExtras.Snooze}:{CalendarText.Utc(until)}";
+        to.Lines.RemoveAll(l => l.Text.StartsWith(CalendarExtras.Snooze + ":", StringComparison.Ordinal));     // the new one is instead of it, as in Thunderbird
+        to.Lines.Add(to.Mark?.Said.FirstOrDefault(l => l.StartsWith(CalendarExtras.Snooze + "-", StringComparison.Ordinal) && l.EndsWith(line[CalendarExtras.Snooze.Length..], StringComparison.Ordinal) && IsLine(l)) ?? line);
     }
 
     /// <summary>A field says which date was put off to this time, or that the series was.</summary>

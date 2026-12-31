@@ -249,6 +249,11 @@ internal static class CalendarExtras
     public static DateTime? SnoozedTo(List<RawProperty> properties, long? occurrence = null) =>
         Snoozes(properties).Where(s => s.Occurrence == occurrence).Select(s => (DateTime?)s.To).Max();
 
+    /// <summary>The same for an item that stands alone. Its own time has no number, or that of the date that it is of a series that is not there. One that nobody answered goes first.</summary>
+    public static (long? Occurrence, DateTime To)? OwnSnooze(List<RawProperty> properties, long? date, long? lastAck) =>
+        Snoozes(properties).Where(s => s.Occurrence is null || s.Occurrence == date).OrderBy(s => s.To <= PrTime.FromMicros(lastAck)?.UtcDateTime).ThenBy(s => s.Occurrence is not null).ThenByDescending(s => s.To)
+            .Select(s => ((long?, DateTime)?)s).FirstOrDefault();
+
     /// <summary>The same as lines, for the note of the import.</summary>
     internal static IEnumerable<string> SnoozeLines(IEnumerable<RawProperty> properties) => properties.Where(p => p.Value is { Length: > 0 } && p.Key.StartsWith(Snooze, StringComparison.OrdinalIgnoreCase)).Select(p => $"{p.Key.ToUpperInvariant()}:{Encoding.UTF8.GetString(p.Value!).Trim()}");
 
@@ -267,19 +272,24 @@ internal static class CalendarExtras
         }
     }
 
-    /// <summary>The field for a time that a reminder was put off to, and what stands before the time when it has no date of the series.</summary>
-    internal const string PutOff = "Reminder put off", WholeSeries = "whole series";
+    /// <summary>For the mark: the time of the reminder had the number of its date.</summary>
+    internal static string[] OwnLine((long? Occurrence, DateTime To)? own) => own is { Occurrence: { } date } s ? [$"{Snooze}-{date}:{s.To:yyyyMMdd'T'HHmmss'Z'}"] : [];
+
+    /// <summary>The field for a time that a reminder was put off to, and what stands before the time when it has no date.</summary>
+    internal const string PutOff = "Reminder put off", WholeSeries = "whole series", ThisItem = "this item";
 
     /// <summary>A snooze that is still to come and that no item has as the time of its reminder. The rest is over. It is only kept: Outlook does not remind of it.</summary>
-    /// <param name="used">The times that the items of a series have. Null for an item that does not repeat: its own is the one without a date.</param>
-    public static List<UserField> OtherSnoozes(List<RawProperty> properties, long? lastAck, IEnumerable<DateTime?>? used)
+    /// <param name="used">The times that the items of a series have. Null for an item that stands alone.</param>
+    /// <param name="own">What an item that stands alone has as the time of its reminder.</param>
+    /// <param name="reminds">It has a reminder. One without a date is for that.</param>
+    public static List<UserField> OtherSnoozes(List<RawProperty> properties, long? lastAck, IEnumerable<DateTime?>? used, (long? Occurrence, DateTime To)? own = null, bool reminds = true)
     {
         var there = used?.OfType<DateTime>().ToHashSet(); DateTime? answered = PrTime.FromMicros(lastAck)?.UtcDateTime;
         var open = Snoozes(properties).Where(s => !(s.To <= answered)).Distinct().ToList();
         // Of two with one time nobody can say later which of them the item has.
-        bool IsKept((long? Occurrence, DateTime To) s) => there is null ? s.Occurrence is not null : s.Occurrence is null || !there.Contains(s.To) || open.Count(o => o.To == s.To) > 1;
+        bool IsKept((long? Occurrence, DateTime To) s) => there is null ? s != own && (s.Occurrence is not null || !reminds) : s.Occurrence is null || !there.Contains(s.To) || open.Count(o => o.To == s.To) > 1;
         return open.Where(IsKept).Select(s => new UserField(PutOff,
-            $"{(s.Occurrence is { } at ? $"{DateTime.UnixEpoch.AddTicks(at * 10):yyyyMMdd'T'HHmmss}" : WholeSeries)}: {s.To:yyyyMMdd'T'HHmmss'Z'}")).ToList();
+            $"{(s.Occurrence is { } at ? $"{DateTime.UnixEpoch.AddTicks(at * 10):yyyyMMdd'T'HHmmss}" : there is null ? ThisItem : WholeSeries)}: {s.To:yyyyMMdd'T'HHmmss'Z'}")).ToList();
     }
 
     // Outlook has required, optional and resource, and four answers. A line that says anything else is kept as it is written.

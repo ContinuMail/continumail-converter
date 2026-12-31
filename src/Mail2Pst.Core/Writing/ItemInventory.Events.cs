@@ -33,6 +33,7 @@ internal static partial class ItemInventory
                 foreach (AppointmentRecord a in left) if (Event(ItemInventory.See(a, a.UserFields), o, o, false, said, user, Invited(o, user).Sent) is { } found && (best is null || found.Count < best.Count)) (best, own) = (found, a);
                 if (own is not null) left.Remove(own);
                 missing.AddRange(best ?? new() { "a changed date" });
+                if (own is not null && PutOffIsGone(o, [own])) missing.Add("X-MOZ-SNOOZE-TIME");
                 foreach (string rule in Texts(o.Recurrence)) if (own?.UserFields.Any(f => f.Value.Contains(rule.Trim(), StringComparison.Ordinal)) != true) missing.Add(Read(rule).Name0);
             }
             return missing.Distinct().ToList();
@@ -78,8 +79,7 @@ internal static partial class ItemInventory
                 if (!plain && !items.Any(a => See(a)?.Has(line.Whole) == true)) missing.Add(line.Name0);
             }
             if (master.Recurrence.Count > 0 || items.Count > 1) missing.AddRange(Dates(group, items, whole, said, notCompared));
-            foreach (var (at, to) in Snoozes(master.Properties, master.AlarmLastAck))
-                if ((at is not null || master.Recurrence.Count > 0) && !items.Any(a => a.ReminderSignalUtc == to || a.UserFields.Any(f => f.Value.Contains($"{to:yyyyMMdd'T'HHmmss'Z'}", StringComparison.Ordinal)))) missing.Add("X-MOZ-SNOOZE-TIME");
+            if (PutOffIsGone(master, items)) missing.Add("X-MOZ-SNOOZE-TIME");
         }
         return missing.Distinct().ToList();
     }
@@ -209,6 +209,10 @@ internal static partial class ItemInventory
         a.CreatedUtc = a.ModifiedUtc = null;
         return a;
     }
+
+    /// <summary>A time that a reminder was put off to is in no item. One without a date, from before the reminder of a single item, says nothing.</summary>
+    private static bool PutOffIsGone(RawEvent row, IReadOnlyList<AppointmentRecord> items) => Snoozes(row.Properties, row.AlarmLastAck).Any(s => (s.At is not null || row.Recurrence.Count > 0 || items.Any(i => !i.ReminderSet || i.StartUtc - i.ReminderLead < s.To))
+        && !items.Any(i => i.ReminderSignalUtc == s.To || i.UserFields.Any(f => f.Value.Contains($"{s.To:yyyyMMdd'T'HHmmss'Z'}", StringComparison.Ordinal))));
 
     private static List<string>? Event(Item? i, RawEvent e, RawEvent parent, bool repeats, IReadOnlySet<string> said, IReadOnlySet<string> user, bool sent, bool noDate = false)
     {

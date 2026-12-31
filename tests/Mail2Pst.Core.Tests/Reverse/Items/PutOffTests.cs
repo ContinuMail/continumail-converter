@@ -143,6 +143,66 @@ public sealed class PutOffTests
         foreach (CalendarLoop.Result back in new[] { one, two }) Assert.DoesNotContain("calendar-value-kept", back.Codes);
     }
 
+    /// <summary>A changed date without its series, as after an invitation to one date. The time without a number, or under its own date, is that of its reminder.</summary>
+    [Theory]
+    [InlineData(Put + ":20270610T082000Z\n", 20)]
+    [InlineData(First + "20270610T082000Z\n", 20)]
+    [InlineData(Second + "20270610T082000Z\n", null, "20270611T080000: 20270610T082000Z")]
+    [InlineData(First + "20270610T083000Z\n" + Put + ":20270610T082000Z\n", 20, "20270610T080000: 20270610T083000Z")]
+    [InlineData(First + "20270610T082000Z\n" + Put + ":20270610T082000Z\n", 20, "20270610T080000: 20270610T082000Z")]
+    [InlineData(First + "20270610T082000Z\n" + Second + "20270610T082000Z\n", 20, "20270611T080000: 20270610T082000Z")]
+    [InlineData("X-MOZ-LASTACK:20270610T081000Z\n" + First + "20270610T082000Z\n", 20)]
+    public void ADateWithoutItsSeriesHasItsOwnTime(string lines, int? minute, params string[] fields)
+    {
+        DateTime? to = minute is { } m ? new DateTime(2027, 6, 10, 8, m, 0, DateTimeKind.Utc) : null;
+        foreach (string kind in new[] { "VEVENT", "VTODO" })
+        {
+            var (reminders, kept) = Same(Item(kind, "RECURRENCE-ID:20270610T080000Z\n" + lines));
+            object expected = kind == "VEVENT" ? (true, false, 15, to) : (true, (DateTimeOffset?)new DateTimeOffset(2027, 6, 10, 7, 45, 0, TimeSpan.Zero), to is { } at ? (DateTimeOffset?)new DateTimeOffset(at) : null);
+            Assert.Equal(expected, Assert.Single(reminders));
+            Assert.Equal(fields, kept);
+        }
+    }
+
+    /// <summary>Put off in Outlook after the import: the line has the new time and no number.</summary>
+    [Fact]
+    public void ADateWithoutItsSeriesThatIsPutOffAgain()
+    {
+        CalendarLoop.Result back = CalendarLoop.Run(Item("VEVENT", "RECURRENCE-ID:20270610T080000Z\n" + First + "20270610T082000Z\n"), edit: (file, folder) =>
+        {
+            MessageObject n = folder.GetMessage(0);
+            n.PC.SetDateTimeProperty(file.NameToIDMap.ObtainIDFromName(new PropertyName((PropertyLongID)0x8560, PropertySetGuid.PSETID_Common)), new(2027, 6, 10, 8, 40, 0, DateTimeKind.Utc));
+            n.SaveChanges(); folder.SaveChanges();
+        });
+        Assert.Equal([Put + ":20270610T084000Z"], Lines(Assert.Single(back.Events)));
+    }
+
+    /// <summary>The same date twice in one folder. The second becomes a task of its own, so its line has no number of a date.</summary>
+    [Fact]
+    public void ADateThatIsThereTwiceIsPutOffInBothItems()
+    {
+        CalendarLoop.Result back = CalendarLoop.Run(Item("VTODO", "RECURRENCE-ID:20270610T080000Z\n" + First + "20270610T082000Z\n"), twice: [0]);
+        Assert.Equal([First + "20270610T082000Z", Put + ":20270610T082000Z"], back.Events.OrderBy(e => e.First("RECURRENCE-ID") is null).SelectMany(Lines));
+    }
+
+    /// <summary>There is no reminder that could come at that time.</summary>
+    [Theory]
+    [InlineData("", Put + ":20270610T082000Z\n", "this item: 20270610T082000Z")]
+    [InlineData("", First + "20270610T082000Z\n", "20270610T080000: 20270610T082000Z")]
+    [InlineData("RECURRENCE-ID:20270610T080000Z\n", Put + ":20270610T082000Z\n", "this item: 20270610T082000Z")]
+    [InlineData("RECURRENCE-ID:20270610T080000Z\n", First + "20270610T082000Z\n", "20270610T080000: 20270610T082000Z")]
+    public void AnItemWithoutAReminderKeepsTheTime(string date, string line, string field)
+    {
+        foreach (string kind in new[] { "VEVENT", "VTODO" })
+        {
+            string source = Item(kind, date + line);
+            source = source[..source.IndexOf("BEGIN:VALARM", StringComparison.Ordinal)] + $"END:{kind}\n";
+            var (reminders, kept) = Same(source);
+            Assert.Equal(kind == "VEVENT" ? (false, false, 0, (DateTime?)null) : (object)(false, (DateTimeOffset?)null, (DateTimeOffset?)null), Assert.Single(reminders));
+            Assert.Equal(field, Assert.Single(kept));
+        }
+    }
+
     /// <summary>With one of its items changed in Outlook the others stand for themselves. A single date does not get the time of the series.</summary>
     [Fact]
     public void ASingleDateOfABrokenSeriesIsNotPutOff()
@@ -198,6 +258,9 @@ public sealed class PutOffTests
     [InlineData("whole series: 2027061\u0660T082000Z", false)]
     [InlineData("whole series: 20271310T082000Z", false)]
     [InlineData("20270610T080000", false)]
+    [InlineData("This item: 20270610T082000Z", false)]
+    [InlineData("this item: 20270610T082000", false)]
+    [InlineData("this item: 20270610T082000Z", false)]       // a series is no single item
     public void AFieldThatSomebodyChangedIsNotRead(string text, bool read)
     {
         foreach (string kind in new[] { "VEVENT", "VTODO" })

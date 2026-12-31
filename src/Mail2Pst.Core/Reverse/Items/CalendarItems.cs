@@ -158,6 +158,8 @@ internal static partial class CalendarItems
             bool alone = entry.Mark is { Parts: > 1, Leads: false } && item.Date is null, beside = item.Date is not null && series.Contains(item.Uid), repeated = false;
             if (item.Uid.Length == 0 || alone || beside) (item.Uid, item.Date) = (Own(entry), null);
             else if (repeated = !taken.Add(item.Uid + "\n" + item.Date)) { (item.Uid, item.Date) = (Own(entry), null); item.Losses.Count("calendar-id-repeated"); }
+            // It is no date in the file any more, so its reminder is not that of one.
+            if (item.Date is null && item.Mark is { Date: not null, Said: var its }) for (int i = 0; i < item.Lines.Count; i++) if (item.Lines[i].Text is var put && put.StartsWith(CalendarExtras.Snooze + "-", StringComparison.Ordinal) && its.Contains(put)) item.Lines[i] = CalendarExtras.Snooze + put[put.IndexOf(':')..];
             // Unedited, but some of the other items are gone or changed.
             if (item is { Same: true, Mark: { Parts: 1, Leads: true } } && Whole(item, [], context.Zones) is { } whole) return whole;
             // One date in the file is not the series, so what was put off with the series is not for it.

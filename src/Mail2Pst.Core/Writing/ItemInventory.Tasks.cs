@@ -33,6 +33,7 @@ internal static partial class ItemInventory
                 foreach (TaskRecord a in left) if (Todo(ItemInventory.See(a, a.UserFields), o, o, false, said) is { } found && (best is null || found.Count < best.Count)) (best, own) = (found, a);
                 if (own is not null) left.Remove(own);
                 missing.AddRange(best ?? new() { "a changed date" });
+                if (own is not null && PutOffIsGone(o, [own])) missing.Add("X-MOZ-SNOOZE-TIME");
                 foreach (string rule in Texts(o.Recurrence)) if (own?.UserFields.Any(f => f.Value.Contains(rule.Trim(), StringComparison.Ordinal)) != true) missing.Add(Read(rule).Name0);
             }
             return missing.Distinct().ToList();
@@ -68,12 +69,15 @@ internal static partial class ItemInventory
                 bool plain = !single && line.Name is "RRULE" or "RDATE" or "EXDATE" && line.Parameters.All(p => p.Key is "TZID" or "VALUE") && !(line.Name == "RDATE" && line.Value.Contains('/'));
                 if (!plain && !items.Any(t => See(t)?.Has(line.Whole) == true)) missing.Add(line.Name0);
             }
-            foreach (var (at, to) in Snoozes(master.Properties, master.AlarmLastAck))
-                if ((at is not null || master.Recurrence.Count > 0 || items.Any(t => t.ReminderTime?.UtcDateTime < to)) && !items.Any(t => t.ReminderSnoozedTo?.UtcDateTime == to || t.UserFields.Any(f => f.Value.Contains($"{to:yyyyMMdd'T'HHmmss'Z'}", StringComparison.Ordinal)))) missing.Add("X-MOZ-SNOOZE-TIME");
+            if (PutOffIsGone(master, items)) missing.Add("X-MOZ-SNOOZE-TIME");
         }
         if ((master.Recurrence.Count > 0 || items.Count > 1) && !master.Properties.Exists(p => p.Key.Equals("X-MOZ-FAKED-MASTER", NoCase))) missing.AddRange(Dates(group, items, whole, said, notCompared));
         return missing.Distinct().ToList();
     }
+
+    /// <summary>A time that a reminder was put off to is in no item. One without a date, from before the reminder of a single item, says nothing.</summary>
+    private static bool PutOffIsGone(RawTodo row, IReadOnlyList<TaskRecord> items) => Snoozes(row.Properties, row.AlarmLastAck).Any(s => (s.At is not null || row.Recurrence.Count > 0 || items.Any(i => i.ReminderTime is not { } at || at.UtcDateTime < s.To))
+        && !items.Any(i => i.ReminderSnoozedTo?.UtcDateTime == s.To || i.UserFields.Any(f => f.Value.Contains($"{s.To:yyyyMMdd'T'HHmmss'Z'}", StringComparison.Ordinal))));
 
     private static List<string> Todo(Item? i, RawTodo t, RawTodo parent, bool repeats, IReadOnlySet<string> said)
     {

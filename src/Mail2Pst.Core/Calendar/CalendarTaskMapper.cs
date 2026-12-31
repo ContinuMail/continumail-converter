@@ -31,10 +31,10 @@ public static class CalendarTaskMapper
         if (master?.RecurrenceId is not null || master is null)
         {
             w.Warn(master is null ? "task-orphan-override" : "task-misgrouped-override", "task override without its master became a task of its own");
-            var alone = group.Overrides.Select(o => MapOne(o, o, w)).ToList();
+            var alone = group.Overrides.Select(o => MapOne(o, o, w, alone: true)).ToList();
             if (master is not null)
             {
-                alone.Insert(0, MapOne(master, master, w));
+                alone.Insert(0, MapOne(master, master, w, alone: true));
                 alone[0].UserFields = alone[0].UserFields.Concat(CalendarExtras.Rules(master.Recurrence)).ToList();
             }
             alone[0].Others = alone.Skip(1).ToList();
@@ -47,7 +47,7 @@ public static class CalendarTaskMapper
     }
 
     /// <summary>One row without its repeat rule: a task, a series or one changed date of it.</summary>
-    /// <param name="alone">It has no other date.</param>
+    /// <param name="alone">No other date of it is there.</param>
     private static TaskRecord MapOne(RawTodo row, RawTodo parent, ForwardWarnings w, bool alone = false)
     {
         string title = row.Title ?? "", item = $"task '{title}'";
@@ -130,7 +130,8 @@ public static class CalendarTaskMapper
         t.Sensitivity = CalendarExtras.Sensitivity(cls, fields);
 
         // The reminder of a task is a moment in Outlook, so it can come at any time.
-        DateTime? answered = PrTime.FromMicros(parent.AlarmLastAck)?.UtcDateTime, snoozed = CalendarExtras.SnoozedTo(parent.Properties, row.RecurrenceId);
+        var own = alone ? CalendarExtras.OwnSnooze(row.Properties, row.RecurrenceId, row.AlarmLastAck) : null;
+        DateTime? answered = PrTime.FromMicros(parent.AlarmLastAck)?.UtcDateTime, snoozed = alone ? own?.To : CalendarExtras.SnoozedTo(parent.Properties, row.RecurrenceId);
         string? alarm = null;
         if (CalendarExtras.Reminder(row.Alarms, Moment(row.TodoEntry, row.TodoEntryTz) ?? Moment(row.TodoDue, row.TodoDueTz), Moment(row.TodoDue, row.TodoDueTz) ?? Moment(row.TodoEntry, row.TodoEntryTz),
                 answered, snoozed, title, fields, w, item, row.TodoEntry is null ? row.TodoDueTz : row.TodoEntryTz, row.TodoDue is null ? row.TodoEntryTz : row.TodoDueTz, parent.Recurrence.Count > 0 ? parent.Alarms : null, oneDate: row.RecurrenceId is not null) is { } reminder)
@@ -140,7 +141,8 @@ public static class CalendarTaskMapper
             t.ReminderSet = reminder.Pending && t.Status != TaskStatusKind.Complete && !IsCancelled(row);     // neither program reminds of a finished task
             if (snoozed > reminder.Fire) t.ReminderSnoozedTo = new DateTimeOffset(snoozed.Value, TimeSpan.Zero);
         }
-        if (alone) fields.AddRange(CalendarExtras.OtherSnoozes(row.Properties, row.AlarmLastAck, null));
+        if (own is not null && t.ReminderSnoozedTo?.UtcDateTime != own.Value.To) own = null;     // no reminder comes at that time
+        if (alone) fields.AddRange(CalendarExtras.OtherSnoozes(row.Properties, row.AlarmLastAck, null, own, t.ReminderTime is not null));
 
         KeptItemValues.Take(t, row, parent == row ? null : parent, status, cls, fields);
         t.UserFields = fields;
@@ -158,7 +160,7 @@ public static class CalendarTaskMapper
         // The state as the source has it. Outlook has fewer states, and joins them with the percentage.
         List<string> Said()
         {
-            var said = CalendarExtras.Said(row.Properties, priority, cls).ToList();
+            List<string> said = [.. CalendarExtras.Said(row.Properties, priority, cls), .. CalendarExtras.OwnLine(own)];
             if ((row.IcalStatus ?? PropValue(row, "STATUS"))?.Trim() is { Length: > 0 } state) said.Add("STATUS:" + state);
             if ((row.TodoComplete?.ToString(CultureInfo.InvariantCulture) ?? PropValue(row, "PERCENT-COMPLETE"))?.Trim() is { Length: > 0 } part) said.Add("PERCENT-COMPLETE:" + part);
             if (PrTime.FromMicros(row.TodoCompleted)?.UtcDateTime is { } end) said.Add("COMPLETED:" + end.ToString("yyyyMMdd'T'HHmmss'Z'", CultureInfo.InvariantCulture));
