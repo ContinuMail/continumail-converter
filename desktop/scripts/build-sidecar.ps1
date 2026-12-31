@@ -16,11 +16,14 @@ foreach ($objDir in @(
 )) {
   if (Test-Path $objDir) { Remove-Item -Recurse -Force $objDir }
 }
+# The check for code that fails in a single file takes longer than the compiler itself. It runs in ci.yml, on each commit,
+# and in tools/build-release.ps1. There a warning stops the build.
 dotnet publish $cliProj -c Release -r win-x64 `
   --self-contained true `
   -p:PublishSingleFile=true `
   -p:IncludeNativeLibrariesForSelfExtract=true `
   -p:PublishTrimmed=false `
+  -p:EnableSingleFileAnalyzer=false `
   -o $publishDir
 if ($LASTEXITCODE -ne 0) { throw "dotnet publish failed" }
 
