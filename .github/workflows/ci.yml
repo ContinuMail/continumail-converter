@@ -147,6 +147,7 @@ jobs:
       # a multi-line JSON object, so parse the WHOLE stdout as one document. shell: pwsh
       # (PowerShell Core) is on every GitHub runner. Code that does not work in a single file stops the build here (IL3000-IL3003).
       # The sidecar script leaves that slow check out.
+      # The argument takes the place of the list of .NET, so its two codes, NU1605 and SYSLIB0011, are named too.
       - name: Scan and round-trip mail with the packaged CLI
         shell: pwsh
         env:
@@ -157,7 +158,7 @@ jobs:
             -p:PublishSingleFile=true `
             -p:IncludeNativeLibrariesForSelfExtract=true `
             -p:PublishTrimmed=false `
-            "-p:WarningsAsErrors=IL3000%3BIL3001%3BIL3002%3BIL3003" `
+            "-p:WarningsAsErrors=IL3000%3BIL3001%3BIL3002%3BIL3003%3BNU1605%3BSYSLIB0011" `
             -o publish-smoke
           if ($LASTEXITCODE -ne 0) { throw "publish exited $LASTEXITCODE" }
           $exe = if ($env:RID -like 'win-*') { ".\publish-smoke\Mail2Pst.Cli.exe" } else { "./publish-smoke/Mail2Pst.Cli" }
