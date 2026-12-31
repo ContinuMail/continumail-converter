@@ -5,6 +5,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Mail2Pst.Core.Models;
+using Mail2Pst.Core.Writing;
 using PSTFileFormat;
 using Xunit;
 
@@ -249,6 +250,34 @@ public sealed class PutOffTests
     public void AFieldThatWasDeletedDoesNotTakeTheReminderWithIt(string kind)
     {
         CalendarLoop.Result back = CalendarLoop.Run(Item(kind, Daily + First + "20270610T082000Z\n" + Put + ":20270610T082000Z\n"), a => a.UserFields = a.UserFields.Except(Fields(a.UserFields)).ToList(), beforeTask: t => t.UserFields = t.UserFields.Except(Fields(t.UserFields)).ToList());
+        Assert.Equal([First + "20270610T082000Z"], Lines(Assert.Single(back.Events)));
+    }
+
+    /// <summary>A PST that version 0.4.1 made: no note in the mark, and the field has only the times that no item had. It comes back as it did.</summary>
+    [Theory]
+    [InlineData("VEVENT")]
+    [InlineData("VTODO")]
+    public void APstOfAnOlderVersionComesBackAsBefore(string kind)
+    {
+        static List<UserField> Old(IEnumerable<UserField> all) => all.Where(f => f.Name != Field || !f.Value.StartsWith("whole", StringComparison.Ordinal) && !f.Value.EndsWith("T082000Z", StringComparison.Ordinal)).ToList();
+        static ItemMark Bare(ItemMark mark) => mark with { Said = [.. mark.Said.Where(l => !l.StartsWith(Put, StringComparison.Ordinal))] };
+        CalendarLoop.Result back = CalendarLoop.Run(Item(kind, Daily + First + "20270610T082000Z\n" + Before + "20270610T083000Z\n" + Put + ":20270610T082000Z\n"),
+            a => { Assert.Contains(Put + ":20270610T082000Z", a.Mark!.Said); (a.UserFields, a.Mark) = (Old(a.UserFields), Bare(a.Mark)); },
+            beforeTask: t => { Assert.Contains(Put + ":20270610T082000Z", t.Mark!.Said); (t.UserFields, t.Mark) = (Old(t.UserFields), Bare(t.Mark)); });
+        Assert.Equal([Before + "20270610T083000Z", First + "20270610T082000Z"], Lines(Assert.Single(back.Events)));
+        Assert.Empty(back.Codes);
+    }
+
+    /// <summary>The field has the line of the date already.</summary>
+    [Fact]
+    public void AFinishedTaskPutOffToItsKeptTimeHasTheLineOnce()
+    {
+        CalendarLoop.Result back = CalendarLoop.Run(Item("VTODO", "STATUS:COMPLETED\nCOMPLETED:20260311T101500Z\nPERCENT-COMPLETE:100\nRRULE:FREQ=DAILY\n" + First + "20270610T082000Z\n"), edit: (file, folder) =>
+        {
+            MessageObject n = folder.GetMessage(0);
+            n.PC.SetDateTimeProperty(file.NameToIDMap.ObtainIDFromName(new PropertyName((PropertyLongID)0x8560, PropertySetGuid.PSETID_Common)), new(2027, 6, 10, 8, 20, 0, DateTimeKind.Utc));
+            n.SaveChanges(); folder.SaveChanges();
+        });
         Assert.Equal([First + "20270610T082000Z"], Lines(Assert.Single(back.Events)));
     }
 
