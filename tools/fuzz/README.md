@@ -78,7 +78,7 @@ A finding can still be a wrong expectation. Look at it before you call it a faul
 
 `server/` has one systemd service and one timer. A batch takes about 50 minutes, and the next starts 10 minutes after it ends. The service has its own user, no network and no sudo. It stops when its folder is above 1.5 GB or less than 5 GB is free.
 
-The server needs the .NET 10 SDK, Cargo and Python 3.12. From your own computer:
+The server needs a .NET 10 SDK, Cargo and Python 3.12. From your own computer:
 
     tools/fuzz/server/deploy.sh SSH-CONFIG HOST              # the current commit
     tools/fuzz/server/deploy.sh SSH-CONFIG HOST --status

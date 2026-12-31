@@ -40,6 +40,8 @@ build() {
         install -d -m 755 "$root" "$root/builds"
         rm -rf "${work:?}" "${new:?}.new"
         cp -r "$source" "$work" && chown -R "$user:$user" "$work"
+        # A warning stops nothing here, so any .NET 10 SDK will do. global.json would refuse the one of Ubuntu.
+        rm -f "$work/global.json"
         cd "$work"
         as dotnet publish src/Mail2Pst.Cli -c Release --self-contained false -o "$work/out/cli" -m:2
         as cargo build --release --locked --manifest-path tools/pst-validate/Cargo.toml
@@ -67,6 +69,7 @@ suites() {
     here=$(readlink -e "$root/current")
     rm -rf "$out" && install -d -o "$user" -g "$user" -m 750 "$out"
     cp -r "$here/source" "$out/source" && chown -R "$user:$user" "$out"
+    rm -f "$out/source/global.json"        # as in build
     cd "$out/source"
     as dotnet build Mail2Pst.sln -c Release -m:2 > "$out/build.log" 2>&1
     for name in Core Integration Property; do

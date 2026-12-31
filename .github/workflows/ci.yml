@@ -51,7 +51,9 @@ jobs:
             tests: Mail2Pst.Integration.Tests
             filter: FullyQualifiedName~.Integration.Tests.Harness.|FullyQualifiedName~.Reverse.Damaged|FullyQualifiedName~.Reverse.Odd|FullyQualifiedName~.Reverse.FollowUp
           - part: whole-2
-            build: Mail2Pst.sln
+            # A C# warning stops this build. What NuGet says about weak packages (NU190x) only warns: it can come without a change here,
+            # and also when the list of them cannot be read.
+            build: Mail2Pst.sln -p:TreatWarningsAsErrors=true -p:WarningsNotAsErrors=NU1900%3BNU1901%3BNU1902%3BNU1903%3BNU1904%3BNU1905
             tests: Mail2Pst.Integration.Tests Mail2Pst.Property.Tests
             filter: FullyQualifiedName!~.Integration.Tests.Harness.&FullyQualifiedName!~.Reverse.Damaged&FullyQualifiedName!~.Reverse.Odd&FullyQualifiedName!~.Reverse.FollowUp
             list: true
@@ -60,10 +62,12 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
 
+      # global.json allows only 10.0.4xx, because a newer SDK can bring new warnings, and those stop the build. Moving to the next
+      # one is a pull request of its own: global.json, all five places here, and the pages that name the version.
       - name: Set up .NET 10 SDK
         uses: actions/setup-dotnet@v6
         with:
-          dotnet-version: '10.0.x'
+          dotnet-version: '10.0.4xx'
 
       # Many tests are about the change of the clock in spring and autumn, and the runners stand on UTC, which has none.
       # .NET and Python on Windows take the clock of the system, elsewhere that of TZ.
@@ -130,7 +134,7 @@ jobs:
       - name: Set up .NET 10 SDK
         uses: actions/setup-dotnet@v6
         with:
-          dotnet-version: '10.0.x'
+          dotnet-version: '10.0.4xx'
 
       - name: Use a clock that has summer time
         if: runner.os == 'Windows'
@@ -275,7 +279,7 @@ jobs:
       - name: Set up .NET 10 SDK
         uses: actions/setup-dotnet@v6
         with:
-          dotnet-version: '10.0.x'
+          dotnet-version: '10.0.4xx'
 
       - name: Set up Node.js
         uses: actions/setup-node@v7
@@ -359,7 +363,7 @@ jobs:
       - name: Set up .NET 10 SDK
         uses: actions/setup-dotnet@v6
         with:
-          dotnet-version: '10.0.x'
+          dotnet-version: '10.0.4xx'
 
       - name: Set up Rust
         uses: dtolnay/rust-toolchain@stable
@@ -413,7 +417,7 @@ jobs:
       - name: Set up .NET 10 SDK
         uses: actions/setup-dotnet@v6
         with:
-          dotnet-version: '10.0.x'
+          dotnet-version: '10.0.4xx'
 
       - name: Set up Python
         uses: actions/setup-python@v6

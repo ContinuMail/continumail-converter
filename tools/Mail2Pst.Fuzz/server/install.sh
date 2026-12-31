@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Runs on the server, as root, from the source of the build. deploy.sh calls it.
 #   install.sh REVISION   build and prove a build, then make it the current one and start the timer
-# Needs from Ubuntu: dotnet-sdk-10.0 python3 clang libclang-rt-18-dev curl cargo
+# Needs from Ubuntu: dotnet-sdk-10.0 (any .NET 10 SDK) python3 clang libclang-rt-18-dev curl cargo
 set -euo pipefail
 for rust in $(ls -d /usr/lib/rust-*/bin 2> /dev/null | sort -V); do PATH=$rust:$PATH; done
 root=/opt/continumail-harness state=/var/lib/continumail-harness user=continumail-harness
@@ -32,6 +32,8 @@ get() { # address, checksum, file
     as curl -fsSL --proto =https -o "$3" "$1"
     echo "$2  $3" | sha256sum -c --quiet - || { echo "$3 is not the known file." >&2; exit 2; }
 }
+# A warning stops nothing here, so any .NET 10 SDK will do. global.json would refuse the one of Ubuntu.
+rm -f "$work/global.json"
 cd "$work"
 get "$driver" "$driver_sum" "$work/tmp/libfuzzer-dotnet.cc"
 as mkdir "$work/tmp/packages"

@@ -31,7 +31,7 @@ Outlook 16 for Windows, Thunderbird 162 and Thunderbird 153 ESR were used to loo
 
 ## Run the tests
 
-You need the .NET 10 SDK, Rust, Node.js and Python 3.12 or later.
+You need the .NET SDK 10.0.4xx, Rust, Node.js and Python 3.12 or later.
 
 ```bash
 # Engine and command line
@@ -88,7 +88,7 @@ When something is wrong, delete the draft and the tag, repair it and start again
 
 ## Classic Outlook metadata check on Windows
 
-With .NET 10 and a configured classic Outlook profile, run the following from the
+With the .NET SDK 10.0.4xx and a configured classic Outlook profile, run the following from the
 repository root. Supply the CLI extracted from the Windows installer.
 
 ```powershell
