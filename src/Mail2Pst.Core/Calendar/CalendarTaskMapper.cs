@@ -216,6 +216,7 @@ public static class CalendarTaskMapper
             if (CalendarExtras.OtherSnoozes(row.Properties, row.AlarmLastAck, t.Others.Prepend(t).Select(o => o.ReminderSnoozedTo?.UtcDateTime)) is { Count: > 0 } put)
             {
                 t.UserFields = t.UserFields.Concat(put).ToList();
+                t.Mark = CalendarExtras.Noted(t.Mark!, t.ReminderSnoozedTo?.UtcDateTime, put);
                 w.Warn("values-in-user-fields", $"{item}: values that Outlook has no field for are in user-defined fields", Reporting.IssueOrigin.Destination);
             }
             return lines.Count > 0 ? With(string.Join("\r\n", lines)) : t;
@@ -371,6 +372,7 @@ public static class CalendarTaskMapper
             if (!plan.Unread && !cutShort && !endAdded) w.Warn("values-in-user-fields", $"{item}: values that Outlook has no field for are in user-defined fields", Reporting.IssueOrigin.Destination);
         }
         Divide(main, all);
+        main.Mark = CalendarExtras.Noted(main.Mark!, main.ReminderSnoozedTo?.UtcDateTime, rest);
         // Every date on a day before this one is in a pattern. It depends on the day of the import, so the check of an export needs it.
         if (reach is { } open) main.Mark = main.Mark! with { Reach = ItemMark.DayOf(open) };
         return main;

@@ -162,6 +162,7 @@ public static partial class CalendarEventMapper
                 [("STATUS", row.IcalStatus), ("PRIORITY", row.Priority?.ToString(CultureInfo.InvariantCulture)), ("CLASS", row.Privacy)],
                 row.Properties, row.Parameters, [.. row.Attendees, .. row.Attachments, .. row.Relations], row.Alarms), rules, begins, ItemMark.TimeOf(row.EventEnd, row.EventEndTz ?? row.EventStartTz, master.IsAllDay)) };
             else if (parts) main.Mark = main.Mark! with { Start = begins, Rules = rules };
+            main.Mark = CalendarExtras.Noted(main.Mark!, main.ReminderSignalUtc, rest);
         }
         return main;
 

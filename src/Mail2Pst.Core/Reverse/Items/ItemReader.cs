@@ -356,8 +356,13 @@ internal abstract partial class ItemReader(ItemContext context)
         to.Lines.Add(to.Mark?.Said.FirstOrDefault(l => l.StartsWith(CalendarExtras.Snooze + "-", StringComparison.Ordinal) && l.EndsWith(line[CalendarExtras.Snooze.Length..], StringComparison.Ordinal) && IsLine(l)) ?? line);
     }
 
-    /// <summary>A field says which date was put off to this time, or that the series was.</summary>
-    protected static bool IsKept(ExportedItem to, DateTime until) => to.Lines.Select(l => l.Text).Concat(to.OfSeries).Any(l => l.StartsWith(CalendarExtras.Snooze, StringComparison.Ordinal) && l.EndsWith(":" + CalendarText.Utc(until), StringComparison.Ordinal));
+    /// <summary>The line of a date of a series. When the import noted that the fields say it, under the right name, and one still does, there is none. In doubt there is one more, and never one less.</summary>
+    protected static void PutOffTo(ExportedItem to, long date, DateTime until)
+    {
+        string time = ":" + CalendarText.Utc(until), line = $"{CalendarExtras.Snooze}-{date}{time}";
+        bool said = to.Mark?.Said.Contains(CalendarExtras.Snooze + time) == true && to.Lines.Select(l => l.Text).Concat(to.OfSeries).Any(l => l.StartsWith(CalendarExtras.Snooze, StringComparison.Ordinal) && l.EndsWith(time, StringComparison.Ordinal));
+        if (!said && !to.Lines.Exists(l => l.Text == line)) to.Lines.Add(line);
+    }
 
     protected static string[] AlarmOf(string lines) => ["BEGIN:VALARM", .. IcalParseSupport.UnfoldIcalLines(lines).Split('\n').Select(l => l.TrimEnd('\r')).Where(l => l.Length > 0), "END:VALARM"];
     protected static ParsedAlarm? Parsed(string lines) => ICalTextParser.ParseAlarm(string.Join("\r\n", AlarmOf(lines))).Value;

@@ -319,7 +319,7 @@ internal sealed partial class AppointmentItemReader
             // The first of several items that the import made of a series is one date of it.
             bool ofDate = !apart && to.Mark is { Date: null, Rules.Count: > 0 };
             if (next > fire && !ofDate) PutOffTo(to, next);
-            else if (next > fire && !IsKept(to, next)) to.Lines.Add($"{CalendarExtras.Snooze}-{to.Clock.Micros(to.Start!.Value)}:{CalendarText.Utc(next)}");
+            else if (next > fire) PutOffTo(to, to.Clock.Micros(to.Start!.Value), next);
             if (next >= fire) v.Tell("C8560");       // an earlier one is no setting of Outlook
             if (answered is { } last) to.Lines.Add("X-MOZ-LASTACK:" + CalendarText.Utc(last));
             return;
@@ -331,7 +331,7 @@ internal sealed partial class AppointmentItemReader
         DateTime over = next.AddSeconds(-1);
         if (!all.Exists(a => a.Fire == next) && all.Where(a => a.Fire < next).DefaultIfEmpty().MaxBy(a => a.Fire) is { Fire.Ticks: > 0 } late)
         {
-            if (!IsKept(to, next)) to.Lines.Add($"{CalendarExtras.Snooze}-{to.Clock.Micros(late.Was)}:{CalendarText.Utc(next)}");
+            PutOffTo(to, to.Clock.Micros(late.Was), next);
             over = late.Fire.AddSeconds(-1);
         }
         // The answer of Thunderbird itself, unless more reminders are over by now.

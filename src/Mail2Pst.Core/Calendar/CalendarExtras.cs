@@ -275,6 +275,10 @@ internal static class CalendarExtras
     /// <summary>For the mark: the time of the reminder had the number of its date.</summary>
     internal static string[] OwnLine((long? Occurrence, DateTime To)? own) => own is { Occurrence: { } date } s ? [$"{Snooze}-{date}:{s.To:yyyyMMdd'T'HHmmss'Z'}"] : [];
 
+    /// <summary>For the mark of the item with the fields of a series: its reminder comes at a time that they have, under the right name. Without this note the way back takes it for a date that was put off in Outlook.</summary>
+    internal static Writing.ItemMark Noted(Writing.ItemMark mark, DateTime? reminder, IEnumerable<UserField> fields) =>
+        reminder is { } to && $"{to:yyyyMMdd'T'HHmmss'Z'}" is var time && fields.Any(f => f.Name == PutOff && f.Value.EndsWith(": " + time, StringComparison.Ordinal)) ? mark with { Said = [.. mark.Said, $"{Snooze}:{time}"] } : mark;
+
     /// <summary>The field for a time that a reminder was put off to, and what stands before the time when it has no date.</summary>
     internal const string PutOff = "Reminder put off", WholeSeries = "whole series", ThisItem = "this item";
 

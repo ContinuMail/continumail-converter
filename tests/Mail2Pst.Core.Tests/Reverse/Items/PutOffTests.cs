@@ -220,6 +220,57 @@ public sealed class PutOffTests
         }
     }
 
+    /// <summary>One date is left of the series, and somebody changed it in Outlook. It stands for itself in the file.</summary>
+    [Theory]
+    [InlineData("VEVENT")]
+    [InlineData("VTODO")]
+    public void TheOnlyDateLeftOfASeriesIsNotPutOffWhenItWasChanged(string kind)
+    {
+        foreach (bool changed in new[] { false, true })
+        {
+            CalendarLoop.Result back = CalendarLoop.Run(Item(kind, "RRULE:FREQ=DAILY;COUNT=2\nEXDATE:20270611T080000Z\n" + Put + ":20270610T082000Z\n"), edit: (_, folder) =>
+            {
+                Assert.Equal(1, folder.MessageCount);
+                if (!changed) return;
+                MessageObject n = folder.GetMessage(0);
+                n.PC.SetStringProperty(PropertyID.PidTagSubject, "Changed"); n.SaveChanges(); folder.SaveChanges();
+            });
+            Ics item = Assert.Single(back.Events);
+            Assert.Equal(changed, item.First("RRULE") is null);
+            Assert.Equal(changed ? [] : [Put + ":20270610T082000Z"], Lines(item));
+            Assert.Equal(changed, back.Codes.Contains("calendar-value-kept"));
+        }
+    }
+
+    /// <summary>Without the field the reminder itself still says that a date was put off.</summary>
+    [Theory]
+    [InlineData("VEVENT")]
+    [InlineData("VTODO")]
+    public void AFieldThatWasDeletedDoesNotTakeTheReminderWithIt(string kind)
+    {
+        CalendarLoop.Result back = CalendarLoop.Run(Item(kind, Daily + First + "20270610T082000Z\n" + Put + ":20270610T082000Z\n"), a => a.UserFields = a.UserFields.Except(Fields(a.UserFields)).ToList(), beforeTask: t => t.UserFields = t.UserFields.Except(Fields(t.UserFields)).ToList());
+        Assert.Equal([First + "20270610T082000Z"], Lines(Assert.Single(back.Events)));
+    }
+
+    /// <summary>In Outlook the date is put off to the very time that a field has for the series, or for another date.</summary>
+    [Theory]
+    [InlineData("VEVENT", Put + ":")]
+    [InlineData("VEVENT", Before)]
+    [InlineData("VTODO", Put + ":")]
+    [InlineData("VTODO", Before)]
+    [InlineData("VEVENT", Before, Put + ":")]
+    [InlineData("VTODO", Before, Put + ":")]
+    public void ADatePutOffInOutlookToAKeptTimeHasItsOwnLine(string kind, params string[] lines)
+    {
+        CalendarLoop.Result back = CalendarLoop.Run(Item(kind, Daily + string.Concat(lines.Select(l => l + "20270610T082000Z\n"))), edit: (file, folder) =>
+        {
+            MessageObject n = folder.GetMessage(0);
+            n.PC.SetDateTimeProperty(file.NameToIDMap.ObtainIDFromName(new PropertyName((PropertyLongID)0x8560, PropertySetGuid.PSETID_Common)), new(2027, 6, 10, 8, 20, 0, DateTimeKind.Utc));
+            n.SaveChanges(); folder.SaveChanges();
+        });
+        Assert.Equal(lines.Append(First).Select(l => l + "20270610T082000Z").Order(), Lines(Assert.Single(back.Events)).Order());
+    }
+
     /// <summary>Every date was changed, so no item shows the series.</summary>
     [Fact]
     public void ASeriesThatNoItemShowsHasTheTimeOnce()
@@ -241,6 +292,14 @@ public sealed class PutOffTests
         Same(Item("VTODO", done + rule + Before + "20270610T083000Z\n"));
         Same(Item("VTODO", done + rule + Put + ":20270610T082000Z\n"));
         Same(Item("VTODO", done + rule + Before + "20270610T082000Z\n" + Put + ":20270610T082000Z\n"));
+    }
+
+    /// <summary>A task with a rule and no date to count from is one item too.</summary>
+    [Fact]
+    public void ARepeatedTaskWithoutADateKeepsWhatWasPutOff()
+    {
+        string source = Item("VTODO", Daily + Put + ":20270610T082000Z\n").Replace("DTSTART:20270610T080000Z\n", "").Replace("DUE:20270610T090000Z\n", "").Replace("TRIGGER:-PT15M", "TRIGGER;VALUE=DATE-TIME:20270610T074500Z");
+        Assert.Equal("whole series: 20270610T082000Z", Assert.Single(Same(source).Fields));
     }
 
     /// <summary>Only the form that the import writes. Anything else that stands there in Outlook stays in the line of the export, and is reported.</summary>

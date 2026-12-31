@@ -223,6 +223,25 @@ public class CalendarExtrasTests
         Assert.Empty(MissingOfEvent(put, null));
     }
 
+    /// <summary>The check speaks up when the field is not there, also for a time before the reminder.</summary>
+    [Theory]
+    [InlineData(-30)]
+    [InlineData(20)]
+    public void A_series_without_the_field_for_the_time_of_the_whole_has_a_warning(int minutes)
+    {
+        RawProperty put = Prop("X-MOZ-SNOOZE-TIME", $"{Start.AddMinutes(minutes):yyyyMMdd'T'HHmmss'Z'}"); var daily = new RawSideText("RRULE:FREQ=DAILY;COUNT=5");
+        var e = new RawEvent { Id = "e", Title = "E", EventStart = Micros(Start), EventStartTz = "UTC", EventEnd = Micros(Start.AddHours(1)), EventEndTz = "UTC" };
+        var t = new RawTodo { Id = "t", Title = "T", TodoEntry = Micros(Start), TodoEntryTz = "UTC", TodoDue = Micros(Start.AddHours(1)), TodoDueTz = "UTC" };
+        e.Alarms.Add(Alarm(":-PT15M")); e.Properties.Add(put); e.Recurrence.Add(daily); t.Alarms.Add(Alarm(":-PT15M")); t.Properties.Add(put); t.Recurrence.Add(daily);
+        var events = new RawEventGroup { Master = e }; var tasks = new RawTodoGroup { Master = t };
+        AppointmentRecord item = CalendarEventMapper.Map(events, out var said)!;
+        item.UserFields = item.UserFields.Where(f => f.Name != "Reminder put off").ToList();
+        Assert.Equal(["X-MOZ-SNOOZE-TIME"], ItemInventory.Missing(events, [item], said.Classified().Select(w => w.Code).ToHashSet()));
+        TaskRecord task = CalendarTaskMapper.Map(tasks, out said)!;
+        task.UserFields = task.UserFields.Where(f => f.Name != "Reminder put off").ToList();
+        Assert.Equal(["X-MOZ-SNOOZE-TIME"], ItemInventory.Missing(tasks, [task], said.Classified().Select(w => w.Code).ToHashSet()));
+    }
+
     /// <summary>A changed date without its series. Nothing is said of a time that the item has, and all of one that nobody can read.</summary>
     [Theory]
     [InlineData("", false)]

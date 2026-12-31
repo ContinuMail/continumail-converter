@@ -358,8 +358,7 @@ internal sealed partial class TaskItemReader(ItemContext context) : ItemReader(c
         DateTime? answered = to.Mark?.Answered;
         bool ofDate = repeats || parts && to.Mark!.Date is null;
         if (signal > at && (on || asImported) && !ofDate) PutOffTo(to, signal.Value);
-        else if (signal > at && (on || asImported) && !IsKept(to, signal.Value))
-            to.Lines.Add($"{CalendarExtras.Snooze}-{(to.Start is { } s ? to.Clock.Micros(s) : to.EndClock.Micros(to.End!.Value))}:{CalendarText.Utc(signal.Value)}");
+        else if (signal > at && (on || asImported)) PutOffTo(to, to.Start is { } s ? to.Clock.Micros(s) : to.EndClock.Micros(to.End!.Value), signal.Value);
         // An answer that is later than a reminder says that it is over, and this one is not.
         if (answered is { } last && (asImported || !on || last < (signal ?? at))) to.Lines.Add("X-MOZ-LASTACK:" + CalendarText.Utc(last));
 
