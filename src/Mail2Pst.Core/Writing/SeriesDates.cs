@@ -241,7 +241,8 @@ internal sealed class SeriesDates
                 if (days && !day) { me._idle.Add(line); continue; }     // a time takes no whole day out
                 if (day && line.Name == "EXDATE") taken.Add((line, time, true));
                 if (day) { if (line.Name == "RDATE") more.Add(time); else if (days) gone.Add(time); else goneDays.Add(time); continue; }
-                Zone? own = utc ? TimeZoneInfo.Utc : string.IsNullOrEmpty(line.Zone) || line.Zone == zone.Here.Id || line.Zone == zone.Real?.Id ? zone : zoneOf(line.Zone) is { } other ? other : null;
+                // The zone is made here by name: left to the conversion, an unknown one would become a zone without rules.
+                Zone? own = utc ? TimeZoneInfo.Utc : string.IsNullOrEmpty(line.Zone) || line.Zone == zone.Here.Id || line.Zone == zone.Real?.Id ? zone : zoneOf(line.Zone) is { } other ? new Zone(other) : null;
                 if (own is null) return null;
                 DateTime seen = own == zone ? me.Seen(time) : zone.Clock(own.Utc(time));
                 (line.Name == "RDATE" ? (ICollection<DateTime>)more : gone).Add(seen);
