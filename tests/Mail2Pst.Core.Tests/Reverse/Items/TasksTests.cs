@@ -322,7 +322,7 @@ public class TasksTests
         Assert.Contains("X-CONTINUMAIL-VALUE", back.Text);
         // Outlook means "none" with the last year.
         back = Outlook((f, n) => { foreach (int id in new[] { 0x8104, 0x8105 }) n.PC.SetDateTimeProperty(Id(f, id), Utc(4501, 1, 1)); });
-        Assert.DoesNotContain("4501", back.Text);
+        Assert.DoesNotMatch(@"(?<!\d{8}T\d{1,2})4501", back.Text);      // but the time of the run can be 23:45:01
         Assert.Equal("", Line(One(back), "DUE"));
     }
 
