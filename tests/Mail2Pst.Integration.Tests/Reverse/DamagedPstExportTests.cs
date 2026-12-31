@@ -174,10 +174,11 @@ public class DamagedPstExportTests
         });
 
         Assert.Equal(2, r.Messages.Count);
-        Assert.Equal("good body", r.Get("Good").TextBody.Trim());
-        MimeMessage damaged = embedded
+        Assert.Equal("good body", r.Get("Good").TextBody?.Trim());
+        MimeMessage? damaged = embedded
             ? Assert.IsType<MessagePart>(Assert.Single(r.Get("Outer").Attachments)).Message : r.Get("Damaged");
-        Assert.Equal("kept body", damaged.TextBody.Trim());
+        Assert.NotNull(damaged);
+        Assert.Equal("kept body", damaged.TextBody?.Trim());
         Assert.Equal("kept.pdf", Assert.Single(damaged.Attachments.Cast<MimePart>()).FileName);
         Assert.Contains("lost.pdf", Assert.Single(r.Report.Warnings));
         Assert.Equal("attachment-data-omitted-checksum", Assert.Single(r.Report.Issues).Code);
@@ -204,7 +205,7 @@ public class DamagedPstExportTests
         // The user may keep it.
         Assert.Equal(RunOutcome.SourceIncomplete, r.Report.Outcome);
         // Keep the text that an email can hold.
-        Assert.Equal("notes", Assert.IsType<MessagePart>(Assert.Single(r.Get("Outer").Attachments)).Message.TextBody.Trim());
+        Assert.Equal("notes", Assert.IsType<MessagePart>(Assert.Single(r.Get("Outer").Attachments)).Message?.TextBody?.Trim());
     }
 
     private static string FileOf(Result r, string name)
@@ -212,6 +213,7 @@ public class DamagedPstExportTests
         MimePart file = Assert.IsAssignableFrom<MimePart>(Assert.Single(r.Get("Outer").Attachments));
         Assert.Equal(name, file.FileName);
         using var bytes = new MemoryStream();
+        Assert.NotNull(file.Content);
         file.Content.DecodeTo(bytes);
         return System.Text.Encoding.UTF8.GetString(bytes.ToArray()).Replace("\r\n ", "");
     }
@@ -289,7 +291,7 @@ public class DamagedPstExportTests
                 s.Add(outer);
             }
         });
-        Assert.Equal(2, r.Messages.Select(m => { using var b = new MemoryStream(); ((MimePart)m.Attachments.Single()).Content.DecodeTo(b); return System.Text.Encoding.UTF8.GetString(b.ToArray()).Split("\r\n").Single(l => l.StartsWith("UID:")); }).Distinct().Count());
+        Assert.Equal(2, r.Messages.Select(m => { using var b = new MemoryStream(); var file = (MimePart)m.Attachments.Single(); Assert.NotNull(file.Content); file.Content.DecodeTo(b); return System.Text.Encoding.UTF8.GetString(b.ToArray()).Split("\r\n").Single(l => l.StartsWith("UID:")); }).Distinct().Count());
     }
 
     [Fact]
@@ -302,7 +304,7 @@ public class DamagedPstExportTests
                 pc => pc.SetInt32Property(PropertyID.PidTagAttachmentFlags, (int)AttachmentFlags.afException));
             s.Add(outer);
         });
-        Assert.Equal("important", Assert.IsType<MessagePart>(Assert.Single(r.Get("Outer").Attachments)).Message.TextBody.Trim());
+        Assert.Equal("important", Assert.IsType<MessagePart>(Assert.Single(r.Get("Outer").Attachments)).Message?.TextBody?.Trim());
     }
 
     [Theory]
@@ -319,8 +321,8 @@ public class DamagedPstExportTests
                 else WrongType(pc, id); });
             s.Add(outer);
         });
-        Assert.Equal("outer body", r.Get("Outer").TextBody.Trim());
-        Assert.Equal("important", Assert.IsType<MessagePart>(Assert.Single(r.Get("Outer").Attachments)).Message.TextBody.Trim());
+        Assert.Equal("outer body", r.Get("Outer").TextBody?.Trim());
+        Assert.Equal("important", Assert.IsType<MessagePart>(Assert.Single(r.Get("Outer").Attachments)).Message?.TextBody?.Trim());
     }
 
     [Theory]
@@ -338,8 +340,9 @@ public class DamagedPstExportTests
             s.Embed(outer, inner, "Inner");
             s.Add(outer);
         });
-        MimeMessage mail = Assert.IsType<MessagePart>(Assert.Single(r.Get("Outer").Attachments)).Message;
-        Assert.Equal("inner body", mail.TextBody.Trim());
+        MimeMessage? mail = Assert.IsType<MessagePart>(Assert.Single(r.Get("Outer").Attachments)).Message;
+        Assert.NotNull(mail);
+        Assert.Equal("inner body", mail.TextBody?.Trim());
         Assert.Equal("a.pdf", Assert.Single(mail.Attachments.Cast<MimePart>()).FileName);
         Assert.NotEmpty(r.Report.Warnings);
     }
@@ -417,7 +420,7 @@ public class DamagedPstExportTests
     {
         Result r = Rtf(UncompressedRtf(@"{\rtf1\ansi\pard {\b Bold} text}"), "Bold text");
         MimeMessage mail = r.Get("RTF");
-        Assert.Equal("Bold text", mail.TextBody.TrimEnd());
+        Assert.Equal("Bold text", mail.TextBody?.TrimEnd());
         Assert.Contains("<span style=\"font-weight:bold\">Bold</span> text", mail.HtmlBody);
         Assert.Equal(["text/plain", "text/html"], mail.BodyParts.Select(p => p.ContentType.MimeType));
         Assert.Empty(r.Report.Issues);
@@ -428,7 +431,7 @@ public class DamagedPstExportTests
     {
         Result r = Rtf(UncompressedRtf(@"{\rtf1\ansi\fromhtml1 {\*\htmltag <a href=""https://example.com/pay"">}here{\*\htmltag </a>}}"), "here");
         Assert.Contains("<a href=\"https://example.com/pay\">here</a>", r.Get("RTF").HtmlBody);
-        Assert.Equal("here", r.Get("RTF").TextBody.TrimEnd());
+        Assert.Equal("here", r.Get("RTF").TextBody?.TrimEnd());
         Assert.Empty(r.Report.Issues);
     }
 
@@ -444,7 +447,7 @@ public class DamagedPstExportTests
             if (native is { } n) pc.SetInt32Property((PropertyID)0x1016, n);
             if (inSync is { } known) pc.SetBooleanProperty((PropertyID)0x0E1F, known);
         });
-        Assert.Equal(plain, r.Get("RTF").TextBody.TrimEnd());
+        Assert.Equal(plain, r.Get("RTF").TextBody?.TrimEnd());
         Assert.Null(r.Get("RTF").HtmlBody);
         Assert.Empty(r.Report.Issues);
     }
@@ -477,7 +480,7 @@ public class DamagedPstExportTests
     public void UnreadableRtfBesidePlainText_IsReported()
     {
         Result r = Rtf([1, 2, 3], "text");
-        Assert.Equal("text", r.Get("RTF").TextBody.TrimEnd());
+        Assert.Equal("text", r.Get("RTF").TextBody?.TrimEnd());
         Assert.Equal(["rtf-body-omitted"], Codes(r));
     }
 
@@ -496,8 +499,9 @@ public class DamagedPstExportTests
         MimePart picture = Assert.Single(mail.BodyParts.OfType<MimePart>(), p => p.ContentType.IsMimeType("image", "png"));
         Assert.Contains($"src=\"cid:{picture.ContentId}\"", mail.HtmlBody);
         Assert.Null(picture.FileName);
-        Assert.Equal("real.pdf", Assert.Single(mail.Attachments).ContentDisposition.FileName);
+        Assert.Equal("real.pdf", Assert.Single(mail.Attachments).ContentDisposition?.FileName);
         using var data = new MemoryStream();
+        Assert.NotNull(picture.Content);
         picture.Content.DecodeTo(data);
         Assert.Equal(png, data.ToArray());
         Assert.Empty(r.Report.Issues);
@@ -546,6 +550,7 @@ public class DamagedPstExportTests
         });
         var part = Assert.IsType<TextPart>(r.Get("HTML").Body);
         using var data = new MemoryStream();
+        Assert.NotNull(part.Content);
         part.Content.DecodeTo(data);
         Assert.Equal((Convert.ToHexString(html), "utf-8"), (Convert.ToHexString(data.ToArray()), part.ContentType.Charset));
         // Outlook and Thunderbird show the same letters as damaged. The PST has nothing better.
@@ -619,8 +624,8 @@ public class DamagedPstExportTests
             s.Add(note);
         });
         MimeMessage mail = r.Get("Привет");
-        Assert.Equal("Мир", mail.TextBody.TrimEnd());
-        Assert.Equal("Файл.pdf", Assert.Single(mail.Attachments).ContentDisposition.FileName);
+        Assert.Equal("Мир", mail.TextBody?.TrimEnd());
+        Assert.Equal("Файл.pdf", Assert.Single(mail.Attachments).ContentDisposition?.FileName);
         Assert.Empty(r.Report.Issues);
     }
 
@@ -671,7 +676,7 @@ public class DamagedPstExportTests
         });
         Assert.Equal(RunOutcome.Incomplete, r.Report.Outcome);
         Assert.Equal(new[] { ("special-item-partial", 1), ("special-item-partial", 2) }, r.Report.Issues.Select(i => (i.Code, int.Parse(i.ItemReference!.Split('/', ':', '#')[^1]))));
-        Assert.Equal(body ?? "", r.Get("Special").TextBody.TrimEnd());
+        Assert.Equal(body ?? "", r.Get("Special").TextBody?.TrimEnd());
         Assert.DoesNotContain(r.Report.Warnings, w => w.Contains("Special") || w.Contains("Inner"));
     }
 
@@ -824,8 +829,8 @@ public class DamagedPstExportTests
     private static void AssertOnlyTheAttachmentIsLost(Result r)
     {
         Assert.Empty(r.Report.Skipped);
-        Assert.Equal("good body", r.Get("Good").TextBody.Trim());
-        Assert.Equal("kept body", r.Get("Bad").TextBody.Trim());
+        Assert.Equal("good body", r.Get("Good").TextBody?.Trim());
+        Assert.Equal("kept body", r.Get("Bad").TextBody?.Trim());
         Assert.Equal("kept.pdf", Assert.Single(r.Get("Bad").Attachments.Cast<MimePart>()).FileName);
         Assert.Single(r.Report.Warnings);
     }
@@ -932,7 +937,7 @@ public class DamagedPstExportTests
             bad.PC.SetBytesProperty(PropertyID.PidTagHtml, new byte[20000]);
             s.Add(bad);
         }, pst => SetTotalLength(pst, n => PropertyBlockOf(n, PropertyID.PidTagHtml), 0x7FFFFFFF));
-        Assert.Equal("kept body", r.Get("Bad").TextBody.Trim());
+        Assert.Equal("kept body", r.Get("Bad").TextBody?.Trim());
         Assert.Contains("HTML", Assert.Single(r.Report.Warnings));
     }
 
@@ -993,7 +998,7 @@ public class DamagedPstExportTests
             else bad.PC.SetInt32Property(id, 5);
             bad.SaveChanges();
         });
-        Assert.Equal("kept body", r.Get("Bad").TextBody.Trim());
+        Assert.Equal("kept body", r.Get("Bad").TextBody?.Trim());
         Assert.NotEmpty(r.Report.Warnings);
         Assert.Empty(r.Report.Skipped);
     }
@@ -1063,11 +1068,12 @@ public class DamagedPstExportTests
             s.Add(top);
         });
         Assert.Empty(r.Report.Warnings);
-        var copies = r.Get("top").Attachments.Cast<MessagePart>().Select(p => (MimePart)Assert.Single(p.Message.Attachments)).ToList();
+        var copies = r.Get("top").Attachments.Cast<MessagePart>().Select(p => { Assert.NotNull(p.Message); return (MimePart)Assert.Single(p.Message.Attachments); }).ToList();
         Assert.Equal(4, copies.Count);
         foreach (MimePart copy in copies)
         {
             using var ms = new MemoryStream();
+            Assert.NotNull(copy.Content);
             copy.Content.DecodeTo(ms);
             Assert.Equal(data, ms.ToArray());
         }
@@ -1121,6 +1127,7 @@ public class DamagedPstExportTests
                 // Another program's byte-range lock makes Windows fail the read, like a failing drive.
                 long offset = Read(pst, "Bad", (f, n) => (long)Entry(f, PropertyBlockOf(n, PropertyID.PidTagHtml)).BREF.ib);
                 held = new FileStream(pst, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+                if (!OperatingSystem.IsWindows()) throw new PlatformNotSupportedException();   // the test ended above
                 held.Lock(offset, 8);
             }));
         }
@@ -1184,7 +1191,7 @@ public class DamagedPstExportTests
         }));
         Assert.Same(run, await Task.WhenAny(run, Task.Delay(TimeSpan.FromSeconds(20))));
         Result r = await run;
-        Assert.Equal("kept body", r.Get("Bad").TextBody.Trim());
+        Assert.Equal("kept body", r.Get("Bad").TextBody?.Trim());
         Assert.Single(r.Get("Bad").To);
         Assert.Empty(r.Get("Bad").Attachments);
         Assert.Contains("attachments", Assert.Single(r.Report.Warnings));
@@ -1288,7 +1295,7 @@ public class DamagedPstExportTests
             for (int i = 0; i < 100; i++) s.Embed(top, mid, "m");
             s.Add(top);
         });
-        static int Count(MimeMessage m) => m.Attachments.OfType<MessagePart>().Sum(p => 1 + Count(p.Message));
+        static int Count(MimeMessage? m) { Assert.NotNull(m); return m.Attachments.OfType<MessagePart>().Sum(p => 1 + Count(p.Message)); }
         Assert.Equal(10_000, Count(r.Get("top")));
         Assert.Contains("limit", Assert.Single(r.Report.Warnings));
     }

@@ -461,7 +461,7 @@ public class PstMailReaderTests
             var item = Assert.Single(PstMailReader.EnumerateMessages(pst, warnings.Add));
             var mime = new MimeReconstructor(warnings.Add).Reconstruct(item.Message);
             Assert.Equal("author@example.org", Assert.Single(mime.From.Mailboxes).Address);
-            Assert.Equal(new[] { ("Zoë", "zoe@example.org"), ("Directory", "") }, mime.To.Mailboxes.Select(m => (m.Name, m.Address)));
+            Assert.Equal(new (string?, string)[] { ("Zoë", "zoe@example.org"), ("Directory", "") }, mime.To.Mailboxes.Select(m => (m.Name, m.Address)));
             Assert.Equal("rene@example.org", Assert.Single(mime.Cc.Mailboxes).Address);
             Assert.Equal("Ren\u00e9", Assert.Single(mime.Cc.Mailboxes).Name);
             Assert.Equal("private@example.org", Assert.Single(mime.Bcc.Mailboxes).Address);
@@ -554,6 +554,7 @@ public class PstMailReaderTests
                 Assert.Equal("Signed", parsed.Subject);
                 Assert.Equal("signed@example.com", parsed.MessageId);
                 Assert.Equal("signer@example.com", Assert.Single(parsed.From.Mailboxes).Address);
+                Assert.NotNull(parsed.Body);
                 Assert.True(parsed.Body.ContentType.IsMimeType("multipart", "signed"));
                 var types = new List<string>();
                 using (var it = new MimeKit.MimeIterator(parsed))
@@ -618,13 +619,14 @@ public class PstMailReaderTests
             using var stream = File.OpenRead(Assert.Single(report.MboxFiles));
             using var outer = new MimeKit.MimeParser(stream, MimeKit.MimeFormat.Mbox).ParseMessage();
             Assert.Equal("Outer", outer.Subject);
-            Assert.Equal("See attached", outer.TextBody.Trim());
+            Assert.Equal("See attached", outer.TextBody?.Trim());
             var attached = Assert.IsType<MimeKit.MessagePart>(Assert.Single(outer.Attachments));
-            Assert.Equal("Inner subject.eml", attached.ContentDisposition.FileName);
+            Assert.Equal("Inner subject.eml", attached.ContentDisposition?.FileName);
+            Assert.NotNull(attached.Message);
             Assert.Equal("Inner subject", attached.Message.Subject);
             Assert.Equal("inner@example.com", attached.Message.MessageId);
             Assert.Equal("inner@example.com", Assert.Single(attached.Message.From.Mailboxes).Address);
-            Assert.Equal("Inner body", attached.Message.TextBody.Trim());
+            Assert.Equal("Inner body", attached.Message.TextBody?.Trim());
         }
         finally { dir.Delete(true); }
     }

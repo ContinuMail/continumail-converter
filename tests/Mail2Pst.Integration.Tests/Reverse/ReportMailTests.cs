@@ -35,7 +35,7 @@ public class ReportMailTests
     public void Bounce_IsAMailWithEveryPartInReach() => RoundTrip(Bounce(Returned), note =>
     {
         Assert.Equal("IPM.Note", Value(note, 0x001A));
-        Assert.Equal(["details.txt", null], Files(note));
+        Assert.Equal(new[] { "details.txt", null }, Files(note));
         Assert.Equal("Returned subject", note.GetAttachmentObject(1).PC.GetStringProperty(PropertyID.PidTagDisplayName));
         Assert.Equal("Returned text", note.GetAttachmentObject(1).OpenMessage().Body.Trim());
     }, "report-type=delivery-status", Status, "Content-Type: message/rfc822\n\nFrom: Anna Example <anna@example.com>\nSubject: Returned subject\nMessage-ID: <returned@example.com>\n", "\n\nReturned text\n");
@@ -201,13 +201,14 @@ public class ReportMailTests
         var people = new[] { Gone with { Server = "mx.example.org" }, new Failed("Bo", "bo2@example.org", 511, 5, 12, null, At: Sent.AddMinutes(3)) };
         var (_, _, report) = Native("REPORT.IPM.Note.NDR", people, change: n => n.PC.SetStringProperty((PropertyID)0x0049, "Hello"), tamper: mail =>
         {
-            var report = (MimeKit.Multipart)mail.Body;
+            var report = Assert.IsAssignableFrom<MimeKit.Multipart>(mail.Body);
             var details = report.OfType<MimeKit.MimePart>().Single(p => p.ContentType.IsMimeType("message", "delivery-status"));
             if (from == "to") { mail.To.Clear(); mail.To.Add(new MimeKit.MailboxAddress("Gone Example", "gone@example.org")); }
             else if (from == "part") report.Remove(details);
             else if (from is not null)
             {
                 using var bytes = new MemoryStream();
+                Assert.NotNull(details.Content);
                 details.Content.DecodeTo(bytes);
                 string text = System.Text.Encoding.ASCII.GetString(bytes.ToArray());
                 Assert.Contains(from, text);
@@ -226,7 +227,8 @@ public class ReportMailTests
 
         Assert.Empty(report.Warnings.Select(w => w.ToString()));
         Assert.Equal("\"Anna Example\" <anna@example.com>", mail.To.ToString());
-        Assert.Equal("Not delivered.", mail.TextBody.TrimEnd());
+        Assert.Equal("Not delivered.", mail.TextBody?.TrimEnd());
+        Assert.NotNull(mail.Body);
         Assert.Equal("delivery-status", mail.Body.ContentType.Parameters["report-type"]);
         var blocks = Details(mail);
         Assert.Equal("dns; mail.example.org", blocks[0]["Reporting-MTA"]);
@@ -262,7 +264,7 @@ public class ReportMailTests
         var (_, mail, report) = Native("REPORT.IPM.Note.NDR", [Gone with { Text = "550 5.1.1 mailbox unknown" }], body: null, change: n => n.PC.SetStringProperty((PropertyID)0x1001, "550 5.1.1 mailbox unknown"));
 
         Assert.Empty(report.Warnings.Select(w => w.ToString()));
-        Assert.Equal("550 5.1.1 mailbox unknown", mail.TextBody.TrimEnd());
+        Assert.Equal("550 5.1.1 mailbox unknown", mail.TextBody?.TrimEnd());
         Assert.Equal("550 5.1.1 mailbox unknown", Details(mail)[^1]["X-Report-Text"]);
     }
 
@@ -343,12 +345,13 @@ public class ReportMailTests
 
         var (_, mail, report) = Of("message/delivery-status", field);
         Assert.Empty(report.Warnings.Select(w => w.ToString()));
+        Assert.NotNull(mail.Body);
         Assert.Equal("multipart/report", mail.Body.ContentType.MimeType);
         Assert.Equal("delivery-status", mail.Body.ContentType.Parameters["report-type"]);
         Assert.Equal("5.1.1", Details(mail)[1]["Status"]);
         // The file was removed, or the mail never was a report.
-        Assert.Equal("multipart/mixed", Of("text/plain", field).Mail.Body.ContentType.MimeType);
-        Assert.Equal("multipart/mixed", Of("message/delivery-status", "Content-Type: multipart/mixed; boundary=\"x\"\r\n").Mail.Body.ContentType.MimeType);
+        Assert.Equal("multipart/mixed", Of("text/plain", field).Mail.Body?.ContentType.MimeType);
+        Assert.Equal("multipart/mixed", Of("message/delivery-status", "Content-Type: multipart/mixed; boundary=\"x\"\r\n").Mail.Body?.ContentType.MimeType);
     }
 
     [Fact]
@@ -464,8 +467,9 @@ public class ReportMailTests
         }, headers: "", tamper: mail =>
         {
             if (from.Length == 0) return;
-            var details = ((MimeKit.Multipart)mail.Body).OfType<MimeKit.MimePart>().Single(p => p.ContentType.IsMimeType("message", "disposition-notification"));
+            var details = Assert.IsAssignableFrom<MimeKit.Multipart>(mail.Body).OfType<MimeKit.MimePart>().Single(p => p.ContentType.IsMimeType("message", "disposition-notification"));
             using var bytes = new MemoryStream();
+            Assert.NotNull(details.Content);
             details.Content.DecodeTo(bytes);
             string text = System.Text.Encoding.ASCII.GetString(bytes.ToArray());
             Assert.Contains(from, text);

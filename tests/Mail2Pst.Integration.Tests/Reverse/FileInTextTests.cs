@@ -86,7 +86,11 @@ public sealed class FileInTextTests : IDisposable
     }
 
     private static string[] Codes(ExportReport report) => report.Issues.Select(i => i.Code).Distinct().ToArray();
-    private static string Html(MimeMessage mail) => mail.HtmlBody.ReplaceLineEndings("");
+    private static string Html(MimeMessage mail)
+    {
+        Assert.NotNull(mail.HtmlBody);
+        return mail.HtmlBody.ReplaceLineEndings("");
+    }
     private static string Seen(MimeMessage mail) => Regex.Replace(Regex.Replace(Html(mail), "<img[^>]*>", "*"), "<[^>]+>", "");
 
     [Fact]
@@ -122,7 +126,7 @@ public sealed class FileInTextTests : IDisposable
     {
         var (_, mail) = Export("before " + Place, new Item("a.txt", 7));
         MimeEntity part = Assert.Single(mail.Attachments);
-        Assert.Equal(("a.txt", "attachment"), (part.ContentDisposition.FileName, part.ContentDisposition.Disposition));
+        Assert.Equal(("a.txt", "attachment"), (part.ContentDisposition?.FileName, part.ContentDisposition?.Disposition));
         Assert.Equal(3, mail.BodyParts.Count());     // text, HTML and the file
     }
 
@@ -133,7 +137,7 @@ public sealed class FileInTextTests : IDisposable
         var (report, mail) = Export("a " + Place + @" b\par c " + Place + " d", new Item("second.txt", 59), new Item("last.txt", -1), new Item("first.txt", 28));
         Assert.Empty(Codes(report));
         Assert.Equal("a *first.txt b c *second.txt d", Seen(mail).Replace("bc", "b c"));
-        Assert.Equal(["second.txt", "last.txt", "first.txt"], mail.Attachments.Select(a => a.ContentDisposition.FileName));
+        Assert.Equal(["second.txt", "last.txt", "first.txt"], mail.Attachments.Select(a => a.ContentDisposition?.FileName));
     }
 
     [Fact]
@@ -225,8 +229,9 @@ public sealed class FileInTextTests : IDisposable
         Assert.Empty(Codes(report));
         string id = Regex.Match(Html(mail), "before <img src=\"cid:([^\"]+)\" style=\"width:30pt;height:15pt\"> after").Groups[1].Value;
         MimePart part = Assert.IsType<MimePart>(mail.BodyParts.Single(p => p.ContentId == id));
-        Assert.Equal(("image/bmp", "inline"), (part.ContentType.MimeType, part.ContentDisposition.Disposition));
+        Assert.Equal(("image/bmp", "inline"), (part.ContentType.MimeType, part.ContentDisposition?.Disposition));
         using var data = new MemoryStream();
+        Assert.NotNull(part.Content);
         part.Content.DecodeTo(data);
         Assert.Equal(picture, data.ToArray());
     }
@@ -245,6 +250,7 @@ public sealed class FileInTextTests : IDisposable
         string id = Regex.Match(Html(mail), "before <img src=\"cid:([^\"]+)\" style=\"width:30pt;height:15pt\"> after").Groups[1].Value;
         MimePart part = Assert.IsType<MimePart>(mail.BodyParts.Single(p => p.ContentId == id));
         using var data = new MemoryStream();
+        Assert.NotNull(part.Content);
         part.Content.DecodeTo(data);
         Assert.Equal("image/bmp", part.ContentType.MimeType);
         Assert.Equal(picture, data.ToArray());
@@ -272,7 +278,7 @@ public sealed class FileInTextTests : IDisposable
         var (report, mail) = ExportObject(CompoundFileWriter.Write(OddAttachmentTests.Package, ("\u0001Ole10Native", OddAttachmentTests.PackageStream(Bytes, name, name)), ("\u0002OlePres000", Presentation(drawing, 4, 1000, 900))), "OLE Package");
         Assert.Empty(Codes(report));
         Assert.Equal(seen, System.Net.WebUtility.HtmlDecode(Seen(mail)));
-        Assert.Equal(name, Assert.Single(mail.Attachments).ContentDisposition.FileName);
+        Assert.Equal(name, Assert.Single(mail.Attachments).ContentDisposition?.FileName);
 
         static byte[] Words(string text) => [0, 0, 0, 0, .. BitConverter.GetBytes((short)text.Length), 0, 0, .. System.Text.Encoding.Latin1.GetBytes(text), .. new byte[text.Length % 2]];
     }
@@ -365,9 +371,11 @@ public sealed class FileInTextTests : IDisposable
         Assert.Equal(["object-not-openable", "rtf-body-converted"], Codes(report).Order());
         Assert.Equal("before  after", Seen(mail));
         MimeEntity part = Assert.Single(mail.Attachments);
-        Assert.Equal(("application/x-ole-storage", "Microsoft Graph Chart"), (part.ContentType.MimeType, part.ContentDisposition.FileName));
+        Assert.Equal(("application/x-ole-storage", "Microsoft Graph Chart"), (part.ContentType.MimeType, part.ContentDisposition?.FileName));
         using var data = new MemoryStream();
-        ((MimePart)part).Content.DecodeTo(data);
+        var file = (MimePart)part;
+        Assert.NotNull(file.Content);
+        file.Content.DecodeTo(data);
         Assert.Equal(chart, data.ToArray());
     }
 
@@ -382,9 +390,11 @@ public sealed class FileInTextTests : IDisposable
         var (report, mail) = Export((file, note) => OddAttachmentTests.AttachObject(file, note, document, "Document"));
         Assert.Equal(ending == ".xls" ? ["workbook-window-hidden"] : [], Codes(report));
         MimeEntity part = Assert.Single(mail.Attachments);
-        Assert.Equal((type, "Document" + ending), (part.ContentType.MimeType, part.ContentDisposition.FileName));
+        Assert.Equal((type, "Document" + ending), (part.ContentType.MimeType, part.ContentDisposition?.FileName));
         using var data = new MemoryStream();
-        ((MimePart)part).Content.DecodeTo(data);
+        var file = (MimePart)part;
+        Assert.NotNull(file.Content);
+        file.Content.DecodeTo(data);
         Assert.Equal(document, data.ToArray());
     }
 
@@ -412,7 +422,7 @@ public sealed class FileInTextTests : IDisposable
         Assert.Equal(reported ? ["rtf-out-of-date"] : [], Codes(report));
         Assert.Equal(!reported, mail.HtmlBody is not null);
         if (!reported) Assert.Equal("old text", Seen(mail));
-        Assert.Equal(plain, mail.TextBody.TrimEnd());
+        Assert.Equal(plain, mail.TextBody?.TrimEnd());
     }
 
     /// <summary>A sign can change everything. Without other formatting, Outlook shows the RTF.</summary>
@@ -452,6 +462,6 @@ public sealed class FileInTextTests : IDisposable
         });
         Assert.Equal(shown is null ? ["rtf-out-of-date"] : [], Codes(report));
         Assert.Equal(shown, mail.HtmlBody is null ? null : Seen(mail));
-        Assert.Equal("new text", mail.TextBody.TrimEnd());
+        Assert.Equal("new text", mail.TextBody?.TrimEnd());
     }
 }

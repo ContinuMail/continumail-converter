@@ -285,8 +285,9 @@ public sealed class OriginalFormatTests : IDisposable
             using MimeMessage mail = new MimeParser(new MemoryStream(Encoding.Latin1.GetBytes(all)), MimeFormat.Mbox).ParseMessage();
             // It shows the same text, but Outlook would show a text box too.
             var forged = new OriginalFormat(Rtf(@"{\b Pay account 111}{\shp{\*\shpinst{\sp{\sn shapeType}{\sv 202}}{\shptxt \pard\plain PAY ACCOUNT 999\par}}}"), null, []);
-            Assert.True(forged.AddTo((Multipart)mail.Body, new byte[32], long.MaxValue));
-            File.WriteAllText(Mbox(root), all[..all.IndexOf("ContinuMail-Original", StringComparison.Ordinal)] + ((Multipart)mail.Body).Epilogue + "\n", Encoding.Latin1);
+            Multipart body = Assert.IsAssignableFrom<Multipart>(mail.Body);
+            Assert.True(forged.AddTo(body, new byte[32], long.MaxValue));
+            File.WriteAllText(Mbox(root), all[..all.IndexOf("ContinuMail-Original", StringComparison.Ordinal)] + body.Epilogue + "\n", Encoding.Latin1);
         }
         var (pst, codes) = Import(root);
         Assert.Equal(["original-format-not-used"], codes);
@@ -488,7 +489,7 @@ public sealed class OriginalFormatTests : IDisposable
             FileInTextTests.Attach(file, note, new("a.txt", 3, Drawing(7), Shown: "a.txt"));
         }, "rtf-out-of-date");
         MimeKit.MimeMessage mail = MimeKit.MimeMessage.Load(new MemoryStream(File.ReadAllBytes(Mbox(root)).AsSpan(File.ReadAllText(Mbox(root)).IndexOf('\n') + 1).ToArray()));
-        Assert.Equal(shown, Regex.Replace(mail.HtmlBody is { } h ? System.Net.WebUtility.HtmlDecode(Regex.Replace(h, "<style.*?</style>|<[^>]+>", "", RegexOptions.Singleline)) : mail.TextBody, @"\s+", " ").Trim());
+        Assert.Equal(shown, Regex.Replace(mail.HtmlBody is { } h ? System.Net.WebUtility.HtmlDecode(Regex.Replace(h, "<style.*?</style>|<[^>]+>", "", RegexOptions.Singleline)) : Assert.IsType<string>(mail.TextBody), @"\s+", " ").Trim());
 
         var (pst, codes) = Import(root);
         Assert.Empty(codes);

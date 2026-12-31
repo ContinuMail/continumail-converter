@@ -77,6 +77,7 @@ public class ExportMemoryTests
             var written = message.BodyParts.OfType<MimePart>().Where(p => p.FileName is not null).Select(p =>
             {
                 var bytes = new MemoryStream();
+                Assert.NotNull(p.Content);
                 p.Content.DecodeTo(bytes);
                 return Convert.ToHexString(SHA256.HashData(bytes.ToArray()));
             });

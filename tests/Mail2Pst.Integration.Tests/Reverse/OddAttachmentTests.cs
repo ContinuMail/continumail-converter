@@ -146,7 +146,7 @@ public sealed class OddAttachmentTests : IDisposable
         Assert.Empty(Codes(report));
         MimeEntity part = Assert.Single(mail.Attachments);
         Assert.StartsWith("a.pdf/octet-stream;", part.Headers[HeaderId.ContentType]);
-        Assert.Equal(("a.pdf", "010203"), (part.ContentDisposition.FileName, Convert.ToHexString(Bytes(part))));
+        Assert.Equal(("a.pdf", "010203"), (part.ContentDisposition?.FileName, Convert.ToHexString(Bytes(part))));
     }
 
     [Fact]
@@ -170,7 +170,7 @@ public sealed class OddAttachmentTests : IDisposable
             pc.SetStringProperty(PropertyID.PidTagAttachFilename, "SHORT~1.TXT");
         }));
         Assert.Empty(Codes(report));
-        Assert.Equal("SHORT~1.TXT", Assert.Single(mail.Attachments).ContentDisposition.FileName);
+        Assert.Equal("SHORT~1.TXT", Assert.Single(mail.Attachments).ContentDisposition?.FileName);
     }
 
     // ---- links -----------------------------------------------------------------------------------------
@@ -323,7 +323,7 @@ public sealed class OddAttachmentTests : IDisposable
         var (report, mail) = Export((file, note) => AttachObject(file, note, CompoundFileWriter.Write(Package, ("\u0001CompObj", [1, 2]), ("\u0001Ole10Native", PackageStream(data, label, wide))), "OLE Package"));
         Assert.Empty(Codes(report));
         MimeEntity part = Assert.Single(mail.Attachments);
-        Assert.Equal((name, "text/plain"), (part.ContentDisposition.FileName, part.ContentType.MimeType));
+        Assert.Equal((name, "text/plain"), (part.ContentDisposition?.FileName, part.ContentType.MimeType));
         Assert.Equal(data, Bytes(part));
     }
 
@@ -337,6 +337,7 @@ public sealed class OddAttachmentTests : IDisposable
         Assert.Empty(Codes(report));
         MimeEntity part = Assert.Single(mail.Attachments);
         Assert.Equal("image/bmp", part.ContentType.MimeType);
+        Assert.NotNull(part.ContentDisposition);
         Assert.Null(part.ContentDisposition.FileName);
         Assert.Equal(Bitmap(), Bytes(part));
     }
@@ -351,7 +352,7 @@ public sealed class OddAttachmentTests : IDisposable
         Assert.Empty(Codes(report));
         MimeEntity part = Assert.Single(mail.Attachments);
         Assert.Equal(type, part.ContentType.MimeType, true);
-        Assert.StartsWith("Document.doc", part.ContentDisposition.FileName);     // Windows opens a saved file by its ending
+        Assert.StartsWith("Document.doc", part.ContentDisposition?.FileName);     // Windows opens a saved file by its ending
         Assert.Equal(data, Bytes(part));
     }
 
@@ -376,7 +377,7 @@ public sealed class OddAttachmentTests : IDisposable
         var (report, mail) = Export((file, note) => AttachObject(file, note, data, "Object"));
         Assert.Equal(["object-not-openable"], Codes(report));
         MimeEntity part = Assert.Single(mail.Attachments);
-        Assert.Equal(("application/x-ole-storage", "Object"), (part.ContentType.MimeType, part.ContentDisposition.FileName));
+        Assert.Equal(("application/x-ole-storage", "Object"), (part.ContentType.MimeType, part.ContentDisposition?.FileName));
         Assert.Equal(data, Bytes(part));
     }
 
@@ -409,7 +410,7 @@ public sealed class OddAttachmentTests : IDisposable
         }));
         Assert.Empty(Codes(report));
         MimeEntity part = Assert.IsType<MessagePart>(Assert.Single(mail.Attachments));
-        Assert.Equal(("offer@example.com", "https://example.com/offer"), (part.ContentId, part.ContentLocation.OriginalString));
+        Assert.Equal(("offer@example.com", "https://example.com/offer"), (part.ContentId, part.ContentLocation?.OriginalString));
     }
 
     // Without a file name, Outlook shows the subject and the size. Neither is a name.
@@ -430,7 +431,9 @@ public sealed class OddAttachmentTests : IDisposable
             if (file is not null) pc.SetStringProperty(PropertyID.PidTagAttachLongFilename, file);
         }));
         Assert.Empty(Codes(report));
-        Assert.Equal(name, Assert.IsType<MessagePart>(Assert.Single(mail.Attachments)).ContentDisposition.FileName);
+        MessagePart part = Assert.IsType<MessagePart>(Assert.Single(mail.Attachments));
+        Assert.NotNull(part.ContentDisposition);     // the name may be null, this may not
+        Assert.Equal(name, part.ContentDisposition.FileName);
     }
 
     // The subject itself may end like a size.
@@ -438,7 +441,7 @@ public sealed class OddAttachmentTests : IDisposable
     public void SubjectThatEndsLikeASize_IsKept()
     {
         var (_, mail) = Export((pst, note) => AttachMail(pst, note, "Disk (4 KB)", pc => pc.SetStringProperty(PropertyID.PidTagDisplayName, "Disk (4 KB)")));
-        Assert.Equal("Disk (4 KB).eml", Assert.Single(mail.Attachments).ContentDisposition.FileName);
+        Assert.Equal("Disk (4 KB).eml", Assert.Single(mail.Attachments).ContentDisposition?.FileName);
     }
 
     [Theory]
@@ -451,7 +454,8 @@ public sealed class OddAttachmentTests : IDisposable
         // Thunderbird uses these fields when the user puts the attached mail in a folder, but does not show them before.
         Assert.Equal(["attached-state-not-shown"], Codes(report));
         Assert.Equal(RunOutcome.CompleteWithLimitations, report.Outcome);
-        MimeMessage inner = Assert.IsType<MessagePart>(Assert.Single(mail.Attachments)).Message;
+        MimeMessage? inner = Assert.IsType<MessagePart>(Assert.Single(mail.Attachments)).Message;
+        Assert.NotNull(inner);
         Assert.Equal(["X-Mozilla-Status", "X-Mozilla-Status2"], inner.Headers.Take(2).Select(h => h.Field));
         Assert.Equal(status, inner.Headers["X-Mozilla-Status"]);
         Assert.Null(inner.Headers["X-Mozilla-Keys"]);
@@ -465,6 +469,6 @@ public sealed class OddAttachmentTests : IDisposable
     {
         var (report, mail) = Export((file, note) => AttachMail(file, note, "Offer", _ => { }, pc => pc.SetInt32Property(PropertyID.PidTagMessageFlags, flags)));
         Assert.Empty(Codes(report));
-        Assert.Equal(status, Assert.IsType<MessagePart>(Assert.Single(mail.Attachments)).Message.Headers["X-Mozilla-Status"]);
+        Assert.Equal(status, Assert.IsType<MessagePart>(Assert.Single(mail.Attachments)).Message?.Headers["X-Mozilla-Status"]);
     }
 }

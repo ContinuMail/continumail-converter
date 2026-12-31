@@ -60,7 +60,7 @@ public sealed class NamelessFileTests : IDisposable
         var report = new PstExportRunner().Run(pst, pst + ".out", false);
         using var stream = new MemoryStream(File.ReadAllBytes(Assert.Single(report.MboxFiles, f => new FileInfo(f).Length > 0)));
         MimeMessage mail = new MimeParser(stream, MimeFormat.Mbox).ParseMessage();
-        MimeEntity part = ((Multipart)mail.Body)[1];
+        MimeEntity part = Assert.IsAssignableFrom<Multipart>(mail.Body)[1];
         return (part.ContentDisposition?.FileName, part.ContentType.Name, report.Issues.Select(i => i.Code).Where(c => c != "folder-name-after-opening").ToArray());
     }
 

@@ -62,7 +62,7 @@ public sealed class LongPersonNameTests : IDisposable
             });
             var (exported, mail) = Export(pst);
             Assert.Equal(RunOutcome.Complete, exported.Outcome);
-            Assert.Equal([from, sender, to, cc], new[] { mail.From.Mailboxes.Single(), mail.Sender, mail.To.Mailboxes.Single(), mail.Cc.Mailboxes.Single() }.Select(m => m.Name));
+            Assert.Equal([from, sender, to, cc], new[] { mail.From.Mailboxes.Single(), mail.Sender, mail.To.Mailboxes.Single(), mail.Cc.Mailboxes.Single() }.Select(m => m?.Name));
         }
     }
 
@@ -88,6 +88,7 @@ public sealed class LongPersonNameTests : IDisposable
             var (exported, mail) = Export(pst);
             Assert.Equal(RunOutcome.Complete, exported.Outcome);
             var inner = Assert.Single(mail.BodyParts.OfType<MimeKit.MessagePart>()).Message;
+            Assert.NotNull(inner);
             Assert.Equal((name, name), (inner.From.Mailboxes.Single().Name, inner.To.Mailboxes.Single().Name));
         }
     }

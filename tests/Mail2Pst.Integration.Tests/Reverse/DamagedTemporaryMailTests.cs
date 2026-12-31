@@ -138,7 +138,12 @@ public sealed class DamagedTemporaryMailTests : IDisposable
         FileStream? other = null;
         try
         {
-            var (exit, message, _) = Export(pst, path => { other = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete); other.Lock(0, 50); });
+            var (exit, message, _) = Export(pst, path =>
+            {
+                if (!OperatingSystem.IsWindows()) throw new PlatformNotSupportedException();   // the test ended above
+                other = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+                other.Lock(0, 50);
+            });
             Assert.Equal((1, "Export failed. A temporary file could not be written or read. Your PST file was not changed. Check the folder for temporary files and try again."), (exit, message));
         }
         finally { other?.Dispose(); }
